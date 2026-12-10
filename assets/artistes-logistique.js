@@ -101,6 +101,19 @@
     return [g.repas, g.regimes ? 'Régimes : ' + g.regimes : '', g.allergies ? 'Allergies : ' + g.allergies : ''].filter(Boolean).join(' · ');
   }
 
+  var ZONES = { loges: 'Loges', backstage: 'Backstage', scene: 'Scène' };
+  // Accompagnants : nombre annoncé et personnes nommées (chacune deviendra une accréditation dans Invitations)
+  function accompagnantsListe(g) { return Array.isArray(g && g.accompagnants_liste) ? g.accompagnants_liste : []; }
+  function accompagnants(g) {
+    g = g || {};
+    var L = accompagnantsListe(g), n = Math.max(Number(g.accompagnants) || 0, L.length);
+    if (!n) return '';
+    return '<span class="chiffre">' + L.length + '</span> ' + (L.length > 1 ? 'nommés' : 'nommé') + ' sur <span class="chiffre">' + n + '</span>' +
+      (L.length ? '<ul class="ca-acc">' + L.map(function (p) {
+        return '<li><b>' + esc(p.nom) + '</b>' + (p.role ? ' · ' + esc(p.role) : '') + ' <span class="tag">' + esc(ZONES[p.zone] || 'Loges') + '</span></li>';
+      }).join('') + '</ul>' : '');
+  }
+
   /** Les détails d'un artiste, en lignes (libellé, valeur HTML). */
   function details(a, g) {
     g = g || {};
@@ -116,7 +129,7 @@
       ['Allergies', g.allergies ? '<b class="ca-alerte">' + esc(g.allergies) + '</b>' : ''],
       ['Hébergement', esc(g.hebergement || '')],
       ['Contact sur place', [esc(g.contact_nom || ''), tel].filter(Boolean).join(' · ')],
-      ['Accompagnants', g.accompagnants ? String(g.accompagnants) : ''],
+      ['Accompagnants', accompagnants(g)],
       ['Besoins techniques', esc(g.besoins_tech || '')],
       ['Notes', g.notes ? esc(g.notes).replace(/\n/g, '<br>') : '']
     ];
@@ -141,14 +154,21 @@
         '<label class="ca-champ"><span>Heure</span><input type="time" data-lg="' + pref + '_heure" value="' + esc(h) + '"></label></div>' +
         '<div class="ca-ligne">' + texte(pref + '_moyen', 'Moyen', { max: 80, liste: 'lg-moyens' }) + texte(pref + '_lieu', 'Lieu', { max: 200 }) + '</div></fieldset>';
     };
+    function blocAccompagnants(g) {
+      return '<fieldset class="ca-bloc"><legend>Accompagnants nommés</legend>' +
+        '<p class="ca-aide">Chaque personne deviendra une accréditation (Invitations), avec sa zone d\'accès.</p>' +
+        '<div class="ca-acc-liste" id="lg-acc">' + accompagnantsListe(g).map(ligneAccompagnant).join('') + '</div>' +
+        '<button type="button" class="ca-lien" data-lgf="acc-ajouter">Ajouter un accompagnant</button></fieldset>';
+    }
     return '<form class="ca-form" id="lg-form" novalidate>' +
       '<datalist id="lg-moyens">' + MOYENS.map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>' +
       '<p class="ca-form-info">Aucun montant ici : la base les refuse. Ils vont dans le budget des artistes.</p>' +
       quand('arrivee', 'Arrivée') + quand('depart', 'Départ') +
       '<div class="ca-ligne">' + texte('loge', 'Loge', { max: 300 }) +
-        '<div class="ca-champ"><span>Accompagnants</span><div class="ca-pas"><button type="button" data-ca="moins" aria-label="Un de moins">−</button>' +
+        '<div class="ca-champ"><span>Accompagnants annoncés</span><div class="ca-pas"><button type="button" data-ca="moins" aria-label="Un de moins">−</button>' +
         '<input type="number" data-lg="accompagnants" inputmode="numeric" min="0" max="50" value="' + (Number(g.accompagnants) || 0) + '" aria-label="Accompagnants">' +
         '<button type="button" data-ca="plus" aria-label="Un de plus">+</button></div></div></div>' +
+      blocAccompagnants(g) +
       texte('repas', 'Repas', { zone: true, max: 600, large: true }) +
       '<div class="ca-ligne">' + texte('regimes', 'Régimes', { max: 400 }) + texte('allergies', 'Allergies', { max: 400 }) + '</div>' +
       texte('hebergement', 'Hébergement', { zone: true, max: 800, large: true }) +
@@ -158,11 +178,39 @@
       '<p class="ca-form-msg" id="lg-msg" role="alert"></p>' +
       '</form>';
   }
+  function ligneAccompagnant(p) {
+    p = p || {};
+    return '<div class="ca-acc-ligne">' +
+      '<label class="ca-champ"><span>Nom</span><input data-acc="nom" maxlength="160" value="' + esc(p.nom || '') + '" autocomplete="off"></label>' +
+      '<label class="ca-champ"><span>Rôle</span><input data-acc="role" maxlength="120" value="' + esc(p.role || '') + '" placeholder="Manager, son…" autocomplete="off"></label>' +
+      '<label class="ca-champ"><span>Zone</span><select data-acc="zone">' + Object.keys(ZONES).map(function (z) {
+        return '<option value="' + z + '"' + ((p.zone || 'loges') === z ? ' selected' : '') + '>' + ZONES[z] + '</option>';
+      }).join('') + '</select></label>' +
+      '<button type="button" class="ca-retirer" data-lgf="acc-retirer" aria-label="Retirer cet accompagnant">Retirer</button></div>';
+  }
+  // Boutons internes au formulaire (dans la fiche comme dans le mode)
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest('#lg-form [data-lgf], #lg-form [data-ca="plus"], #lg-form [data-ca="moins"]');
+    if (!t) return;
+    var f = document.getElementById('lg-form'), a = t.getAttribute('data-lgf') || t.getAttribute('data-ca');
+    if (a === 'plus' || a === 'moins') {
+      var p = f.querySelector('[data-lg="accompagnants"]');
+      p.value = Math.min(50, Math.max(0, (parseInt(p.value, 10) || 0) + (a === 'plus' ? 1 : -1)));
+    } else if (a === 'acc-ajouter') {
+      document.getElementById('lg-acc').insertAdjacentHTML('beforeend', ligneAccompagnant({}));
+      var l = document.querySelectorAll('#lg-acc [data-acc="nom"]'); if (l.length) l[l.length - 1].focus();
+    } else if (a === 'acc-retirer') t.closest('.ca-acc-ligne').remove();
+    ev.stopPropagation();
+  });
   function lireFormulaire(form) {
     var o = {};
+    o.accompagnants_liste = Array.prototype.map.call(form.querySelectorAll('.ca-acc-ligne'), function (l) {
+      var v = function (k) { return String(l.querySelector('[data-acc="' + k + '"]').value || '').trim(); };
+      return { nom: v('nom'), role: v('role'), zone: v('zone') || 'loges' };
+    }).filter(function (p) { return p.nom; }).map(function (p) { if (!p.role) delete p.role; return p; });
     form.querySelectorAll('[data-lg]').forEach(function (el) {
       var k = el.getAttribute('data-lg'), v = el.value;
-      if (k === 'accompagnants') o[k] = Math.min(50, Math.max(0, parseInt(v, 10) || 0));
+      if (k === 'accompagnants') o[k] = Math.max(Math.min(50, Math.max(0, parseInt(v, 10) || 0)), o.accompagnants_liste.length);
       else o[k] = String(v || '').trim() || null;
     });
     return o;
@@ -171,7 +219,8 @@
   window.FLORE_ART = {
     lire: lire, enregistrer: enregistrer, erreur: erreur, details: details, formulaire: formulaire, lireFormulaire: lireFormulaire,
     arrivee: arrivee, depart: depart, balance: balance, passage: passage, repas: repas, horsCreneau: horsCreneau, hm: hm,
-    heureDe: heureDe, STATUTS: STATUTS, peut: peut, lecture: lecture, ecriture: ecriture, TEXTES: TEXTES
+    heureDe: heureDe, STATUTS: STATUTS, peut: peut, lecture: lecture, ecriture: ecriture, TEXTES: TEXTES,
+    accompagnants: accompagnants, accompagnantsListe: accompagnantsListe, ZONES: ZONES, moment: moment, JOURS: JOURS, JOUR_J: JOUR_J, jourCourt: jourCourt
   };
 
   // ================================================================== Mode « chargé des artistes »
@@ -237,7 +286,7 @@
 
   function squelette() {
     var plein = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-    var retour = window.QG_ARTISTES && window.QG_ARTISTES.visible() ? '#/artistes/fiche' : '';
+    var retour = window.QG_ARTISTES && window.QG_ARTISTES.visible() ? '#/artistes/lineup' : '';
     return '<div class="ca" id="ca">' +
       '<header class="ca-tete">' +
         '<img class="ca-logo" src="assets/logo-flore-blanc.png" alt="FLORE" width="74" height="32">' +
@@ -459,10 +508,6 @@
     else if (a === 'effacer') { S.q = ''; var q = document.getElementById('ca-q'); q.value = ''; q.focus(); majEffacer(); liste(); }
     else if (a === 'relire') { S.erreur = false; liste(); actualiser(); }
     else if (a === 'plein') pleinEcran();
-    else if (a === 'plus' || a === 'moins') {
-      var p = document.querySelector('#lg-form [data-lg="accompagnants"]');
-      p.value = Math.min(50, Math.max(0, (parseInt(p.value, 10) || 0) + (a === 'plus' ? 1 : -1)));
-    }
   }
   function majEffacer() { var b = document.querySelector('[data-ca="effacer"]'); if (b) b.hidden = !S || !S.q; }
   function saisie(ev) { if (!S || ev.target.id !== 'ca-q') return; S.q = ev.target.value; majEffacer(); liste(); document.getElementById('ca-liste').scrollTop = 0; }

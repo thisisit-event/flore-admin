@@ -2,29 +2,66 @@
    Design « régie » : fond clair, marine pour la structure, lime pour les actions seulement, traits de 1 px,
    coins de 4 à 6 px. Polices par variables (--police, --police-titre, --police-chiffres), jamais en dur. */
 
-/* ======================================================================= Fiches artistes */
-.ar-titre { align-items: center; }
-.ar-titre .btn { margin-left: auto; }
-.ar-cadre { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
-.ar-liste { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 12px; }
-.ar-item {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 9px 12px; text-align: left;
-  background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); color: var(--texte); font: inherit; cursor: pointer;
-}
-.ar-item:hover { border-color: var(--marine); }
-.ar-item[aria-current="true"] { border-color: var(--marine); box-shadow: inset 3px 0 0 var(--marine); background: var(--marine-voile); }
-.ar-item-nom { font-weight: 600; }
-.ar-item-sous { font-size: var(--t3); color: var(--doux); }
-.ar-fiche { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.ar-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 14px 16px; background: var(--carte); border: 1px solid var(--trait); border-top: 3px solid var(--marine); border-radius: var(--r); }
-.ar-tete h2 { font-size: 22px; color: var(--marine); }
+/* ======================================================================= Line-up et fiche artiste */
+.ar-titre { align-items: center; flex-wrap: wrap; }
+.ar-titre-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.ar-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.ar-kpis.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+.ar-kpi { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 12px 16px; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); overflow: hidden; }
+.ar-kpi::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--marine); }
+.ar-kpi.alerte::before { background: var(--rouge); }
+.ar-kpi-lib { font-size: var(--t3); font-weight: 500; color: var(--doux); }
+.ar-kpi b { font: 400 30px/1.1 var(--police-chiffres); color: var(--marine); font-variant-numeric: tabular-nums; }
+.ar-kpi.alerte b { color: var(--rouge); }
+.ar-kpi b small { font-size: 16px; color: var(--doux); }
+.ar-kpi > small { font-size: var(--t3); color: var(--doux); }
+
+.ar-lineup { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); }
+.ar-lineup tbody tr { cursor: pointer; }
+.ar-lineup tbody tr:hover { background: var(--zone); }
+.ar-lineup tbody tr:last-child th, .ar-lineup tbody tr:last-child td { border-bottom: 0; }
+.ar-lineup th[scope="row"] a { color: var(--marine); font-weight: 600; text-decoration: none; }
+.ar-lineup th[scope="row"] a:hover { text-decoration: underline; }
+.ar-lineup th small, .ar-lineup td small { margin-top: 3px; }
+.ar-lineup tr.annule { opacity: .55; }
+.ar-manque { min-width: 220px; }
+.ar-pil { display: inline-flex; align-items: center; margin: 0 4px 4px 0; padding: 2px 8px; font-size: var(--t3); font-weight: 500; border: 1px solid var(--trait-fort); border-radius: 999px; color: var(--texte); background: var(--carte); white-space: nowrap; }
+.ar-pil.retard { border-color: var(--rouge); color: var(--rouge); background: var(--rouge-bg); }
+.ar-alerte { color: var(--rouge) !important; font-weight: 600; }
+
+.ar-fil { margin: 0 0 8px; font-size: var(--t2); }
+.ar-fil a { color: var(--doux); }
+.ar-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 14px 16px; background: var(--carte); border: 1px solid var(--trait); border-top: 3px solid var(--marine); border-radius: var(--r) var(--r) 0 0; }
+.ar-tete h1 { font: 700 24px/1.15 var(--police-titre); color: var(--marine); }
 .ar-tete p { margin: 6px 0 0; color: var(--doux); }
-.ar-horaires { display: flex; gap: 20px; margin: 0; }
+.ar-horaires { display: flex; gap: 20px; flex-wrap: wrap; margin: 0; }
 .ar-horaires dt { font-size: var(--t3); color: var(--doux); }
 .ar-horaires dd { margin: 2px 0 0; font-weight: 600; }
+.ar-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; padding: 0 8px; background: var(--carte); border: 1px solid var(--trait); border-top: 0; border-radius: 0 0 var(--r) var(--r); }
+.ar-nav::-webkit-scrollbar { display: none; }
+.ar-nav a { flex: none; padding: 11px 12px; color: var(--doux); font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent; }
+.ar-nav a:hover { color: var(--texte); }
+.ar-nav a[aria-current="page"] { color: var(--marine); font-weight: 600; border-bottom-color: var(--marine); }
+.ar-corps { display: flex; flex-direction: column; gap: 12px; }
+.ar-grille { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.ar-action { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 10px 12px; border-left: 3px solid var(--marine); background: var(--zone); border-radius: var(--r-p); }
+.ar-action b { font-size: 17px; color: var(--texte); }
+.ar-action span { color: var(--doux); }
+.ar-action.retard { border-left-color: var(--rouge); }
+.ar-action.retard span { color: var(--rouge); }
+.ar-action.ok { border-left-color: var(--vert); }
+.ar-points { list-style: none; margin: 0; padding: 0; }
+.ar-points li { display: grid; grid-template-columns: minmax(120px, 1fr) auto minmax(110px, auto) auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--trait); }
+.ar-points li:last-child { border-bottom: 0; }
+.ar-points small { color: var(--doux); font-size: var(--t3); }
+.ar-point-lib { font-weight: 500; }
+.ar-suivi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; }
+.ar-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--texte); }
+.ar-texte { margin: 0; white-space: pre-line; }
+.ar-form-h { display: flex; flex-direction: column; gap: 12px; }
 .ar-carte { padding: 14px 16px; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); }
 .ar-carte-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.ar-carte-tete h3 { font-size: 15px; color: var(--marine); margin-right: auto; }
+.ar-carte-tete h2 { font: 600 15px/1.3 var(--police-titre); color: var(--marine); margin-right: auto; }
 .ar-pointage { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
 .ar-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 18px; margin: 0; }
 .ar-champ.large { grid-column: 1 / -1; }
@@ -61,11 +98,75 @@
 .ar-apercu img { max-width: 100%; max-height: 70vh; border: 1px solid var(--trait); border-radius: var(--r-p); }
 .ar-log .ca-form { margin-top: 4px; }
 
+.qg-sous-artistes { display: flex; flex-direction: column; gap: 1px; }
+.qg-sous-artistes a { display: flex; align-items: center; justify-content: space-between !important; gap: 8px; padding-left: 14px !important; font-size: 13px !important; }
+.qg-sous-artistes small { font-size: 12px; opacity: .7; }
+
+@media (max-width: 1000px) { .ar-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
-  .ar-cadre { grid-template-columns: 1fr; }
-  .ar-liste { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
-  .ar-item { flex: none; width: auto; min-width: 150px; }
-  .ar-titre .btn { margin-left: 0; }
+  .ar-titre-act { margin-left: 0; }
+  .ar-grille { grid-template-columns: 1fr; }
+  .ar-kpis.trois { grid-template-columns: 1fr; }
+  .ar-kpi b { font-size: 26px; }
+  .ar-points li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ar-points li small { grid-column: 1; }
+  .ar-lineup table, .ar-lineup tbody, .ar-lineup tr, .ar-lineup th, .ar-lineup td { display: block; }
+  .ar-lineup thead { display: none; }
+  .ar-lineup tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--trait); }
+  .ar-lineup tbody th, .ar-lineup tbody td { padding: 0; border: 0; }
+  .ar-lineup tbody th[scope="row"], .ar-lineup .ar-manque { grid-column: 1 / -1; }
+  .ar-lineup th[scope="row"] a { font-size: 17px; }
+  .ar-manque { min-width: 0; }
+}
+
+/* ======================================================================= Jour J (écran et impression A4) */
+.jj-imprime { display: none; }
+.jj-filtre select { min-width: 200px; }
+.jj-jour { margin-bottom: 18px; }
+.jj-jour h2, .jj-recap h2 { font: 700 17px/1.3 var(--police-titre); color: var(--marine); margin: 0 0 8px; text-transform: capitalize; }
+.jj-recap h2 { text-transform: none; }
+.jj-liste { list-style: none; margin: 0; padding: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); }
+.jj-ev, .jj-repere { display: grid; grid-template-columns: 78px 110px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--trait); }
+.jj-liste > li:last-child { border-bottom: 0; }
+.jj-h { font: 400 19px/1.1 var(--police-chiffres); color: var(--marine); font-variant-numeric: tabular-nums; }
+.jj-h small { display: block; font-size: 13px; color: var(--doux); }
+.jj-type { font-size: var(--t3); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--doux); }
+.jj-quoi b { font-weight: 600; }
+.jj-quoi small { display: block; color: var(--doux); font-size: var(--t3); }
+.jj-etat { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.jj-ev.t-passage { box-shadow: inset 3px 0 0 var(--marine); }
+.jj-ev.t-passage .jj-type { color: var(--marine); }
+.jj-ev.creneau { background: var(--marine-voile); }
+.jj-ev.fait .jj-quoi b { color: var(--doux); }
+.jj-repere { grid-template-columns: 78px minmax(0, 1fr); background: var(--zone); color: var(--doux); font-size: var(--t3); font-weight: 600; }
+.jj-repere .jj-h { font-size: 15px; color: var(--doux); }
+.jj-recap { margin-top: 8px; }
+.jj-recap .ar-table { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); }
+.jj-recap td small { margin-top: 2px; }
+.ca-acc { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 640px) {
+  .jj-ev { grid-template-columns: 64px minmax(0, 1fr); gap: 4px 10px; }
+  .jj-ev .jj-type { grid-column: 2; grid-row: 1; }
+  .jj-ev .jj-h { grid-row: 1 / span 2; }
+  .jj-ev .jj-quoi, .jj-ev .jj-etat { grid-column: 2; justify-content: flex-start; }
+  .jj-repere { grid-template-columns: 64px minmax(0, 1fr); }
+  .jj-filtre select { min-width: 0; width: 100%; }
+}
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.qg-jour-j * { visibility: hidden; }
+  body.qg-jour-j #jj-vue, body.qg-jour-j #jj-vue * { visibility: visible; }
+  body.qg-jour-j #jj-vue { position: absolute; left: 0; top: 0; width: 100%; }
+  body.qg-jour-j .jj-ecran { display: none !important; }
+  body.qg-jour-j .jj-imprime { display: block; margin-bottom: 10px; }
+  .jj-imprime h1 { font: 700 16pt/1.2 var(--police-titre); color: #000; }
+  .jj-imprime p { margin: 2px 0 0; font-size: 9pt; color: #333; }
+  .jj-jour, .jj-recap { break-inside: auto; }
+  .jj-ev, .jj-repere, .jj-recap tr { break-inside: avoid; }
+  .jj-ev, .jj-repere { padding: 5px 8px; font-size: 10pt; }
+  .jj-ev.creneau { background: #EEF2F7 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .jj-recap { break-before: page; font-size: 9pt; }
+  .jj-recap th, .jj-recap td { padding: 4px 6px; }
 }
 
 /* ======================================================================= Formulaire de logistique (fiche et mode) */
@@ -77,7 +178,7 @@
 .ca-champ { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ca-champ > span { font-size: 13px; font-weight: 500; color: var(--doux); }
 .ca-champ em { font-style: normal; font-weight: 400; color: var(--pale); }
-.ca-champ input, .ca-champ textarea {
+.ca-champ input, .ca-champ textarea, .ca-champ select {
   width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--trait-fort); border-radius: var(--r);
   background: var(--carte); font: 400 16px/1.35 var(--police); color: var(--texte);
 }
@@ -88,6 +189,14 @@
 .ca-pas input { width: 64px; border: 0; text-align: center; font: 400 18px var(--police-chiffres); -moz-appearance: textfield; background: var(--carte); color: var(--texte); }
 .ca-pas input::-webkit-inner-spin-button, .ca-pas input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ca-form-msg { margin: 0; color: var(--rouge); font-weight: 500; }
+.ca-aide { margin: 0; font-size: var(--t3); color: var(--doux); }
+.ca-acc-liste { display: flex; flex-direction: column; gap: 8px; }
+.ca-acc-liste:empty { display: none; }
+.ca-acc-ligne { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(110px, .8fr) auto; gap: 8px; align-items: end; padding-bottom: 8px; border-bottom: 1px solid var(--trait); }
+.ca-retirer { min-height: 44px; padding: 0 12px; border: 1px solid var(--trait-fort); border-radius: var(--r); background: var(--carte); color: var(--doux); font: 600 14px var(--police); cursor: pointer; }
+.ca-retirer:hover { color: var(--rouge); border-color: var(--rouge); }
+.ca-bloc .ca-lien { align-self: flex-start; min-height: 44px; }
+@media (max-width: 640px) { .ca-acc-ligne { grid-template-columns: 1fr 1fr; } .ca-acc-ligne .ca-champ:first-child { grid-column: 1 / -1; } }
 .ca-form-msg:empty { display: none; }
 
 /* ======================================================================= Mode « chargé des artistes » (plein écran) */

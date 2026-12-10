@@ -1,33 +1,53 @@
-// FLORE 2027 · Dashboard · Artistes : la fiche de chaque artiste (vue native de l'onglet Artistes)
-// Une fiche réunit, pour un artiste : sa logistique (table artistes_logistique, même formulaire que le mode
-// « chargé des artistes »), son budget (table artistes_couts, seulement si la base le permet : rubrique
-// artistes_contrats ou compta), ses documents (table artistes_docs, bucket privé « artistes » : contrats,
-// factures et devis confidentiels) et son rider (lien vers l'onglet Technique).
-// Un seul artiste en base (table artistes, clé slug) : l'outil « Artistes Flore 2027 », le budget et cette fiche
-// pointent vers les mêmes lignes. La base décide (RLS) ; l'écran cache seulement les boutons. Aucune donnée ici.
+// FLORE 2027 · Dashboard · Artistes : le line-up, la fiche de chaque artiste et la vue Jour J (vues natives de l'onglet Artistes)
+// Line-up (#/artistes/lineup) : une ligne par artiste, triée par heure de passage, l'état du contrat et ce qui manque.
+// Fiche (#/artistes/lineup/<slug>/<onglet>) : cinq sous-onglets, Résumé, Planning et logistique, Technique, Contrat et argent
+// (seulement avec le droit budget : rubrique artistes_contrats ou compta), Documents.
+// Jour J (#/artistes/jour-j) : la timeline générée depuis les horaires, imprimable en A4, sans aucun montant.
+// Une seule saisie par information : passage, balances et line check dans artistes.horaires ; arrivée, départ, loge, repas,
+// hébergement, contacts et accompagnants dans artistes_logistique ; montants dans artistes_couts ; fichiers dans artistes_docs.
+// La base décide (RLS) ; l'écran cache seulement les boutons. Aucune donnée réelle dans ce fichier.
 (function () {
   'use strict';
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
   var BUCKET = 'artistes';
-  var CAT_DOC = { contrat: 'Contrat', facture: 'Facture', devis: 'Devis', rider: 'Rider', feuille_de_route: 'Feuille de route', visuel: 'Visuel', autre: 'Autre' };
+  var ONGLETS = [['resume', 'Résumé'], ['planning', 'Planning et logistique'], ['technique', 'Technique'], ['argent', 'Contrat et argent'], ['documents', 'Documents']];
+  var CAT_DOC = { contrat: 'Contrat', facture: 'Facture', devis: 'Devis', rider: 'Rider', feuille_de_route: 'Feuille de route', bio: 'Bio', photo: 'Photo', visuel: 'Visuel', autre: 'Autre' };
   var CONFIDENTIELS = ['contrat', 'facture', 'devis'];
-  var CAT_COUT = { cachet: 'Cachet', hebergement: 'Hébergement', transport: 'Transport', repas: 'Repas', technique: 'Technique', autre: 'Autre' };
+  var CAT_COUT = { cachet: 'Cachet', charges: 'Charges', hebergement: 'Hébergement', transport: 'Transport', repas: 'Repas', technique: 'Technique', autre: 'Autre' };
+  var STATUTS = { pressenti: 'Pressenti', option: 'En option', confirme: 'Confirmé', contrat_signe: 'Confirmé', annule: 'Annulé' };
   var TAG_STATUT = { pressenti: '', option: 'manque', confirme: 'vert', contrat_signe: 'vert', annule: 'rouge' };
-  var STATUTS = { pressenti: 'Pressenti', option: 'En option', confirme: 'Confirmé', contrat_signe: 'Contrat signé', annule: 'Annulé' };
+  var CONTRAT = { a_envoyer: 'À envoyer', envoye: 'Envoyé', signe: 'Signé', sans_objet: 'Sans objet' };
+  var TAG_CONTRAT = { a_envoyer: 'manque', envoye: '', signe: 'vert', sans_objet: '' };
+  var PIECE = { a_recevoir: 'À recevoir', facture_recue: 'Facture reçue', guso_declare: 'GUSO déclaré', sans_objet: 'Sans objet' };
+  // Ce qui manque : échéances proposées (à valider par Morgan), comptées en retard seulement pour un artiste confirmé
+  var POINTS = [
+    { k: 'contrat', lib: 'Contrat signé', ech: '2027-03-01' },
+    { k: 'rider', lib: 'Rider', ech: '2027-02-15', action: 'Obtenir le rider technique' },
+    { k: 'bio_photo', lib: 'Bio et photo', ech: '2027-02-01', action: 'Récupérer la bio et une photo' },
+    { k: 'transport', lib: 'Transport', ech: '2027-03-15', action: 'Caler le transport (moyen d\'arrivée)' },
+    { k: 'hebergement', lib: 'Hébergement', ech: '2027-03-15', action: 'Réserver l\'hébergement' },
+    { k: 'facture', lib: 'Facture ou GUSO', ech: '2027-04-17', action: 'Recevoir la facture ou déclarer au GUSO' }
+  ];
 
-  var vue = { ouverte: false, sel: null, edition: null, ajoutDoc: false, apercu: null, desabonner: [], enAttente: false };
-  var D = { artistes: [], liste: {}, log: {}, couts: [], coutsLisibles: false, docs: [], urls: {} };
+  var vue = { ouverte: false, slug: null, onglet: 'resume', edition: null, ajoutDoc: false, apercu: null, desabonner: [], enAttente: false, notes: {} };
+  var D = { artistes: [], liste: {}, log: {}, couts: [], coutsLisibles: false, docs: [] };
 
   function A() { return window.FLORE_ART; }
   function peut(r, n) { return A().peut(r, n); }
   function toast(t) { if (window.QG && window.QG.toast) window.QG.toast(t); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function aujourdhui() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   var fmt = function (n) { return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(n || 0)); };
-  function euros(n) { return n === null || n === undefined ? '<span class="ar-pale">à chiffrer</span>' : '<span class="chiffre">' + fmt(n) + ' €</span> HT'; }
+  function euros(n) { return n === null || n === undefined ? '<span class="ar-pale">à chiffrer</span>' : '<span class="chiffre">' + fmt(n) + ' €</span>'; }
   function dateCourte(s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
-  function courant() { return D.artistes.find(function (a) { return a.id === vue.sel; }) || null; }
+  function hhmm(t) { if (!t) return ''; var p = String(t).split(':'); return pad(Number(p[0])) + ':' + (p[1] || '00').slice(0, 2); }
+  function lien(slug, onglet) { return '#/artistes/lineup' + (slug ? '/' + encodeURIComponent(slug) + (onglet ? '/' + onglet : '') : ''); }
+  function courant() { return D.artistes.find(function (a) { return a.slug === vue.slug; }) || null; }
   function droitsBudget() { return { lecture: peut('artistes_contrats', 'lecture') || peut('compta', 'lecture'), ecriture: peut('artistes_contrats', 'ecriture') }; }
+  function ecrArt() { return peut('artistes', 'ecriture'); }
+  function confirme(a) { return a.statut === 'confirme' || a.statut === 'contrat_signe'; }
   function messageDoc(e) {
     var m = (e && (e.message || e.error)) || '';
     if (/row-level security|permission|42501|Unauthorized|403/i.test(m) || (e && (e.code === '42501' || e.statusCode === '403'))) return 'Action refusée : vos accès ne le permettent pas.';
@@ -41,7 +61,8 @@
   async function lire() {
     var c = api.client, bud = droitsBudget();
     var r = await Promise.all([
-      c.from('artistes').select('id,slug,nom,statut,scene,fiche_tech,ordre,annonce_publique').order('ordre'),
+      // Jamais « donnees » ni « note » ici : les anciennes notes contiennent des montants (lues seulement dans Contrat et argent)
+      c.from('artistes').select('id,slug,nom,statut,scene,fiche_tech,ordre,annonce_publique,horaires,contrat_etat,paiement_piece,sans_objet').order('ordre'),
       c.rpc('artistes_liste'),
       c.from('artistes_logistique').select('*'),
       bud.lecture ? c.from('artistes_couts').select('*').order('ordre') : Promise.resolve({ data: [] }),
@@ -54,11 +75,7 @@
     D.coutsLisibles = bud.lecture && !r[3].error;
     D.couts = r[3].error ? [] : (r[3].data || []);
     D.docs = r[4].error ? [] : (r[4].data || []);
-    if (!courant()) {
-      var slug = (location.hash.split('/')[3] || '').replace(/[^a-z0-9-]/g, '');
-      var parSlug = D.artistes.find(function (a) { return a.slug === slug; });
-      vue.sel = (parSlug || D.artistes.find(function (a) { return a.statut !== 'annule'; }) || D.artistes[0] || {}).id || null;
-    }
+    sousMenu();
   }
   function ecouter() {
     var c = api.client, m = null;
@@ -77,90 +94,254 @@
   }
   async function relireEtRendre() { try { await lire(); } catch (e) { /* on garde l'affichage */ } rendre(); }
 
-  // ================================================================== Rendu
-  function rendre() {
-    var z = $('#ar-vue'); if (!z || !vue.ouverte) return;
-    vue.enAttente = false;
-    var a = courant();
-    z.innerHTML = '<div class="titre-vue ar-titre"><h1>Artistes</h1><p>Logistique, budget, documents et rider, artiste par artiste</p>' +
-      (window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible() ? '<a class="btn lime" href="#/artistes/logistique">Mode chargé des artistes</a>' : '') + '</div>' +
-      (!D.artistes.length ? '<div class="vide">Aucun artiste pour le moment.</div>' :
-      '<div class="ar-cadre">' + listeArtistes() + '<div class="ar-fiche" id="ar-fiche">' + (a ? fiche(a) : '') + '</div></div>');
-    afficherApercu();
-  }
-
-  function listeArtistes() {
-    return '<nav class="ar-liste" aria-label="Artistes">' + D.artistes.map(function (a) {
-      var L = D.liste[a.id] || {}, g = D.log[a.id] || {};
-      var etat = g.parti_le ? 'Parti' : g.arrive_le ? 'Sur place' : '';
-      return '<button type="button" class="ar-item" data-ar="choisir" data-id="' + esc(a.id) + '" aria-current="' + (a.id === vue.sel) + '">' +
-        '<span class="ar-item-nom">' + esc(a.nom) + '</span>' +
-        '<span class="ar-item-sous">' + (L.passage_debut ? '<span class="chiffre">' + esc(A().hm(L.passage_debut)) + '</span>' : 'passage à définir') +
-          ' · ' + esc(STATUTS[a.statut] || a.statut) + (etat ? ' · ' + etat : '') + '</span></button>';
-    }).join('') + '</nav>';
-  }
-
-  function fiche(a) {
-    var L = D.liste[a.id] || { id: a.id, nom: a.nom }, ecrLog = A().ecriture();
-    return '<header class="ar-tete">' +
-        '<div><h2>' + esc(a.nom) + '</h2><p><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
-          (a.annonce_publique ? ' <span class="tag type">Annoncé</span>' : ' <span class="tag">Pas encore annoncé</span>') +
-          (a.scene ? ' · ' + esc(a.scene) : '') + '</p></div>' +
-        '<dl class="ar-horaires"><div><dt>Passage</dt><dd>' + (A().passage(L) ? '<span class="chiffre">' + esc(A().passage(L)) + '</span>' : 'à définir') + '</dd></div>' +
-          '<div><dt>Balances</dt><dd>' + (A().balance(L) ? '<span class="chiffre">' + esc(A().balance(L)) + '</span>' : 'à définir') +
-          (A().horsCreneau(L) ? ' <span class="tag manque">hors 8 h à 11 h</span>' : '') + '</dd></div></dl>' +
-      '</header>' +
-      sectionLogistique(a, L, ecrLog) + sectionBudget(a) + sectionDocuments(a) + sectionRider(a);
-  }
-
-  // ---------------------------------------------------------------- Logistique
-  function sectionLogistique(a, L, ecr) {
+  // ================================================================== Calculs
+  function L(a) { return D.liste[a.id] || { id: a.id, nom: a.nom }; }
+  function docsDe(a, cats) { return D.docs.filter(function (d) { return d.artiste_id === a.id && (!cats || cats.indexOf(d.categorie) >= 0); }); }
+  function riderLignes(a) { return Array.isArray(a.fiche_tech) ? a.fiche_tech.filter(function (l) { return Array.isArray(l) && l[0]; }) : []; }
+  function sansObjet(a, k) { return Array.isArray(a.sans_objet) && a.sans_objet.indexOf(k) >= 0; }
+  function pointOk(a, k) {
     var g = D.log[a.id] || {};
-    var titre = '<div class="ar-carte-tete"><h3>Logistique</h3>' +
-      (ecr && vue.edition !== 'log' ? '<button type="button" class="btn sec petit" data-ar="modifier-log">Modifier</button>' : '') + '</div>';
-    if (vue.edition === 'log') {
-      return '<section class="ar-carte ar-log">' + titre + A().formulaire(L, g) +
-        '<div class="ar-actions"><button type="button" class="btn sec" data-ar="annuler">Annuler</button><button type="button" class="btn lime" data-ar="enregistrer-log">Enregistrer</button></div></section>';
-    }
-    var pt = [['arrive_le', 'Arrivé'], ['balances_faites_le', 'Balances faites'], ['parti_le', 'Parti']].map(function (p) {
-      return '<span class="tag ' + (g[p[0]] ? 'vert' : '') + '">' + esc(p[1]) + (g[p[0]] ? ' à ' + esc(A().heureDe(g[p[0]])) : ' : pas encore') + '</span>';
-    }).join(' ');
-    var lignes = A().details(L, g).filter(function (x) { return x[0] !== 'Passage' && x[0] !== 'Balances'; });
-    return '<section class="ar-carte ar-log">' + titre +
-      '<p class="ar-pointage">' + pt + '</p>' +
-      '<dl class="ar-champs">' + lignes.map(function (x) {
-        return '<div class="ar-champ' + (/Notes|Hébergement|Besoins|Repas/.test(x[0]) ? ' large' : '') + '"><dt>' + esc(x[0]) + '</dt><dd>' + (x[1] || '<span class="ar-pale">À renseigner</span>') + '</dd></div>';
-      }).join('') + '</dl></section>';
+    if (k === 'rider') return riderLignes(a).length > 0 || docsDe(a, ['rider']).length > 0;
+    if (k === 'contrat') return a.contrat_etat === 'signe' || a.contrat_etat === 'sans_objet';
+    if (k === 'facture') return ['facture_recue', 'guso_declare', 'sans_objet'].indexOf(a.paiement_piece) >= 0;
+    if (k === 'hebergement') return !!g.hebergement;
+    if (k === 'transport') return !!g.arrivee_moyen;
+    if (k === 'bio_photo') return docsDe(a, ['bio']).length > 0 && docsDe(a, ['photo', 'visuel']).length > 0;
+    return false;
+  }
+  /** État de chaque point : ok, manque, retard ou sans_objet. */
+  function points(a) {
+    var t = aujourdhui();
+    return POINTS.map(function (p) {
+      var e = sansObjet(a, p.k) ? 'sans_objet' : pointOk(a, p.k) ? 'ok' : (confirme(a) && t > p.ech ? 'retard' : 'manque');
+      var action = p.action;
+      if (p.k === 'contrat') action = a.contrat_etat === 'envoye' ? 'Relancer pour la signature du contrat' : 'Envoyer le contrat';
+      return { k: p.k, lib: p.lib, ech: p.ech, etat: e, action: action };
+    });
+  }
+  function manques(a) { return points(a).filter(function (p) { return p.etat === 'manque' || p.etat === 'retard'; }); }
+  function prochaineAction(a) {
+    var m = manques(a);
+    return m.filter(function (p) { return p.etat === 'retard'; }).concat(m.filter(function (p) { return p.etat !== 'retard'; }).sort(function (x, y) { return x.ech < y.ech ? -1 : 1; }))[0] || null;
+  }
+  function parPassage() {
+    return D.artistes.slice().sort(function (a, b) {
+      var x = hhmm(L(a).passage_debut) || '99', y = hhmm(L(b).passage_debut) || '99';
+      return (a.statut === 'annule') - (b.statut === 'annule') || (x < y ? -1 : x > y ? 1 : 0) || (a.ordre || 0) - (b.ordre || 0);
+    });
   }
 
-  // ---------------------------------------------------------------- Budget (seulement avec le droit)
-  function sectionBudget(a) {
+  // ================================================================== Rendu
+  function depuisHash() {
+    var p = location.hash.replace(/^#\/artistes\/lineup\/?/, '').split('/');
+    vue.slug = p[0] ? decodeURIComponent(p[0]).replace(/[^a-z0-9-]/g, '') : null;
+    vue.onglet = ONGLETS.some(function (o) { return o[0] === p[1]; }) ? p[1] : 'resume';
+    if (vue.onglet === 'argent' && !droitsBudget().lecture) vue.onglet = 'resume';
+  }
+  function rendre() {
+    if (!vue.ouverte) return;
+    depuisHash();
+    var z = $('#ar-vue'); if (!z) return;
+    vue.enAttente = false;
+    var a = vue.slug ? courant() : null;
+    z.innerHTML = a ? fiche(a) : (vue.slug ? '<p class="ar-fil"><a href="' + lien() + '">Tous les artistes</a></p><div class="vide">Cet artiste n\'existe pas ou n\'est pas ouvert avec vos accès.</div>' : lineup());
+    afficherApercu();
+    var nav = z.querySelector('.ar-nav'), x = nav && nav.querySelector('[aria-current="page"]');
+    if (x && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = x.offsetLeft - 12;
+  }
+
+  // ---------------------------------------------------------------- Line-up
+  function kpi(lib, val, sous, alerte) {
+    return '<div class="ar-kpi' + (alerte ? ' alerte' : '') + '"><span class="ar-kpi-lib">' + esc(lib) + '</span><b class="chiffre">' + val + '</b>' + (sous ? '<small>' + esc(sous) + '</small>' : '') + '</div>';
+  }
+  function pilule(p) {
+    return '<span class="ar-pil' + (p.etat === 'retard' ? ' retard' : '') + '" title="' + esc(p.etat === 'retard' ? 'En retard : attendu avant le ' + dateCourte(p.ech) : 'Attendu avant le ' + dateCourte(p.ech)) + '">' + esc(p.lib) + '</span>';
+  }
+  function lineup() {
+    var actifs = D.artistes.filter(function (a) { return a.statut !== 'annule'; }), conf = actifs.filter(confirme);
+    var signes = conf.filter(function (a) { return a.contrat_etat === 'signe'; }).length;
+    var aRider = conf.filter(function (a) { return !sansObjet(a, 'rider'); }), riders = aRider.filter(function (a) { return pointOk(a, 'rider'); }).length;
+    var retards = actifs.reduce(function (t, a) { return t + points(a).filter(function (p) { return p.etat === 'retard'; }).length; }, 0);
+    var mode = window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible();
+    return '<div class="titre-vue ar-titre"><h1>Line-up</h1><p>Édition 2027, triée par heure de passage</p><div class="ar-titre-act">' +
+        (window.QG_ARTISTES_JOURJ && window.QG_ARTISTES_JOURJ.visible() ? '<a class="btn sec" href="#/artistes/jour-j">Jour J</a>' : '') +
+        (mode ? '<a class="btn lime" href="#/artistes/logistique">Mode chargé des artistes</a>' : '') + '</div></div>' +
+      '<div class="ar-kpis">' +
+        kpi('Artistes confirmés', conf.length + '<small> / ' + actifs.length + '</small>', actifs.length - conf.length ? (actifs.length - conf.length) + ' en option ou pressentis' : 'tout le line-up') +
+        kpi('Contrats signés', signes + '<small> / ' + conf.length + '</small>', conf.length - signes ? (conf.length - signes) + ' à faire signer' : 'aucun en attente') +
+        kpi('Riders reçus', riders + '<small> / ' + aRider.length + '</small>', aRider.length - riders ? (aRider.length - riders) + ' attendus' : 'tous reçus') +
+        kpi('Points en retard', String(retards), retards ? 'artistes confirmés, échéance passée' : 'aucun retard', retards > 0) +
+      '</div>' +
+      (!D.artistes.length ? '<div class="vide">Aucun artiste pour le moment.</div>' :
+      '<div class="ar-table ar-lineup"><table><thead><tr><th>Artiste</th><th>Passage</th><th>Balances</th><th>Arrivée</th><th>Contrat</th><th>Ce qui manque</th></tr></thead><tbody>' +
+        parPassage().map(ligneLineup).join('') + '</tbody></table></div>') +
+      '<p class="ar-note">Échéances proposées : bio et photo au 1er février, rider au 15 février, contrat signé au 1er mars, hébergement et transport au 15 mars, facture ou GUSO le jour J. Un point marqué « sans objet » sur la fiche ne compte plus.</p>';
+  }
+  function ligneLineup(a) {
+    var l = L(a), g = D.log[a.id] || {}, m = a.statut === 'annule' ? [] : manques(a);
+    var arr = g.arrive_le ? '<span class="tag vert">Arrivé à ' + esc(A().heureDe(g.arrive_le)) + '</span>' : (A().arrivee(g) ? esc(A().arrivee(g)) : '<span class="ar-pale">à caler</span>');
+    return '<tr class="ar-ligne' + (a.statut === 'annule' ? ' annule' : '') + '" data-ar-lien="' + esc(lien(a.slug, 'resume')) + '">' +
+      '<th scope="row"><a href="' + esc(lien(a.slug, 'resume')) + '">' + esc(a.nom) + '</a><small><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' + (a.scene ? ' ' + esc(a.scene) : '') + '</small></th>' +
+      '<td>' + (l.passage_debut ? '<b class="chiffre">' + esc(A().passage(l)) + '</b>' + (l.passage_duree ? '<small>' + esc(l.passage_duree) + '</small>' : '') : '<span class="ar-pale">à définir</span>') + '</td>' +
+      '<td>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' + (A().horsCreneau(l) ? '<small class="ar-alerte">hors 8 h à 11 h</small>' : '') : '<span class="ar-pale">à définir</span>') +
+        (l.line_check ? '<small>Line check <span class="chiffre">' + esc(A().hm(l.line_check)) + '</span></small>' : '') + '</td>' +
+      '<td>' + arr + '</td>' +
+      '<td><span class="tag ' + (TAG_CONTRAT[a.contrat_etat] || '') + '">' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</span></td>' +
+      '<td class="ar-manque">' + (a.statut === 'annule' ? '' : m.length ? m.map(pilule).join('') : '<span class="tag vert">Complet</span>') + '</td></tr>';
+  }
+
+  // ---------------------------------------------------------------- Fiche
+  function fiche(a) {
+    var l = L(a), bud = droitsBudget();
+    var onglets = ONGLETS.filter(function (o) { return o[0] !== 'argent' || bud.lecture; });
+    var corps = vue.onglet === 'planning' ? ongletPlanning(a, l) : vue.onglet === 'technique' ? ongletTechnique(a)
+      : vue.onglet === 'argent' ? ongletArgent(a) : vue.onglet === 'documents' ? ongletDocuments(a) : ongletResume(a, l);
+    return '<p class="ar-fil"><a href="' + lien() + '">Tous les artistes</a></p>' +
+      '<header class="ar-tete"><div><h1>' + esc(a.nom) + '</h1><p><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
+          (a.annonce_publique ? ' <span class="tag type">Annoncé</span>' : ' <span class="tag">Pas encore annoncé</span>') + (a.scene ? ' · ' + esc(a.scene) : '') + '</p></div>' +
+        '<dl class="ar-horaires"><div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
+          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' : 'à définir') + '</dd></div>' +
+          '<div><dt>Contrat</dt><dd>' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</dd></div></dl></header>' +
+      '<nav class="ar-nav" aria-label="Sections de la fiche">' + onglets.map(function (o) {
+        return '<a href="' + esc(lien(a.slug, o[0])) + '"' + (vue.onglet === o[0] ? ' aria-current="page"' : '') + '>' + esc(o[1]) + '</a>';
+      }).join('') + '</nav><div class="ar-corps">' + corps + '</div>';
+  }
+  function carte(titre, corps, actions, classe) {
+    return '<section class="ar-carte' + (classe ? ' ' + classe : '') + '"><div class="ar-carte-tete"><h2>' + esc(titre) + '</h2>' + (actions || '') + '</div>' + corps + '</section>';
+  }
+  function champs(lignes) {
+    return '<dl class="ar-champs">' + lignes.map(function (x) {
+      return '<div class="ar-champ' + (x[2] ? ' large' : '') + '"><dt>' + esc(x[0]) + '</dt><dd>' + (x[1] || '<span class="ar-pale">À renseigner</span>') + '</dd></div>';
+    }).join('') + '</dl>';
+  }
+  function choix(id, valeurs, actuel, actif) {
+    if (!actif) return '<b>' + esc(valeurs[actuel] || actuel || '') + '</b>';
+    return '<select id="' + id + '" data-ar-maj="' + id.replace('ar-', '') + '">' + Object.keys(valeurs).filter(function (k) { return !(id === 'ar-statut' && k === 'contrat_signe' && actuel !== k); }).map(function (k) {
+      return '<option value="' + k + '"' + (k === actuel ? ' selected' : '') + '>' + esc(valeurs[k]) + '</option>';
+    }).join('') + '</select>';
+  }
+
+  // Résumé : ce qui manque, la prochaine action, le suivi
+  function ongletResume(a, l) {
+    var P = points(a), pa = a.statut === 'annule' ? null : prochaineAction(a), ecr = ecrArt(), g = D.log[a.id] || {};
+    var ETAT = { ok: ['vert', 'Reçu'], manque: ['manque', 'Manque'], retard: ['rouge', 'En retard'], sans_objet: ['', 'Sans objet'] };
+    var action = carte('Prochaine action', pa
+      ? '<p class="ar-action' + (pa.etat === 'retard' ? ' retard' : '') + '"><b>' + esc(pa.action) + '</b><span>' + (pa.etat === 'retard' ? 'en retard, attendu avant le ' : 'avant le ') + '<span class="chiffre">' + esc(dateCourte(pa.ech)) + '</span></span></p>'
+      : '<p class="ar-action ok"><b>' + (a.statut === 'annule' ? 'Artiste annulé' : 'Tout est réuni') + '</b></p>');
+    var liste = carte('Ce qui manque', '<ul class="ar-points">' + P.map(function (p) {
+      var e = ETAT[p.etat];
+      return '<li><span class="ar-point-lib">' + esc(p.lib) + '</span><span class="tag ' + e[0] + '">' + e[1] + '</span>' +
+        '<small>avant le <span class="chiffre">' + esc(dateCourte(p.ech)) + '</span></small>' +
+        (ecr ? '<button type="button" class="btn sec petit" data-ar="sans-objet" data-k="' + p.k + '">' + (p.etat === 'sans_objet' ? 'Remettre' : 'Sans objet') + '</button>' : '') + '</li>';
+    }).join('') + '</ul>');
+    var suivi = carte('Suivi', '<div class="ar-suivi">' +
+      '<div class="champ"><label for="ar-statut">Statut</label>' + choix('ar-statut', STATUTS, a.statut, ecr) + '</div>' +
+      '<div class="champ"><label for="ar-contrat_etat">Contrat</label>' + choix('ar-contrat_etat', CONTRAT, a.contrat_etat || 'a_envoyer', ecr) + '</div>' +
+      '<div class="champ"><label for="ar-paiement_piece">Facture ou GUSO</label>' + choix('ar-paiement_piece', PIECE, a.paiement_piece || 'a_recevoir', ecr) + '</div></div>' +
+      '<p class="ar-note">Le rider, la bio et la photo se cochent seuls dès que le document est ajouté ; l\'hébergement et le transport, dès qu\'ils sont renseignés dans Planning et logistique.</p>');
+    var bref = carte('Logistique en bref', champs([
+      ['Arrivée', esc(A().arrivee(g))], ['Départ', esc(A().depart(g))],
+      ['Accompagnants', A().accompagnants(g)], ['Sur place', pointage(g)]
+    ]), '<a class="btn sec petit" href="' + esc(lien(a.slug, 'planning')) + '">Ouvrir le planning</a>');
+    return '<div class="ar-grille">' + action + suivi + '</div>' + liste + bref;
+  }
+  function pointage(g) {
+    return '<span class="ar-pointage">' + [['arrive_le', 'Arrivé'], ['balances_faites_le', 'Balances faites'], ['parti_le', 'Parti']].map(function (p) {
+      return '<span class="tag ' + (g[p[0]] ? 'vert' : '') + '">' + esc(p[1]) + (g[p[0]] ? ' à ' + esc(A().heureDe(g[p[0]])) : ' : pas encore') + '</span>';
+    }).join(' ') + '</span>';
+  }
+
+  // Planning et logistique : horaires (artistes.horaires) et logistique (artistes_logistique)
+  function ongletPlanning(a, l) {
+    var g = D.log[a.id] || {}, ecrLog = A().ecriture(), ecr = ecrArt();
+    var h;
+    if (vue.edition === 'horaires') {
+      var H = a.horaires || {}, bal = Array.isArray(H.bal) ? H.bal : [], set = Array.isArray(H.set) ? H.set : [];
+      var heure = function (id, lib, v) { return '<div class="champ"><label for="' + id + '">' + esc(lib) + '</label><input type="time" id="' + id + '" value="' + esc(hhmm(v)) + '"></div>'; };
+      h = carte('Horaires', '<form class="ar-form-h" id="ar-form-h" novalidate>' +
+        '<fieldset class="ca-bloc"><legend>Balances</legend><div class="ca-ligne"><div class="champ"><label for="fh-bal-j">Jour</label><select id="fh-bal-j">' +
+          [['sam', 'Samedi 17 (créneau 8 h à 11 h)'], ['ven', 'Vendredi 16'], ['line', 'Line check (samedi)']].map(function (o) { return '<option value="' + o[0] + '"' + ((bal[0] || 'sam') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+          '</select></div>' + heure('fh-bal-d', 'Début', bal[1]) + heure('fh-bal-f', 'Fin', bal[2]) + '</div></fieldset>' +
+        '<fieldset class="ca-bloc"><legend>Passage (samedi 17)</legend><div class="ca-ligne">' + heure('fh-set-d', 'Début', set[0]) + heure('fh-set-f', 'Fin', set[1]) +
+          '<div class="champ"><label for="fh-set-t">Durée</label><input id="fh-set-t" maxlength="120" value="' + esc(set[2] || '') + '" placeholder="45 min"></div></div></fieldset>' +
+        '<div class="ca-ligne">' + heure('fh-check', 'Line check avant le passage (facultatif)', H.check) + '</div>' +
+        '<p class="ar-msg" id="fh-msg" role="alert"></p>' +
+        '<div class="ar-actions"><button type="button" class="btn sec" data-ar="annuler">Annuler</button><button type="button" class="btn lime" data-ar="enregistrer-horaires">Enregistrer</button></div></form>');
+    } else {
+      h = carte('Horaires', champs([
+        ['Balances', A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' + (A().horsCreneau(l) ? ' <span class="tag manque">hors 8 h à 11 h</span>' : '') : ''],
+        ['Passage', A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' + (l.passage_duree ? ' · ' + esc(l.passage_duree) : '') : ''],
+        ['Line check', l.line_check ? '<span class="chiffre">' + esc(A().hm(l.line_check)) + '</span>' : '<span class="ar-pale">Aucun</span>']
+      ]), ecr ? '<button type="button" class="btn sec petit" data-ar="modifier-horaires">Modifier</button>' : '');
+    }
+    var lg;
+    if (vue.edition === 'log') {
+      lg = carte('Logistique', A().formulaire(l, g) +
+        '<div class="ar-actions"><button type="button" class="btn sec" data-ar="annuler">Annuler</button><button type="button" class="btn lime" data-ar="enregistrer-log">Enregistrer</button></div>', '', 'ar-log');
+    } else {
+      var lignes = A().details(l, g).filter(function (x) { return x[0] !== 'Passage' && x[0] !== 'Balances'; })
+        .map(function (x) { return [x[0], x[1], /Notes|Hébergement|Besoins|Repas|Accompagnants/.test(x[0])]; });
+      lg = carte('Logistique', '<p class="ar-pointage">' + pointage(g) + '</p>' + champs(lignes),
+        ecrLog ? '<button type="button" class="btn sec petit" data-ar="modifier-log">Modifier</button>' : '', 'ar-log');
+    }
+    return h + lg + '<p class="ar-note">Ces informations nourrissent la vue Jour J et le mode chargé des artistes. Aucun montant ici : la base les refuse.</p>';
+  }
+
+  // Technique : rider, besoins plateau, lien vers l'onglet Technique
+  function ongletTechnique(a) {
+    var lignes = riderLignes(a), g = D.log[a.id] || {}, tech = peut('technique', 'lecture');
+    return carte('Rider', lignes.length ? champs(lignes.map(function (l) { return [l[0], esc(String(l[1] || '')), true]; })) : '<p class="ar-pale">Rider pas encore reçu.</p>',
+        tech ? '<a class="btn sec petit" href="#/technique/artistes/' + encodeURIComponent(a.slug) + '">Ouvrir dans Technique</a>' : '') +
+      carte('Besoins plateau', g.besoins_tech ? '<p class="ar-texte">' + esc(g.besoins_tech) + '</p>' : '<p class="ar-pale">Pas encore renseignés (Planning et logistique).</p>') +
+      listeDocs(a, ['rider'], 'Rider en PDF');
+  }
+
+  // Contrat et argent : seulement avec le droit budget (la base refuse les coûts aux autres)
+  function ongletArgent(a) {
     var dr = droitsBudget();
-    if (!dr.lecture) return '';
-    if (!D.coutsLisibles) return '<section class="ar-carte"><div class="ar-carte-tete"><h3>Budget</h3></div><p class="ar-pale">Budget illisible pour l\'instant.</p></section>';
-    var L = D.couts.filter(function (c) { return c.artiste_id === a.id; });
-    var total = L.reduce(function (t, c) { return t + (c.compte && c.montant_ht !== null ? Number(c.montant_ht) : 0); }, 0);
-    var ouverts = L.filter(function (c) { return c.compte && c.montant_ht === null; }).length;
-    var ligne = function (c) {
-      if (vue.edition === 'cout:' + c.id) return formCout(c);
-      return '<tr' + (c.compte ? '' : ' class="ar-non-compte"') + '><th scope="row">' + esc(c.libelle) + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + '</th>' +
-        '<td>' + esc(CAT_COUT[c.categorie] || c.categorie) + '</td><td class="num">' + euros(c.montant_ht) + (c.compte ? '' : '<small>non compté</small>') + '</td>' +
-        (dr.ecriture ? '<td class="ar-td-act"><button type="button" class="btn sec petit" data-ar="modifier-cout" data-c="' + esc(c.id) + '">Modifier</button></td>' : '') + '</tr>';
-    };
-    return '<section class="ar-carte ar-budget"><div class="ar-carte-tete"><h3>Budget</h3><span class="tag ar-conf">Confidentiel</span>' +
-      (dr.ecriture && vue.edition !== 'cout:nouveau' ? '<button type="button" class="btn sec petit" data-ar="ajouter-cout">Ajouter une ligne</button>' : '') + '</div>' +
-      '<div class="ar-table"><table><thead><tr><th>Poste</th><th>Catégorie</th><th class="num">Montant</th>' + (dr.ecriture ? '<th></th>' : '') + '</tr></thead><tbody>' +
-      (L.length ? L.map(ligne).join('') : '<tr><td colspan="4" class="ar-pale">Aucune ligne pour cet artiste.</td></tr>') +
-      (vue.edition === 'cout:nouveau' ? formCout({ id: '', artiste_id: a.id, categorie: 'cachet', libelle: '', montant_ht: null, compte: true, note: '' }) : '') +
-      '</tbody><tfoot><tr><th scope="row">Total compté</th><td></td><td class="num"><b class="chiffre">' + fmt(total) + ' €</b> HT' +
-        (ouverts ? '<small>' + ouverts + ' ' + (ouverts > 1 ? 'lignes' : 'ligne') + ' à chiffrer</small>' : '') + '</td>' + (dr.ecriture ? '<td></td>' : '') + '</tr></tfoot></table></div>' +
-      '<p class="ar-note">Même source que le BP 2027 et l\'outil Artistes (table des coûts des artistes). Frais communs et réserve : dans le budget global.</p></section>';
+    if (!dr.lecture) return '<div class="vide">Réservé aux personnes qui ont le droit sur le budget des artistes.</div>';
+    var suivi = carte('Contrat', champs([['Contrat', esc(CONTRAT[a.contrat_etat] || 'À envoyer')], ['Facture ou GUSO', esc(PIECE[a.paiement_piece] || 'À recevoir')]]) +
+      '<p class="ar-note">Se modifient dans le Résumé.</p>', '<span class="tag ar-conf">Confidentiel</span>');
+    var budget;
+    if (!D.coutsLisibles) budget = carte('Cachet et frais', '<p class="ar-pale">Budget illisible pour l\'instant.</p>');
+    else {
+      var C = D.couts.filter(function (c) { return c.artiste_id === a.id; });
+      var compte = C.filter(function (c) { return c.compte && c.montant_ht !== null; });
+      var engage = compte.reduce(function (t, c) { return t + Number(c.montant_ht); }, 0);
+      var paye = compte.filter(function (c) { return c.paye_le; }).reduce(function (t, c) { return t + Number(c.montant_ht); }, 0);
+      var ouverts = C.filter(function (c) { return c.compte && c.montant_ht === null; }).length;
+      var proch = C.filter(function (c) { return c.echeance && !c.paye_le; }).sort(function (x, y) { return x.echeance < y.echeance ? -1 : 1; })[0];
+      var ligne = function (c) {
+        if (vue.edition === 'cout:' + c.id) return formCout(c);
+        var retard = c.echeance && !c.paye_le && c.echeance < aujourdhui();
+        return '<tr' + (c.compte ? '' : ' class="ar-non-compte"') + '><th scope="row">' + esc(c.libelle) + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + '</th>' +
+          '<td>' + esc(CAT_COUT[c.categorie] || c.categorie) + '</td><td class="num">' + euros(c.montant_ht) + (c.compte ? '' : '<small>non compté</small>') + '</td>' +
+          '<td>' + (c.echeance ? '<span class="chiffre' + (retard ? ' ar-alerte' : '') + '">' + esc(dateCourte(c.echeance)) + '</span>' : '') + '</td>' +
+          '<td>' + (c.paye_le ? '<span class="tag vert">Payé le ' + esc(dateCourte(c.paye_le)) + '</span>' : '<span class="ar-pale">À payer</span>') + '</td>' +
+          (dr.ecriture ? '<td class="ar-td-act"><button type="button" class="btn sec petit" data-ar="modifier-cout" data-c="' + esc(c.id) + '">Modifier</button></td>' : '') + '</tr>';
+      };
+      budget = '<div class="ar-kpis trois">' + kpi('Engagé HT', fmt(engage) + '<small> €</small>', ouverts ? ouverts + (ouverts > 1 ? ' lignes' : ' ligne') + ' à chiffrer' : 'lignes comptées') +
+          kpi('Payé', fmt(paye) + '<small> €</small>', proch ? 'prochaine échéance le ' + dateCourte(proch.echeance) : 'aucune échéance ouverte') +
+          kpi('Reste à payer', fmt(engage - paye) + '<small> €</small>', '', proch && proch.echeance < aujourdhui()) + '</div>' +
+        carte('Cachet, charges et frais', '<div class="ar-table"><table><thead><tr><th>Poste</th><th>Catégorie</th><th class="num">Montant HT</th><th>Échéance</th><th>Paiement</th>' + (dr.ecriture ? '<th></th>' : '') + '</tr></thead><tbody>' +
+          (C.length ? C.map(ligne).join('') : '<tr><td colspan="6" class="ar-pale">Aucune ligne pour cet artiste.</td></tr>') +
+          (vue.edition === 'cout:nouveau' ? formCout({ id: '', artiste_id: a.id, categorie: 'cachet', libelle: '', montant_ht: null, compte: true, note: '' }) : '') +
+          '</tbody></table></div><p class="ar-note">Même table que le BP 2027 et le budget des artistes. Frais communs et réserve : dans le budget global.</p>',
+          '<span class="tag ar-conf">Confidentiel</span>' + (dr.ecriture && vue.edition !== 'cout:nouveau' ? '<button type="button" class="btn sec petit" data-ar="ajouter-cout">Ajouter une ligne</button>' : ''));
+    }
+    var notes = vue.notes[a.id];
+    var anciennes = carte('Notes de l\'ancien outil', notes === undefined ? '<button type="button" class="btn sec petit" data-ar="notes">Afficher les notes de suivi</button>'
+      : notes && notes.length ? '<ul class="ar-notes">' + notes.map(function (n) { return '<li>' + esc(String(n)) + '</li>'; }).join('') + '</ul>' : '<p class="ar-pale">Aucune note.</p>',
+      '<span class="tag ar-conf">Confidentiel</span>');
+    return suivi + budget + listeDocs(a, CONFIDENTIELS, 'Contrat, factures et devis') + anciennes;
   }
   function formCout(c) {
-    return '<tr class="ar-form-ligne"><td colspan="4"><form class="ar-form-cout" id="ar-form-cout" data-c="' + esc(c.id) + '" novalidate>' +
+    var date = function (id, lib, v) { return '<div class="champ"><label for="' + id + '">' + lib + '</label><input type="date" id="' + id + '" value="' + esc(v || '') + '"></div>'; };
+    return '<tr class="ar-form-ligne"><td colspan="6"><form class="ar-form-cout" id="ar-form-cout" data-c="' + esc(c.id) + '" novalidate>' +
       '<div class="champ"><label for="fc-libelle">Poste</label><input id="fc-libelle" maxlength="400" value="' + esc(c.libelle || '') + '" required></div>' +
       '<div class="champ"><label for="fc-cat">Catégorie</label><select id="fc-cat">' + Object.keys(CAT_COUT).map(function (k) { return '<option value="' + k + '"' + (k === c.categorie ? ' selected' : '') + '>' + esc(CAT_COUT[k]) + '</option>'; }).join('') + '</select></div>' +
       '<div class="champ"><label for="fc-montant">Montant HT (€)</label><input id="fc-montant" inputmode="decimal" value="' + (c.montant_ht === null || c.montant_ht === undefined ? '' : esc(String(c.montant_ht).replace('.', ','))) + '" placeholder="à chiffrer"></div>' +
+      date('fc-echeance', 'Échéance', c.echeance) + date('fc-paye', 'Payé le', c.paye_le) +
       '<label class="ar-case"><input type="checkbox" id="fc-compte"' + (c.compte ? ' checked' : '') + '> Compté dans le budget</label>' +
       '<div class="champ ar-large"><label for="fc-note">Note</label><input id="fc-note" maxlength="2000" value="' + esc(c.note || '') + '"></div>' +
       '<p class="ar-msg" id="fc-msg" role="alert"></p>' +
@@ -169,34 +350,32 @@
       '</form></td></tr>';
   }
 
-  // ---------------------------------------------------------------- Documents
-  function sectionDocuments(a) {
-    var L = D.docs.filter(function (d) { return d.artiste_id === a.id; });
-    var cats = categoriesPermises();
-    var ajout = vue.ajoutDoc ? '<form class="ar-form-doc" id="ar-form-doc" novalidate>' +
+  // Documents
+  function ongletDocuments(a) {
+    var visibles = Object.keys(CAT_DOC).filter(function (k) { return CONFIDENTIELS.indexOf(k) < 0 || droitsBudget().lecture; });
+    return listeDocs(a, visibles, 'Documents') + '<p class="ar-note">Contrat, factures et devis : réservés aux personnes qui ont le droit sur le budget des artistes. PDF, JPG ou PNG, 10 Mo au plus.</p>';
+  }
+  function peutDoc(cat) {
+    return CONFIDENTIELS.indexOf(cat) >= 0 ? peut('artistes_contrats', 'ecriture') : (peut('artistes', 'ecriture') || peut('artistes_contrats', 'ecriture'));
+  }
+  function listeDocs(a, cats, titre) {
+    var Ld = docsDe(a, cats), permises = cats.filter(peutDoc), cle = cats.join(',');
+    var ajout = vue.ajoutDoc === cle ? '<form class="ar-form-doc" id="ar-form-doc" novalidate>' +
         '<div class="champ"><label for="fd-fichier">Fichier (PDF, JPG, PNG, 10 Mo au plus)</label><input type="file" id="fd-fichier" accept="application/pdf,image/jpeg,image/png,image/heic,.heic"></div>' +
-        '<div class="champ"><label for="fd-cat">Catégorie</label><select id="fd-cat">' + cats.map(function (k) { return '<option value="' + k + '">' + esc(CAT_DOC[k]) + (CONFIDENTIELS.indexOf(k) >= 0 ? ' (confidentiel)' : '') + '</option>'; }).join('') + '</select></div>' +
+        '<div class="champ"><label for="fd-cat">Catégorie</label><select id="fd-cat">' + permises.map(function (k) { return '<option value="' + k + '">' + esc(CAT_DOC[k]) + (CONFIDENTIELS.indexOf(k) >= 0 ? ' (confidentiel)' : '') + '</option>'; }).join('') + '</select></div>' +
         '<div class="champ"><label for="fd-titre">Titre</label><input id="fd-titre" maxlength="200" placeholder="Titre du document"></div>' +
         '<div class="champ"><label for="fd-date">Date</label><input id="fd-date" type="date"></div>' +
         '<p class="ar-msg" id="fd-msg" role="alert"></p>' +
         '<div class="ar-actions"><button type="button" class="btn sec" data-ar="annuler">Annuler</button><button type="button" class="btn lime" data-ar="envoyer-doc">Envoyer</button></div></form>' : '';
-    return '<section class="ar-carte ar-docs"><div class="ar-carte-tete"><h3>Documents</h3>' +
-      (cats.length && !vue.ajoutDoc ? '<button type="button" class="btn sec petit" data-ar="ajouter-doc">Ajouter un document</button>' : '') + '</div>' + ajout +
-      (L.length ? '<ul class="ar-doc-liste">' + L.map(function (d) {
+    return carte(titre, ajout + (Ld.length ? '<ul class="ar-doc-liste">' + Ld.map(function (d) {
         var conf = CONFIDENTIELS.indexOf(d.categorie) >= 0;
         return '<li class="ar-doc' + (vue.apercu === d.id ? ' ouvert' : '') + '"><span class="tag ' + (conf ? 'ar-conf' : 'type') + '">' + esc(CAT_DOC[d.categorie] || d.categorie) + '</span>' +
           '<span class="ar-doc-titre">' + esc(d.titre) + (d.date_doc ? ' <small class="chiffre">' + esc(dateCourte(d.date_doc)) + '</small>' : '') + '</span>' +
           (d.chemin ? '<button type="button" class="btn sec petit" data-ar="apercu" data-d="' + esc(d.id) + '">' + (vue.apercu === d.id ? 'Fermer' : 'Aperçu') + '</button>' : '<span class="ar-pale">Fichier attendu</span>') +
           (peutDoc(d.categorie) ? '<button type="button" class="btn rouge petit" data-ar="supprimer-doc" data-d="' + esc(d.id) + '">Supprimer</button>' : '') + '</li>' +
           (vue.apercu === d.id ? '<li class="ar-apercu" id="ar-apercu"><div class="chargement">Chargement de l\'aperçu…</div></li>' : '');
-      }).join('') + '</ul>' : (vue.ajoutDoc ? '' : '<p class="ar-pale">Aucun document pour cet artiste.</p>')) +
-      '</section>';
-  }
-  function categoriesPermises() {
-    return Object.keys(CAT_DOC).filter(peutDoc);
-  }
-  function peutDoc(cat) {
-    return CONFIDENTIELS.indexOf(cat) >= 0 ? peut('artistes_contrats', 'ecriture') : (peut('artistes', 'ecriture') || peut('artistes_contrats', 'ecriture'));
+      }).join('') + '</ul>' : (vue.ajoutDoc === cle ? '' : '<p class="ar-pale">Aucun document.</p>')),
+      permises.length && vue.ajoutDoc !== cle ? '<button type="button" class="btn sec petit" data-ar="ajouter-doc" data-cats="' + esc(cle) + '">Ajouter</button>' : '', 'ar-docs');
   }
   async function afficherApercu() {
     var z = $('#ar-apercu'); if (!z) return;
@@ -213,21 +392,42 @@
     }
   }
 
-  // ---------------------------------------------------------------- Rider (lien vers Technique)
-  function sectionRider(a) {
-    var lignes = Array.isArray(a.fiche_tech) ? a.fiche_tech.filter(function (l) { return Array.isArray(l) && l[0]; }) : [];
-    var tech = peut('technique', 'lecture');
-    var lien = tech ? '#/technique/artistes/' + encodeURIComponent(a.slug) : '#/artistes/artistes/' + encodeURIComponent(a.slug);
-    return '<section class="ar-carte ar-rider"><div class="ar-carte-tete"><h3>Rider technique</h3>' +
-      '<a class="btn sec petit" href="' + lien + '">' + (tech ? 'Ouvrir dans Technique' : 'Ouvrir la fiche technique') + '</a>' +
-      '<a class="btn sec petit" href="#/artistes/artistes/' + encodeURIComponent(a.slug) + '">Feuille de route</a></div>' +
-      (lignes.length ? '<dl class="ar-champs">' + lignes.slice(0, 6).map(function (l) {
-        return '<div class="ar-champ large"><dt>' + esc(l[0]) + '</dt><dd>' + esc(String(l[1] || '')) + '</dd></div>';
-      }).join('') + '</dl>' + (lignes.length > 6 ? '<p class="ar-pale">Et ' + (lignes.length - 6) + ' autres lignes dans le rider.</p>' : '')
-        : '<p class="ar-pale">Rider pas encore reçu.</p>') + '</section>';
+  // Sous-menu de la barre latérale : tous les artistes, puis chacun (triés par passage)
+  function sousMenu() {
+    if (!window.QG || !window.QG.complementSous) return;
+    window.QG.complementSous('artistes', function (reste) {
+      if (!D.artistes.length || !peut('artistes', 'lecture')) return '';
+      var m = /^lineup(?:\/([^/]+))?/.exec(reste || ''), actif = m ? (m[1] || '') : null;
+      return '<a href="' + lien() + '"' + (actif === '' ? ' aria-current="page"' : '') + '><span>Tous les artistes</span></a>' +
+        '<div class="qg-sous-artistes">' + parPassage().filter(function (a) { return a.statut !== 'annule'; }).map(function (a) {
+          var l = L(a);
+          return '<a href="' + esc(lien(a.slug, 'resume')) + '"' + (actif === a.slug ? ' aria-current="page"' : '') + '><span>' + esc(a.nom) + '</span>' +
+            (l.passage_debut ? '<small class="chiffre">' + esc(A().hm(l.passage_debut)) + '</small>' : '') + '</a>';
+        }).join('') + '</div>';
+    });
   }
 
   // ================================================================== Actions
+  async function majArtiste(champs) {
+    var a = courant(); if (!a) return false;
+    var r = await api.client.from('artistes').update(champs).eq('id', a.id).select('id');
+    if (r.error || !r.data || !r.data.length) { toast(A().erreur(r.error || { code: '42501' })); rendre(); return false; }
+    Object.assign(a, champs); sousMenu(); rendre(); return true;
+  }
+  async function enregistrerHoraires(b) {
+    var a = courant(); if (!a) return;
+    var v = function (id) { return ($(id).value || '').trim(); }, msg = $('#fh-msg');
+    var H = Object.assign({}, a.horaires || {});
+    var bd = v('#fh-bal-d'), bf = v('#fh-bal-f'), sd = v('#fh-set-d'), sf = v('#fh-set-f'), st = v('#fh-set-t'), ck = v('#fh-check');
+    if (/€|\d\s*euros?\b/i.test(st)) { msg.textContent = 'Pas de montant ici : il va dans le budget des artistes.'; return; }
+    if ((bd && bf && bf <= bd) || (sd && sf && sf <= sd)) { msg.textContent = 'L\'heure de fin doit suivre l\'heure de début.'; return; }
+    if (bd) H.bal = [v('#fh-bal-j'), bd, bf || bd]; else delete H.bal;
+    if (sd) H.set = [sd, sf || sd, st]; else delete H.set;
+    if (ck) H.check = ck; else delete H.check;
+    b.disabled = true;
+    vue.edition = null;
+    if (await majArtiste({ horaires: H })) { await relireEtRendre(); toast('Horaires enregistrés'); }
+  }
   async function enregistrerLog(b) {
     var a = courant(), f = $('#lg-form'); if (!a || !f) return;
     b.disabled = true;
@@ -246,7 +446,7 @@
     var a = courant(), f = $('#ar-form-cout'); if (!a || !f) return;
     var msg = $('#fc-msg'), id = f.getAttribute('data-c');
     var ligne = { libelle: $('#fc-libelle').value.trim(), categorie: $('#fc-cat').value, montant_ht: nombre($('#fc-montant').value),
-      compte: $('#fc-compte').checked, note: $('#fc-note').value.trim() || null };
+      compte: $('#fc-compte').checked, note: $('#fc-note').value.trim() || null, echeance: $('#fc-echeance').value || null, paye_le: $('#fc-paye').value || null };
     if (!ligne.libelle) { msg.textContent = 'Indiquez le poste.'; return; }
     if (Number.isNaN(ligne.montant_ht)) { msg.textContent = 'Montant invalide.'; return; }
     b.disabled = true;
@@ -264,6 +464,13 @@
     var r = await api.client.from('artistes_couts').delete().eq('id', id).select('id');
     if (r.error || !r.data || !r.data.length) { toast(A().erreur(r.error || { code: '42501' })); b.disabled = false; return; }
     vue.edition = null; await relireEtRendre(); toast('Ligne supprimée');
+  }
+  async function lireNotes() {
+    var a = courant(); if (!a || !droitsBudget().lecture) return;
+    var r = await api.client.from('artistes').select('id,donnees').eq('id', a.id);
+    var d = (!r.error && r.data && r.data[0] && r.data[0].donnees) || {};
+    vue.notes[a.id] = Array.isArray(d.todo) ? d.todo : [];
+    rendre();
   }
   async function envoyerDoc(b) {
     var a = courant(); if (!a) return;
@@ -302,37 +509,52 @@
   }
 
   function clic(ev) {
-    var t = ev.target.closest('[data-ar], [data-ca="plus"], [data-ca="moins"]'); if (!t || !vue.ouverte) return;
-    if (t.hasAttribute('data-ca')) {
-      var p = document.querySelector('#lg-form [data-lg="accompagnants"]');
-      if (p) p.value = Math.min(50, Math.max(0, (parseInt(p.value, 10) || 0) + (t.getAttribute('data-ca') === 'plus' ? 1 : -1)));
+    if (!vue.ouverte) return;
+    var t = ev.target.closest('[data-ar]');
+    if (!t) {
+      var tr = ev.target.closest('[data-ar-lien]');
+      if (tr && !ev.target.closest('a')) location.hash = tr.getAttribute('data-ar-lien');
       return;
     }
-    var a = t.getAttribute('data-ar');
-    if (a === 'choisir') {
-      vue.sel = t.getAttribute('data-id'); vue.edition = null; vue.ajoutDoc = false; vue.apercu = null;
-      var x = courant(); if (x) history.replaceState(null, '', '#/artistes/fiche/' + x.slug);
-      rendre();
-      if (matchMedia('(max-width: 760px)').matches) { var f = $('#ar-fiche'); if (f) f.scrollIntoView({ block: 'start' }); }
-    }
-    else if (a === 'modifier-log') { vue.edition = 'log'; rendre(); }
+    var a = t.getAttribute('data-ar'), x = courant();
+    if (a === 'modifier-log' || a === 'modifier-horaires') { vue.edition = a.replace('modifier-', ''); rendre(); }
     else if (a === 'annuler') { vue.edition = null; vue.ajoutDoc = false; if (vue.enAttente) relireEtRendre(); else rendre(); }
     else if (a === 'enregistrer-log') enregistrerLog(t);
+    else if (a === 'enregistrer-horaires') enregistrerHoraires(t);
+    else if (a === 'sans-objet' && x) {
+      var k = t.getAttribute('data-k'), so = (x.sans_objet || []).slice(), i = so.indexOf(k);
+      if (i >= 0) so.splice(i, 1); else so.push(k);
+      t.disabled = true; majArtiste({ sans_objet: so });
+    }
     else if (a === 'ajouter-cout') { vue.edition = 'cout:nouveau'; rendre(); }
     else if (a === 'modifier-cout') { vue.edition = 'cout:' + t.getAttribute('data-c'); rendre(); }
     else if (a === 'enregistrer-cout') enregistrerCout(t);
     else if (a === 'supprimer-cout') supprimerCout(t.getAttribute('data-c'), t);
-    else if (a === 'ajouter-doc') { vue.ajoutDoc = true; rendre(); }
+    else if (a === 'notes') { t.disabled = true; lireNotes(); }
+    else if (a === 'ajouter-doc') { vue.ajoutDoc = t.getAttribute('data-cats'); rendre(); }
     else if (a === 'envoyer-doc') envoyerDoc(t);
     else if (a === 'supprimer-doc') supprimerDoc(t.getAttribute('data-d'), t);
     else if (a === 'apercu') { var id = t.getAttribute('data-d'); vue.apercu = vue.apercu === id ? null : id; rendre(); }
   }
+  function changement(ev) {
+    var t = ev.target; if (!vue.ouverte || !t.hasAttribute('data-ar-maj')) return;
+    var champ = t.getAttribute('data-ar-maj'), o = {}; o[champ] = t.value;
+    t.disabled = true;
+    majArtiste(o).then(function (ok) { if (ok) toast('Enregistré'); });
+  }
+  window.addEventListener('hashchange', function () {
+    if (!vue.ouverte || location.hash.indexOf('#/artistes/lineup') !== 0) return;
+    var avant = vue.slug + '/' + vue.onglet; depuisHash();
+    if (avant !== vue.slug + '/' + vue.onglet) { vue.edition = null; vue.ajoutDoc = false; vue.apercu = null; window.scrollTo(0, 0); }
+    rendre();
+  });
 
   // ================================================================== Interface avec outils.js
   async function ouvrir(conteneur) {
-    vue.ouverte = true; vue.edition = null; vue.ajoutDoc = false; vue.apercu = null;
+    vue.ouverte = true; vue.edition = null; vue.ajoutDoc = false; vue.apercu = null; vue.notes = {};
     conteneur.innerHTML = '<div class="ar" id="ar-vue"><div class="chargement">Chargement…</div></div>';
     $('#ar-vue').addEventListener('click', clic);
+    $('#ar-vue').addEventListener('change', changement);
     try { await lire(); } catch (e) {
       if (vue.ouverte && $('#ar-vue')) $('#ar-vue').innerHTML = '<div class="vide">Lecture impossible pour l\'instant. Vérifiez votre connexion.</div>';
       return;
@@ -341,8 +563,96 @@
     rendre(); ecouter();
   }
   function quitter() {
-    vue.ouverte = false;
+    vue.ouverte = false; vue.notes = {};
     vue.desabonner.forEach(function (f) { f(); }); vue.desabonner = [];
   }
   window.QG_ARTISTES = { ouvrir: ouvrir, quitter: quitter, visible: function () { return !!api && !!window.FLORE_ART && peut('artistes', 'lecture'); } };
+
+  // ================================================================== Jour J : timeline et feuille de route (sans aucun montant)
+  var J = { ouverte: false, filtre: '', d: null, desabonner: [] };
+  var TYPES = { arrivee: 'Arrivée', balances: 'Balances', line: 'Line check', passage: 'Passage', depart: 'Départ', repere: '' };
+  function evenements(d) {
+    var F = A(), E = [];
+    d.artistes.forEach(function (a) {
+      if (J.filtre && a.slug !== J.filtre) return;
+      var g = d.log[a.id] || {};
+      if (g.arrivee_heure) E.push({ date: g.arrivee_date || F.JOUR_J, h: hhmm(g.arrivee_heure), type: 'arrivee', a: a, info: [g.arrivee_moyen, g.arrivee_lieu].filter(Boolean).join(' · '), jourAConfirmer: !g.arrivee_date, fait: g.arrive_le });
+      if (a.balance_debut) E.push({ date: F.JOURS[a.balance_jour] || F.JOUR_J, h: hhmm(a.balance_debut), fin: hhmm(a.balance_fin), type: a.balance_jour === 'line_check' ? 'line' : 'balances', a: a, hors: F.horsCreneau(a), fait: g.balances_faites_le });
+      if (a.line_check) E.push({ date: F.JOUR_J, h: hhmm(a.line_check), type: 'line', a: a });
+      if (a.passage_debut) E.push({ date: F.JOUR_J, h: hhmm(a.passage_debut), fin: hhmm(a.passage_fin), type: 'passage', a: a, info: a.passage_duree || '' });
+      if (g.depart_heure) E.push({ date: g.depart_date || F.JOUR_J, h: hhmm(g.depart_heure), type: 'depart', a: a, info: [g.depart_moyen, g.depart_lieu].filter(Boolean).join(' · '), jourAConfirmer: !g.depart_date, fait: g.parti_le });
+    });
+    if (!J.filtre || E.some(function (e) { return e.type === 'balances' && e.date === F.JOUR_J; })) {
+      E.push({ date: F.JOUR_J, h: '08:00', type: 'repere', texte: 'Ouverture du créneau des balances (8 h à 11 h)' });
+      E.push({ date: F.JOUR_J, h: '11:00', type: 'repere', texte: 'Fin du créneau des balances' });
+    }
+    return E.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.h < y.h ? -1 : x.h > y.h ? 1 : (x.type === 'repere' ? -1 : 1); });
+  }
+  function jourLong(d) { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+  function rendreJ() {
+    var z = $('#jj-vue'); if (!z || !J.ouverte || !J.d) return;
+    var F = A(), d = J.d, E = evenements(d), jours = [];
+    E.forEach(function (e) { if (jours.indexOf(e.date) < 0) jours.push(e.date); });
+    var sel = d.artistes.find(function (a) { return a.slug === J.filtre; });
+    var mode = window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible();
+    var tri = d.artistes.slice().sort(function (a, b) { var x = hhmm(a.passage_debut) || '99', y = hhmm(b.passage_debut) || '99'; return x < y ? -1 : x > y ? 1 : 0; });
+    z.innerHTML = '<div class="titre-vue ar-titre jj-ecran"><h1>Jour J</h1><p>Timeline générée depuis les horaires des artistes</p><div class="ar-titre-act">' +
+        '<div class="champ jj-filtre"><label for="jj-filtre" class="sr">Artiste</label><select id="jj-filtre"><option value="">Tous les artistes</option>' +
+          tri.map(function (a) { return '<option value="' + esc(a.slug) + '"' + (a.slug === J.filtre ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') + '</select></div>' +
+        '<button type="button" class="btn sec" data-jj="imprimer">Imprimer la feuille de route</button>' +
+        (mode ? '<a class="btn lime" href="#/artistes/logistique">Mode chargé des artistes</a>' : '') + '</div></div>' +
+      '<div class="jj-imprime"><h1>FLORE Festival 2027 · Feuille de route' + (sel ? ' · ' + esc(sel.nom) : ' artistes') + '</h1>' +
+        '<p>Ainterexpo, Bourg-en-Bresse · samedi 17 avril 2027 · imprimé le ' + esc(new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })) + '</p></div>' +
+      (!E.filter(function (e) { return e.type !== 'repere'; }).length ? '<div class="vide">Aucun horaire renseigné pour le moment.</div>' :
+      jours.map(function (j) {
+        return '<section class="jj-jour"><h2>' + esc(jourLong(j)) + '</h2><ol class="jj-liste">' + E.filter(function (e) { return e.date === j; }).map(function (e) {
+          if (e.type === 'repere') return '<li class="jj-repere"><span class="jj-h chiffre">' + esc(F.hm(e.h)) + '</span><span>' + esc(e.texte) + '</span></li>';
+          var creneau = j === F.JOUR_J && e.type === 'balances' && !e.hors;
+          return '<li class="jj-ev t-' + e.type + (creneau ? ' creneau' : '') + (e.fait ? ' fait' : '') + '">' +
+            '<span class="jj-h chiffre">' + esc(F.hm(e.h)) + (e.fin && e.fin !== e.h ? '<small>à ' + esc(F.hm(e.fin)) + '</small>' : '') + '</span>' +
+            '<span class="jj-type">' + esc(TYPES[e.type]) + '</span>' +
+            '<span class="jj-quoi"><b>' + esc(e.a.nom) + '</b>' + (e.info ? '<small>' + esc(e.info) + '</small>' : '') + '</span>' +
+            '<span class="jj-etat">' + (e.hors ? '<span class="tag manque">hors 8 h à 11 h</span>' : '') + (e.jourAConfirmer ? '<span class="tag">jour à confirmer</span>' : '') +
+              (e.fait ? '<span class="tag vert">Fait à ' + esc(F.heureDe(e.fait)) + '</span>' : '') + '</span></li>';
+        }).join('') + '</ol></section>';
+      }).join('')) +
+      recapitulatif(d) +
+      '<p class="ar-note jj-ecran">Rien à saisir ici : la timeline se met à jour quand les horaires (fiche artiste) ou la logistique changent. Aucun montant n\'apparaît.</p>';
+  }
+  function recapitulatif(d) {
+    var F = A(), L2 = d.artistes.filter(function (a) { return !J.filtre || a.slug === J.filtre; });
+    if (!L2.length) return '';
+    return '<section class="jj-recap"><h2>Par artiste</h2><div class="ar-table"><table><thead><tr><th>Artiste</th><th>Loge</th><th>Contact sur place</th><th>Accompagnants</th><th>Repas et régimes</th><th>Hébergement</th></tr></thead><tbody>' +
+      L2.map(function (a) {
+        var g = d.log[a.id] || {};
+        return '<tr><th scope="row">' + esc(a.nom) + '</th><td>' + esc(g.loge || '') + '</td>' +
+          '<td>' + esc(g.contact_nom || '') + (g.contact_tel ? '<small class="chiffre">' + esc(g.contact_tel) + '</small>' : '') + '</td>' +
+          '<td>' + (F.accompagnants(g) || '') + '</td>' +
+          '<td>' + esc([g.repas, g.regimes].filter(Boolean).join(' · ')) + (g.allergies ? '<small class="ar-alerte">Allergies : ' + esc(g.allergies) + '</small>' : '') + '</td>' +
+          '<td>' + esc(g.hebergement || '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>';
+  }
+  async function lireJ() { J.d = await A().lire(); rendreJ(); }
+  async function ouvrirJ(conteneur) {
+    J.ouverte = true; document.body.classList.add('qg-jour-j');
+    conteneur.innerHTML = '<div class="jj" id="jj-vue"><div class="chargement">Chargement…</div></div>';
+    var z = $('#jj-vue');
+    z.addEventListener('change', function (ev) { if (ev.target.id === 'jj-filtre') { J.filtre = ev.target.value; rendreJ(); } });
+    z.addEventListener('click', function (ev) { if (ev.target.closest('[data-jj="imprimer"]')) window.print(); });
+    try { await lireJ(); } catch (e) {
+      if (J.ouverte && $('#jj-vue')) $('#jj-vue').innerHTML = '<div class="vide">Lecture impossible pour l\'instant. Vérifiez votre connexion.</div>';
+      return;
+    }
+    var c = api.client, m = null;
+    ['artistes', 'artistes_logistique'].forEach(function (t) {
+      var ch = c.channel('qg-jourj-' + t + '-' + Math.random().toString(36).slice(2))
+        .on('postgres_changes', { event: '*', schema: 'public', table: t }, function () { clearTimeout(m); m = setTimeout(function () { lireJ().catch(function () {}); }, 500); }).subscribe();
+      J.desabonner.push(function () { try { c.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
+    });
+  }
+  function quitterJ() {
+    J.ouverte = false; document.body.classList.remove('qg-jour-j');
+    J.desabonner.forEach(function (f) { f(); }); J.desabonner = [];
+  }
+  window.QG_ARTISTES_JOURJ = { ouvrir: ouvrirJ, quitter: quitterJ, visible: function () { return !!api && !!window.FLORE_ART && A().lecture(); } };
 })();

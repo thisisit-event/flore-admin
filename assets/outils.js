@@ -15,7 +15,8 @@
 
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
-    'artistes@technique': { titre: 'Rider technique global', ordre: 1 },
+    // L'ancien outil Artistes reste ouvert dans Technique (garde : rider global, ordre de passage, rider de chaque artiste, sans budget)
+    'artistes@technique': { titre: 'Rider technique global', ordre: 1, garde: true },
     'scene@technique': { ordre: 2 },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.' },
     'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
@@ -23,11 +24,13 @@
     'schar@archives': { titre: 'Schär partenariat (ancien document de travail)', archive: 'Ancien document de travail Schär, remplacé par la fiche Schär de l\'onglet Partenaires (contrat, échéances, activation, livrables, documents). Gardé en lecture pour mémoire.',
       lien: { href: '#/partenaires/fiches/schar/synthese', texte: 'Ouvrir la fiche Schär' } },
     'livrables@archives': { titre: 'Livrables partenaires (ancien outil)', archive: 'Ancien outil des livrables, remplacé par l\'onglet Livrables de chaque fiche partenaire (mêmes données, table des livrables). Gardé en lecture pour mémoire.',
-      lien: { href: '#/partenaires/fiches', texte: 'Ouvrir les partenaires' } }
+      lien: { href: '#/partenaires/fiches', texte: 'Ouvrir les partenaires' } },
+    'artistes@archives': { titre: 'Artistes Flore 2027 (ancien outil)', archive: 'Ancien outil des artistes (feuilles de route, budget), remplacé par l\'onglet Artistes : line-up, fiche de chaque artiste, Jour J et mode chargé des artistes (mêmes artistes, tables communes). Gardé en lecture pour mémoire.',
+      lien: { href: '#/artistes/lineup', texte: 'Ouvrir le line-up' } }
   };
   // Outils remplacés : rangés dans l'onglet « Archives » (groupe replié en bas du menu) au lieu de leur onglet d'origine.
   // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
-  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables'];
+  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
@@ -41,8 +44,10 @@
       visible: function () { return !!(window.QG_ACCUEIL && window.QG_ACCUEIL.visible()); } },
     { id: 'notes-de-frais', titre: 'Notes de frais', onglet: 'compta', ordre: 2, natif: 'QG_NDF',
       visible: function () { return !!(window.QG_NDF && window.QG_NDF.visible()); } },
-    { id: 'fiche', titre: 'Fiches artistes', onglet: 'artistes', ordre: -1, natif: 'QG_ARTISTES',
+    { id: 'lineup', titre: 'Line-up', onglet: 'artistes', ordre: -1, natif: 'QG_ARTISTES',
       visible: function () { return !!(window.QG_ARTISTES && window.QG_ARTISTES.visible()); } },
+    { id: 'jour-j', titre: 'Jour J', onglet: 'artistes', ordre: 50, natif: 'QG_ARTISTES_JOURJ',
+      visible: function () { return !!(window.QG_ARTISTES_JOURJ && window.QG_ARTISTES_JOURJ.visible()); } },
     { id: 'logistique', titre: 'Mode chargé des artistes', onglet: 'artistes', ordre: 90, natif: 'QG_ARTISTES_LOGISTIQUE',
       visible: function () { return !!(window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible()); } }
   ];
@@ -67,7 +72,7 @@
   function ordre(o, onglet) { var r = regle(o, onglet); return r.ordre != null ? r.ordre : o.ordre; }
   function dansOnglet(o, onglet) {
     if (!o.page) return false;
-    if (ARCHIVES.indexOf(o.id) >= 0) return onglet === 'archives' && peut(o.rubrique, 'lecture', o.cible);
+    if (ARCHIVES.indexOf(o.id) >= 0 && !regle(o, onglet).garde) return onglet === 'archives' && peut(o.rubrique, 'lecture', o.cible);
     if (onglet === 'archives') return false;
     if (o.onglet === onglet && peut(o.rubrique, 'lecture', o.cible)) return true;
     return (o.aussi || []).indexOf(onglet) >= 0 && peut(onglet, 'lecture', null);
@@ -200,8 +205,6 @@
       '<div class="qg-outil-actions">' +
       (onglet === 'invitations' && pour('invitations').some(function (x) { return x.id === 'accueil'; })
         ? '<a class="btn lime petit" href="#/invitations/accueil">Mode accueil</a>' : '') +
-      (onglet === 'artistes' && pour('artistes').some(function (x) { return x.id === 'logistique'; })
-        ? '<a class="btn lime petit" href="#/artistes/logistique">Mode chargé des artistes</a>' : '') +
       (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au Dashboard</a>' : '') +
       '<button type="button" class="btn sec petit" data-o="plein" aria-pressed="false">Plein écran</button>' +
       (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +
@@ -304,7 +307,7 @@
       if (!outils.length) { fermer(); window.scrollTo(0, 0); return vide(onglet.titre); }
       var p = String(reste || '').split('/');
       // Ancienne adresse d'un outil archivé (#/tableau/pilotage) : renvoi vers les Archives
-      if (onglet.id !== 'archives' && ARCHIVES.indexOf(p[0]) >= 0) { fermer(); location.replace('#/archives/' + reste); return; }
+      if (onglet.id !== 'archives' && ARCHIVES.indexOf(p[0]) >= 0 && !regle({ id: p[0] }, onglet.id).garde) { fermer(); location.replace('#/archives/' + reste); return; }
       var o = outils.find(function (x) { return x.id === p[0]; });
       if (!o) { fermer(); location.replace('#/' + onglet.id + '/' + outils[0].id); return; }
       var seul = p[1] === 'seul';
