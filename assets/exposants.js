@@ -122,7 +122,7 @@ window.QG_EXPOSANTS = (function () {
   async function charger() {
     var r = await Promise.all([
       q(db.from('exposants').select('*')),
-      q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition').order('ordre')),
+      q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition,ingredients').order('ordre')),
       q(db.from('documents').select('*').order('cree_le')),
       q(db.from('exposant_options').select('*')),
       q(db.from('options_catalogue').select('*').order('ordre')),
@@ -747,6 +747,8 @@ window.QG_EXPOSANTS = (function () {
       (e.opts.length ? dl(e.opts.map(function (o) { var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {}; return [c.libelle || o.option_code, o.quantite + ' × ' + (sansPrix(o) ? 'prix à confirmer' : eur(prixOption(o)) + ' HT' + (o.prix_ht_fige !== null && o.prix_ht_fige !== undefined ? ' (figé)' : ''))]; })) : '') +
       reponses('stand') + '</section>';
 
+    var NOMS_ALLERGENES = { gluten: 'Gluten', crustaces: 'Crustacés', oeufs: 'Œufs', poissons: 'Poissons', arachides: 'Arachides', soja: 'Soja', lait: 'Lait',
+      fruits_a_coque: 'Fruits à coque', celeri: 'Céleri', moutarde: 'Moutarde', sesame: 'Sésame', sulfites: 'Sulfites', lupin: 'Lupin', mollusques: 'Mollusques' };
     var produits = '<section class="bloc" id="bloc-produits">' + tete('produits') +
       dl([['Atelier partagé', x.atelier_partage === null || x.atelier_partage === undefined ? '' : x.atelier_partage ? 'Oui' : 'Non'],
         ['Analyse ou certification', x.analyse_ou_certification ? 'Oui' : ''],
@@ -754,7 +756,15 @@ window.QG_EXPOSANTS = (function () {
       (e.prods.length ? '<div class="prod">' + e.prods.map(function (p) {
         return '<div><b>' + esc(p.nom) + '</b>' + (p.sans_gluten ? '<span class="tag vert">Sans gluten</span>' : '<span class="tag rouge">Gluten</span>') + (p.sans_lactose ? '<span class="tag vert">Sans lactose</span>' : '<span class="tag manque">Lactose</span>') +
           (p.vegan ? '<span class="tag">Vegan</span>' : '') + (p.frais ? '<span class="tag">Froid</span>' : '') + (p.source ? '<span class="tag type">' + esc(SOURCES[p.source]) + '</span>' : '') +
-          ((p.allergenes || []).length ? '<span class="doux">Allergènes : ' + esc(p.allergenes.join(', ').replace(/_/g, ' ')) + '</span>' : '') + '</div>';
+          ((p.allergenes || []).length ? '<span class="doux">Allergènes : ' + esc(p.allergenes.map(function (c) { return NOMS_ALLERGENES[c] || c; }).join(', ')) + '</span>' : '') +
+          (p.composition ? '<span class="prod-compo">' + esc(p.composition) + '</span>' : '') +
+          ((p.ingredients || []).length ? '<span class="prod-ingr">' + p.ingredients.map(function (g) {
+            var d = g.etiquette ? e.docs.find(function (z) { return z.chemin === g.etiquette; }) : null;
+            return '<span class="ingr-qg">' + (g.etiquette
+              ? '<button type="button" class="vg" data-voir="' + esc(g.etiquette) + '" data-vignette="' + esc(g.etiquette) + '" data-format="' + esc((d && d.format) || 'image/jpeg') + '" aria-label="Voir l\'étiquette : ' + esc(g.nom) + '"></button>'
+              : '<span class="vg vide" title="Pas de photo d\'étiquette">?</span>') +
+              '<span>' + esc(g.nom) + (g.marque ? ' <small class="doux">' + esc(g.marque) + '</small>' : '') + '</span></span>';
+          }).join('') + '<small class="doux">' + p.ingredients.filter(function (g) { return g.etiquette; }).length + ' étiquette(s) sur ' + p.ingredients.length + '</small></span>' : '') + '</div>';
       }).join('') + '</div>' : '<p class="histo">Aucun produit déclaré.</p>') + reponses('produits') + '</section>';
 
     var code = x.code_promo || '';

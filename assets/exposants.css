@@ -326,3 +326,10 @@ p.ech-form { margin: 0; }
 @media (max-width: 760px) {
   .expo-filtres input[type="search"] { flex: none; width: 100%; }
 }
+
+/* Produits : composition et ingrédients avec la photo de leur étiquette */
+.prod-compo { flex-basis: 100%; color: var(--doux); font-size: 13px; }
+.prod-ingr { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.ingr-qg { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ingr-qg .vg { width: 34px; height: 34px; border-radius: 3px; border: 1px solid var(--trait); background: var(--zone) center / cover no-repeat; cursor: zoom-in; padding: 0; flex: none; }
+.ingr-qg .vg.vide { display: inline-flex; align-items: center; justify-content: center; border-style: dashed; color: var(--doux); cursor: default; font-weight: 600; }
