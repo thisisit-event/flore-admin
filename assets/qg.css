@@ -108,3 +108,30 @@ body.qg-seul .qg-outil { height: 100vh; height: 100dvh; }
   .filtres .case-cocher { font-size: var(--t3); }
   .filtres .btn { justify-content: center; }
 }
+
+/* Partenaires : documents en aperçu (liste à gauche, document à droite) */
+.part-docs { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; align-items: start; }
+.part-liste { display: flex; flex-direction: column; gap: 6px; }
+.part-doc { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); color: var(--texte); text-decoration: none; }
+.part-doc:hover { border-color: var(--trait-fort); }
+.part-doc.actif { border-color: var(--marine); box-shadow: inset 2px 0 0 var(--marine); }
+.part-doc small { font-size: var(--t3); }
+.part-apercu { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); overflow: hidden; }
+.part-barre { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--trait); flex-wrap: wrap; }
+.part-actions { display: flex; gap: 6px; }
+.part-cadre { width: 100%; height: calc(100vh - 230px); min-height: 520px; border: 0; display: block; background: #fff; }
+#part-versions { border-bottom: 1px solid var(--trait); max-height: 220px; overflow: auto; }
+#part-versions .tb { border: 0; border-radius: 0; }
+@media (max-width: 760px) {
+  .part-docs { grid-template-columns: 1fr; }
+  .part-cadre { height: 70vh; min-height: 0; }
+}
+.part-formule { display: block; font-size: var(--t3); }
+.part-liv td { white-space: normal; vertical-align: top; }
+.part-liv td:first-child { width: 28px; }
+@media (max-width: 760px) { .part-liv .part-quand { display: none; } }
+.part-table tr.cl { cursor: pointer; }
+.part-table tr.cl:hover td { background: var(--zone); }
+.part-nom { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.part-pt { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+@media (max-width: 760px) { .part-table .pt-cache { display: none; } .part-table td { white-space: normal; } }
