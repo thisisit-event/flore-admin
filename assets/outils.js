@@ -25,11 +25,13 @@
     'livrables@archives': { titre: 'Livrables partenaires (ancien outil)', archive: 'Ancien outil des livrables, remplacé par l\'onglet Livrables de chaque fiche partenaire (mêmes données, table des livrables). Gardé en lecture pour mémoire.',
       lien: { href: '#/partenaires/fiches', texte: 'Ouvrir les partenaires' } },
     'artistes@archives': { titre: 'Artistes Flore 2027 (ancien outil)', archive: 'Ancien outil des artistes (feuilles de route, budget), remplacé par l\'onglet Artistes : line-up, fiche de chaque artiste, Jour J et mode chargé des artistes (mêmes artistes, tables communes). Gardé en lecture pour mémoire.',
-      lien: { href: '#/artistes/lineup', texte: 'Ouvrir le line-up' } }
+      lien: { href: '#/artistes/lineup', texte: 'Ouvrir le line-up' } },
+    'invitations@archives': { titre: 'Invitations et accréditations (ancien outil)', archive: 'Ancien outil des invitations, remplacé par Invitations (grand public, partenaire avec quota, média) et Accréditations (zones d\'accès). Mêmes invitations, table commune. Gardé en lecture pour mémoire.',
+      lien: { href: '#/invitations/liste', texte: 'Ouvrir les invitations' } }
   };
   // Outils remplacés : rangés dans l'onglet « Archives » (groupe replié en bas du menu) au lieu de leur onglet d'origine.
   // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
-  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes'];
+  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes', 'invitations'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
@@ -39,6 +41,10 @@
       visible: function () { return !!(window.QG_TABLEAU && window.QG_TABLEAU.visible()); } },
     { id: 'fiches', titre: 'Fiches partenaires', onglet: 'partenaires', ordre: -1, natif: 'QG_PARTENAIRES',
       visible: function () { return !!(window.QG_PARTENAIRES && window.QG_PARTENAIRES.visible()); } },
+    { id: 'liste', titre: 'Invitations', onglet: 'invitations', ordre: -2, natif: 'QG_INVITATIONS',
+      visible: function () { return !!(window.QG_INVITATIONS && window.QG_INVITATIONS.visible()); } },
+    { id: 'accreditations', titre: 'Accréditations', onglet: 'invitations', ordre: -1, natif: 'QG_ACCREDITATIONS',
+      visible: function () { return !!(window.QG_ACCREDITATIONS && window.QG_ACCREDITATIONS.visible()); } },
     { id: 'accueil', titre: 'Mode accueil', onglet: 'invitations', ordre: 90, natif: 'QG_ACCUEIL',
       visible: function () { return !!(window.QG_ACCUEIL && window.QG_ACCUEIL.visible()); } },
     { id: 'notes-de-frais', titre: 'Notes de frais', onglet: 'compta', ordre: 2, natif: 'QG_NDF',

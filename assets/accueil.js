@@ -1,17 +1,15 @@
-// FLORE 2027 · Dashboard · Invitations, mode accueil (tablette tenue à l'accueil le jour J)
-// Lit la même liste que l'outil Invitations : la table commune « invites » (nom, structure, type, places).
-// La présence et la catégorie (partenaire, proche…) n'ont pas de colonne : elles sont rangées à côté, dans
-// outils_docs (outil « invitations », chemin « accueil », un document par invité : doc_id = id de l'invité),
-// écrites comme le fait la couche de compatibilité des outils (upsert sur outil, chemin, doc_id).
-// Les arrivées se comptent personne par personne : donnees = { arrives (0 à places), present_le (heure de la
-// première arrivée), arrivees (historique court [{ n, le }]), categorie, par }. Un ancien document qui n'a que
-// present_le compte toutes ses places comme arrivées.
-// Aucune migration, aucune nouvelle table. La base décide des droits (rubrique invitations).
+// FLORE 2027 · Dashboard · Invitations, mode accueil (tablette ou téléphone tenu à l'accueil le jour J)
+// Une seule liste pour pointer : les invitations (table invites : grand public, partenaire, média) et les accréditations
+// (table accreditations : artiste, bénévole, équipe ou prestataire, exposant). Décision de Morgan du 10/12/2026.
+// Le pointage est rangé dans les tables (migration 20261211004000_invitations_accreditations de flore-exposants) :
+// invites.arrives (0 à places), present_le (première arrivée), arrivees (historique court [{ n, le }]) ;
+// accreditations.arrive_le. À chaque pointage, les zones autorisées s'affichent en grand, à la couleur de chaque zone
+// (table zones, dessinées dans ImplantCAD) : c'est le bracelet à remettre. La base décide des droits (rubrique invitations).
 (function () {
   'use strict';
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
-  var OUTIL = 'invitations', CHEMIN = 'accueil';
+  var ZONES_INVITATION = ['public'];   // une invitation donne accès aux espaces ouverts au public
   // Heure de clôture de l'accueil : après elle, « pas encore arrivés » devient « no-show ». Décision du 10/12/2026 : à la fermeture des portes, 22 h.
   var CLOTURE = '2027-04-17T22:00:00+02:00';
   // Historique des arrivées gardé court : au-delà, les deux plus anciennes sont fusionnées (le total ne change pas)
@@ -19,12 +17,15 @@
   // Au-delà de ce reste, le choix du nombre passe par un compteur plutôt que par un bouton par nombre
   var BOUTONS_MAX = 20;
 
-  // Catégories affichées (ordre des onglets). « invitation » : invitation sans catégorie choisie.
+  // Catégories affichées (ordre des onglets) : les trois invitations, puis les quatre accréditations
   var CATS = [
-    { id: 'partenaire', titre: 'Partenaire', onglet: 'Partenaires', toujours: true },
-    { id: 'proche', titre: 'Proche', onglet: 'Proches', toujours: true },
-    { id: 'media', titre: 'Média', onglet: 'Médias' },
-    { id: 'invitation', titre: 'Invitation', onglet: 'Invitations' }
+    { id: 'grand_public', titre: 'Grand public', onglet: 'Grand public', toujours: true, inv: true },
+    { id: 'partenaire', titre: 'Partenaire', onglet: 'Partenaires', toujours: true, inv: true },
+    { id: 'media', titre: 'Média', onglet: 'Médias', inv: true },
+    { id: 'artiste', titre: 'Artiste', onglet: 'Artistes' },
+    { id: 'benevole', titre: 'Bénévole', onglet: 'Bénévoles' },
+    { id: 'equipe', titre: 'Équipe', onglet: 'Équipe' },
+    { id: 'exposant', titre: 'Exposant', onglet: 'Exposants' }
   ];
   var CAT = {}; CATS.forEach(function (c) { CAT[c.id] = c; });
 
@@ -45,31 +46,27 @@
   function heure(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.getHours() + '\u00a0h\u00a0' + String(d.getMinutes()).padStart(2, '0'); }
   function fmt(n) { return new Intl.NumberFormat('fr-FR').format(n); }
   function accorde(n, un, plusieurs) { return n > 1 ? plusieurs : un; }
-  function doc(id) { return (S && S.docs[id]) || {}; }
-  // Personnes arrivées pour une invitation (0 à places). Ancien document sans « arrives » : present_le = tout le monde.
+  // Une ligne = une invitation (k « i », plusieurs places possibles) ou une accréditation (k « a », une personne)
+  function estAcc(i) { return i.k === 'a'; }
+  // Personnes arrivées (0 à places)
   function arrives(i) {
-    var d = doc(i.id), p = places(i);
-    if (typeof d.arrives === 'number' && isFinite(d.arrives)) return Math.max(0, Math.min(p, Math.floor(d.arrives)));
-    return d.present_le ? p : 0;
+    if (estAcc(i)) return i.arrive_le ? 1 : 0;
+    var n = Number(i.arrives);
+    return isFinite(n) ? Math.max(0, Math.min(places(i), Math.floor(n))) : 0;
   }
   function restants(i) { return places(i) - arrives(i); }
-  // Liste des arrivées { n, le }, reconstituée pour un ancien document (une seule arrivée à present_le)
+  // Liste des arrivées { n, le }
   function historique(i) {
-    var d = doc(i.id), h = Array.isArray(d.arrivees) ? d.arrivees.filter(function (a) { return a && a.n > 0 && a.le; }) : [];
-    if (!h.length && arrives(i) > 0) h = [{ n: arrives(i), le: d.present_le || null }];
+    if (estAcc(i)) return i.arrive_le ? [{ n: 1, le: i.arrive_le }] : [];
+    var h = Array.isArray(i.arrivees) ? i.arrivees.filter(function (a) { return a && a.n > 0 && a.le; }) : [];
+    if (!h.length && arrives(i) > 0) h = [{ n: arrives(i), le: i.present_le || null }];
     return h.map(function (a) { return { n: Math.floor(a.n), le: a.le }; });
   }
+  function zonesDe(i) { return estAcc(i) ? (i.zones || []) : ZONES_INVITATION; }
   function personnes(n) { return n + ' ' + accorde(n, 'personne', 'personnes'); }
-  function categorie(i) {
-    var c = doc(i.id).categorie;
-    if (c && CAT[c]) return c;
-    var t = norm(i.type);
-    if (/^accr/.test(t) || t === 'media') return 'media';
-    if (i.partenaire_id || t === 'partenaire') return 'partenaire';
-    if (t === 'proche') return 'proche';
-    return 'invitation';
-  }
+  function categorie(i) { return CAT[i.type] ? i.type : estAcc(i) ? 'equipe' : 'grand_public'; }
   function structure(i) {
+    if (estAcc(i)) return [i.structure, i.role].filter(Boolean).join(' · ');
     if (i.structure) return i.structure;
     var p = i.partenaire_id && S.partenaires[i.partenaire_id];
     return p ? p.nom : '';
@@ -100,16 +97,17 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('invites').select('id,nom,structure,type,places,confirme,partenaire_id,cree_le').order('nom'),
-      c.from('outils_docs').select('doc_id,donnees,version').eq('outil', OUTIL).eq('chemin', CHEMIN),
-      c.from('partenaires').select('id,nom')
+      c.from('invites').select('id,nom,structure,type,places,confirme,partenaire_id,arrives,arrivees,present_le,cree_le').order('nom'),
+      c.from('accreditations').select('id,type,nom,structure,role,zones,arrive_le').is('retiree_le', null).order('nom'),
+      c.rpc('invitations_partenaires'),
+      window.FLORE_ZONES ? window.FLORE_ZONES.lire().catch(function () { return []; }) : Promise.resolve([])
     ]);
     if (r[0].error) throw r[0].error;
-    var docs = {};
-    (r[1].data || []).forEach(function (d) { docs[d.doc_id] = d.donnees || {}; });
     var part = {};
     (r[2].error ? [] : r[2].data || []).forEach(function (p) { part[p.id] = p; });
-    return { invites: r[0].data || [], docs: docs, partenaires: part };
+    var L = (r[0].data || []).map(function (i) { return Object.assign({ k: 'i' }, i); })
+      .concat((r[1].error ? [] : r[1].data || []).map(function (a) { return Object.assign({ k: 'a', places: 1 }, a); }));
+    return { invites: L, partenaires: part };
   }
 
   async function actualiser() {
@@ -118,11 +116,10 @@
     try {
       var D = await lire();
       if (!S || n !== S.lecture) return;
+      // Les écritures encore en route gardent leur valeur locale
+      D.invites = D.invites.map(function (i) { return S.enCours[i.id] ? (trouver(i.id) || i) : i; });
       S.invites = D.invites;
       S.partenaires = D.partenaires;
-      // Les écritures encore en route gardent leur valeur locale
-      Object.keys(S.enCours).forEach(function (id) { D.docs[id] = S.docs[id]; });
-      S.docs = D.docs;
       S.charge = true; S.erreur = false;
       rendre();
     } catch (e) {
@@ -134,18 +131,20 @@
   function relire() { if (!S) return; clearTimeout(S.minuterie); S.minuterie = setTimeout(actualiser, 300); }
 
   // ------------------------------------------------------------------ Écriture
-  async function ecrireDoc(id, champs) {
-    var avant = S.docs[id];
-    var d = Object.assign({}, avant || {}, champs, { par: moi().email || null });
-    S.docs[id] = d;
+  // Pointage écrit dans la table de la ligne (invites ou accreditations), affiché tout de suite
+  async function ecrire(id, champs) {
+    var i = trouver(id); if (!i) return false;
+    var avant = {}; Object.keys(champs).forEach(function (k) { avant[k] = i[k]; });
+    Object.assign(i, champs);
     S.enCours[id] = (S.enCours[id] || 0) + 1;
     rendre();
     try {
-      var r = await api.client.from('outils_docs').upsert({ outil: OUTIL, chemin: CHEMIN, doc_id: id, donnees: d }, { onConflict: 'outil,chemin,doc_id' }).select('version');
+      var r = await api.client.from(estAcc(i) ? 'accreditations' : 'invites').update(champs).eq('id', id).select('id');
       if (r.error) throw r.error;
+      if (!r.data || !r.data.length) throw new Error('refus');
       return true;
     } catch (e) {
-      if (S) { if (avant) S.docs[id] = avant; else delete S.docs[id]; rendre(); }
+      if (S) { Object.assign(i, avant); rendre(); }
       toast('Enregistrement impossible pour l\'instant. Réessayez.');
       return false;
     } finally {
@@ -163,7 +162,20 @@
     var le = new Date().toISOString(), h = historique(i).concat({ n: n, le: le });
     while (h.length > HISTORIQUE_MAX) h.splice(0, 2, { n: h[0].n + h[1].n, le: h[0].le });
     S.juste = id; clearTimeout(S.minJuste); S.minJuste = setTimeout(function () { if (S) S.juste = null; }, 700);
-    ecrireDoc(id, { arrives: deja + n, present_le: doc(id).present_le || le, arrivees: h });
+    montrerDernier(i, n);
+    ecrire(id, estAcc(i) ? { arrive_le: le } : { arrives: deja + n, present_le: i.present_le || le, arrivees: h });
+  }
+
+  // Dernier pointage : le nom et les zones autorisées en grand, à la couleur de chaque zone (le bracelet à remettre)
+  function montrerDernier(i, n) {
+    var el = document.getElementById('acc-dernier'); if (!el) return;
+    var Zs = window.FLORE_ZONES;
+    el.innerHTML = '<span class="acc-dernier-qui"><b>' + esc(i.nom) + '</b><small>' + esc(CAT[categorie(i)].titre) +
+        (n > 1 ? ' · ' + personnes(n) : '') + ' · zones autorisées</small></span>' +
+      '<span class="acc-dernier-z">' + (Zs ? Zs.puces(zonesDe(i), 'plein') : esc(zonesDe(i).join(', '))) + '</span>';
+    el.hidden = false;
+    clearTimeout(S.minDernier);
+    S.minDernier = setTimeout(function () { if (S) el.hidden = true; }, 8000);
   }
 
   // Annule la dernière arrivée enregistrée (toute l'arrivée pour une invitation à une place)
@@ -173,35 +185,33 @@
     var p = places(i), deja = arrives(i), h = historique(i);
     if (!deja) return;
     var der = h.pop(), reste = h.length && der ? Math.max(0, deja - der.n) : 0;
-    var champs = reste ? { arrives: reste, present_le: h[0].le || doc(id).present_le, arrivees: h } : { arrives: 0, present_le: null, arrivees: [] };
-    ecrireDoc(id, champs).then(function (ok) {
+    var champs = estAcc(i) ? { arrive_le: null } : reste ? { arrives: reste, present_le: h[0].le || i.present_le, arrivees: h } : { arrives: 0, present_le: null, arrivees: [] };
+    var d = document.getElementById('acc-dernier'); if (d) d.hidden = true;
+    ecrire(id, champs).then(function (ok) {
       if (!ok) return;
       toast(reste ? 'Dernière arrivée annulée : ' + i.nom + ' (' + reste + ' sur ' + p + ' ' + accorde(reste, 'arrivé', 'arrivés') + ')' : 'Arrivée annulée : ' + i.nom);
     });
   }
 
+  // Grand public et média s'échangent ici ; une invitation partenaire se gère dans l'onglet Invitations (quota)
   async function changerCategorie(id, cat) {
     var i = trouver(id);
-    if (!i || !S.ecriture || !CAT[cat]) return;
-    var ok = await ecrireDoc(id, { categorie: cat });
-    // Média = accréditation dans l'outil Invitations : le type suit, pour que la personne reste dans la bonne colonne
-    var type = cat === 'media' ? 'Accréditation' : 'Invitation';
-    if (ok && /^accr/.test(norm(i.type)) !== (cat === 'media')) {
-      var r = await api.client.from('invites').update({ type: type }).eq('id', id).select('id');
-      if (!r.error && S) { i.type = type; rendre(); }
-    }
+    if (!i || estAcc(i) || !S.ecriture || ['grand_public', 'media'].indexOf(cat) < 0 || i.type === cat) return;
+    var ok = await ecrire(id, { type: cat });
+    if (ok) toast(i.nom + ' : ' + CAT[cat].titre);
   }
 
   async function ajouter(v) {
-    var ligne = { nom: v.nom, structure: v.structure || null, type: v.categorie === 'media' ? 'Accréditation' : 'Invitation', places: v.places, confirme: true };
-    var r = await api.client.from('invites').insert(ligne).select('id,nom,structure,type,places,confirme,partenaire_id,cree_le');
-    if (r.error || !r.data || !r.data[0] || !r.data[0].id) throw (r.error || new Error('ajout'));
-    var i = r.data[0];
-    if (S && !trouver(i.id)) S.invites.push(i);
+    var le = new Date().toISOString();
+    var ligne = { nom: v.nom, structure: v.categorie === 'partenaire' ? null : (v.structure || null), type: v.categorie, places: v.places, confirme: true,
+      partenaire_id: v.categorie === 'partenaire' ? v.partenaire : null };
     // « Déjà arrivé » : toutes les places de l'invitation sont arrivées
-    var le = new Date().toISOString(), p = places(i);
-    await ecrireDoc(i.id, v.arrive ? { categorie: v.categorie, arrives: p, present_le: le, arrivees: [{ n: p, le: le }] }
-      : { categorie: v.categorie, arrives: 0, present_le: null, arrivees: [] });
+    if (v.arrive) Object.assign(ligne, { arrives: v.places, present_le: le, arrivees: [{ n: v.places, le: le }] });
+    var r = await api.client.from('invites').insert(ligne).select('id,nom,structure,type,places,confirme,partenaire_id,arrives,arrivees,present_le,cree_le');
+    if (r.error || !r.data || !r.data[0] || !r.data[0].id) throw (r.error || new Error('ajout'));
+    var i = Object.assign({ k: 'i' }, r.data[0]);
+    if (S && !trouver(i.id)) S.invites.push(i);
+    if (v.arrive) montrerDernier(i, places(i));
     return i;
   }
 
@@ -218,7 +228,7 @@
         '<span class="acc-heure" id="acc-heure"></span>' +
         '<div class="acc-tete-actions">' +
           (plein ? '<button type="button" class="acc-btn-tete" data-acc="plein">Plein écran</button>' : '') +
-          '<a class="acc-btn-tete" href="#/invitations/invitations">Quitter</a>' +
+          '<a class="acc-btn-tete" href="#/invitations/liste">Quitter</a>' +
         '</div>' +
       '</header>' +
       '<section class="acc-chiffres" id="acc-chiffres" aria-live="polite"></section>' +
@@ -232,26 +242,27 @@
       '</div>' +
       '<nav class="acc-onglets" id="acc-onglets" aria-label="Catégories"></nav>' +
       '<div class="acc-liste" id="acc-liste"><div class="acc-vide">Chargement de la liste…</div></div>' +
+      '<button type="button" class="acc-dernier" id="acc-dernier" data-acc="dernier" aria-live="polite" hidden></button>' +
       '</div>' +
       '<dialog class="acc-feuille" id="acc-feuille"></dialog>';
   }
 
   function chiffres() {
     // Les chiffres comptent les personnes arrivées ; une invitation reste « en attente » tant que tout le monde n'est pas là
-    var tot = 0, pres = 0, fiches = S.invites.length, fichesPres = 0;
+    var tot = 0, pres = 0, fiches = S.invites.length, fichesPres = 0, nAcc = S.invites.filter(estAcc).length;
     S.invites.forEach(function (i) { var p = places(i), a = arrives(i); tot += p; pres += a; if (a >= p) fichesPres++; });
     var reste = tot - pres, clos = cloture();
     var part = tot ? Math.round(pres / tot * 1000) / 10 : 0;
     var el = document.getElementById('acc-chiffres');
     if (!el) return;
     el.innerHTML =
-      '<div class="acc-cpt"><b>' + fmt(tot) + '</b><span>' + accorde(tot, 'invité attendu', 'invités attendus') + '</span>' +
-        '<small>' + fmt(fiches) + ' ' + accorde(fiches, 'invitation', 'invitations') + '</small></div>' +
+      '<div class="acc-cpt"><b>' + fmt(tot) + '</b><span>' + accorde(tot, 'personne attendue', 'personnes attendues') + '</span>' +
+        '<small>' + fmt(fiches - nAcc) + ' ' + accorde(fiches - nAcc, 'invitation', 'invitations') + ', ' + fmt(nAcc) + ' ' + accorde(nAcc, 'accréditation', 'accréditations') + '</small></div>' +
       '<div class="acc-cpt acc-cpt-present"><b>' + fmt(pres) + '</b><span>' + accorde(pres, 'présent', 'présents') + '</span>' +
         '<div class="acc-jauge" role="img" aria-label="' + fmt(pres) + ' sur ' + fmt(tot) + '"><i style="width:' + part + '%"></i></div></div>' +
       '<div class="acc-cpt ' + (clos ? 'acc-cpt-noshow' : 'acc-cpt-attente') + '"><b>' + fmt(reste) + '</b><span>' +
         (clos ? 'no-show' : 'pas encore ' + accorde(reste, 'arrivé', 'arrivés')) + '</span>' +
-        '<small>' + (clos ? 'accueil clos' : fmt(fiches - fichesPres) + ' ' + accorde(fiches - fichesPres, 'invitation', 'invitations') + ' en attente') + '</small></div>';
+        '<small>' + (clos ? 'accueil clos' : fmt(fiches - fichesPres) + ' ' + accorde(fiches - fichesPres, 'ligne', 'lignes') + ' en attente') + '</small></div>';
   }
 
   function onglets() {
@@ -276,10 +287,10 @@
 
   function rangLigne(i, q) {
     var c = '<span class="acc-cat cat-' + categorie(i) + '">' + esc(CAT[categorie(i)].titre) + '</span>';
-    if (S.ecriture) c = '<button type="button" class="acc-cat cat-' + categorie(i) + '" data-acc="categorie" aria-label="Catégorie : ' + esc(CAT[categorie(i)].titre) + '. Modifier">' + esc(CAT[categorie(i)].titre) + '</button>';
+    if (S.ecriture && !estAcc(i) && i.type !== 'partenaire') c = '<button type="button" class="acc-cat cat-' + categorie(i) + '" data-acc="categorie" aria-label="Catégorie : ' + esc(CAT[categorie(i)].titre) + '. Modifier">' + esc(CAT[categorie(i)].titre) + '</button>';
     var st = structure(i), p = places(i), a = arrives(i), h = historique(i);
     var etat = !a ? '' : a >= p ? 'present' : 'partiel';
-    var der = h.length ? h[h.length - 1].le : doc(i.id).present_le;
+    var der = h.length ? h[h.length - 1].le : i.present_le;
     var quand = (h.length > 1 ? 'dernière arrivée à ' : 'à ') + heure(der);
     var detail = h.length > 1 ? ' title="' + esc('Arrivées : ' + h.map(function (x) { return x.n + ' à ' + heure(x.le); }).join(', ')) + '"' : '';
     var nouveau = S.juste === i.id ? ' nouveau' : '';
@@ -300,10 +311,13 @@
     } else {
       action = S.ecriture ? '<button type="button" class="acc-arrive" data-acc="arrive">Arrivé</button>' : '<span class="acc-attente">Pas encore arrivé</span>';
     }
-    return '<article class="acc-ligne' + (etat ? ' ' + etat : '') + '" data-id="' + esc(i.id) + '">' +
+    var Zs = window.FLORE_ZONES;
+    return '<article class="acc-ligne' + (etat ? ' ' + etat : '') + (estAcc(i) ? ' accr' : '') + '" data-id="' + esc(i.id) + '">' +
       '<div class="acc-qui"><b class="acc-nom">' + surligner(i.nom, q) + '</b>' +
-        '<span class="acc-detail">' + c + (st ? '<span class="acc-struct">' + surligner(st, q) + '</span>' : '') + '</span></div>' +
-      '<span class="acc-places" title="' + p + ' ' + accorde(p, 'place', 'places') + '"><b class="mono">' + p + '</b> ' + accorde(p, 'place', 'places') + '</span>' +
+        '<span class="acc-detail">' + c + (st ? '<span class="acc-struct">' + surligner(st, q) + '</span>' : '') + '</span>' +
+        (estAcc(i) && Zs ? '<span class="acc-zones" aria-label="Zones autorisées">' + Zs.puces(zonesDe(i)) + '</span>' : '') + '</div>' +
+      (estAcc(i) ? '<span class="acc-places"></span>'
+        : '<span class="acc-places" title="' + p + ' ' + accorde(p, 'place', 'places') + '"><b class="mono">' + p + '</b> ' + accorde(p, 'place', 'places') + '</span>') +
       '<div class="acc-action' + (double ? ' double' : '') + '">' + action + '</div></article>';
   }
 
@@ -326,7 +340,7 @@
     rangs.sort(function (a, b) { return (a.s - b.s) || String(a.i.nom || '').localeCompare(String(b.i.nom || ''), 'fr', { sensitivity: 'base' }); });
     var marque = mots.length === 1 ? q : (mots.slice().sort(function (a, b) { return b.length - a.length; })[0] || '');
     if (!rangs.length) {
-      var vide = !S.invites.length ? 'Aucun invité pour le moment.' : q ? 'Personne ne correspond à « ' + esc(S.q.trim()) + ' ».' : 'Personne dans cette catégorie.';
+      var vide = !S.invites.length ? 'Personne sur la liste pour le moment.' : q ? 'Personne ne correspond à « ' + esc(S.q.trim()) + ' ».' : 'Personne dans cette catégorie.';
       el.innerHTML = '<div class="acc-vide">' + vide +
         (S.ecriture && q ? ' <button type="button" class="acc-lien" data-acc="ajouter">Ajouter « ' + esc(S.q.trim()) + ' »</button>' : '') + '</div>';
       return;
@@ -363,20 +377,29 @@
   }
   function fermerFeuille() { var d = document.getElementById('acc-feuille'); if (d && d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } }
 
-  function choixCategorie(nom, actif) {
-    return '<div class="acc-choix" role="radiogroup" aria-label="Catégorie">' + CATS.map(function (c) {
+  function choixCategorie(nom, actif, ids) {
+    return '<div class="acc-choix' + (ids.length === 2 ? ' deux' : ' trois') + '" role="radiogroup" aria-label="Catégorie">' + CATS.filter(function (c) { return ids.indexOf(c.id) >= 0; }).map(function (c) {
       return '<button type="button" role="radio" class="acc-choix-cat cat-' + c.id + '" data-acc="choisir" data-cat="' + c.id + '" aria-checked="' + (c.id === actif) + '"' +
         (nom ? ' data-nom="' + nom + '"' : '') + '>' + esc(c.titre) + '</button>';
     }).join('') + '</div>';
   }
 
+  function choixPartenaire() {
+    var L = Object.keys(S.partenaires).map(function (k) { return S.partenaires[k]; }).filter(function (p) { return p.statut === 'signe' || p.quota != null; });
+    return '<label class="acc-champ" id="af-part-champ"><span>Partenaire</span><select id="af-part"><option value="">Choisir le partenaire</option>' + L.map(function (p) {
+      var plein = p.quota != null && p.places >= p.quota;
+      return '<option value="' + esc(p.id) + '"' + (plein ? ' disabled' : '') + '>' + esc(p.nom) + ' (' + p.places + ' / ' + (p.quota == null ? 'quota à renseigner' : p.quota) + (plein ? ', complet' : '') + ')</option>';
+    }).join('') + '</select></label>';
+  }
+
   function feuilleAjout(nomDepart) {
-    var cat = S.filtre !== 'tous' ? S.filtre : 'proche';
+    var cat = CAT[S.filtre] && CAT[S.filtre].inv ? S.filtre : 'grand_public';
     var d = feuille('<form class="acc-form" id="acc-form" method="dialog" novalidate>' +
       '<div class="acc-form-tete"><h2>Ajouter un invité</h2><button type="button" class="acc-fermer" data-acc="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
       '<label class="acc-champ"><span>Nom</span><input id="af-nom" required maxlength="160" autocomplete="off" autocapitalize="words" value="' + esc(nomDepart || '') + '"></label>' +
-      '<label class="acc-champ"><span>Structure <em>facultatif</em></span><input id="af-struct" maxlength="200" autocomplete="off" autocapitalize="words"></label>' +
-      '<div class="acc-champ"><span>Catégorie</span>' + choixCategorie('', cat) + '</div>' +
+      '<label class="acc-champ" id="af-struct-champ"><span>Structure <em>facultatif</em></span><input id="af-struct" maxlength="200" autocomplete="off" autocapitalize="words"></label>' +
+      '<div class="acc-champ"><span>Catégorie</span>' + choixCategorie('', cat, ['grand_public', 'partenaire', 'media']) + '</div>' +
+      choixPartenaire() +
       '<div class="acc-form-ligne">' +
         '<div class="acc-champ"><span>Places</span><div class="acc-pas">' +
           '<button type="button" data-acc="moins" aria-label="Une place de moins">' + ICONES.moins + '</button>' +
@@ -388,16 +411,20 @@
       '<div class="acc-form-actions"><button type="button" class="acc-sec" data-acc="fermer">Annuler</button>' +
       '<button type="submit" class="acc-principal" id="af-ok">Ajouter</button></div></form>');
     d.dataset.cat = cat;
+    document.getElementById('af-part-champ').hidden = cat !== 'partenaire';
+    document.getElementById('af-struct-champ').hidden = cat === 'partenaire';
     var f = document.getElementById('acc-form');
     f.addEventListener('submit', async function (ev) {
       ev.preventDefault();
       var nom = document.getElementById('af-nom').value.trim();
       var msg = document.getElementById('af-msg');
       if (!nom) { msg.textContent = 'Indiquez un nom.'; document.getElementById('af-nom').focus(); return; }
+      var partenaire = document.getElementById('af-part').value;
+      if (d.dataset.cat === 'partenaire' && !partenaire) { msg.textContent = 'Choisissez le partenaire.'; document.getElementById('af-part').focus(); return; }
       var b = document.getElementById('af-ok'); b.disabled = true; b.textContent = 'Ajout…';
       try {
         var arrive = document.getElementById('af-arrive').checked;
-        var i = await ajouter({ nom: nom, structure: document.getElementById('af-struct').value.trim(), categorie: d.dataset.cat,
+        var i = await ajouter({ nom: nom, structure: document.getElementById('af-struct').value.trim(), categorie: d.dataset.cat, partenaire: partenaire,
           places: Math.min(99, Math.max(1, parseInt(document.getElementById('af-places').value, 10) || 1)), arrive: arrive });
         fermerFeuille();
         S.q = ''; var qi = document.getElementById('acc-q'); if (qi) qi.value = ''; majEffacer();
@@ -405,7 +432,7 @@
         toast(i.nom + (!arrive ? ' ajouté à la liste' : places(i) > 1 ? ' ajouté : ' + personnes(places(i)) + ' ' + accorde(places(i), 'présente', 'présentes') : ' ajouté et marqué présent'));
       } catch (e) {
         b.disabled = false; b.textContent = 'Ajouter';
-        msg.textContent = 'Ajout impossible pour l\'instant. Vérifiez la connexion et réessayez.';
+        msg.textContent = /Quota atteint/.test((e && e.message) || '') ? e.message : 'Ajout impossible pour l\'instant. Vérifiez la connexion et réessayez.';
       }
     });
     setTimeout(function () { var n = document.getElementById('af-nom'); if (n && !nomDepart) n.focus(); }, 60);
@@ -414,7 +441,7 @@
   function feuilleCategorie(id) {
     var i = trouver(id); if (!i) return;
     var d = feuille('<div class="acc-form"><div class="acc-form-tete"><h2>Catégorie</h2><button type="button" class="acc-fermer" data-acc="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
-      '<p class="acc-form-sous">' + esc(i.nom) + '</p>' + choixCategorie('', categorie(i)) + '</div>');
+      '<p class="acc-form-sous">' + esc(i.nom) + '</p>' + choixCategorie('', categorie(i), ['grand_public', 'media']) + '</div>');
     d.dataset.cat = ''; d.dataset.pour = id;
   }
 
@@ -481,6 +508,7 @@
     else if (a === 'fermer') fermerFeuille();
     else if (a === 'relire') { S.erreur = false; liste(); actualiser(); }
     else if (a === 'plein') pleinEcran();
+    else if (a === 'dernier') t.hidden = true;
     else if (a === 'plus' || a === 'moins') {
       var p = document.querySelector('#acc-feuille .acc-pas input'), max = parseInt(p.max, 10) || 99;
       p.value = Math.min(max, Math.max(1, (parseInt(p.value, 10) || 1) + (a === 'plus' ? 1 : -1)));
@@ -490,6 +518,8 @@
       if (d.dataset.pour) { var pour = d.dataset.pour; d.dataset.pour = ''; fermerFeuille(); changerCategorie(pour, c); return; }
       d.dataset.cat = c;
       d.querySelectorAll('[data-acc="choisir"]').forEach(function (b) { b.setAttribute('aria-checked', b === t ? 'true' : 'false'); });
+      var pc = document.getElementById('af-part-champ'); if (pc) pc.hidden = c !== 'partenaire';
+      var sc = document.getElementById('af-struct-champ'); if (sc) sc.hidden = c === 'partenaire';
     }
   }
   function saisie(ev) {
@@ -524,7 +554,7 @@
   // ------------------------------------------------------------------ Ouverture et fermeture
   function ouvrir(conteneur) {
     if (S) quitter();
-    S = { invites: [], docs: {}, partenaires: {}, enCours: {}, filtre: 'tous', q: '', charge: false, erreur: false,
+    S = { invites: [], partenaires: {}, enCours: {}, filtre: 'tous', q: '', charge: false, erreur: false,
       direct: false, lecture: 0, minuterie: null, canaux: [], intervalles: [], eveil: null, ecriture: peut('ecriture') };
     document.body.classList.add('qg-accueil');
     conteneur.innerHTML = squelette();
@@ -549,13 +579,13 @@
     S.intervalles.push(setInterval(function () { if (document.visibilityState === 'visible') actualiser(); }, 30000));
     actualiser();
     var c = api.client;
-    [{ table: 'invites' }, { table: 'outils_docs', filter: 'outil=eq.' + OUTIL }].forEach(function (f) {
+    [{ table: 'invites' }, { table: 'accreditations' }].forEach(function (f) {
       var ch = c.channel('qg-accueil-' + f.table + '-' + Math.random().toString(36).slice(2))
         .on('postgres_changes', Object.assign({ event: '*', schema: 'public' }, f), relire)
         .subscribe(function (etat) {
           if (!S) return;
           S['direct_' + f.table] = etat === 'SUBSCRIBED';
-          S.direct = S.direct_invites && S.direct_outils_docs;
+          S.direct = S.direct_invites && S.direct_accreditations;
           etatDirect();
           if (etat === 'SUBSCRIBED') relire();
         });
@@ -568,7 +598,7 @@
   function quitter() {
     if (!S) return;
     var s = S; S = null;
-    clearTimeout(s.minuterie); clearTimeout(s.minJuste);
+    clearTimeout(s.minuterie); clearTimeout(s.minJuste); clearTimeout(s.minDernier);
     s.intervalles.forEach(clearInterval);
     s.canaux.forEach(function (ch) { try { api.client.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
     if (s.eveil) s.eveil.release().catch(function () {});
