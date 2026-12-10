@@ -398,6 +398,9 @@
   }
 
   // ---------------------------------------------------------------- Onglet d'un partenaire
+  // Conférences : seulement pour un partenaire dont le contrat en prévoit (donnees.conferences) ou qui en a déjà
+  function aConf(p) { return !!(p && ((p.donnees && p.donnees.conferences === true) || de(D.conf, p.id).length)); }
+
   function fiche(p) {
     var docs = D.docs.filter(function (d) { return d.partenaire_id === p.id; });
     var nDocs = docs.length + signes(p.id).length;
@@ -428,13 +431,13 @@
         fait('Contact', p.contact_nom || p.contact_email ? esc(p.contact_nom || '') + (p.contact_email ? '<a href="mailto:' + esc(p.contact_email) + '">' + esc(p.contact_email) + '</a>' : '') : '', 'part-contact') +
       '</dl>' +
       liensPartenaire(p, docs) +
-      '<div class="bascule" role="tablist">' + ONGLETS.map(function (o) {
+      '<div class="bascule" role="tablist">' + ONGLETS.filter(function (o) { return o !== 'conferences' || aConf(p); }).map(function (o) {
         return '<a role="tab" href="' + lien(p.slug, o) + '"' + (vue.onglet === o ? ' aria-current="page"' : '') + '>' + titres[o] + '</a>';
       }).join('') + '</div></div>';
     var corps = '';
     if (vue.onglet === 'synthese') corps = blocSynthese(p);
     if (vue.onglet === 'mise-en-place') corps = blocMep(p);
-    if (vue.onglet === 'conferences') corps = blocConf(p);
+    if (vue.onglet === 'conferences') corps = aConf(p) ? blocConf(p) : blocSynthese(p);
     if (vue.onglet === 'documents') corps = blocDocs(p, docs);
     if (vue.onglet === 'livrables') corps = blocLivrables(p);
     if (vue.onglet === 'infos') corps = blocInfos(p);
@@ -499,7 +502,7 @@
       kpi('Reçu', '<span class="chiffre">' + fmt(a.recu) + '</span><small> € HT</small>', a.prevu ? Math.round(100 * a.recu / a.prevu) + ' % du montant au BP' : '') +
       kpi('Reste à recevoir', '<span class="chiffre">' + fmt(a.reste) + '</span><small> € HT</small>', nEncRetard ? nEncRetard + ' encaissement' + (nEncRetard > 1 ? 's' : '') + ' en retard' : (a.reste ? 'aucun retard' : 'tout est reçu'), nEncRetard > 0, a.reste ? '' : 'dispo');
     else if (finance(p)) h += kpi('Montant de la fiche', '<span class="chiffre">' + fmt(a.prevu) + '</span><small> € HT</small>', D.bpOk ? 'aucune ligne au BP 2027' : 'BP 2027 non lisible avec vos accès') + kProch + kpi('Conférences', fmt(nConf), 'samedi 17 avril 2027');
-    else h += kProch + kpi('Conférences', fmt(nConf), 'samedi 17 avril 2027') + kpi('Documents', fmt(compteDocs(p.id)), 'signés et du Dashboard');
+    else h += kProch + (aConf(p) ? kpi('Conférences', fmt(nConf), 'samedi 17 avril 2027') : '') + kpi('Documents', fmt(compteDocs(p.id)), 'signés et du Dashboard');
     h += kpi('Mise en place', '<span class="chiffre">' + mp.fait + '</span><small> / ' + mp.total + '</small>', mp.retard ? mp.retard + ' en retard' : (mp.total ? 'éléments faits' : 'à préparer'), mp.retard > 0) +
       kpi('Livrables', '<span class="chiffre">' + lv.fait + '</span><small> / ' + lv.total + '</small>', lvRetard ? lvRetard + ' en retard' : 'faits', lvRetard > 0) + '</div>';
     if (a.ecart) h += '<p class="part-avert">La fiche indique ' + esc(euros(a.fiche)) + ', le BP 2027 ' + esc(euros(a.prevu)) + ' (ligne ' + esc(a.code) + ') : le BP fait foi.' + (voitCompta() ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>';
@@ -507,11 +510,11 @@
     h += '<div class="part-col">' +
       '<section class="bloc"><h3>À traiter <small>' + (retard.length ? retard.length + ' en retard · ' : '') + prochaines.length + ' à venir</small></h3>' +
         (retard.length || prochaines.length ? listeEcheances(retard.concat(prochaines), false) : '<p class="doux part-rien">Aucune échéance ouverte. Ajoutez des échéances à la mise en place pour les voir ici.</p>') + '</section>' +
-      '<section class="bloc"><h3>Conférences <small>samedi 17 avril 2027</small><a class="btn petit sec part-h3-btn" href="' + lien(p.slug, 'conferences') + '">Voir</a></h3>' +
+      (aConf(p) ? '<section class="bloc"><h3>Conférences <small>samedi 17 avril 2027</small><a class="btn petit sec part-h3-btn" href="' + lien(p.slug, 'conferences') + '">Voir</a></h3>' +
         (confs.length ? '<ul class="part-confl">' + confs.map(function (c) {
           var e = c.donnees;
           return '<li><span class="chiffre part-confl-h">' + esc(horaire(e)) + '</span><span class="part-confl-t">' + esc(e.titre || '') + '<small class="doux">' + esc([e.intervenant, e.salle].filter(Boolean).join(' · ')) + '</small></span><span class="tag ' + (TAG_CONF[e.etat] || '') + '">' + esc(ETATS_CONF[e.etat] || '') + '</span></li>';
-        }).join('') + '</ul>' : '<p class="doux part-rien">Aucune conférence pour ce partenaire.</p>') + '</section>' +
+        }).join('') + '</ul>' : '<p class="doux part-rien">Aucune conférence pour ce partenaire.</p>') + '</section>' : '') +
     '</div></div>';
     return h;
   }
