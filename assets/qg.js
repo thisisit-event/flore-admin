@@ -101,7 +101,7 @@
     $('#onglets').innerHTML = ''; $('#barre').classList.add('cache');
     var etape = 1;
     $('#vue').innerHTML = '<div class="connexion"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
-      '<h1>QG FLORE</h1><p>Réservé à l\'équipe FLORE. Connexion par code reçu par e-mail.</p>' +
+      '<h1>Dashboard FLORE</h1><p>Réservé à l\'équipe FLORE. Connexion par code reçu par e-mail.</p>' +
       '<form id="f-connexion" class="actions" style="flex-direction:column;align-items:stretch;gap:10px" novalidate>' +
       '<label class="sr" for="c-email">Adresse e-mail</label><input id="c-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">' +
       '<label class="sr" for="c-code">Code reçu par e-mail</label><input id="c-code" class="code cache" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code">' +
@@ -137,7 +137,7 @@
     document.body.classList.remove('connecte'); document.body.classList.add('qg-sans-acces');
     var prevus = Array.from(new Set(moi.acces.map(function (a) { return LIBELLES[a.rubrique] || a.rubrique; })));
     $('#vue').innerHTML = '<div class="connexion"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
-      '<h1>QG FLORE</h1>' +
+      '<h1>Dashboard FLORE</h1>' +
       (prevus.length
         ? '<p>Vos accès (' + esc(prevus.join(', ')) + ') apparaîtront ici dès que ces onglets seront prêts. Une question : écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
         : '<p class="qg-sans-acces-texte">Votre compte n\'a pas encore d\'accès. Écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>') +
@@ -158,7 +158,7 @@
     } catch (e) {
       var pasPrete = /mes_acces|PGRST202|could not find the function/i.test((e && (e.message || e.code)) || '');
       $('#vue').innerHTML = '<div class="vide">' + (pasPrete
-        ? 'La base du QG n\'est pas encore prête (migration « qg_acces » à appliquer).'
+        ? 'La base du Dashboard n\'est pas encore prête (migration « qg_acces » à appliquer).'
         : 'Impossible de lire vos accès. Vérifiez votre connexion.') +
         ' <button type="button" class="btn" onclick="location.reload()">Réessayer</button> <button type="button" class="btn sec" data-sortie>Se déconnecter</button></div>';
       return;
@@ -188,7 +188,7 @@
   $('#jm').textContent = j > 0 ? 'J-' + j + ' · samedi 17 avril 2027' : 'Festival passé';
 
   if (!api) {
-    $('#vue').innerHTML = '<div class="vide">Le QG ne peut pas joindre la base (configuration manquante).</div>';
+    $('#vue').innerHTML = '<div class="vide">Le Dashboard ne peut pas joindre la base (configuration manquante).</div>';
   } else {
     // Session expirée ou fermée dans un autre onglet
     api.surChangement(function (evt) { if (evt === 'SIGNED_OUT' && moi.email) ecranConnexion('Votre session est terminée. Reconnectez-vous.'); });

@@ -12,18 +12,18 @@
 
 :root {
   color-scheme: light;
-  /* Surfaces */
-  --bg: #F4F4F1; --carte: #FFFFFF; --zone: #F8F8F6;
-  /* Texte */
-  --texte: #14181D; --doux: #5A636D; --pale: #8B939B;
-  /* Structure */
-  --marine: #163657; --marine-fonce: #0E2440; --marine-voile: #E8EDF3;
-  --trait: #E1E1DB; --trait-fort: #C8C8C0;
-  /* Signal (action ou alerte) */
-  --lime: #D9ED4D; --lime-fonce: #C3D83A; --lime-voile: #F3F8D2;
-  /* États */
-  --vert: #1D8553; --orange: #C2650F; --rouge: #C4362C; --gris: #8B939B;
-  --vert-bg: #EAF4EE; --orange-bg: #FBF0E4; --rouge-bg: #FBEAE8; --gris-bg: #EFEFEB;
+  /* Surfaces : fond chaud, cartes blanches */
+  --bg: #F5F1E8; --carte: #FFFFFF; --zone: #FAF7F1;
+  /* Texte (encre FLORE) */
+  --texte: #12263D; --doux: #4E5F72; --pale: #7D8B99;
+  /* Structure : encre et nuit du site FLORE */
+  --marine: #15395B; --marine-fonce: #0E1E3D; --marine-voile: #E4EFF8; --nuit: #0E1E3D; --ciel: #2E7FB8; --ciel-voile: #E3F1FA;
+  --trait: #E3DDD0; --trait-fort: #C9C1B1;
+  /* Signal (action principale) : le soleil FLORE */
+  --lime: #DAEF52; --lime-fonce: #B9CE33; --lime-voile: #F5FAD6;
+  /* États, lisibles (contraste AA sur blanc) */
+  --vert: #23793F; --orange: #B4531C; --rouge: #C0392E; --gris: #7D8B99; --bleu: #1F6A9C;
+  --vert-bg: #E6F3E6; --orange-bg: #FFEFE4; --rouge-bg: #FCE8E5; --gris-bg: #EEEBE4; --bleu-bg: #E3F1FA;
   /* Espaces du festival */
   --jardin: #3E9A4D; --boutique: #C24D8E; --foodtruck: #E07A1F; --cocon: #7D57C1; --nd: #8A9AAB;
   --ombre: 0 8px 28px rgba(14, 36, 64, .16);

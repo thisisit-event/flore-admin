@@ -8,7 +8,7 @@
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var VERSION_COMPAT = '20261210d';
+  var VERSION_COMPAT = '20261211a';
 
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
@@ -173,7 +173,7 @@
       '<div class="qg-outil-tete"><h1>' + esc(titre(o, onglet)) + '</h1>' +
       '<span class="qg-outil-etat" id="o-etat" role="status">' + (ecr ? '' : 'Lecture seule') + '</span>' +
       '<div class="qg-outil-actions">' +
-      (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au QG</a>' : '') +
+      (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au Dashboard</a>' : '') +
       '<button type="button" class="btn sec petit" data-o="plein" aria-pressed="false">Plein écran</button>' +
       (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +
       '</div></div>' +

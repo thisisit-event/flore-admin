@@ -140,3 +140,70 @@ body.qg-seul .qg-outil { height: 100vh; height: 100dvh; }
 #tb-vue .bloc { margin-bottom: 12px; }
 #tb-vue .bloc .compteurs { margin: 0; border: 0; }
 #tb-vue .compteurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+
+/* ================= Couleurs FLORE (11/12) : barre de nuit, en-têtes teintés, chiffres en encre, statuts lisibles ================= */
+/* Barre latérale : la nuit du site, texte clair, onglet actif souligné de soleil */
+.laterale { background: var(--nuit); border-right: 0; color: #E8EEF5; }
+.lat-tete { border-bottom-color: rgba(255,255,255,.12); }
+.jm { color: #A9BBCE; }
+.jm::first-line { color: #FFFFFF; }
+.qg-marque span { color: #FFFFFF; background: transparent; border-color: rgba(255,255,255,.55); font-weight: 600; letter-spacing: .06em; }
+.lat-nav a { color: #DCE5EF; }
+.lat-nav a:hover { background: rgba(255,255,255,.07); box-shadow: none; color: #FFFFFF; }
+.lat-nav a[aria-current="page"] { background: rgba(255,255,255,.11); color: #FFFFFF; box-shadow: inset 3px 0 0 var(--lime); }
+.qg-bientot, .lat-nav a[aria-current="page"] .qg-bientot { color: #8FA3B8; }
+.qg-sous { border-left-color: rgba(255,255,255,.16); }
+.qg-sous a { color: #B9C8D8; }
+.qg-sous a:hover { color: #FFFFFF; }
+.qg-sous a[aria-current="page"] { color: #FFFFFF; box-shadow: inset 2px 0 0 var(--lime); }
+.qg-sous a.qg-externe { color: #8FA3B8; }
+.lat-pied { border-top-color: rgba(255,255,255,.12); }
+.moi { color: #A9BBCE; }
+.laterale .btn.sec { background: transparent; color: #FFFFFF; border-color: rgba(255,255,255,.35); }
+.laterale .btn.sec:hover { background: rgba(255,255,255,.08); border-color: #FFFFFF; }
+.laterale .nb { background: var(--lime); color: var(--nuit); }
+
+/* En-tête téléphone : même nuit */
+@media (max-width: 899px) {
+  .mobile-tete { background: var(--nuit); border-bottom: 0; }
+  .mobile-tete .btn.sec { background: transparent; color: #FFFFFF; border-color: rgba(255,255,255,.4); }
+}
+:root { --theme-tete: var(--nuit); }
+
+/* Titres de page et de bloc : encre, bandeau ciel pâle */
+.titre-vue { border-bottom: 2px solid var(--marine); }
+.titre-vue h1 { color: var(--marine); }
+.bloc > h3 { background: var(--ciel-voile); color: var(--marine); border-bottom-color: #C8DDEC; border-radius: var(--r) var(--r) 0 0; }
+.bloc > h3 small { color: #3F5A73; }
+th { background: #EEF3F8; color: #34506B; }
+.qg-liste tr.qg-groupe td { background: #EEF3F8; color: #34506B; }
+.qg-liste tr.qg-groupe b { color: var(--marine); }
+
+/* Compteurs : chiffres en encre, cellule active en ciel */
+.cpt b, .kpi b { color: var(--marine); }
+.cpt span, .kpi span { color: var(--doux); }
+.cpt.alerte b { color: var(--orange); }
+.cpt.on { background: var(--ciel-voile); box-shadow: inset 0 -3px 0 var(--ciel); }
+
+/* Statuts lisibles */
+.tag.manque { border-color: #F2C2A4; background: var(--orange-bg); color: #8F3E10; }
+.tag.rouge { border-color: #EFB7AF; background: var(--rouge-bg); color: #A12F25; }
+.tag.vert { border-color: #AFD6B6; background: var(--vert-bg); color: var(--vert); }
+.tag.type { border-color: #B5D6EC; background: var(--bleu-bg); color: var(--bleu); }
+.tag.lime { border-color: var(--lime-fonce); background: var(--lime-voile); color: var(--texte); }
+.statut.reference { border-color: #B5D6EC; background: var(--bleu-bg); color: var(--bleu); }
+.statut.brouillon { border-color: #F2C2A4; background: var(--orange-bg); color: #8F3E10; }
+.statut.publie { border-color: #AFD6B6; background: var(--vert-bg); color: var(--vert); }
+.msg.info { background: var(--ciel-voile); border-color: #C8DDEC; }
+
+/* Fiches et outils : en-têtes légèrement teintés */
+.fiche-tete, .st-tete { border-top: 3px solid var(--marine); }
+.qg-outil-tete { background: var(--carte); border-bottom: 1px solid var(--trait); box-shadow: inset 0 3px 0 var(--marine); }
+.bascule a[aria-current="page"] { border-bottom-color: var(--lime-fonce); color: var(--marine); }
+.part-doc.actif { border-color: var(--ciel); box-shadow: inset 3px 0 0 var(--ciel); }
+.puce.on { background: var(--marine); border-color: var(--marine); }
+
+/* Connexion : carte sur fond nuit */
+body:not(.connecte) { background: var(--nuit); }
+body:not(.connecte) .connexion { border: 0; box-shadow: 0 20px 48px rgba(0,0,0,.35); }
+body:not(.connecte) .chargement { color: #A9BBCE; }

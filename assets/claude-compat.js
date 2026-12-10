@@ -478,7 +478,7 @@
     }
   };
   var artefact = {
-    publish: function () { return Promise.reject(erreur('not_granted', 'Publication indisponible dans le QG')); }
+    publish: function () { return Promise.reject(erreur('not_granted', 'Publication indisponible dans le Dashboard')); }
   };
 
   // Emplacements du plan (table du QG) pour ImplantCAD : lecture, écoute en direct, report du plan
