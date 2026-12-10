@@ -1,0 +1,229 @@
+/* FLORE 2027 · QG · Compta · Notes de frais (assets/ndf.js), système « régie » :
+   fond clair, marine pour la structure, lime réservé aux actions, traits de 1 px, coins de 4 à 6 px. */
+
+.ndf { display: flex; flex-direction: column; gap: 12px; }
+.ndf .titre-vue { margin-bottom: 0; }
+.ndf-compteurs { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 0; }
+.ndf-aide { margin: 0; font-size: var(--t3); color: var(--doux); }
+.ndf-alerte { margin: 8px 0 0; font-size: var(--t3); font-weight: 500; color: var(--orange); }
+.ndf-lecture { margin: 0; }
+
+/* Barre du registre : étapes à gauche, année et actions à droite */
+.ndf-barre > * { min-width: 0; max-width: 100%; }
+.ndf-barre { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.ndf-barre .puces { margin: 0; }
+.ndf-barre .puce .mono { color: inherit; opacity: .75; font-size: 11px; }
+.ndf-filtres { margin: 0; justify-content: flex-end; }
+
+/* Pastille d'étape */
+.ndf-statut { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t3); font-weight: 500; line-height: 20px; padding: 0 7px; border-radius: 3px; border: 1px solid var(--trait-fort); background: var(--carte); color: var(--doux); white-space: nowrap; }
+.ndf-statut i { width: 7px; height: 7px; border-radius: 50%; background: var(--gris); flex: none; }
+.ndf-statut.ndf-orange { border-color: #F2C2A4; background: var(--orange-bg); color: #8F3E10; }
+.ndf-statut.ndf-orange i { background: var(--orange); }
+.ndf-statut.ndf-bleu { border-color: #B5D6EC; background: var(--bleu-bg); color: var(--bleu); }
+.ndf-statut.ndf-bleu i { background: var(--bleu); }
+.ndf-statut.ndf-vert { border-color: #AFD6B6; background: var(--vert-bg); color: var(--vert); }
+.ndf-statut.ndf-vert i { background: var(--vert); }
+
+/* Registre */
+.ndf-registre td.ndf-c, .ndf-registre th.ndf-c { width: 34px; padding-right: 0; }
+.ndf-registre td.ndf-c input { width: 16px; height: 16px; accent-color: var(--marine); cursor: pointer; vertical-align: -3px; }
+.ndf-registre .ndf-num b { font-weight: 600; }
+.ndf-registre .ndf-periode { white-space: normal; min-width: 180px; color: var(--doux); }
+.ndf-registre .ndf-tel { display: none; }
+@media (max-width: 760px) {
+  .ndf-compteurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ndf-compteurs > .cpt { border-bottom: 1px solid var(--trait); }
+  .ndf-barre { flex-direction: column; align-items: stretch; }
+  .ndf-barre .puces { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .ndf-barre .puce { flex: none; }
+  .ndf-filtres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ndf-filtres select { grid-column: 1 / -1; width: 100%; }
+  .ndf-filtres .btn { justify-content: center; white-space: normal; text-align: center; min-width: 0; }
+  .ndf-filtres .btn.lime { grid-column: 1 / -1; order: -1; min-height: 40px; }
+  .ndf-registre thead { display: none; }
+  .ndf-registre, .ndf-registre tbody { display: block; }
+  .ndf-registre tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; padding: 10px 12px; border-bottom: 1px solid var(--trait); }
+  .ndf-registre td { border: 0; padding: 0; white-space: normal; }
+  .ndf-registre td.ndf-x { display: none; }
+  .ndf-registre td.ndf-c { grid-row: 1 / span 2; padding-top: 2px; }
+  .ndf-registre td.ndf-num { grid-column: 2; }
+  .ndf-registre .ndf-tel { display: block; font-size: var(--t3); }
+  .ndf-registre td:nth-child(3) { grid-column: 2; grid-row: 3; font-size: var(--t3); color: var(--doux); }
+  .ndf-registre td:nth-child(5) { grid-column: 3; grid-row: 1; text-align: right; }
+  .ndf-registre td:nth-child(7) { grid-column: 3; grid-row: 2 / span 2; text-align: right; align-self: start; }
+}
+
+/* En-tête d'une note : numéro, étape, chemin des étapes */
+.ndf-tete { padding-bottom: 12px; }
+.ndf-tete-l { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.ndf-tete-l h1 { margin: 0; font: 400 22px/1.2 var(--police-chiffres); letter-spacing: -.01em; color: var(--marine); }
+.ndf-etat { font-size: var(--t3); }
+.ndf-etapes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border: 1px solid var(--trait); border-radius: var(--r-p); overflow: hidden; }
+.ndf-etapes li { padding: 6px 8px; font-size: var(--t3); font-weight: 500; color: var(--pale); background: var(--carte); border-right: 1px solid var(--trait); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ndf-etapes li:last-child { border-right: 0; }
+.ndf-etapes li.fait { color: var(--marine); background: var(--marine-voile); }
+.ndf-etapes li.ici { color: #fff; background: var(--marine); font-weight: 600; }
+
+/* Fiche : formulaire à gauche, aperçu du PDF à droite */
+.ndf-fiche { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 40%); gap: 12px; align-items: start; }
+.ndf-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ndf-form .msg { margin: 0; }
+.ndf-apercu { position: sticky; top: 12px; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); overflow: hidden; }
+.ndf-apercu .part-barre b { font-size: var(--t2); }
+.ndf-apercu .part-barre .doux { font-size: var(--t3); margin-right: auto; }
+.ndf-cadre { display: block; width: 100%; height: min(calc(100vh - 110px), 980px); min-height: 520px; border: 0; background: #E9E5DC; }
+.ndf-apercu-lien { padding: 6px 10px; border-top: 1px solid var(--trait); }
+.ndf-apercu-bascule { display: none; }
+@media (max-width: 1199px) {
+  .ndf-fiche { grid-template-columns: 1fr; }
+  .ndf-apercu { position: static; order: -1; }
+  .ndf-apercu-bascule { display: inline-flex; }
+  .ndf-cadre { height: 70vh; min-height: 420px; }
+}
+
+/* Champs des tableaux de saisie */
+.ndf-sous-actions { margin-top: 10px; }
+.ndf-note-champ { font-size: var(--t3); color: var(--doux); line-height: 1.35; }
+.ndf-lignes { table-layout: auto; min-width: 860px; }
+.ndf-lignes th { position: static; }
+.ndf-lignes td { padding: 5px 6px; }
+.ndf-lignes input, .ndf-lignes select { width: 100%; min-width: 0; height: 30px; padding: 0 7px; border: 1px solid var(--trait-fort); border-radius: var(--r-p); background: var(--carte); font: inherit; font-size: var(--t2); color: var(--texte); }
+.ndf-lignes select { appearance: none; -webkit-appearance: none; padding-right: 22px; background: var(--carte) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235A636D' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 7px center; }
+.ndf-lignes input:focus, .ndf-lignes select:focus { outline: none; border-color: var(--marine); box-shadow: 0 0 0 2px var(--marine-voile); }
+.ndf-lignes input:disabled, .ndf-lignes select:disabled { background: var(--zone); color: var(--texte); border-color: var(--trait); opacity: 1; }
+.ndf-lignes input[type="number"] { text-align: right; font-family: var(--police-chiffres); font-size: 13px; }
+.ndf-lignes input[type="date"] { width: 136px; }
+.ndf-lignes td.ndf-motif { min-width: 220px; }
+.ndf-lignes td:nth-child(3) input { min-width: 130px; }
+.ndf-lignes td.num input { width: 96px; }
+.ndf-lignes td.ndf-j { white-space: nowrap; }
+.ndf-lignes td.ndf-j b { font-family: var(--police-chiffres); font-weight: 400; color: var(--marine); }
+.ndf-pt { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 6px; vertical-align: 1px; border: 1px solid var(--orange); background: transparent; }
+.ndf-pt.ok { border-color: var(--vert); background: var(--vert); }
+.ndf-vide { padding: 12px; font-size: var(--t2); }
+.ndf-bareme { grid-template-columns: 220px auto; align-items: end; margin-bottom: 10px; }
+.ndf-elec { padding-bottom: 7px; }
+@media (max-width: 760px) { .ndf-bareme { grid-template-columns: 1fr; } }
+/* Colonne du formulaire étroite (aperçu à côté, tablette, téléphone) : chaque ligne devient une fiche compacte */
+.ndf-form { container: ndf-form / inline-size; }
+@container ndf-form (max-width: 980px) {
+  .ndf-lignes { min-width: 0; }
+  .ndf-lignes thead { display: none; }
+  .ndf-lignes, .ndf-lignes tbody { display: block; }
+  .ndf-lignes tr { display: grid; grid-template-columns: 40px repeat(6, minmax(0, 1fr)); gap: 6px 8px; padding: 10px 10px 10px 6px; border-bottom: 1px solid var(--trait); }
+  .ndf-lignes tr:last-child { border-bottom: 0; }
+  .ndf-lignes td { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; white-space: normal; min-width: 0 !important; }
+  .ndf-lignes td::before { content: attr(data-lib); font-family: var(--police); letter-spacing: 0; font-size: 11px; font-weight: 500; color: var(--doux); text-align: left; }
+  .ndf-lignes td.ndf-j { grid-column: 1; grid-row: 1 / span 3; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 18px; gap: 4px; }
+  .ndf-lignes td.ndf-j::before { display: none; }
+  .ndf-lignes td.ndf-j .ndf-pt { margin: 0; }
+  .ndf-lignes td.num input, .ndf-lignes input[type="date"] { width: 100%; }
+  .ndf-lignes .ndf-c-date { grid-column: 2 / span 2; grid-row: 1; }
+  .ndf-lignes .ndf-c-four, .ndf-lignes .ndf-c-trajet { grid-column: 4 / span 4; grid-row: 1; }
+  .ndf-lignes .ndf-c-motif { grid-column: 2 / span 6; grid-row: 2; }
+  .ndf-lignes .ndf-c-projet { grid-column: 2 / span 2; grid-row: 3; }
+  .ndf-lignes .ndf-c-cat { grid-column: 4 / span 2; grid-row: 3; }
+  .ndf-lignes .ndf-c-ttc { grid-column: 6 / span 2; grid-row: 3; }
+  .ndf-avec-tva .ndf-c-cat { grid-column: 4 / span 2; }
+  .ndf-avec-tva .ndf-c-tva { grid-column: 6; grid-row: 3; }
+  .ndf-avec-tva .ndf-c-ttc { grid-column: 7; grid-row: 3; }
+  .ndf-lignes .ndf-c-km { grid-column: 4 / span 2; grid-row: 3; }
+  .ndf-lignes .ndf-c-ik { grid-column: 6 / span 2; grid-row: 3; justify-content: flex-end; text-align: right; padding-bottom: 6px; }
+  .ndf-lignes .ndf-c-ik::before { text-align: right; }
+  .ndf-lignes td.ndf-suppr { grid-column: 2 / span 6; grid-row: 4; align-items: flex-end; }
+  .ndf-lignes td.ndf-suppr::before, .ndf-lignes td.ndf-suppr:empty { display: none; }
+  .ndf-trajets td.ndf-j { display: none; }
+  .ndf-trajets .ndf-c-date, .ndf-trajets .ndf-c-motif, .ndf-trajets .ndf-c-projet, .ndf-trajets td.ndf-suppr { grid-column-start: 1; }
+  .ndf-trajets .ndf-c-date { grid-column: 1 / span 3; }
+  .ndf-trajets .ndf-c-motif { grid-column: 1 / span 7; }
+  .ndf-trajets .ndf-c-projet { grid-column: 1 / span 3; }
+  .ndf-trajets td.ndf-suppr { grid-column: 1 / span 7; }
+}
+@container ndf-form (max-width: 520px) {
+  .ndf-lignes tr { grid-template-columns: 30px repeat(2, minmax(0, 1fr)); }
+  .ndf-lignes .ndf-c-date, .ndf-lignes .ndf-c-projet, .ndf-trajets .ndf-c-date, .ndf-trajets .ndf-c-projet { grid-column: 2; }
+  .ndf-lignes .ndf-c-four, .ndf-lignes .ndf-c-trajet, .ndf-lignes .ndf-c-cat, .ndf-lignes .ndf-c-km { grid-column: 3; }
+  .ndf-lignes .ndf-c-motif, .ndf-lignes td.ndf-suppr { grid-column: 2 / span 2; }
+  .ndf-lignes .ndf-c-date, .ndf-lignes .ndf-c-four, .ndf-lignes .ndf-c-trajet { grid-row: 1; }
+  .ndf-lignes .ndf-c-motif { grid-row: 2; }
+  .ndf-lignes .ndf-c-projet, .ndf-lignes .ndf-c-cat { grid-row: 3; }
+  .ndf-lignes .ndf-c-ttc, .ndf-avec-tva .ndf-c-ttc { grid-column: 3; grid-row: 4; }
+  .ndf-avec-tva .ndf-c-tva { grid-column: 2; grid-row: 4; }
+  .ndf-lignes .ndf-c-km { grid-row: 3; grid-column: 3; }
+  .ndf-trajets .ndf-c-projet { grid-row: 3; grid-column: 2; }
+  .ndf-lignes .ndf-c-ik { grid-column: 2 / span 2; grid-row: 4; }
+  .ndf-lignes td.ndf-suppr { grid-row: 5; }
+  .ndf-lignes td.ndf-j { grid-row: 1 / span 4; }
+  .ndf-trajets .ndf-c-date, .ndf-trajets .ndf-c-motif, .ndf-trajets .ndf-c-projet, .ndf-trajets td.ndf-suppr, .ndf-trajets .ndf-c-ik { grid-column-start: 1; }
+  .ndf-trajets tr { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 10px; }
+  .ndf-trajets .ndf-c-date { grid-column: 1; } .ndf-trajets .ndf-c-trajet { grid-column: 2; }
+  .ndf-trajets .ndf-c-motif { grid-column: 1 / span 2; }
+  .ndf-trajets .ndf-c-projet { grid-column: 1; } .ndf-trajets .ndf-c-km { grid-column: 2; }
+  .ndf-trajets .ndf-c-ik, .ndf-trajets td.ndf-suppr { grid-column: 1 / span 2; }
+}
+
+/* Totaux */
+.ndf-tot { margin: 0; border: 1px solid var(--trait); border-radius: var(--r-p); overflow: hidden; }
+.ndf-tot div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-bottom: 1px solid var(--trait); }
+.ndf-tot div:last-child { border-bottom: 0; }
+.ndf-tot dt { color: var(--doux); }
+.ndf-tot dd { margin: 0; text-align: right; white-space: nowrap; }
+.ndf-tot .ndf-total { background: var(--marine-voile); }
+.ndf-tot .ndf-total dt { color: var(--marine); font-weight: 600; }
+.ndf-tot .ndf-total dd { color: var(--marine); font-weight: 600; font-size: 15px; }
+.ndf-parts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+/* Justificatifs */
+.ndf-justifs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ndf-justifs li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--trait); }
+.ndf-justifs li:last-child { border-bottom: 0; }
+.ndf-justifs li > b { width: 30px; flex: none; color: var(--marine); font-weight: 400; }
+.ndf-jt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ndf-jt small { display: block; font-size: var(--t3); }
+.ndf-ja { display: flex; gap: 4px; flex: none; }
+.ndf-fichier { position: relative; overflow: hidden; cursor: pointer; }
+.ndf-fichier input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.ndf-fichier:focus-within { outline: 2px solid var(--marine); outline-offset: 2px; }
+@media (max-width: 560px) { .ndf-justifs li { flex-wrap: wrap; } .ndf-ja { margin-left: 40px; } }
+
+/* Signature au doigt */
+.ndf-pad { display: block; width: 100%; height: 160px; border: 1px dashed var(--trait-fort); border-radius: var(--r-p); background: #fff; touch-action: none; cursor: crosshair;
+  background-image: linear-gradient(to right, var(--trait) 0, var(--trait) 100%); background-size: calc(100% - 40px) 1px; background-position: 20px 75%; background-repeat: no-repeat; }
+.ndf-pad-petit { height: 110px; margin-top: 8px; }
+.ndf-sigs { display: flex; gap: 16px; flex-wrap: wrap; }
+.ndf-sigs figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.ndf-sigs img { width: 220px; height: 74px; object-fit: contain; border: 1px solid var(--trait); border-radius: var(--r-p); background: #fff; }
+.ndf-sigs figcaption { font-size: var(--t3); color: var(--doux); }
+
+/* Étapes et documents */
+.ndf-actions-bloc { box-shadow: inset 3px 0 0 var(--marine); }
+.ndf-etape { padding: 10px 0; border-bottom: 1px solid var(--trait); display: flex; flex-direction: column; gap: 8px; }
+.ndf-etape:first-of-type { padding-top: 0; }
+.ndf-etape:last-child { border-bottom: 0; padding-bottom: 0; }
+.ndf-etape p { margin: 0; }
+.ndf-etape .actions { align-items: flex-end; }
+.ndf-date, .ndf-ref { flex-direction: column; gap: 2px; }
+.ndf-date span, .ndf-ref span { font-size: var(--t3); font-weight: 500; color: var(--doux); }
+.ndf-date input { width: 150px; }
+.ndf-ref input { width: 190px; }
+.ndf-certif { font-size: var(--t3); }
+.ndf-danger .confirmer { margin-top: 2px; }
+
+/* Règles */
+.ndf-regles summary { cursor: pointer; list-style: none; }
+.ndf-regles summary::-webkit-details-marker { display: none; }
+.ndf-regles summary::after { content: ' +'; color: var(--doux); }
+.ndf-regles[open] summary::after { content: ' -'; }
+.ndf-regles ol { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t2); }
+
+/* Import et réglages */
+.ndf-import, .ndf-reglages { max-width: 860px; }
+.ndf-import .actions { margin-top: 12px; }
+.ndf-import .case-cocher.large { grid-column: 1 / -1; }
+.ndf-reglages { display: flex; flex-direction: column; gap: 10px; }
+.ndf-logo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ndf-logo img { height: 48px; width: auto; border: 1px solid var(--trait); border-radius: var(--r-p); background: #fff; padding: 4px; }
+
+/* Lecture seule et note figée : champs grisés */
+.ndf .champ input:disabled, .ndf .champ select:disabled, .ndf .champ textarea:disabled { background: var(--zone); color: var(--texte); border-color: var(--trait); opacity: 1; }
