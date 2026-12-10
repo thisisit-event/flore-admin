@@ -188,7 +188,7 @@ window.FLORE_BILAN = (function () {
     };
 
     [['responsable', 'Prénom et nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
-     ['statut_juridique', 'Statut juridique'], ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
+     ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
       .forEach(function (c) { req('coordonnees', c[1], plein(e[c[0]]), c[0]); });
 
     parQuestions('stand');
@@ -208,7 +208,7 @@ window.FLORE_BILAN = (function () {
     }
 
     req('communication', 'Nom affiché', plein(e.nom_affiche), 'nom_affiche');
-    req('communication', 'Texte court', plein(e.texte_court), 'texte_court');
+    req('communication', 'Texte de présentation', plein(e.texte_long) || plein(e.texte_court), 'texte_long');
     req('communication', 'Logo', docOk('logo'), 'doc:logo');
     req('communication', 'Au moins une photo', docOk('photo'), 'doc:photo');
     req('communication', 'Autorisation d\'utiliser vos visuels', !!e.autorisation_visuels, 'autorisation_visuels');
