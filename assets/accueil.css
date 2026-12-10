@@ -38,7 +38,7 @@ body.qg-accueil { background: var(--bg); overscroll-behavior: none; }
 .acc-direct.ok i { background: #5BC27A; box-shadow: 0 0 0 3px rgba(91, 194, 122, .22); animation: acc-pouls 2.4s ease-in-out infinite; }
 .acc-direct.ko i { background: #E8A13A; box-shadow: 0 0 0 3px rgba(232, 161, 58, .22); }
 @keyframes acc-pouls { 50% { box-shadow: 0 0 0 6px rgba(91, 194, 122, 0); } }
-.acc-heure { font: 800 26px/1 var(--police-titre); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #FFFFFF; }
+.acc-heure { font: 700 26px/1 var(--police-titre); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: #FFFFFF; }
 .acc-tete-actions { display: flex; gap: 8px; }
 .acc-btn-tete {
   display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 16px;
@@ -55,7 +55,7 @@ body.qg-accueil { background: var(--bg); overscroll-behavior: none; }
   padding: 14px 18px 14px 20px; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); overflow: hidden;
 }
 .acc-cpt::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--marine); }
-.acc-cpt b { grid-row: 1 / span 2; font: 800 52px/.9 var(--police-titre); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--marine); }
+.acc-cpt b { grid-row: 1 / span 2; font: 700 52px/.9 var(--police-titre); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--marine); }
 .acc-cpt span { font-size: 16px; font-weight: 600; color: var(--texte); line-height: 1.2; align-self: end; }
 .acc-cpt small { font-size: 13px; color: var(--doux); align-self: start; margin-top: 3px; }
 .acc-cpt-present::before { background: var(--vert); }
@@ -139,11 +139,11 @@ button.acc-cat:hover { border-color: currentColor; }
 .cat-media { --c: var(--cat-media); --cb: var(--cat-media-bg); }
 .cat-invitation { --c: var(--cat-invitation); --cb: var(--cat-invitation-bg); }
 .acc-places { font-size: 14px; color: var(--doux); white-space: nowrap; text-align: right; min-width: 74px; }
-.acc-places b { font: 800 24px/1 var(--police-titre); color: var(--texte); margin-right: 2px; vertical-align: -2px; }
+.acc-places b { font: 700 24px/1 var(--police-titre); color: var(--texte); margin-right: 2px; vertical-align: -2px; }
 .acc-action { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .acc-arrive {
   width: 100%; height: var(--acc-h); border: 1px solid var(--lime-fonce); border-radius: var(--r); background: var(--lime); color: var(--nuit);
-  font: 800 19px/1 var(--police-titre); letter-spacing: .02em;
+  font: 700 19px/1 var(--police-titre); letter-spacing: .02em;
 }
 .acc-arrive:hover { background: var(--lime-fonce); }
 .acc-arrive:active { transform: translateY(1px); }
@@ -178,7 +178,7 @@ button.acc-cat:hover { border-color: currentColor; }
 .acc-suite {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--acc-h); padding: 0 16px 0 12px;
   border: 1px solid var(--lime-fonce); border-radius: var(--r); background: var(--lime); color: var(--nuit);
-  font: 800 18px/1 var(--police-titre); letter-spacing: .02em; white-space: nowrap;
+  font: 700 18px/1 var(--police-titre); letter-spacing: .02em; white-space: nowrap;
 }
 .acc-suite svg { width: 20px; height: 20px; stroke-width: 2.6; }
 .acc-suite:hover { background: var(--lime-fonce); }
@@ -204,7 +204,7 @@ button.acc-cat:hover { border-color: currentColor; }
 .acc-nombres.peu { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
 .acc-nombre {
   min-height: 72px; border: 1px solid var(--trait-fort); border-radius: var(--r); background: var(--carte); color: var(--texte);
-  font: 800 30px/1 var(--police-titre); font-variant-numeric: tabular-nums;
+  font: 700 30px/1 var(--police-titre); font-variant-numeric: tabular-nums;
 }
 .acc-nombre:hover { border-color: var(--texte); }
 .acc-nombre[aria-checked="true"] { background: var(--nuit); border-color: var(--nuit); color: #FFFFFF; }
@@ -228,7 +228,7 @@ button.acc-cat:hover { border-color: currentColor; }
 .acc-pas { display: flex; align-items: center; border: 1px solid var(--trait-fort); border-radius: var(--r); overflow: hidden; }
 .acc-pas button { width: 56px; height: 56px; border: 0; background: var(--zone); color: var(--texte); display: inline-flex; align-items: center; justify-content: center; }
 .acc-pas button:active { background: var(--trait); }
-.acc-champ .acc-pas input { width: 64px; min-height: 56px; border: 0; border-radius: 0; text-align: center; font: 800 22px var(--police-titre); padding: 0; -moz-appearance: textfield; }
+.acc-champ .acc-pas input { width: 64px; min-height: 56px; border: 0; border-radius: 0; text-align: center; font: 700 22px var(--police-titre); padding: 0; -moz-appearance: textfield; }
 .acc-pas input::-webkit-inner-spin-button, .acc-pas input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .acc-bascule { display: inline-flex; align-items: center; gap: 12px; min-height: 56px; font-size: 17px; font-weight: 600; cursor: pointer; }
 .acc-bascule input { position: absolute; opacity: 0; width: 1px; height: 1px; }

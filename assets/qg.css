@@ -41,7 +41,7 @@ td.qg-resume { white-space: normal; min-width: 220px; }
 .qg-liste .qg-nom small { display: block; font-size: var(--t3); color: var(--doux); }
 .qg-liste td.qg-pt { width: 22px; padding-right: 0; }
 .qg-liste tr.qg-groupe td { background: var(--zone); font-size: var(--t3); color: var(--doux); padding: 5px 10px; cursor: default; }
-.qg-liste tr.qg-groupe b { font-family: var(--police-titre); font-weight: 800; font-size: var(--t3); color: var(--texte); text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; }
+.qg-liste tr.qg-groupe b { font-family: var(--police-titre); font-weight: 700; font-size: var(--t3); color: var(--texte); text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; }
 .qg-liste .qg-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .qg-liste .qg-zero { color: var(--pale); }
 .qg-liste .qg-sous-tel { display: none !important; }
@@ -246,7 +246,7 @@ body:not(.connecte) .chargement { color: #A9BBCE; }
 a.tb-cle:hover { background: var(--zone); }
 a.tb-cle:hover .tb-cle-lib { color: var(--marine); }
 .tb-cle-lib { font-size: var(--t3); font-weight: 500; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-cle-val { font: 400 26px/1.1 var(--police-chiffres); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--marine); white-space: nowrap; }
+.tb-cle-val { font: 600 26px/1.1 var(--police-chiffres); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--marine); white-space: nowrap; }
 .tb-cle-val small { font-size: 15px; color: var(--doux); letter-spacing: 0; }
 .tb-cle-sous { font-size: var(--t3); color: var(--doux); }
 .tb-cle.alerte { box-shadow: inset 0 3px 0 var(--orange); }

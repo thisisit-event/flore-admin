@@ -108,7 +108,7 @@ body.qg-a-pastille #menu::after, body.qg-a-pastille.lat-etroite .lat-replier::af
 .bloc .msg-carte:first-child { border-top: 0; padding-top: 2px; }
 .msg-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--t3); }
 .msg-tete .tag { margin-left: auto; }
-.msg-nom { font-family: var(--police-titre); font-weight: 800; font-size: var(--t2); text-decoration: none; color: var(--marine); }
+.msg-nom { font-family: var(--police-titre); font-weight: 700; font-size: var(--t2); text-decoration: none; color: var(--marine); }
 .msg-nom:hover { text-decoration: underline; }
 .msg-texte { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .msg-reponse { padding: 8px 10px; border-radius: var(--r-p); background: var(--zone); border: 1px solid var(--trait); font-size: var(--t2); }
