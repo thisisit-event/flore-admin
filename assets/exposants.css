@@ -1,4 +1,4 @@
-/* FLORE 2027 · Dashboard · Onglet Exposants : dossier v2, messages des exposants, pastille de la barre latérale
+/* FLORE 2027 · Dashboard · Onglet Exposants : place et dossier (sans envoi), messages des exposants, pastille de la barre latérale
    (assets/exposants.js, crochet QG.pastille dans assets/qg.js). Couleurs FLORE, bordures 1 px, coins 4 à 6 px. */
 
 /* ================= Pastille de la barre latérale (nombre à traiter) ================= */
@@ -10,13 +10,12 @@ body.qg-a-pastille #menu::after, body.qg-a-pastille.lat-etroite .lat-replier::af
   content: ''; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 2px var(--nuit);
 }
 
-/* ================= Statut du dossier : étiquettes ================= */
+/* ================= Place : étiquettes (à confirmer, confirmée, fiche publique à mettre à jour) ================= */
 .dos-tag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--t3); font-weight: 600; line-height: 18px; border-radius: 3px; padding: 0 7px; border: 1px solid; white-space: nowrap; }
 .dos-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
-.dos-tag.d-incomplet { border-color: var(--trait-fort); background: var(--gris-bg); color: #4E5F72; }
-.dos-tag.d-envoye { border-color: #9CC6E4; background: var(--ciel-voile); color: #1D5E8C; }
-.dos-tag.d-a_corriger { border-color: #F2C2A4; background: var(--orange-bg); color: #8F3E10; }
-.dos-tag.d-valide { border-color: #AFD6B6; background: var(--vert-bg); color: var(--vert); }
+.dos-tag.d-a_confirmer { border-color: #F2C2A4; background: var(--orange-bg); color: #8F3E10; }
+.dos-tag.d-confirmee { border-color: #AFD6B6; background: var(--vert-bg); color: var(--vert); }
+.dos-tag.d-publication { border-color: #9CC6E4; background: var(--ciel-voile); color: #1D5E8C; }
 
 /* Avancement : barre fine et pourcentage */
 .dos-av { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -40,20 +39,24 @@ body.qg-a-pastille #menu::after, body.qg-a-pastille.lat-etroite .lat-replier::af
 .dos-puce i { width: 8px; height: 8px; border-radius: 50%; background: var(--gris); flex: none; }
 .dos-puce b { font-weight: 500; color: var(--doux); }
 .dos-puce:hover { border-color: var(--texte); }
-.dos-puce.d-envoye i { background: var(--ciel); }
-.dos-puce.d-a_corriger i { background: var(--orange); }
-.dos-puce.d-valide i { background: var(--vert); }
-.dos-puce.attente { border-color: #9CC6E4; box-shadow: inset 3px 0 0 var(--ciel); }
-.dos-puce.attente b { color: #1D5E8C; font-weight: 600; }
+.dos-puce.d-a_confirmer i { background: var(--orange); }
+.dos-puce.d-confirmee i { background: var(--vert); }
+.dos-puce.d-publication i { background: var(--ciel); }
+.dos-puce.attente { border-color: #F2C2A4; box-shadow: inset 3px 0 0 var(--orange); }
+.dos-puce.attente b { color: #8F3E10; font-weight: 600; }
+.dos-puce.d-publication.attente { border-color: #9CC6E4; box-shadow: inset 3px 0 0 var(--ciel); }
+.dos-puce.d-publication.attente b { color: #1D5E8C; }
+.dos-echeance { margin-left: auto; font-size: var(--t3); color: var(--doux); }
+.dos-echeance b { font-weight: 600; color: var(--texte); }
 .dos-puce.on { background: var(--marine); border-color: var(--marine); color: #FFFFFF; box-shadow: none; }
 .dos-puce.on b { color: #FFFFFF; }
 .dos-puce.on i { box-shadow: 0 0 0 1.5px #FFFFFF; }
 
 /* ================= Bandeau du dossier en tête de fiche ================= */
 .dos-bandeau { margin: 12px -16px 0; padding: 10px 16px; border-top: 1px solid var(--trait); background: var(--zone); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; box-shadow: inset 3px 0 0 var(--gris); }
-.dos-bandeau.d-envoye { box-shadow: inset 3px 0 0 var(--ciel); }
-.dos-bandeau.d-a_corriger { box-shadow: inset 3px 0 0 var(--orange); }
-.dos-bandeau.d-valide { box-shadow: inset 3px 0 0 var(--vert); }
+.dos-bandeau.d-a_confirmer { box-shadow: inset 3px 0 0 var(--orange); }
+.dos-bandeau.d-confirmee { box-shadow: inset 3px 0 0 var(--vert); }
+.dos-pub { font-size: var(--t3); }
 .dos-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .dos-infos { display: inline-flex; flex-wrap: wrap; gap: 2px 0; font-size: var(--t3); color: var(--doux); }
 .dos-infos > span + span::before { content: '·'; margin: 0 7px; color: var(--pale); }
@@ -126,6 +129,7 @@ body.qg-a-pastille #menu::after, body.qg-a-pastille.lat-etroite .lat-replier::af
   .dos-filtres { flex-wrap: nowrap; overflow-x: auto; margin-right: -12px; padding-right: 12px; scrollbar-width: none; }
   .dos-filtres::-webkit-scrollbar { display: none; }
   .dos-puce { flex: none; }
+  .dos-echeance { flex: none; margin-left: 4px; white-space: nowrap; }
   .dos-bandeau { margin: 12px -16px 0; padding: 10px 12px; }
   .dos-actions { width: 100%; }
   .dos-form { grid-template-columns: 1fr; }

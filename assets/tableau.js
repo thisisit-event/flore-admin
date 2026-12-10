@@ -21,7 +21,7 @@
     var c = api.client, mois = new Date().toISOString().slice(0, 7);
     var r = await Promise.all([
       c.rpc('budget_reel'),
-      peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert,statut_dossier') : Promise.resolve({ data: null }),
+      peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert,type_contact') : Promise.resolve({ data: null }),
       c.from('livrables').select('libelle,statut,mois,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois'),
       c.from('partenaires').select('id,nom,slug,couleur'),
       // Équipes : seulement les postes et les équipes (aucune donnée personnelle des profils)
@@ -30,13 +30,15 @@
       peut('exposants') ? c.from('demandes').select('id').neq('statut', 'repondue') : Promise.resolve({ data: null }),
       // Association : démarches ouvertes et documents dont l'échéance tombe dans les 30 jours (ou est dépassée)
       peut('association') ? c.from('association_demarches').select('titre,organisme,echeance,statut').in('statut', ['a_faire', 'en_cours']).not('echeance', 'is', null).lte('echeance', dans30()) : Promise.resolve({ data: [] }),
-      peut('association') ? c.from('association_docs').select('titre,categorie,echeance,statut').neq('statut', 'archive').not('echeance', 'is', null).lte('echeance', dans30()) : Promise.resolve({ data: [] })
+      peut('association') ? c.from('association_docs').select('titre,categorie,echeance,statut').neq('statut', 'archive').not('echeance', 'is', null).lte('echeance', dans30()) : Promise.resolve({ data: [] }),
+      // Les trois dates des exposants (paiement, options figées, fiche figée)
+      peut('exposants') ? c.from('parametres').select('date_paiement_emplacement,date_options_figees,date_fiche_figee').eq('id', true).maybeSingle() : Promise.resolve({ data: null })
     ]);
     var asso = (r[6].error ? [] : r[6].data || []).map(function (x) { return { type: 'Démarche', titre: x.titre, sous: x.organisme, echeance: x.echeance }; })
       .concat((r[7].error ? [] : r[7].data || []).map(function (x) { return { type: 'Document', titre: x.titre, sous: '', echeance: x.echeance }; }))
       .sort(function (a, b) { return a.echeance < b.echeance ? -1 : a.echeance > b.echeance ? 1 : 0; });
     return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data,
-      messages: r[5].error || !r[5].data ? null : r[5].data.length, asso: asso };
+      messages: r[5].error || !r[5].data ? null : r[5].data.length, asso: asso, dates: r[8].error ? null : r[8].data };
   }
 
   // ---------------------------------------------------------------- Briques d'affichage
@@ -92,12 +94,26 @@
       var e = D.expo, n = function (f) { return e.filter(f).length; };
       var prospects = n(function (x) { return x.etape === 'prospect'; }), contact = n(function (x) { return ['appele', 'devis_envoye'].indexOf(x.etape) >= 0; }),
         fiches = n(function (x) { return x.etape === 'fiche_recue'; }), ouverts = n(function (x) { return x.acces_ouvert; }), payes = n(function (x) { return x.facture_ticket === 'payee'; });
-      var aValider = n(function (x) { return x.statut_dossier === 'envoye'; }), msg = D.messages;
+      // Place à confirmer : exposant engagé (espace ouvert), emplacement pas encore réglé
+      var engage = function (x) { return x.type_contact === 'exposant' && x.acces_ouvert && x.etape !== 'refuse' && x.etape !== 'desiste'; };
+      var aConfirmer = n(function (x) { return engage(x) && x.facture_ticket !== 'payee'; }), devis = n(function (x) { return engage(x) && x.facture_ticket === 'envoyee'; });
+      var msg = D.messages;
       cles.push(cle('Fiches exposants', fmt(fiches), 'reçues · ' + fmt(contact) + ' en contact', '#/exposants'));
       if (msg) cles.push(cle('Messages', fmt(msg), 'd\'exposants, à traiter', '#/exposants/messages', true));
       cartes.push(carte('Exposants', 'Suivi des structures, de la prospection au ticket', '#/exposants', 'Voir les exposants',
-        lignes([['Prospects', fmt(prospects)], ['En contact', fmt(contact)], ['Fiches reçues', fmt(fiches)], ['Accès ouverts', fmt(ouverts)], ['Tickets payés', fmt(payes)],
-          ['Dossiers à valider', fmt(aValider), aValider > 0], ['Messages à traiter', msg === null ? '·' : fmt(msg), msg > 0]])));
+        lignes([['Prospects', fmt(prospects)], ['En contact', fmt(contact)], ['Fiches reçues', fmt(fiches)], ['Accès ouverts', fmt(ouverts)], ['Places confirmées', fmt(payes)],
+          ['Places à confirmer', fmt(aConfirmer) + (devis ? '<small> dont ' + fmt(devis) + ' devis envoyé' + (devis > 1 ? 's' : '') + '</small>' : ''), aConfirmer > 0], ['Messages à traiter', msg === null ? '·' : fmt(msg), msg > 0]])));
+      // Prochaines dates limites des exposants (réglables dans Exposants, Réglages)
+      if (D.dates && window.FLORE_BILAN) {
+        var T = window.FLORE_BILAN.lesDates(D.dates), auj = new Date(T.auj + 'T12:00:00Z');
+        var dans = function (jour) { var k = Math.round((new Date(String(jour) + 'T12:00:00Z') - auj) / 86400000); return k === 0 ? 'aujourd\'hui' : k === 1 ? 'demain' : 'J-' + fmt(k); };
+        if (T.prochaine) cles.push(cle('Prochaine date exposants', esc(T.prochaine.quand.replace(/^À partir du /, '')), esc(T.prochaine.titre) + ' · ' + dans(T.prochaine.jour), '#/exposants/reglages', aConfirmer > 0 && T.prochaine.cle !== 'paiement'));
+        cartes.push(carte('Dates limites exposants', 'Plus d\'envoi ni de validation : le paiement de l\'emplacement confirme la place', '#/exposants/reglages', 'Régler les dates',
+          lignes(T.liste.map(function (x) {
+            var etatD = x.passee ? (x.cle === 'paiement' ? 'ouvert' : 'passée') : dans(x.jour);
+            return [esc(x.titre), esc(x.quand.replace(/^À partir du /, 'dès le ')) + ' <small>' + etatD + '</small>', T.prochaine && T.prochaine.cle === x.cle];
+          }).concat([['Places à confirmer', fmt(aConfirmer), aConfirmer > 0 && T.liste[0].passee]]))));
+      }
     }
     if (D.eq && D.eq.length) {
       var postes = D.eq.filter(function (d) { return d.chemin === 'postes'; }).map(function (d) { return d.donnees || {}; });
