@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<!-- QG FLORE · Vue exposant (onglet Exposants > structure > Vue exposant).
+     Le squelette de index.html de flore-exposants ; le code et le style sont chargés en ligne depuis
+     exposants.flore-festival.fr, pour montrer exactement ce que voit l'exposant. La session est celle du QG
+     (même domaine, mêmes clés de stockage « admin »). Si index.html de flore-exposants change de structure,
+     reprendre ce fichier. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#2E7FB8">
+<title>Vue exposant · QG FLORE</title>
+<link rel="icon" type="image/png" href="https://exposants.flore-festival.fr/assets/favicon-32x32.png">
+<link rel="apple-touch-icon" href="https://exposants.flore-festival.fr/assets/apple-touch-icon.png">
+<link rel="preload" href="https://exposants.flore-festival.fr/assets/fonts/telegraf-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="https://exposants.flore-festival.fr/assets/fonts/telegraf-ultrabold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="https://exposants.flore-festival.fr/assets/style.css">
+</head>
+<body>
+<div class="cadre">
+  <aside class="laterale cache" id="laterale" aria-label="Menu de votre espace">
+    <a class="lat-marque" href="#/accueil"><img src="https://exposants.flore-festival.fr/assets/logo-flore-blanc.png" alt="FLORE" width="96" height="42"><span>Espace exposant</span></a>
+    <div class="lat-nom" id="lat-nom"></div>
+    <nav class="lat-nav" id="onglets-in" aria-label="Sections de votre espace"></nav>
+    <div class="lat-pied"><button type="button" class="lat-sortie cache" id="sortie">Se déconnecter</button></div>
+  </aside>
+  <div class="principal">
+    <header class="entete">
+      <div class="entete-in">
+        <a class="marque" href="#/accueil"><img src="https://exposants.flore-festival.fr/assets/logo-flore-blanc.png" alt="FLORE" width="92" height="40"><span>Espace exposant</span></a>
+        <button type="button" class="bouton-menu cache" id="menu" aria-controls="laterale" aria-expanded="false">Menu</button>
+      </div>
+    </header>
+    <main id="app" tabindex="-1"><div class="chargement">Chargement…</div></main>
+    <footer class="pied">
+      <p>FLORE Festival, samedi 17 avril 2027, Ainterexpo, Bourg-en-Bresse. Une question : <a href="mailto:contact@flore-festival.fr">contact@flore-festival.fr</a></p>
+      <p>Vos données sont traitées par MG Entertainment pour l'organisation de FLORE. Vous pouvez y accéder, les rectifier ou demander leur suppression en écrivant à contact@flore-festival.fr.</p>
+    </footer>
+  </div>
+</div>
+<div class="voile-menu" id="voile-menu"></div>
+<script src="https://exposants.flore-festival.fr/assets/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
+<script src="https://exposants.flore-festival.fr/assets/api.js"></script>
+<script src="https://exposants.flore-festival.fr/assets/fichiers.js"></script>
+<script src="https://exposants.flore-festival.fr/assets/markdown.js"></script>
+<script src="https://exposants.flore-festival.fr/assets/app.js"></script>
+</body>
+</html>

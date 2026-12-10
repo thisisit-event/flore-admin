@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+supabase/.temp/
+supabase/.branches/
+node_modules/
+*.local.*
+
+# Pièces des exposants : jamais dans le dépôt
+FLORE_pieces_exposants*

@@ -1,0 +1,229 @@
+// FLORE 2027 · QG · Onglet Accès (admin complet seulement ; CONSIGNES_SOCLE_ADMIN.md, section 4)
+// Membres (nom, e-mail, fonction, actif) et, pour chacun, une grille : une ligne par rubrique, Lecture et Écriture.
+// Tables membres et acces : lecture et écriture réservées à l'admin complet par la base (RLS).
+// Ajouter une personne n'envoie rien : elle se connecte elle-même avec son adresse.
+window.QG_ACCES = (function () {
+  'use strict';
+
+  var api = window.FLORE_API, MD = window.FLORE_MD;
+  var db = api && api.client;
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = MD.echapper;
+  var dateH = function (iso) { return iso ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso)) : ''; };
+
+  var actif = false, D = null, ouverte = null;
+  async function q(p) { var r = await p; if (r.error) throw r.error; return r.data; }
+  function toast(t) { window.QG.toast(t); }
+  function erreurTexte(e) {
+    var m = (e && (e.message || e.details)) || '';
+    if (/duplicate key|membres_pkey/i.test(m)) return 'Cette personne est déjà dans la liste.';
+    if (/membres_email_check/i.test(m)) return 'Adresse e-mail invalide.';
+    if (/[àâéèêîôûç]/i.test(m)) return m;
+    if (/permission|row-level|42501/i.test(m)) return 'Action réservée à l\'admin.';
+    if (/fetch|network/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau.';
+    return 'Erreur : ' + m;
+  }
+  function rubriques() { return window.QG.rubriques; }
+  function libelle(r) { return window.QG.libelles[r] || r; }
+  var lien = function (email) { return '#/acces' + (email ? '/' + encodeURIComponent(email) : ''); };
+
+  async function charger() {
+    var r = await Promise.all([
+      q(db.from('membres').select('*').order('nom', { nullsFirst: false }).order('email')),
+      q(db.from('acces').select('*').order('rubrique')),
+      q(db.from('admins').select('email,nom,role').eq('role', 'admin').order('email'))
+    ]);
+    D = { membres: r[0], acces: r[1], admins: r[2] };
+  }
+  function accesDe(email) { return D.acces.filter(function (a) { return a.email === email; }); }
+
+  // « Exposants (lecture), Activations : schar (écriture) »
+  function resume(email) {
+    var L = accesDe(email);
+    if (!L.length) return '';
+    var parRub = {};
+    L.forEach(function (a) { (parRub[a.rubrique] = parRub[a.rubrique] || []).push(a); });
+    return rubriques().filter(function (r) { return parRub[r]; }).map(function (r) {
+      var G = parRub[r], ecr = G.some(function (a) { return a.niveau === 'ecriture'; });
+      var cibles = G.filter(function (a) { return a.cible; }).map(function (a) { return a.cible; });
+      return libelle(r) + (cibles.length && !G.some(function (a) { return !a.cible; }) ? ' : ' + cibles.join(', ') : '') + ' (' + (ecr ? 'écriture' : 'lecture') + ')';
+    }).join(', ');
+  }
+
+  // ================================================================== Liste
+  function vueListe() {
+    var rappel = '<div class="qg-rappel" role="note">Ajouter une personne n\'envoie rien. Elle se connecte elle-même avec son e-mail.</div>';
+    var actifs = D.membres.filter(function (m) { return m.actif; }).length;
+    $('#vue').innerHTML = '<div class="titre-vue"><h1>Accès</h1><p>' + actifs + ' membre' + (actifs > 1 ? 's' : '') + ' actif' + (actifs > 1 ? 's' : '') + '</p></div>' + rappel +
+      '<section class="bloc" style="margin:12px 0"><h3>Ajouter une personne</h3>' +
+        '<form id="a-ajout" class="form qg-ajout" novalidate>' +
+          '<div class="champ"><label for="a-email">E-mail</label><input id="a-email" type="email" autocomplete="off" required></div>' +
+          '<div class="champ"><label for="a-nom">Nom</label><input id="a-nom" maxlength="120" required></div>' +
+          '<div class="champ"><label for="a-fonction">Fonction</label><input id="a-fonction" maxlength="200" placeholder="ex. Directeur technique"></div>' +
+          '<div class="champ qg-ajout-bouton"><button type="submit" class="btn lime">Ajouter</button></div>' +
+        '</form></section>' +
+      '<div class="section"><h2>Membres</h2><span class="n">' + D.membres.length + '</span></div>' +
+      (D.membres.length
+        ? '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Fonction</th><th>Actif</th><th>Accès</th></tr></thead><tbody>' +
+          D.membres.map(function (m) {
+            var r = resume(m.email);
+            return '<tr class="cl' + (m.actif ? '' : ' qg-inactif') + '" data-membre="' + esc(m.email) + '"><td><b>' + esc(m.nom || '') + '</b></td><td>' + esc(m.email) + '</td><td>' + esc(m.fonction || '') + '</td>' +
+              '<td>' + (m.actif ? '<span class="tag vert">Actif</span>' : '<span class="tag">Désactivé</span>') + '</td>' +
+              '<td class="qg-resume">' + (m.actif ? (r ? esc(r) : '<span class="histo">Aucun accès</span>') : '<span class="histo">Aucun accès (désactivé)</span>') + '</td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<div class="vide">Personne pour le moment. Ajoutez la première personne ci-dessus.</div>') +
+      '<p class="histo" style="margin-top:14px">Admin complet (voit tout, y compris cet onglet) : ' + esc(D.admins.map(function (a) { return a.nom ? a.nom + ' (' + a.email + ')' : a.email; }).join(', ') || 'aucun') + '.</p>';
+  }
+
+  // ================================================================== Une personne
+  function vuePersonne(email) {
+    var m = D.membres.find(function (x) { return x.email === email; });
+    if (!m) { $('#vue').innerHTML = '<div class="vide">Cette personne n\'est pas dans la liste. <a href="' + lien() + '">Retour aux accès</a></div>'; return; }
+    var L = accesDe(email);
+    var ligne = function (r) {
+      var G = L.filter(function (a) { return a.rubrique === r; });
+      var lect = G.length > 0, ecr = G.some(function (a) { return a.niveau === 'ecriture'; });
+      var cibles = G.some(function (a) { return !a.cible; }) ? '' : G.map(function (a) { return a.cible; }).filter(Boolean).join(', ');
+      return '<tr data-rubrique="' + r + '"><th scope="row">' + esc(libelle(r)) + '</th>' +
+        '<td class="qg-case"><input type="checkbox" data-niveau="lecture" aria-label="' + esc(libelle(r)) + ' : lecture"' + (lect ? ' checked' : '') + '></td>' +
+        '<td class="qg-case"><input type="checkbox" data-niveau="ecriture" aria-label="' + esc(libelle(r)) + ' : écriture"' + (ecr ? ' checked' : '') + '></td>' +
+        '<td>' + (r === 'activations'
+          ? '<input class="qg-cibles" id="a-cibles" value="' + esc(cibles) + '" placeholder="Vide : toutes les activations ; sinon une ou plusieurs, ex. schar" aria-label="Activations concernées">'
+          : '') + '</td></tr>';
+    };
+    var histo = (D.journal || []).map(function (j) { return '<div><b>' + esc(dateH(j.le)) + '</b> · ' + esc(j.qui) + ' · ' + esc(j.action) + ' · ' + esc(j.section === 'acces' ? libelle(j.details.rubrique) + (j.details.cible ? ' : ' + j.details.cible : '') + (j.details.niveau ? ' (' + j.details.niveau + ')' : '') : Object.keys(j.details).filter(function (k) { return k !== 'email' && k !== 'cree_le' && k !== 'maj_le'; }).map(function (k) { return k + ' : ' + j.details[k]; }).join(', ')) + '</div>'; }).join('');
+    $('#vue').innerHTML = '<div class="structure">' +
+      '<div class="st-tete qg-tete-membre"><a class="lien st-retour" href="' + lien() + '">← Accès</a>' +
+        '<h1>' + esc(m.nom || m.email) + '</h1>' +
+        '<div class="etat">' + esc(m.email) + (m.fonction ? ' · ' + esc(m.fonction) : '') + ' · ' + (m.actif ? '<span class="tag vert">Actif</span>' : '<span class="tag">Désactivé</span>') + '</div>' +
+        '<div style="height:16px"></div></div>' +
+      '<div class="qg-rappel" role="note">Ajouter une personne n\'envoie rien. Elle se connecte elle-même avec son e-mail.</div>' +
+      (m.actif ? '' : '<div class="msg info"><b>Désactivé :</b> aucun accès tant que la personne n\'est pas réactivée. La grille ci-dessous est conservée.</div>') +
+      '<section class="bloc"><h3>Accès par rubrique <small>l\'écriture comprend la lecture</small></h3>' +
+        '<div class="tb"><table class="qg-grille"><thead><tr><th>Rubrique</th><th class="qg-case">Lecture</th><th class="qg-case">Écriture</th><th>Cibles</th></tr></thead><tbody>' +
+          rubriques().map(ligne).join('') + '</tbody></table></div>' +
+        '<div class="actions" style="margin-top:12px"><button type="button" class="btn lime" data-a-action="grille">Enregistrer les accès</button><span class="histo" id="a-msg"></span></div>' +
+      '</section>' +
+      '<section class="bloc"><h3>Nom et fonction</h3><div class="form">' +
+        '<div class="champ"><label for="a-m-nom">Nom</label><input id="a-m-nom" maxlength="120" value="' + esc(m.nom || '') + '"></div>' +
+        '<div class="champ"><label for="a-m-fonction">Fonction</label><input id="a-m-fonction" maxlength="200" value="' + esc(m.fonction || '') + '"></div></div>' +
+        '<div class="actions" style="margin-top:10px"><button type="button" class="btn sec" data-a-action="identite">Enregistrer</button></div></section>' +
+      '<section class="bloc"><h3>' + (m.actif ? 'Désactiver' : 'Réactiver') + '</h3>' +
+        '<p class="histo" style="margin:0 0 10px">' + (m.actif ? 'Coupe tous ses accès tout de suite, sans effacer l\'historique ni la grille.' : 'Rend les accès de la grille ci-dessus.') + '</p>' +
+        '<div id="a-zone-actif"><button type="button" class="btn ' + (m.actif ? 'rouge' : 'lime') + '" data-a-action="' + (m.actif ? 'desactiver' : 'reactiver') + '">' + (m.actif ? 'Désactiver' : 'Réactiver') + '</button></div></section>' +
+      '<details class="bloc"><summary class="lien">Historique</summary><div class="histo" style="margin-top:10px">' + (histo || 'Rien pour le moment.') + '</div></details>' +
+      '</div>';
+  }
+
+  // La grille, telle que la base l'attend : [{ rubrique, cible, niveau }]
+  function lireGrille() {
+    var liste = [];
+    document.querySelectorAll('.qg-grille tr[data-rubrique]').forEach(function (tr) {
+      var r = tr.dataset.rubrique;
+      var lect = tr.querySelector('[data-niveau="lecture"]').checked, ecr = tr.querySelector('[data-niveau="ecriture"]').checked;
+      if (!lect && !ecr) return;
+      var niveau = ecr ? 'ecriture' : 'lecture';
+      var cibles = r === 'activations' ? ($('#a-cibles').value || '').split(/[,;\s]+/).map(function (c) { return c.trim().toLowerCase(); }).filter(Boolean) : [];
+      if (cibles.length) cibles.forEach(function (c) { liste.push({ rubrique: r, cible: c, niveau: niveau }); });
+      else liste.push({ rubrique: r, cible: null, niveau: niveau });
+    });
+    return liste;
+  }
+
+  async function rendre() {
+    if (!actif) return;
+    if (ouverte) {
+      try { D.journal = await q(db.from('journal').select('le,qui,action,section,details').in('section', ['membres', 'acces']).eq('details->>email', ouverte).order('le', { ascending: false }).limit(60)); }
+      catch (e) { D.journal = []; }
+      if (!actif) return;
+      vuePersonne(ouverte);
+    } else vueListe();
+  }
+  async function recharger(msg) { await charger(); if (msg) toast(msg); await rendre(); }
+
+  // ================================================================== Actions
+  document.addEventListener('submit', async function (ev) {
+    if (!actif || ev.target.id !== 'a-ajout') return;
+    ev.preventDefault();
+    var email = $('#a-email').value.trim().toLowerCase(), nom = $('#a-nom').value.trim(), fonction = $('#a-fonction').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Adresse e-mail invalide.'); return; }
+    if (!nom) { toast('Indiquez le nom.'); return; }
+    var b = ev.target.querySelector('button'); b.disabled = true;
+    try {
+      await q(db.from('membres').insert({ email: email, nom: nom, fonction: fonction || null }));
+      await charger();
+      toast('Personne ajoutée. Cochez maintenant ses accès.');
+      location.hash = lien(email);
+    } catch (e) { toast(erreurTexte(e)); b.disabled = false; }
+  });
+
+  document.addEventListener('change', function (ev) {
+    if (!actif) return;
+    var c = ev.target;
+    if (!c.dataset || !c.dataset.niveau) return;
+    var tr = c.closest('tr');
+    // L'écriture comprend la lecture
+    if (c.dataset.niveau === 'ecriture' && c.checked) tr.querySelector('[data-niveau="lecture"]').checked = true;
+    if (c.dataset.niveau === 'lecture' && !c.checked) tr.querySelector('[data-niveau="ecriture"]').checked = false;
+  });
+
+  document.addEventListener('click', async function (ev) {
+    if (!actif) return;
+    var t = ev.target.closest('[data-membre], [data-a-action]');
+    if (!t) return;
+    if (t.dataset.membre) { location.hash = lien(t.dataset.membre); return; }
+    var a = t.dataset.aAction, email = ouverte;
+    if (a === 'grille') {
+      t.disabled = true;
+      try {
+        var n = await api.rpc('acces_definir', { p_email: email, p_acces: lireGrille() });
+        await recharger(n ? 'Accès enregistrés' : 'Aucun changement');
+      } catch (e) { toast(erreurTexte(e)); t.disabled = false; }
+      return;
+    }
+    if (a === 'identite') {
+      try { await q(db.from('membres').update({ nom: $('#a-m-nom').value.trim() || null, fonction: $('#a-m-fonction').value.trim() || null }).eq('email', email).select('email')); await recharger('Enregistré'); }
+      catch (e) { toast(erreurTexte(e)); }
+      return;
+    }
+    if (a === 'desactiver' || a === 'reactiver') {
+      var actifVoulu = a === 'reactiver';
+      if (!actifVoulu) {
+        // Confirmation dans la page
+        var zone = $('#a-zone-actif');
+        zone.innerHTML = '<div class="confirmer"><span>Couper tous les accès de ' + esc(email) + ' ?</span><button type="button" class="btn rouge petit" data-a-action="desactiver-ok">Confirmer</button><button type="button" class="lien" data-a-action="annuler">Annuler</button></div>';
+        return;
+      }
+      try { await q(db.from('membres').update({ actif: true }).eq('email', email).select('email')); await recharger('Accès rendus'); }
+      catch (e) { toast(erreurTexte(e)); }
+      return;
+    }
+    if (a === 'desactiver-ok') {
+      t.disabled = true;
+      try { await q(db.from('membres').update({ actif: false }).eq('email', email).select('email')); await recharger('Personne désactivée'); }
+      catch (e) { toast(erreurTexte(e)); t.disabled = false; }
+      return;
+    }
+    if (a === 'annuler') { rendre(); }
+  });
+
+  // ================================================================== Ouverture par le QG
+  return {
+    ouvrir: async function (reste, ctx) {
+      var dejaLa = actif;
+      actif = true;
+      if (!ctx.admin) { $('#vue').innerHTML = '<div class="vide">Onglet réservé à l\'admin.</div>'; return; }
+      ouverte = reste ? decodeURIComponent(reste).toLowerCase() : null;
+      window.scrollTo(0, 0);
+      // Données relues à chaque arrivée sur l'onglet (un autre admin a pu changer quelque chose)
+      if (!D || !dejaLa) {
+        $('#vue').innerHTML = '<div class="chargement">Chargement des accès…</div>';
+        try { await charger(); }
+        catch (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + ' <button type="button" class="btn" onclick="location.reload()">Réessayer</button></div>'; return; }
+      }
+      rendre();
+    },
+    quitter: function () { actif = false; },
+    reinitialiser: function () { actif = false; D = null; ouverte = null; }
+  };
+})();
