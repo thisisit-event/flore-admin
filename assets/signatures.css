@@ -1,0 +1,53 @@
+/* FLORE 2027 · QG · Exposants · Documents à signer et signatures (assets/signatures.js) · design « régie » */
+
+/* Fiche d'une structure */
+.sig-liste { list-style: none; margin: 0; padding: 0; }
+.sig-ligne { display: grid; grid-template-columns: minmax(180px, 1.2fr) auto minmax(0, 2fr) auto; align-items: center; gap: 6px 12px; padding: 8px 0; }
+.sig-ligne + .sig-ligne { border-top: 1px solid var(--trait); }
+.sig-doc, .sig-qui { display: flex; flex-direction: column; min-width: 0; }
+.sig-doc small, .sig-qui small { font-size: var(--t3); }
+.sig-qui { font-size: var(--t3); }
+.sig-ligne .tag { justify-self: start; }
+.sig-histo { margin-top: 10px; }
+.sig-histo summary { cursor: pointer; font-size: var(--t3); }
+.sig-histo[open] summary { margin-bottom: 4px; }
+.sig-note { margin: 10px 0 0; }
+
+/* Réglages : la liste des documents */
+.sig-docs { list-style: none; margin: 0; padding: 0; border: 1px solid var(--trait); border-radius: var(--r); }
+.sig-doc-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 10px 12px; align-items: center; }
+.sig-doc-ligne + .sig-doc-ligne { border-top: 1px solid var(--trait); }
+.sig-doc-ligne.en-edition { background: var(--zone); box-shadow: inset 3px 0 0 var(--marine); }
+.sig-doc-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.sig-doc-tete .mono { font-size: var(--t3); }
+.sig-doc-infos { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--t3); }
+.sig-doc-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; }
+.case-cocher.petite { font-size: var(--t3); }
+.sig-corbeille { color: var(--rouge); border-color: var(--trait-fort); }
+.sig-corbeille:hover:not(:disabled) { border-color: var(--rouge); background: var(--rouge-bg); }
+.sig-corbeille:disabled { color: var(--pale); }
+.sig-confirmer { padding: 4px 8px; }
+
+/* Éditeur d'un document */
+.sig-editeur { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--trait); }
+#sig-reglages > .sig-editeur { border: 1px solid var(--trait); border-radius: var(--r); padding: 12px; background: var(--zone); box-shadow: inset 3px 0 0 var(--marine); }
+.sig-lib { font-size: var(--t3); font-weight: 500; color: var(--doux); }
+.sig-types, .sig-cases { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.sig-pad-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sig-pad-tete label { font-size: var(--t3); font-weight: 500; color: var(--doux); }
+.sig-contenu { min-height: 280px; font: 400 14px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.sig-apercu { min-height: 280px; max-height: 60vh; overflow-y: auto; padding: 12px 14px; background: var(--carte); border: 1px solid var(--trait-fort); border-radius: var(--r-p); line-height: 1.6; }
+.sig-apercu h1 { font-size: 20px; margin: 4px 0 8px; } .sig-apercu h2 { font-size: 16px; margin: 14px 0 6px; } .sig-apercu h3 { font-size: 15px; margin: 12px 0 4px; }
+.sig-apercu p, .sig-apercu ul, .sig-apercu ol { margin: 0 0 8px; }
+.sig-version { margin: 0; padding: 8px 10px; border: 1px solid #E9C9A6; background: var(--orange-bg); color: #8E4A0B; border-radius: var(--r-p); font-size: var(--t3); font-weight: 500; }
+.sig-erreur { color: var(--rouge); font-weight: 500; }
+
+@media (max-width: 720px) {
+  .sig-ligne { grid-template-columns: minmax(0, 1fr) auto; }
+  .sig-ligne .sig-doc { grid-column: 1; }
+  .sig-ligne .tag { grid-column: 2; grid-row: 1; justify-self: end; }
+  .sig-ligne .sig-qui { grid-column: 1; }
+  .sig-ligne .btn { grid-column: 2; justify-self: end; }
+  .sig-doc-ligne { grid-template-columns: 1fr; }
+  .sig-doc-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+}
