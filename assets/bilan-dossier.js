@@ -1,7 +1,9 @@
-// FLORE 2027 · Dashboard · Bilan d'un dossier exposant (pourcentage, informations manquantes, statut)
-// COPIE FIDÈLE de flore-exposants/assets/app.js (commit 75d64f7, 10/12/2026) : DOCS, FORMULAIRE_DEFAUT,
-// formulaire(), condition(), questions(), repondu(), PAGES, ETAPES, SECTION_RELANCE, STATUTS, hygieneRequise(), bilan(), texteCgv().
-// Seul changement : « f || etat.fiche » devient « f » (ici la fiche est toujours passée en paramètre).
+// FLORE 2027 · Dashboard · Bilan d'un dossier exposant (pourcentage, informations manquantes, place, dates)
+// COPIE FIDÈLE de flore-exposants/assets/app.js (branche agent-se, « dossier sans envoi », 10/12/2026) : DOCS, FORMULAIRE_DEFAUT,
+// formulaire(), condition(), questions(), repondu(), PAGES, ETAPES, SECTION_RELANCE, PLACE, placeDe(), lesDates(), hygieneRequise(), bilan(), texteCgv().
+// Plus d'envoi ni de validation du dossier (décision du 10/12/2026) : la place est confirmée par le paiement de l'emplacement,
+// et trois dates réglables dans parametres (paiement, options figées, fiche figée).
+// Seuls changements : « f || etat.fiche » devient « f » (ici la fiche est toujours passée en paramètre) ; lesDates() prend le jour en option.
 // Si l'espace exposant change son calcul, recopier ces fonctions ici : le Dashboard doit afficher le même
 // pourcentage que l'exposant. À terme, l'espace exposant pourrait charger ce fichier (un seul calcul).
 // f = { exposant, documents, produits, parametres: { formulaire, cgv_url }, contenus } : la forme de prive.fiche_json().
@@ -130,12 +132,32 @@ window.FLORE_BILAN = (function () {
   var ETAPES = PAGES.filter(function (p) { return p.num; });
   // Section des demandes de FLORE (table relances) pour chaque page
   var SECTION_RELANCE = { coordonnees: 'coordonnees', stand: 'stand', produits: 'produits', communication: 'communication', documents: 'documents', logistique: 'logistique', engagements: 'general' };
-  var STATUTS = {
-    incomplet: { titre: 'Dossier incomplet', classe: 'incomplet' },
-    envoye: { titre: 'Dossier envoyé, en attente de validation', classe: 'envoye' },
-    a_corriger: { titre: 'Corrections demandées par FLORE', classe: 'corriger' },
-    valide: { titre: 'Dossier validé par FLORE', classe: 'valide' }
+  // Plus d'envoi ni de validation du dossier : c'est le paiement de l'emplacement qui confirme la place
+  var PLACE = {
+    confirmee: { titre: 'Place confirmée', classe: 'confirmee' },
+    a_confirmer: { titre: 'Place à confirmer', classe: 'a-confirmer' }
   };
+  function placeDe(f) { return (f.place_confirmee || f.exposant.facture_ticket === 'payee') ? PLACE.confirmee : PLACE.a_confirmer; }
+
+  // Jour de Paris (AAAA-MM-JJ) et date en toutes lettres (« 31 mars », « 1er avril »)
+  var jourParis = function (d) { return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' }).format(d); };
+  var jourLong = function (j, annee) {
+    if (!j) return '';
+    var d = new Date(String(j).slice(0, 10) + 'T12:00:00Z');
+    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: annee ? 'numeric' : undefined, timeZone: 'UTC' }).format(d).replace(/^1 /, '1er ');
+  };
+  // Les trois dates de l'édition, avec la prochaine échéance (p = parametres ; auj = AAAA-MM-JJ, par défaut aujourd'hui à Paris)
+  function lesDates(p, auj) {
+    auj = auj || jourParis(new Date());
+    var d1 = p.date_paiement_emplacement || '2027-01-01', d2 = p.date_options_figees || '2027-03-15', d3 = p.date_fiche_figee || '2027-03-31';
+    var liste = [
+      { cle: 'paiement', jour: d1, titre: 'Paiement de l\'emplacement', quand: 'À partir du ' + jourLong(d1, true), passee: auj >= d1 },
+      { cle: 'options', jour: d2, titre: 'Options et stand définitif', quand: jourLong(d2, true), passee: auj > d2 },
+      { cle: 'fiche', jour: d3, titre: 'Dernier jour pour la fiche', quand: jourLong(d3, true), passee: auj > d3 }
+    ];
+    return { liste: liste, prochaine: liste.find(function (x) { return !x.passee; }) || null, auj: auj,
+      optionsFigees: auj > d2, ficheFigee: auj > d3 };
+  }
 
   // L'attestation d'hygiène dépend de ce que l'exposant propose : cuisine sur place, dégustation ou fait maison
   function hygieneRequise(f) {
@@ -223,5 +245,6 @@ window.FLORE_BILAN = (function () {
   // Texte publié des CGV (table contenus), s'il existe
   function texteCgv(f) { return (f.contenus || []).find(function (c) { return c.cle === 'cgv'; }); }
 
-  return { bilan: bilan, hygieneRequise: hygieneRequise, formulaire: formulaire, STATUTS: STATUTS, PAGES: PAGES, ETAPES: ETAPES, SECTION_RELANCE: SECTION_RELANCE };
+  return { bilan: bilan, hygieneRequise: hygieneRequise, formulaire: formulaire, PLACE: PLACE, placeDe: placeDe, lesDates: lesDates, jourLong: jourLong, jourParis: jourParis,
+    PAGES: PAGES, ETAPES: ETAPES, SECTION_RELANCE: SECTION_RELANCE };
 })();
