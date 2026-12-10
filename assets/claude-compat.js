@@ -503,6 +503,45 @@
     };
   }
 
+  // ================================================================== Socle commun (tables partagées par tous les outils)
+  // claude.use('flore.base') : lire, ajouter, modifier, écouter les tables communes avec la session du QG.
+  // La base décide (RLS) : un outil ne voit et n'écrit que ce que la personne connectée a le droit de voir et d'écrire.
+  var TABLES_BASE = ['partenaires', 'partenaires_docs', 'partenaires_docs_versions', 'livrables', 'invites', 'artistes',
+    'artistes_couts', 'budget_lignes', 'emplacements', 'exposants'];
+  function baseCommune() {
+    if (!client) return null;
+    function verifier(t) { if (TABLES_BASE.indexOf(t) < 0) throw erreur('invalid_argument', 'Table inconnue : ' + t); }
+    function res(r) { if (r.error) throw traduire(r.error); return copie(r.data); }
+    function filtrer(q, egal) { Object.keys(egal || {}).forEach(function (k) { q = q.eq(k, egal[k]); }); return q; }
+    return {
+      precharge: copie(O.commun || {}),
+      lire: function (table, o) {
+        verifier(table); o = o || {};
+        var q = filtrer(client.from(table).select(o.colonnes || '*'), o.egal);
+        if (o.ordre) q = q.order(o.ordre, { ascending: o.decroissant ? false : true });
+        return q.then(res);
+      },
+      ajouter: function (table, lignes) { verifier(table); return client.from(table).insert(copie(lignes)).select().then(res); },
+      modifier: function (table, egal, champs) {
+        verifier(table);
+        return filtrer(client.from(table).update(copie(champs)), egal).select().then(function (r) {
+          var d = res(r); if (!d.length) throw refus(); signaler('ecriture', { table: table }); return d;
+        });
+      },
+      supprimer: function (table, egal) { verifier(table); return filtrer(client.from(table).delete(), egal).select().then(res); },
+      reel: function () { return client.rpc('budget_reel').then(res); },
+      ecouter: function (table, fn) {
+        verifier(table);
+        var ch = client.channel('base-' + ID + '-' + table + '-' + Math.random().toString(36).slice(2))
+          .on('postgres_changes', { event: '*', schema: 'public', table: table }, function (p) {
+            fn(copie({ type: p.eventType, nouveau: p.new, ancien: p.old }));
+          }).subscribe();
+        var d = function () { try { client.removeChannel(ch); } catch (e) { /* déjà fermé */ } };
+        desabonnements.push(d); return d;
+      }
+    };
+  }
+
   var racine = client ? new Db(ID) : null;
   window.claude = {
     use: function (nom) {
@@ -512,6 +551,7 @@
         case 'user': return Promise.resolve(utilisateur);
         case 'artifact': return Promise.resolve(artefact);
         case 'flore.emplacements': return Promise.resolve(emplacements());
+        case 'flore.base': return Promise.resolve(baseCommune());
         default: return Promise.resolve(null);
       }
     }

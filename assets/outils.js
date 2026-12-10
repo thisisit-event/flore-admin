@@ -8,7 +8,7 @@
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var VERSION_COMPAT = '20261210c';
+  var VERSION_COMPAT = '20261210d';
 
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
@@ -86,6 +86,18 @@
     var local = {}, fichiers = [];
     var attente = [api.client.from('outils_docs').select('doc_id').eq('outil', o.id).eq('chemin', '_fichiers')];
     if (conf.sync && conf.sync.length) attente.push(api.client.from('outils_docs').select('doc_id,donnees,version').eq('outil', o.id).eq('chemin', '_local'));
+    // Données communes préchargées pour l'outil (réglage « lier ») : lues avec la session, donc avec ses droits
+    var LIER = { budget_lignes: function () { return api.client.from('budget_lignes').select('*').order('ordre'); },
+                 budget_reel: function () { return api.client.rpc('budget_reel'); },
+                 partenaires: function () { return api.client.from('partenaires').select('*').order('ordre'); },
+                 livrables: function () { return api.client.from('livrables').select('*').order('ordre'); },
+                 artistes: function () { return api.client.from('artistes').select('*').order('ordre'); },
+                 artistes_couts: function () { return api.client.from('artistes_couts').select('*').order('ordre'); },
+                 invites: function () { return api.client.from('invites').select('*').order('cree_le'); } };
+    var lier = (conf.lier || []).filter(function (k) { return LIER[k]; });
+    var lus = await Promise.all(lier.map(function (k) { return LIER[k]().then(function (x) { return x.error ? null : x.data; }, function () { return null; }); }));
+    var basePre = {};
+    lier.forEach(function (k, i) { basePre[k] = lus[i]; });
     var r = await Promise.all(attente);
     if (r[0].data) fichiers = r[0].data.map(function (x) { return x.doc_id; });
     if (r[1] && r[1].data) r[1].data.forEach(function (x) {
@@ -101,7 +113,7 @@
       ecriture: droits[o.id].ecriture, uid: s && s.user ? s.user.id : null,
       base: base, droits: droits, outils: liste.map(function (x) { return x.id; }),
       sync: conf.sync || [], prive: conf.prive || {}, refus: conf.refus || 'not_granted',
-      local: local, fichiers: fichiers
+      local: local, fichiers: fichiers, commun: basePre
     };
     var tete = '<base href="' + esc(base) + '">' +
       '<script>window.FLORE_OUTIL=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';<\/script>' +
