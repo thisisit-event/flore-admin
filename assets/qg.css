@@ -12,7 +12,7 @@
 .qg-sortie-mobile { margin-left: auto; }
 
 /* Connexion et absence d'accès */
-.qg-logo-connexion { height: 40px; width: auto; display: block; }
+.connexion .qg-logo-connexion { height: 40px; width: auto; display: block; align-self: flex-start; flex: none; }
 .connexion .moi { font-size: 13px; }
 
 /* En construction */
