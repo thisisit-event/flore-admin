@@ -64,8 +64,9 @@ window.QG_EXPOSANTS = (function () {
   var lien = function (v) { return BASE + (v && v !== 'accueil' ? '/' + v : ''); };
   var D = null, E = [], PAR_ID = {};
   var contenus = null;
-  var etat = { vue: 'accueil', fiche: null, recherche: '', point: '', espace: '', etape: '', type: '', acces: '', membre: '', inactifs: false, cpt: '', dossier: '', promo: '', contactsEtape: '', texte: null, messages: 'a_traiter' };
+  var etat = { vue: 'accueil', fiche: null, recherche: '', point: '', espace: '', etape: '', type: '', acces: '', membre: '', inactifs: false, cpt: '', dossier: '', promo: '', signer: '', contactsEtape: '', texte: null, messages: 'a_traiter' };
 
+  var SIG = window.QG_SIGNATURES || null;
   var estAdmin = function () { return moi.role === 'admin'; };
   var peutEcrire = function () { return moi.role === 'admin' || moi.role === 'ecriture'; };
   async function q(p) { var r = await p; if (r.error) throw r.error; return r.data; }
@@ -133,6 +134,8 @@ window.QG_EXPOSANTS = (function () {
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
       modifiees: Array.isArray(modifiees) ? modifiees : null };
+    // Documents à signer et signatures (assets/signatures.js) : absents tant que la migration n'est pas appliquée
+    if (SIG) await SIG.charger();
     calculer();
     publier(D.demandes.filter(function (d) { return d.statut !== 'repondue'; }).length);
   }
@@ -359,6 +362,8 @@ window.QG_EXPOSANTS = (function () {
       if (etat.dossier === 'publication' ? !e.pubModifiee : etat.dossier && !(e.suivi && e.dossier === etat.dossier)) return false;
       if (etat.promo === 'sans' && !sansCodePromo(e)) return false;
       if (etat.promo === 'avec' && !e.x.code_promo) return false;
+      if (etat.signer === 'a_signer' && !(e.suivi && SIG && SIG.aSigner(e.id).length)) return false;
+      if (etat.signer === 'signes' && !(e.suivi && SIG && SIG.actifs().length && !SIG.aSigner(e.id).length)) return false;
       if (t && e.rech.indexOf(t) < 0 && !(chif.length >= 4 && e.chiffres.indexOf(chif) >= 0)) return false;
       return true;
     });
@@ -369,6 +374,7 @@ window.QG_EXPOSANTS = (function () {
     if (x.acces_ouvert) tags.push('<span class="tag lime">Fiche ouverte</span>');
     if (e.demOuvertes) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'message') + ' à traiter</span>');
     if (e.relOuvertes.length) tags.push('<span class="tag manque" title="Demandes de FLORE pas encore traitées par l\'exposant">' + pluriel(e.relOuvertes.length, 'demande') + ' FLORE</span>');
+    if (etat.signer === 'a_signer' && SIG) { var nSig = SIG.aSigner(e.id).length; if (nSig) tags.push('<span class="tag manque" title="Documents proposés pas encore signés dans sa version actuelle">' + pluriel(nSig, 'document') + ' à signer</span>'); }
     if (x.code_promo) tags.push('<span class="tag promo" title="Code promo Weezevent' + (x.code_promo_note ? ' : ' + esc(x.code_promo_note) : '') + '"><span class="sr">Code promo </span><b class="mono">' + esc(x.code_promo) + '</b></span>');
     if (x.fiche_site_active) tags.push(e.pubModifiee ? '<span class="tag manque" title="Le contenu a changé depuis la publication">Site : à mettre à jour</span>' : '<span class="tag vert">Sur le site</span>');
     if (e.point === 'rouge') tags.push('<span class="tag rouge">' + esc(e.age > SANS_NOUVELLES ? e.age + ' j sans nouvelles' : e.raison) + '</span>');
@@ -472,6 +478,7 @@ window.QG_EXPOSANTS = (function () {
         '<select data-filtre="acces" aria-label="Accès">' + options({ 'true': 'Accès ouvert', 'false': 'Accès fermé' }, etat.acces, 'Accès ouvert ou fermé') + '</select>' +
         (Object.keys(membres).length ? '<select data-filtre="membre" aria-label="Comité">' + options(membres, etat.membre, 'Tout le comité') + '</select>' : '') +
         '<select data-filtre="promo" aria-label="Code promo">' + options({ sans: 'Sans code promo (' + E.filter(sansCodePromo).length + ')', avec: 'Avec code promo (' + E.filter(function (e) { return !!e.x.code_promo; }).length + ')' }, etat.promo, 'Code promo : tous') + '</select>' +
+        (SIG && SIG.disponible() && SIG.actifs().length ? '<select data-filtre="signer" aria-label="Signatures">' + options({ a_signer: 'Documents à signer (' + E.filter(function (e) { return e.suivi && SIG.aSigner(e.id).length; }).length + ')', signes: 'Tout signé (' + E.filter(function (e) { return e.suivi && !SIG.aSigner(e.id).length; }).length + ')' }, etat.signer, 'Signatures : toutes') + '</select>' : '') +
         '<label class="case-cocher"><input type="checkbox" id="inactifs"' + (etat.inactifs ? ' checked' : '') + '> Refusés et désistés</label>' +
         (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
       '</div>' +
@@ -617,6 +624,9 @@ window.QG_EXPOSANTS = (function () {
           '<div class="champ"><label for="f-doc-fichier">Fichier (PDF, JPG, PNG ou HEIC)</label><input type="file" id="f-doc-fichier" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif"></div></div>' +
           '<div class="actions" style="margin-top:8px"><button type="button" class="btn sec petit" data-action="doc-ajouter">Envoyer (allégé automatiquement)</button><span class="histo" id="f-doc-msg"></span></div>' : '') +
         '</section>' +
+
+      // Documents à signer : signé (date, version, PDF) ou à signer (assets/signatures.js)
+      (SIG ? SIG.blocFiche(e) : '') +
 
       // Messages envoyés par l'exposant (table demandes)
       '<section class="bloc" id="messages-fiche"><h3>Messages de l\'exposant <small>' + (e.dem.length ? pluriel(e.dem.length, 'message') + (e.demOuvertes ? ' · ' + e.demOuvertes + ' à traiter' : ' · tous traités') : 'aucun message') + '</small></h3>' +
@@ -983,6 +993,7 @@ window.QG_EXPOSANTS = (function () {
         '<div class="champ large"><label for="r-infos">Infos pratiques (horaires, installation)</label><textarea id="r-infos"' + ro + '>' + esc(p.texte_infos_pratiques || '') + '</textarea></div>' +
       '</div><label class="case-cocher" style="margin-top:10px"><input type="checkbox" id="r-panneau"' + (p.panneau_inclus ? ' checked' : '') + ro + '> Panneau au nom de l\'exposant fourni par FLORE</label>' +
         (estAdmin() ? '<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-action="parametres">Enregistrer</button></div>' : '') + '</section>' +
+      (SIG ? SIG.blocReglages() : '') +
       '<section class="bloc" style="margin-bottom:12px"><h3>Options exposant <small>une option sans prix reste invisible pour les exposants</small></h3><div class="tb"><table><thead><tr><th>Option</th><th class="num">Prix HT exposant</th><th class="num">Coût HT</th><th>Unité</th><th class="num">Max</th><th>Active</th><th></th></tr></thead><tbody>' +
         D.catalogue.map(function (c) {
           return '<tr><td><input id="o-lib-' + c.code + '" value="' + esc(c.libelle) + '"' + ro + ' style="min-width:220px;padding:6px 8px;border:1px solid var(--trait-fort);border-radius:8px;font:inherit"></td>' +
@@ -1246,6 +1257,10 @@ window.QG_EXPOSANTS = (function () {
     if (veille.canal) { try { db.removeChannel(veille.canal); } catch (e) { /* déjà fermé */ } veille.canal = null; }
   }
 
+  // ================================================================== Documents à signer (assets/signatures.js)
+  if (SIG) SIG.brancher({ peutEcrire: peutEcrire, actif: function () { return actif; }, rafraichir: rafraichir, toast: toast,
+    nomExposant: function (id) { return PAR_ID[id] ? PAR_ID[id].nom : ''; } });
+
   // ================================================================== Ouverture par le QG
   var ETAT_INITIAL = JSON.stringify(etat);
   return {
@@ -1271,6 +1286,7 @@ window.QG_EXPOSANTS = (function () {
       arreterVeille(); veille.n = null;
       if (window.QG && window.QG.pastille) window.QG.pastille('exposants', 0, '');
       actif = false; D = null; E = []; PAR_ID = {}; contenus = null; etat = JSON.parse(ETAT_INITIAL);
+      if (SIG) SIG.reinitialiser();
     }
   };
 })();
