@@ -48,6 +48,7 @@
   var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'infos'];
 
   var vue = { ouverte: false, desabonner: [], slug: null, onglet: 'synthese', doc: null, version: null, form: null, aRelire: false, sens: 'tout' };
+  var dejaLu = false;
   var D = { partenaires: [], docs: [], livrables: [], versions: {}, mep: [], conf: [], bp: [], bpOk: false, stockage: true, signes: [], signesOk: false, invites: [] };
   // Contrats et pièces signées : table association_docs (colonne partenaire_id), fichiers dans le bucket privé « association ».
   // Module partagé facultatif (lister, urlApercu, envoyer) : utilisé s'il est chargé, sinon accès direct équivalent.
@@ -958,12 +959,16 @@
   async function ouvrirVue(conteneur) {
     vue.ouverte = true; vue.version = null; vue.form = null; vue.aRelire = false;
     conteneur.innerHTML = '<div id="part-vue"><div class="chargement">Chargement…</div></div>';
+    // Fluidité : déjà lu une fois, on réaffiche tout de suite et on relit en arrière-plan
+    if (dejaLu) { rendre(); ecouter(); lire().then(function () { if (vue.ouverte) rendre(); }, function () {}); return; }
     try { await lire(); }
     catch (e) { var z = $('#part-vue'); if (z) z.innerHTML = '<div class="vide">Impossible de lire les partenaires. ' + esc(erreurTexte(e)) + '</div>'; return; }
+    dejaLu = true;
     if (!vue.ouverte) return;
     ecouter(); rendre();
   }
   function fermerVue() { vue.ouverte = false; vue.form = null; vue.desabonner.forEach(function (d) { d(); }); vue.desabonner = []; }
 
-  window.QG_PARTENAIRES = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible };
+  window.QG_PARTENAIRES = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible, reinitialiser: function () { fermerVue(); dejaLu = false; },
+    prechauffer: function () { if (!dejaLu && visible()) lire().then(function () { dejaLu = true; }, function () {}); } };
 })();
