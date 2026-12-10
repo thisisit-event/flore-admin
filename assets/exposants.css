@@ -143,3 +143,14 @@ body.qg-a-pastille #menu::after, body.qg-a-pastille.lat-etroite .lat-replier::af
   .dos-infos { gap: 2px 12px; }
   .dos-infos > span + span::before { content: none; }
 }
+
+/* Code promo Weezevent (fiche, liste) : marine pour la structure, le lime reste aux actions */
+.code-ligne { display: flex; gap: 8px; align-items: stretch; }
+.code-ligne input { flex: 1 1 auto; min-width: 0; }
+.code-saisie { text-transform: uppercase; letter-spacing: .04em; font-weight: 600; color: var(--marine-fonce); }
+.code-saisie::placeholder { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.code-promo .actions { flex-wrap: wrap; }
+.code-suivante { margin-left: auto; }
+.tag.promo { border-color: var(--trait-fort); background: var(--carte); color: var(--marine); }
+.tag.promo b { font-weight: 600; letter-spacing: .02em; }
+@media (max-width: 760px) { .code-suivante { margin-left: 0; flex-basis: 100%; } }
