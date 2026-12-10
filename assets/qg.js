@@ -61,9 +61,19 @@
   function module(o) { return o && o.outils ? window.QG_OUTILS : o && o.module ? window[o.module] : null; }
   function avecSousMenu(o, m) { return m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id))); }
 
+  // Pastilles de la barre latérale (nombre à traiter), posées par les onglets : QG.pastille('exposants', 3, 'titre')
+  var pastilles = {};
+  function htmlPastille(id) { var p = pastilles[id]; return p && p.n > 0 ? '<span class="lat-pastille" title="' + esc(p.titre || '') + '" aria-label="' + esc(p.titre || p.n + ' à traiter') + '">' + p.n + '</span>' : ''; }
+  function pastille(id, n, titre) {
+    pastilles[id] = { n: Number(n) || 0, titre: titre || '' };
+    var a = document.querySelector('#onglets .lat-ligne > a[href="#/' + id + '"]');
+    if (a) { var v = a.querySelector('.lat-pastille'); if (v) v.remove(); a.insertAdjacentHTML('beforeend', htmlPastille(id)); }
+    document.body.classList.toggle('qg-a-pastille', Object.keys(pastilles).some(function (k) { return pastilles[k].n > 0; }));
+  }
+
   // Partagé avec les onglets
   window.QG = {
-    moi: moi, toast: toast, libelles: LIBELLES,
+    moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille,
     rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'technique', 'equipes', 'invitations', 'compta', 'association'],
     contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique) }; }
   };
@@ -76,7 +86,7 @@
     var bientot = o.outils ? nbOutils(o) === 0 : !o.module;
     var sous = actif && avecSousMenu(o, m), plie = sous && pref.plies[o.id] === true;
     return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(o.titre) + '</span>' +
-      (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + '</a>' +
+      (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + '</a>' +
       (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
       '</div>' + (sous ? '<div class="qg-sous' + (plie ? ' cache' : '') + '" id="sous-onglets"></div>' : '') + '</div>';
   }
@@ -230,6 +240,8 @@
     $('#barre').classList.remove('cache');
     $('#moi').textContent = moi.email + (moi.admin ? ' · admin' : '');
     router();
+    // Onglets qui veillent en arrière-plan (pastille), même fermés
+    ONGLETS.forEach(function (o) { var m = module(o); if (o.module && m && m.demarrer && visible(o)) m.demarrer(); });
   }
 
   // ================================================================== Actions communes

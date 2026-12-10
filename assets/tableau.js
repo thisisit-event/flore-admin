@@ -18,13 +18,16 @@
     var c = api.client, mois = new Date().toISOString().slice(0, 7);
     var r = await Promise.all([
       c.rpc('budget_reel'),
-      peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert') : Promise.resolve({ data: null }),
+      peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert,statut_dossier') : Promise.resolve({ data: null }),
       c.from('livrables').select('libelle,statut,mois,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois'),
       c.from('partenaires').select('id,nom,slug,couleur'),
       // Équipes : seulement les postes et les équipes (aucune donnée personnelle des profils)
-      peut('equipes') ? c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'equipes').in('chemin', ['postes', 'equipes']) : Promise.resolve({ data: null })
+      peut('equipes') ? c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'equipes').in('chemin', ['postes', 'equipes']) : Promise.resolve({ data: null }),
+      // Messages des exposants pas encore traités (même compte que la pastille de l'onglet Exposants)
+      peut('exposants') ? c.from('demandes').select('id').neq('statut', 'repondue') : Promise.resolve({ data: null })
     ]);
-    return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data };
+    return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data,
+      messages: r[5].error || !r[5].data ? null : r[5].data.length };
   }
 
   // ---------------------------------------------------------------- Briques d'affichage
@@ -80,9 +83,12 @@
       var e = D.expo, n = function (f) { return e.filter(f).length; };
       var prospects = n(function (x) { return x.etape === 'prospect'; }), contact = n(function (x) { return ['appele', 'devis_envoye'].indexOf(x.etape) >= 0; }),
         fiches = n(function (x) { return x.etape === 'fiche_recue'; }), ouverts = n(function (x) { return x.acces_ouvert; }), payes = n(function (x) { return x.facture_ticket === 'payee'; });
+      var aValider = n(function (x) { return x.statut_dossier === 'envoye'; }), msg = D.messages;
       cles.push(cle('Fiches exposants', fmt(fiches), 'reçues · ' + fmt(contact) + ' en contact', '#/exposants'));
+      if (msg) cles.push(cle('Messages', fmt(msg), 'd\'exposants, à traiter', '#/exposants/messages', true));
       cartes.push(carte('Exposants', 'Suivi des structures, de la prospection au ticket', '#/exposants', 'Voir les exposants',
-        lignes([['Prospects', fmt(prospects)], ['En contact', fmt(contact)], ['Fiches reçues', fmt(fiches)], ['Accès ouverts', fmt(ouverts)], ['Tickets payés', fmt(payes)]])));
+        lignes([['Prospects', fmt(prospects)], ['En contact', fmt(contact)], ['Fiches reçues', fmt(fiches)], ['Accès ouverts', fmt(ouverts)], ['Tickets payés', fmt(payes)],
+          ['Dossiers à valider', fmt(aValider), aValider > 0], ['Messages à traiter', msg === null ? '·' : fmt(msg), msg > 0]])));
     }
     if (D.eq && D.eq.length) {
       var postes = D.eq.filter(function (d) { return d.chemin === 'postes'; }).map(function (d) { return d.donnees || {}; });
@@ -126,6 +132,14 @@
     z.innerHTML = h;
   }
   async function actualiser() { try { var D = await lire(); if (vue.ouverte) rendre(D); } catch (e) { var z = $('#tb-vue'); if (z) z.innerHTML = '<div class="vide">Lecture impossible pour l\'instant.</div>'; } }
+
+  // La pastille de l'onglet Exposants a changé : on relit (nouveau message ou message traité)
+  var dernierMessages = null;
+  document.addEventListener('qg:messages-exposants', function (ev) {
+    var n = ev.detail && ev.detail.n, change = dernierMessages !== null && n !== dernierMessages;
+    dernierMessages = n;
+    if (vue.ouverte && change) actualiser();
+  });
 
   document.addEventListener('click', function (ev) {
     if (!vue.ouverte) return;
