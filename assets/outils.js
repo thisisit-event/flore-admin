@@ -15,8 +15,6 @@
 
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
-    // L'ancien outil Artistes reste ouvert dans Technique (garde : rider global, ordre de passage, rider de chaque artiste, sans budget)
-    'artistes@technique': { titre: 'Rider technique global', ordre: 1, garde: true },
     'scene@technique': { ordre: 2 },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
       lien: { href: '#/compta/bp2027', texte: 'Ouvrir le BP 2027' } },
@@ -50,7 +48,12 @@
     { id: 'jour-j', titre: 'Jour J', onglet: 'artistes', ordre: 50, natif: 'QG_ARTISTES_JOURJ',
       visible: function () { return !!(window.QG_ARTISTES_JOURJ && window.QG_ARTISTES_JOURJ.visible()); } },
     { id: 'logistique', titre: 'Mode chargé des artistes', onglet: 'artistes', ordre: 90, natif: 'QG_ARTISTES_LOGISTIQUE',
-      visible: function () { return !!(window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible()); } }
+      visible: function () { return !!(window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible()); } },
+    // Rider technique global (assets/artistes-rider.js) : remplace l'ancien outil Artistes gardé dans Technique (horaires périmés)
+    { id: 'rider', titre: 'Rider technique global', onglet: 'artistes', ordre: 60, natif: 'QG_ARTISTES_RIDER',
+      visible: function () { return !!(window.QG_ARTISTES_RIDER && window.QG_ARTISTES_RIDER.visible() && peut('artistes', 'lecture', null)); } },
+    { id: 'rider', titre: 'Rider technique global', onglet: 'technique', ordre: 1, natif: 'QG_ARTISTES_RIDER',
+      visible: function () { return !!(window.QG_ARTISTES_RIDER && window.QG_ARTISTES_RIDER.visible() && peut('technique', 'lecture', null)); } }
   ];
 
   var liste = [];          // outils lisibles par la personne connectée (la base filtre)
@@ -396,7 +399,8 @@
       var p = String(reste || '').split('/');
       // Outils remplacés (décision du 10/12 : plus d'Archives dans le menu) : renvoi direct vers l'écran qui les remplace.
       // Leur contenu reste en base, rien n'est supprimé.
-      // Exception « garde » : l'ancien outil Artistes reste ouvert dans Technique (rider global).
+      // Ancienne adresse de l'outil Artistes dans Technique (#/technique/artistes/<slug>) : vers le rider technique global natif
+      if (onglet.id === 'technique' && p[0] === 'artistes') { fermer(); location.replace('#/technique/rider'); return; }
       if ((ARCHIVES.indexOf(p[0]) >= 0 && !regle({ id: p[0] }, onglet.id).garde) || (onglet.id === 'archives' && !p[0])) {
         var rg = AUSSI[(p[0] || ARCHIVES[0]) + '@archives'];
         // Ancienne fiche d'un artiste (#/artistes/artistes/<slug>) : vers sa nouvelle fiche
@@ -408,7 +412,7 @@
       var seul = p[1] === 'seul';
       sousMenu(onglet.id, outils, o.id);
       if (o.natif) {
-        if (ouvert && ouvert.id === o.id) return;
+        if (ouvert && ouvert.id === o.id && ouvert.onglet === onglet.id) return;
         fermer();
         window.scrollTo(0, 0);
         ouvert = { id: o.id, onglet: onglet.id, natif: window[o.natif] };
