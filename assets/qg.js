@@ -9,19 +9,20 @@
   var esc = MD.echapper;
   var CONTACT = (window.FLORE_CONFIG && window.FLORE_CONFIG.contact) || 'contact@flore-festival.fr';
 
-  // Ordre du menu. module : onglet construit ; sans module : « En construction », visible par l'admin seul.
+  // Ordre du menu. module : onglet construit ; outils : onglet rempli par les outils que la base renvoie
+  // (assets/outils.js) ; un onglet d'outils encore vide garde « bientôt » et n'est visible que par l'admin.
   var ONGLETS = [
-    { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau' },
+    { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS' },
-    { id: 'plan', titre: 'Plan', rubrique: 'plan' },
-    { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires' },
-    { id: 'activations', titre: 'Activations', rubrique: 'activations' },
-    { id: 'artistes', titre: 'Artistes', rubrique: 'artistes' },
-    { id: 'technique', titre: 'Technique', rubrique: 'technique' },
-    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes' },
-    { id: 'invitations', titre: 'Invitations', rubrique: 'invitations' },
-    { id: 'compta', titre: 'Compta', rubrique: 'compta' },
-    { id: 'association', titre: 'Association', rubrique: 'association' },
+    { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true },
+    { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true },
+    { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true },
+    { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true },
+    { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true },
+    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true },
+    { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true },
+    { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
+    { id: 'association', titre: 'Association', rubrique: 'association', outils: true },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES' }
   ];
   var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants' };
@@ -34,12 +35,15 @@
   function lignes(rubrique) { return moi.acces.filter(function (a) { return a.rubrique === rubrique; }); }
   // Écriture sur toute la rubrique (l'admin complet a tout)
   function ecriture(rubrique) { return moi.admin || lignes(rubrique).some(function (a) { return a.niveau === 'ecriture' && !a.cible; }); }
+  function nbOutils(o) { return o.outils && window.QG_OUTILS ? window.QG_OUTILS.pour(o.id).length : 0; }
   function visible(o) {
     if (o.admin) return moi.admin;
     if (moi.admin) return true;
+    if (o.outils) return nbOutils(o) > 0;
     return !!o.module && lignes(o.rubrique).length > 0;
   }
-  function module(o) { return o && o.module ? window[o.module] : null; }
+  function module(o) { return o && o.outils ? window.QG_OUTILS : o && o.module ? window[o.module] : null; }
+  function avecSousMenu(o, m) { return m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id))); }
 
   // Partagé avec les onglets
   window.QG = {
@@ -54,15 +58,16 @@
     $('#onglets').innerHTML = vis.map(function (o) {
       var actif = courant && courant.id === o.id;
       var m = module(o);
+      var bientot = o.outils ? nbOutils(o) === 0 : !o.module;
       return '<a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(o.titre) + '</span>' +
-        (!o.module ? '<span class="qg-bientot">bientôt</span>' : '') + '</a>' +
-        (actif && m && m.sousMenu ? '<div class="qg-sous" id="sous-onglets"></div>' : '');
+        (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + '</a>' +
+        (actif && avecSousMenu(o, m) ? '<div class="qg-sous" id="sous-onglets"></div>' : '');
     }).join('');
   }
 
   function parDefaut() {
     var vis = ONGLETS.filter(visible);
-    return vis.find(function (o) { return o.id === 'exposants'; }) || vis.find(function (o) { return o.module; }) || vis[0];
+    return vis.find(function (o) { return o.id === 'exposants'; }) || vis.find(function (o) { return o.module || nbOutils(o) > 0; }) || vis[0];
   }
 
   function enConstruction(o) {
@@ -83,7 +88,7 @@
     $('#menu').setAttribute('aria-expanded', 'false');
     majMenu();
     var mod = module(o);
-    if (mod) mod.ouvrir(reste, window.QG.contexte(o.rubrique));
+    if (mod) mod.ouvrir(reste, window.QG.contexte(o.rubrique), o);
     else { window.scrollTo(0, 0); enConstruction(o); }
   }
   window.addEventListener('hashchange', router);
@@ -149,6 +154,7 @@
       var r = await Promise.all([api.estAdminComplet(), api.mesAcces()]);
       moi.admin = r[0] === true;
       moi.acces = Array.isArray(r[1]) ? r[1] : [];
+      if (window.QG_OUTILS) await window.QG_OUTILS.charger();
     } catch (e) {
       var pasPrete = /mes_acces|PGRST202|could not find the function/i.test((e && (e.message || e.code)) || '');
       $('#vue').innerHTML = '<div class="vide">' + (pasPrete

@@ -1,0 +1,276 @@
+// FLORE 2027 · QG · Lanceur d'outils (CONSIGNES_OUTILS_QG.md, section 2)
+// Chaque onglet affiche les outils que la base renvoie pour la personne connectée (table outils, RLS).
+// Le code d'un outil est lu dans la base au moment de l'ouvrir, puis affiché dans un cadre de même origine,
+// précédé de la couche de compatibilité (assets/claude-compat.js). Aucun outil ni aucune donnée dans ce dépôt.
+(function () {
+  'use strict';
+
+  var api = window.FLORE_API, MD = window.FLORE_MD;
+  var esc = MD.echapper;
+  var $ = function (s) { return document.querySelector(s); };
+  var VERSION_COMPAT = '20261210c';
+
+  // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
+  var AUSSI = {
+    'artistes@technique': { titre: 'Rider technique global', ordre: 1 },
+    'scene@technique': { ordre: 2 }
+  };
+
+  // Vues du QG lui-même rangées parmi les outils d'un onglet
+  var NATIVES = [
+    { id: 'emplacements', titre: 'Emplacements', onglet: 'plan', ordre: 4, natif: 'QG_EMPLACEMENTS',
+      visible: function () { return !!(window.FLORE_EMPL && window.FLORE_EMPL.droits().lecture && peut('plan', 'lecture', null)); } }
+  ];
+
+  var liste = [];          // outils lisibles par la personne connectée (la base filtre)
+  var cacheHtml = {};      // id -> { maj: maj_le, html }
+  var ouvert = null;       // { id, onglet, seul, cadre, dernierGeste }
+  var jeton = 0;           // ouverture en cours (une ouverture plus récente annule la précédente)
+
+  function moi() { return (window.QG && window.QG.moi) || { admin: false, acces: [] }; }
+  // Même règle que droits.peut dans la base (ici seulement pour l'affichage : la base décide)
+  function peut(rubrique, niveau, cible) {
+    var m = moi();
+    if (m.admin) return true;
+    return (m.acces || []).some(function (a) {
+      return a.rubrique === rubrique && (a.niveau === 'ecriture' || niveau !== 'ecriture') &&
+        (!a.cible || (cible != null && a.cible === String(cible).trim().toLowerCase()));
+    });
+  }
+  function regle(o, onglet) { return AUSSI[o.id + '@' + onglet] || {}; }
+  function titre(o, onglet) { return regle(o, onglet).titre || o.titre; }
+  function ordre(o, onglet) { var r = regle(o, onglet); return r.ordre != null ? r.ordre : o.ordre; }
+  function dansOnglet(o, onglet) {
+    if (!o.page) return false;
+    if (o.onglet === onglet && peut(o.rubrique, 'lecture', o.cible)) return true;
+    return (o.aussi || []).indexOf(onglet) >= 0 && peut(onglet, 'lecture', null);
+  }
+  function pour(onglet) {
+    var natives = NATIVES.filter(function (n) { return n.onglet === onglet && window[n.natif] && n.visible(); });
+    return liste.filter(function (o) { return dansOnglet(o, onglet); }).concat(natives)
+      .sort(function (a, b) { return (ordre(a, onglet) - ordre(b, onglet)) || a.titre.localeCompare(b.titre, 'fr'); });
+  }
+
+  async function charger() {
+    var r = await api.client.from('outils').select('id,titre,onglet,rubrique,cible,aussi,ordre,page').order('ordre');
+    if (r.error) {
+      // Base pas encore prête (migration qg_outils absente) : les onglets restent « bientôt »
+      if (/outils|PGRST205|does not exist/i.test(r.error.message || r.error.code || '')) { liste = []; return; }
+      throw r.error;
+    }
+    liste = r.data || [];
+  }
+
+  async function lireHtml(id) {
+    var c = cacheHtml[id];
+    var t = await api.client.from('outils').select('maj_le').eq('id', id).maybeSingle();
+    if (t.error) throw t.error;
+    if (!t.data) return null;
+    if (c && c.maj === t.data.maj_le) return c.html;
+    var r = await api.client.from('outils').select('html,maj_le').eq('id', id).maybeSingle();
+    if (r.error) throw r.error;
+    if (!r.data) return null;
+    cacheHtml[id] = { maj: r.data.maj_le, html: r.data.html };
+    return r.data.html;
+  }
+
+  // Réglages de l'outil, rangés en tête de son code : <!--flore-outil {"sync":[…],"prive":{…},"refus":"…"}-->
+  function reglages(html) {
+    var m = /^\s*<!--flore-outil (\{[\s\S]*?\})-->/.exec(html || '');
+    if (!m) return {};
+    try { return JSON.parse(m[1]); } catch (e) { return {}; }
+  }
+
+  async function preparer(o, onglet, html) {
+    var conf = reglages(html);
+    var local = {}, fichiers = [];
+    var attente = [api.client.from('outils_docs').select('doc_id').eq('outil', o.id).eq('chemin', '_fichiers')];
+    if (conf.sync && conf.sync.length) attente.push(api.client.from('outils_docs').select('doc_id,donnees,version').eq('outil', o.id).eq('chemin', '_local'));
+    var r = await Promise.all(attente);
+    if (r[0].data) fichiers = r[0].data.map(function (x) { return x.doc_id; });
+    if (r[1] && r[1].data) r[1].data.forEach(function (x) {
+      var d = x.donnees || {}, v = Object.prototype.hasOwnProperty.call(d, 'valeur') ? JSON.stringify(d.valeur) : (typeof d.texte === 'string' ? d.texte : null);
+      if (v !== null) local[x.doc_id] = { v: v, version: x.version };
+    });
+    var droits = {};
+    liste.forEach(function (x) { droits[x.id] = { lecture: peut(x.rubrique, 'lecture', x.cible), ecriture: peut(x.rubrique, 'ecriture', x.cible) }; });
+    var s = await api.session();
+    var base = new URL('outils-assets/' + o.id + '/', location.href).href;
+    var cfg = {
+      id: o.id, titre: titre(o, onglet), onglet: onglet, rubrique: o.rubrique, cible: o.cible,
+      ecriture: droits[o.id].ecriture, uid: s && s.user ? s.user.id : null,
+      base: base, droits: droits, outils: liste.map(function (x) { return x.id; }),
+      sync: conf.sync || [], prive: conf.prive || {}, refus: conf.refus || 'not_granted',
+      local: local, fichiers: fichiers
+    };
+    var tete = '<base href="' + esc(base) + '">' +
+      '<script>window.FLORE_OUTIL=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';<\/script>' +
+      '<script src="' + esc(new URL('assets/claude-compat.js?v=' + VERSION_COMPAT, location.href).href) + '"><\/script>';
+    html = html.replace(/^\s*<!--flore-outil \{[\s\S]*?\}-->/, '');
+    var m = /<head(\s[^>]*)?>/i.exec(html);
+    if (m) return html.slice(0, m.index + m[0].length) + tete + html.slice(m.index + m[0].length);
+    m = /<html(\s[^>]*)?>/i.exec(html);
+    if (m) return html.slice(0, m.index + m[0].length) + '<head>' + tete + '</head>' + html.slice(m.index + m[0].length);
+    m = /<!doctype[^>]*>/i.exec(html);
+    if (m) return html.slice(0, m.index + m[0].length) + tete + html.slice(m.index + m[0].length);
+    return tete + html;
+  }
+
+  // ================================================================== Affichage
+  function sousMenu(onglet, outils, actif) {
+    var zone = $('#sous-onglets');
+    if (!zone) return;
+    zone.innerHTML = outils.map(function (o) {
+      return '<a href="#/' + onglet + '/' + o.id + '"' + (o.id === actif ? ' aria-current="page"' : '') + '><span>' + esc(titre(o, onglet)) + '</span></a>';
+    }).join('');
+  }
+
+  function vide(ongletTitre) {
+    $('#vue').innerHTML = '<div class="titre-vue"><h1>' + esc(ongletTitre) + '</h1></div>' +
+      '<section class="qg-construction"><b>Bientôt</b><p>Les documents de cet onglet arrivent bientôt.</p></section>';
+  }
+
+  function fermer() {
+    jeton++;
+    if (!ouvert) return;
+    if (ouvert.natif) { if (ouvert.natif.quitter) ouvert.natif.quitter(); ouvert = null; return; }
+    var f = ouvert.cadre;
+    try { if (f && f.contentWindow && f.contentWindow.FLORE_COMPAT) f.contentWindow.FLORE_COMPAT.fermer(); } catch (e) { /* cadre déjà parti */ }
+    if (f) f.remove();
+    ouvert = null;
+    document.body.classList.remove('qg-mode-outil', 'qg-seul');
+    if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+  }
+
+  function etat(texte, bouton) {
+    var el = $('#o-etat');
+    if (!el) return;
+    el.innerHTML = texte ? esc(texte) + (bouton ? ' <button type="button" class="btn sec petit" data-o="recharger">' + esc(bouton) + '</button>' : '') : '';
+  }
+
+  async function afficher(o, onglet, seul) {
+    var n = ++jeton;
+    var ecr = peut(o.rubrique, 'ecriture', o.cible);
+    document.body.classList.add('qg-mode-outil');
+    document.body.classList.toggle('qg-seul', !!seul);
+    $('#vue').innerHTML = '<div class="qg-outil" id="o-zone">' +
+      '<div class="qg-outil-tete"><h1>' + esc(titre(o, onglet)) + '</h1>' +
+      '<span class="qg-outil-etat" id="o-etat" role="status">' + (ecr ? '' : 'Lecture seule') + '</span>' +
+      '<div class="qg-outil-actions">' +
+      (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au QG</a>' : '') +
+      '<button type="button" class="btn sec petit" data-o="plein" aria-pressed="false">Plein écran</button>' +
+      (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +
+      '</div></div>' +
+      '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
+    try {
+      var html = await lireHtml(o.id);
+      if (n !== jeton) return;
+      if (!html) { $('#o-cadre').innerHTML = '<div class="vide">Cet outil n\'est plus disponible.</div>'; return; }
+      var doc = await preparer(o, onglet, html);
+      if (n !== jeton) return;
+      var f = document.createElement('iframe');
+      f.className = 'qg-outil-iframe';
+      f.title = titre(o, onglet);
+      f.setAttribute('allow', 'fullscreen; clipboard-read; clipboard-write');
+      f.setAttribute('allowfullscreen', '');
+      f.addEventListener('load', function () {
+        try {
+          var d = f.contentDocument, marquer = function () { if (ouvert) ouvert.dernierGeste = Date.now(); };
+          ['input', 'keydown', 'pointerdown', 'change'].forEach(function (t) { d.addEventListener(t, marquer, true); });
+        } catch (e) { /* cadre fermé */ }
+      });
+      f.srcdoc = doc;
+      $('#o-cadre').innerHTML = '';
+      $('#o-cadre').appendChild(f);
+      ouvert = { id: o.id, onglet: onglet, seul: !!seul, cadre: f, outil: o, dernierGeste: 0 };
+    } catch (e) {
+      if (n !== jeton) return;
+      $('#o-cadre').innerHTML = '<div class="vide">Impossible d\'ouvrir cet outil. Vérifiez votre connexion. <button type="button" class="btn" data-o="recharger">Réessayer</button></div>';
+    }
+  }
+
+  // Signaux envoyés par la couche de compatibilité depuis l'outil
+  function signal(id, type, detail) {
+    if (!ouvert || ouvert.id !== id) return;
+    if (type === 'lecture-seule') etat('Lecture seule : vos modifications ne sont pas enregistrées.');
+    else if (type === 'echec') etat('Enregistrement impossible pour l\'instant.' + (detail ? ' ' + detail : ''));
+    else if (type === 'enregistre') etat('Enregistré à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+    else if (type === 'maj-distante') {
+      var compat = null;
+      try { compat = ouvert.cadre.contentWindow.FLORE_COMPAT; } catch (e) { compat = null; }
+      var calme = Date.now() - (ouvert.dernierGeste || 0) > 5000 && !(compat && compat.enAttente());
+      if (calme) recharger(); else etat('Une version plus récente a été enregistrée.', 'Recharger');
+    }
+  }
+
+  function recharger() {
+    if (!ouvert) return;
+    var o = ouvert.outil, onglet = ouvert.onglet, seul = ouvert.seul;
+    fermer();
+    afficher(o, onglet, seul);
+  }
+
+  async function pleinEcran(b) {
+    var z = $('#o-zone');
+    if (!z) return;
+    if (z.requestFullscreen && !document.body.classList.contains('qg-plein')) {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await z.requestFullscreen().catch(function () { document.body.classList.add('qg-plein'); });
+    } else {
+      document.body.classList.toggle('qg-plein');
+    }
+    majPlein();
+  }
+  function majPlein() {
+    var b = document.querySelector('[data-o="plein"]');
+    if (!b) return;
+    var actif = !!document.fullscreenElement || document.body.classList.contains('qg-plein');
+    b.textContent = actif ? 'Quitter le plein écran' : 'Plein écran';
+    b.setAttribute('aria-pressed', actif ? 'true' : 'false');
+  }
+  document.addEventListener('fullscreenchange', majPlein);
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-o]');
+    if (!t) return;
+    var a = t.getAttribute('data-o');
+    if (a === 'plein') pleinEcran(t);
+    else if (a === 'recharger') recharger();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && document.body.classList.contains('qg-plein')) { document.body.classList.remove('qg-plein'); majPlein(); }
+  });
+  // Fermeture du QG : envoyer ce qui attend encore
+  window.addEventListener('pagehide', function () {
+    try { if (ouvert && ouvert.cadre.contentWindow.FLORE_COMPAT) ouvert.cadre.contentWindow.FLORE_COMPAT.vider(); } catch (e) { /* rien */ }
+  });
+
+  // ================================================================== Interface avec qg.js
+  window.QG_OUTILS = {
+    charger: charger,
+    pour: pour,
+    signal: signal,
+    sousMenu: function (onglet) { return pour(onglet).length > 1; },
+    ouvrir: function (reste, ctx, onglet) {
+      var outils = pour(onglet.id);
+      if (!outils.length) { fermer(); window.scrollTo(0, 0); return vide(onglet.titre); }
+      var p = String(reste || '').split('/');
+      var o = outils.find(function (x) { return x.id === p[0]; });
+      if (!o) { fermer(); location.replace('#/' + onglet.id + '/' + outils[0].id); return; }
+      var seul = p[1] === 'seul';
+      sousMenu(onglet.id, outils, o.id);
+      if (o.natif) {
+        if (ouvert && ouvert.id === o.id) return;
+        fermer();
+        window.scrollTo(0, 0);
+        ouvert = { id: o.id, onglet: onglet.id, natif: window[o.natif] };
+        return ouvert.natif.ouvrir($('#vue'));
+      }
+      if (ouvert && ouvert.id === o.id && ouvert.onglet === onglet.id && ouvert.seul === seul) return;
+      fermer();
+      window.scrollTo(0, 0);
+      afficher(o, onglet.id, seul);
+    },
+    quitter: fermer,
+    reinitialiser: function () { fermer(); liste = []; cacheHtml = {}; }
+  };
+})();

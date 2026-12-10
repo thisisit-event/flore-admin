@@ -430,11 +430,14 @@ window.QG_EXPOSANTS = (function () {
         '<div class="champ"><label for="f-ticket">Facture ticket</label><select id="f-ticket">' + options(FACTURES, x.facture_ticket) + '</select></div>' +
         '<div class="champ"><label for="f-fopt">Facture options</label><select id="f-fopt">' + options(FACTURES, x.facture_options) + '</select></div>' +
         '<div class="champ"><label for="f-couleur">Couleur de conformité</label><select id="f-couleur">' + options(COULEURS, x.couleur_forcee ? x.couleur_conformite : '', 'Automatique' + (x.couleur_conformite && !x.couleur_forcee ? ' (' + COULEURS[x.couleur_conformite] + ')' : '')) + '</select></div>' +
-        champ('f-empl', 'N° d\'emplacement', x.numero_emplacement) +
+        '<div class="champ"><label for="f-empl">N° d\'emplacement</label><input id="f-empl" value="' + esc(x.numero_emplacement || '') + '" readonly title="Choisi dans le bloc Emplacements ci-dessous"></div>' +
         champ('f-cat', 'Catégorie d\'offre', x.categorie_offre, { liste: 'liste-categories' }) +
         champ('f-activite', 'Activité (une phrase)', x.activite) +
         '<div class="champ large"><label for="f-note">Note interne (jamais visible par l\'exposant)</label><textarea id="f-note">' + esc(x.note_interne || '') + '</textarea></div>' +
       '</div>' + (lecture ? '' : '<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-action="suivi">Enregistrer le suivi</button></div>') + '</section>' +
+
+      // Emplacements du plan (table emplacements : la base recopie les numéros sur la fiche)
+      (window.FLORE_EMPL ? '<section class="bloc"><h3>Emplacements <small>plan en vigueur, mis à jour en direct</small></h3><div id="empl-fiche"></div></section>' : '') +
 
       // Coordonnées
       '<section class="bloc"><h3>Coordonnées et facturation</h3><div class="form">' +
@@ -499,6 +502,11 @@ window.QG_EXPOSANTS = (function () {
       '</div></div>' +
       '<datalist id="liste-categories">' + CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
     chargerVignettes();
+    var zoneEmpl = document.getElementById('empl-fiche');
+    if (zoneEmpl) window.FLORE_EMPL.blocFiche(zoneEmpl, { id: id, nom: e.nom }, !lecture, function (nums) {
+      x.numero_emplacement = nums || null;
+      var champEmpl = document.getElementById('f-empl'); if (champEmpl) champEmpl.value = nums || '';
+    });
   }
   function blocDemande(d) {
     var e = PAR_ID[d.exposant_id];
@@ -824,7 +832,7 @@ window.QG_EXPOSANTS = (function () {
       var coul = val('f-couleur');
       majStructure(f.id, { etape: val('f-etape'), type_contact: val('f-type'), espace: val('f-espace') || null, membre_comite: val('f-comite') || null,
         facture_ticket: val('f-ticket'), facture_options: val('f-fopt'), couleur_forcee: !!coul, couleur_conformite: coul || null,
-        numero_emplacement: val('f-empl') || null, categorie_offre: val('f-cat') || null, activite: val('f-activite') || null, note_interne: val('f-note') || null }, 'Suivi enregistré'); return;
+        categorie_offre: val('f-cat') || null, activite: val('f-activite') || null, note_interne: val('f-note') || null }, 'Suivi enregistré'); return;
     }
     if (a === 'coordonnees') {
       majStructure(f.id, { nom_affiche: val('f-nom') || null, responsable: val('f-resp') || null, email: val('f-email') || null, telephone: val('f-tel') || null, ville: val('f-ville') || null,
