@@ -27,61 +27,102 @@
     return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data };
   }
 
-  function cellule(chiffre, texte, alerte) {
-    return '<div class="cpt' + (alerte ? ' alerte' : '') + '"><b class="chiffre">' + chiffre + '</b><span>' + texte + '</span></div>';
+  // ---------------------------------------------------------------- Briques d'affichage
+  var CHEV = '<svg viewBox="0 0 6 10" width="6" height="10" aria-hidden="true"><path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  function euros(n) { return fmt(n) + ' €'; }
+  // Chiffre clé (bandeau du haut) : cliquable vers sa rubrique quand la personne y a accès
+  function cle(lib, valeur, sous, lien, alerte) {
+    var tag = lien ? 'a' : 'div';
+    return '<' + tag + ' class="tb-cle' + (alerte ? ' alerte' : '') + '"' + (lien ? ' href="' + lien + '"' : '') + '>' +
+      '<span class="tb-cle-lib">' + lib + '</span><b class="tb-cle-val">' + valeur + '</b>' +
+      (sous ? '<span class="tb-cle-sous">' + sous + '</span>' : '') + '</' + tag + '>';
   }
+  function carte(titre, sousTitre, lien, voir, corps, classe) {
+    return '<section class="tb-carte' + (classe ? ' ' + classe : '') + '">' +
+      '<header class="tb-carte-tete"><div><h2>' + titre + '</h2>' + (sousTitre ? '<p>' + sousTitre + '</p>' : '') + '</div>' +
+      (lien ? '<a class="tb-voir" href="' + lien + '" aria-label="' + esc(voir) + '">Voir ' + CHEV + '</a>' : '') + '</header>' +
+      '<div class="tb-carte-corps">' + corps + '</div></section>';
+  }
+  function lignes(L) {
+    return '<dl class="tb-lignes">' + L.map(function (l) {
+      return '<div class="tb-l' + (l[2] ? ' alerte' : '') + '"><dt>' + l[0] + '</dt><dd>' + l[1] + '</dd></div>';
+    }).join('') + '</dl>';
+  }
+  // Barre de répartition : [[valeur, couleur, libellé], …] sur un total
+  function barre(parts, total) {
+    if (!(total > 0)) return '';
+    return '<div class="tb-barre" role="img" aria-label="' + esc(parts.map(function (p) { return fmt(p[0]) + ' ' + p[2]; }).join(', ')) + '">' +
+      parts.map(function (p) { var w = Math.max(0, Math.min(100, 100 * (Number(p[0]) || 0) / total)); return w ? '<i style="width:' + w.toFixed(2) + '%;background:' + p[1] + '"></i>' : ''; }).join('') + '</div>' +
+      '<p class="tb-legende">' + parts.map(function (p) { return '<span><i style="background:' + p[1] + '"></i>' + fmt(p[0]) + ' ' + p[2] + '</span>'; }).join('') + '</p>';
+  }
+
   function rendre(D) {
     var z = $('#tb-vue'); if (!z) return;
     var j = Math.ceil((JOUR_J - new Date()) / 86400000);
-    var h = '<div class="titre-vue"><h1>Aujourd\'hui</h1><p>J-' + j + ' · samedi 17 avril 2027 · tout est lu dans la base, en direct</p></div>';
+    var moisCourant = new Date().toISOString().slice(0, 7);
+    var cles = [], cartes = [];
     var R = D.reel;
     if (R) {
       var s = R.stands || {}, p = R.partenaires || {}, a = R.artistes || {};
-      h += '<div class="bloc"><h3>Stands <small>depuis les emplacements du plan, comptés au BP une fois payés</small></h3><div class="compteurs">' +
-        cellule(fmt(s.total), 'emplacements exposants') + cellule(fmt(s.libres), 'libres') + cellule(fmt(s.en_option), 'en option') +
-        cellule(fmt(s.attribues), 'attribués') + cellule(fmt(s.payes), 'payés') + cellule(fmt(s.montant_paye_ht) + ' €', 'encaissé HT') + '</div></div>';
-      h += '<div class="bloc"><h3>Partenaires <small>depuis les fiches, le montant alimente le BP</small></h3><div class="compteurs">' +
-        cellule(fmt(p.signes), 'signés') + cellule(fmt(p.montant_signe_ht) + ' €', 'signé HT') +
-        cellule(fmt(p.en_cours), 'en cours', p.en_cours > 0) + cellule(fmt(p.montant_en_cours_ht) + ' €', 'en cours HT, non compté') + '</div></div>';
-      h += '<div class="bloc"><h3>Artistes <small>depuis les coûts confirmés</small></h3><div class="compteurs">' +
-        cellule(fmt(a.confirmes), 'confirmés') + cellule(fmt(a.cout_compte_ht) + ' €', 'coûts comptés HT') +
-        cellule(fmt(a.reserve_ht) + ' €', 'réserve HT') + cellule(fmt(a.a_chiffrer), 'lignes à chiffrer', a.a_chiffrer > 0) + '</div></div>';
+      var lPlan = peut('plan') ? '#/plan/emplacements' : '', lPart = peut('partenaires') ? '#/partenaires/fiches' : '', lArt = peut('artistes') ? '#/artistes' : '';
+      cles.push(cle('Stands attribués', fmt(s.attribues) + '<small> / ' + fmt(s.total) + '</small>', fmt(s.libres) + ' libres · ' + fmt(s.payes) + ' payés', lPlan));
+      cles.push(cle('Partenaires signés', euros(p.montant_signe_ht) + '<small> HT</small>', fmt(p.signes) + ' signés · ' + fmt(p.en_cours) + ' en cours', lPart));
+      cles.push(cle('Coûts artistes', euros(a.cout_compte_ht) + '<small> HT</small>', 'réserve ' + euros(a.reserve_ht) + ' HT', lArt));
+      cartes.push(carte('Stands', 'Depuis le plan, comptés au BP une fois payés', lPlan, 'Voir les emplacements',
+        barre([[s.attribues, 'var(--marine)', 'attribués'], [s.en_option, 'var(--ciel)', 'en option'], [s.libres, '#D9D2C3', 'libres']], Number(s.total) || 0) +
+        lignes([['Emplacements exposants', fmt(s.total)], ['Payés', fmt(s.payes)], ['Encaissé HT', euros(s.montant_paye_ht)]])));
+      cartes.push(carte('Partenaires', 'Depuis les fiches, le montant signé alimente le BP', lPart, 'Voir les fiches partenaires',
+        lignes([['Signés', fmt(p.signes)], ['Montant signé HT', euros(p.montant_signe_ht)], ['En cours', fmt(p.en_cours), p.en_cours > 0], ['En cours HT, non compté', euros(p.montant_en_cours_ht)]])));
+      cartes.push(carte('Artistes', 'Depuis les coûts confirmés', lArt, 'Voir les artistes',
+        lignes([['Confirmés', fmt(a.confirmes)], ['Coûts comptés HT', euros(a.cout_compte_ht)], ['Réserve HT', euros(a.reserve_ht)], ['Lignes à chiffrer', fmt(a.a_chiffrer), a.a_chiffrer > 0]])));
     }
     if (D.expo) {
       var e = D.expo, n = function (f) { return e.filter(f).length; };
-      h += '<div class="bloc"><h3>Exposants</h3><div class="compteurs">' +
-        cellule(fmt(n(function (x) { return x.etape === 'prospect'; })), 'prospects') +
-        cellule(fmt(n(function (x) { return ['appele', 'devis_envoye'].indexOf(x.etape) >= 0; })), 'en contact') +
-        cellule(fmt(n(function (x) { return x.etape === 'fiche_recue'; })), 'fiches reçues') +
-        cellule(fmt(n(function (x) { return x.acces_ouvert; })), 'accès ouverts') +
-        cellule(fmt(n(function (x) { return x.facture_ticket === 'payee'; })), 'tickets payés') + '</div>' +
-        '<p class="tb-lien"><a class="lien" href="#/exposants">Ouvrir les exposants →</a></p></div>';
+      var prospects = n(function (x) { return x.etape === 'prospect'; }), contact = n(function (x) { return ['appele', 'devis_envoye'].indexOf(x.etape) >= 0; }),
+        fiches = n(function (x) { return x.etape === 'fiche_recue'; }), ouverts = n(function (x) { return x.acces_ouvert; }), payes = n(function (x) { return x.facture_ticket === 'payee'; });
+      cles.push(cle('Fiches exposants', fmt(fiches), 'reçues · ' + fmt(contact) + ' en contact', '#/exposants'));
+      cartes.push(carte('Exposants', 'Suivi des structures, de la prospection au ticket', '#/exposants', 'Voir les exposants',
+        lignes([['Prospects', fmt(prospects)], ['En contact', fmt(contact)], ['Fiches reçues', fmt(fiches)], ['Accès ouverts', fmt(ouverts)], ['Tickets payés', fmt(payes)]])));
     }
     if (D.eq && D.eq.length) {
       var postes = D.eq.filter(function (d) { return d.chemin === 'postes'; }).map(function (d) { return d.donnees || {}; });
       var equipes = D.eq.filter(function (d) { return d.chemin === 'equipes'; }).map(function (d) { return d.donnees || {}; });
       var besoin = 0, pris = 0, clesVides = 0;
       postes.forEach(function (q) {
-        var b = Number(q.besoin) || 0, n = Math.min((q.profilIds || []).length, b);
-        besoin += b; pris += n; if (q.cle && n < b) clesVides++;
+        var b = Number(q.besoin) || 0, k = Math.min((q.profilIds || []).length, b);
+        besoin += b; pris += k; if (q.cle && k < b) clesVides++;
       });
       var sansResp = equipes.filter(function (t) { return !t.responsableId; }).length;
-      h += '<div class="bloc"><h3>Équipes <small>depuis l\'outil Équipes</small></h3><div class="compteurs">' +
-        cellule(fmt(equipes.length), 'équipes') + cellule(fmt(sansResp), 'sans responsable', sansResp > 0) +
-        cellule(fmt(postes.length), 'postes') + cellule(fmt(pris) + ' / ' + fmt(besoin), 'personnes placées') +
-        cellule(fmt(clesVides), 'postes clés incomplets', clesVides > 0) + '</div>' +
-        '<p class="tb-lien"><a class="lien" href="#/equipes/equipes">Ouvrir les équipes →</a></p></div>';
+      cles.push(cle('Personnes placées', fmt(pris) + '<small> / ' + fmt(besoin) + '</small>', clesVides ? fmt(clesVides) + ' postes clés incomplets' : 'postes clés complets', '#/equipes/equipes', clesVides > 0));
+      cartes.push(carte('Équipes', 'Depuis l\'outil Équipes', '#/equipes/equipes', 'Voir les équipes',
+        barre([[pris, 'var(--vert)', 'placées'], [Math.max(0, besoin - pris), '#D9D2C3', 'à placer']], besoin) +
+        lignes([['Équipes', fmt(equipes.length)], ['Sans responsable', fmt(sansResp), sansResp > 0], ['Postes', fmt(postes.length)], ['Postes clés incomplets', fmt(clesVides), clesVides > 0]])));
     }
-    var noms = {}; (D.part || []).forEach(function (p) { noms[p.id] = p; });
+    // Livrables du mois ou en retard
+    var noms = {}; (D.part || []).forEach(function (q) { noms[q.id] = q; });
+    var retard = D.liv.filter(function (l) { return String(l.mois) < moisCourant; }).length;
+    var lLiv = peut('partenaires') ? '#/partenaires/livrables' : '';
+    if (D.liv.length) cles.push(cle('Livrables à traiter', fmt(D.liv.length), retard ? 'dont ' + fmt(retard) + ' en retard' : 'tous prévus ce mois', lLiv, retard > 0));
+    // Repères : date, budget de référence, dernière lecture
+    var heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    cartes.push(carte('Repères', 'Le BP 2027 fait foi, sur les mêmes lignes', peut('compta') ? '#/compta/bp2027' : '', 'Voir le BP 2027',
+      lignes([['Festival', 'samedi 17 avril 2027'], ['Compte à rebours', 'J-' + fmt(j)], ['Budget de référence', 'BP 2027, onglet Compta'], ['Dernière lecture', heure + ', en direct']]), 'tb-reperes'));
+
+    var h = '<div class="titre-vue tb-titre"><h1>Aujourd\'hui</h1><p>J-' + j + ' · samedi 17 avril 2027 · lu en direct dans la base</p></div>';
+    if (cles.length) h += '<section class="tb-cles" aria-label="Chiffres clés" style="--n:' + cles.length + '">' + cles.join('') + '</section>';
+    h += '<div class="tb-grille">' + cartes.join('') + '</div>';
     if (D.liv.length) {
-      h += '<div class="bloc"><h3>Livrables partenaires en retard ou du mois <small>' + D.liv.length + '</small></h3><div class="tb"><table><tbody>' +
+      var reste = D.liv.length - 12;
+      h += carte('Livrables partenaires', 'En retard ou prévus ce mois · ' + fmt(D.liv.length) + (retard ? ' dont ' + fmt(retard) + ' en retard' : ''), lLiv, 'Voir les livrables',
+        '<div class="tb-liv"><table><thead><tr><th>Partenaire</th><th>Livrable</th><th>Mois</th><th>État</th></tr></thead><tbody>' +
         D.liv.slice(0, 12).map(function (l) {
-          var p = noms[l.partenaire_id] || {};
-          return '<tr class="cl" data-tb-lien="#/partenaires/fiches/' + esc(p.slug || '') + '"><td><span class="part-nom"><i class="part-pt" style="background:' + esc(p.couleur || '#163657') + '"></i>' + esc(p.nom || '') + '</span></td><td>' + esc(l.libelle) + '</td><td class="doux">' +
-            esc(new Date(l.mois + '-01').toLocaleDateString('fr-FR', { month: 'long' })) + '</td></tr>';
-        }).join('') + '</tbody></table></div></div>';
+          var q = noms[l.partenaire_id] || {}, enRetard = String(l.mois) < moisCourant;
+          return '<tr class="cl" data-tb-lien="#/partenaires/fiches/' + esc(q.slug || '') + '"><td class="tb-liv-p"><span class="part-nom"><i class="part-pt" style="background:' + esc(q.couleur || '#163657') + '"></i>' + esc(q.nom || '') + '</span></td>' +
+            '<td class="tb-liv-l">' + esc(l.libelle) + '</td><td class="tb-liv-m">' + esc(new Date(l.mois + '-01').toLocaleDateString('fr-FR', { month: 'long' })) + '</td>' +
+            '<td class="tb-liv-e">' + (enRetard ? '<span class="tag rouge">En retard</span>' : '<span class="tag type">Ce mois</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        (reste > 0 ? '<p class="tb-suite">Et ' + fmt(reste) + ' autre' + (reste > 1 ? 's' : '') + ' dans les livrables partenaires.</p>' : ''), 'tb-large');
     }
-    h += '<p class="tb-lien doux">Le budget de référence est le BP 2027 (onglet Compta) : il lit les mêmes lignes.</p>';
     z.innerHTML = h;
   }
   async function actualiser() { try { var D = await lire(); if (vue.ouverte) rendre(D); } catch (e) { var z = $('#tb-vue'); if (z) z.innerHTML = '<div class="vide">Lecture impossible pour l\'instant.</div>'; } }

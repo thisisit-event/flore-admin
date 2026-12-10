@@ -13,8 +13,12 @@
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
     'artistes@technique': { titre: 'Rider technique global', ordre: 1 },
-    'scene@technique': { ordre: 2 }
+    'scene@technique': { ordre: 2 },
+    'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.' }
   };
+  // Outils remplacés : rangés dans l'onglet « Archives » (groupe replié en bas du menu) au lieu de leur onglet d'origine.
+  // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
+  var ARCHIVES = ['pilotage'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
@@ -46,6 +50,8 @@
   function ordre(o, onglet) { var r = regle(o, onglet); return r.ordre != null ? r.ordre : o.ordre; }
   function dansOnglet(o, onglet) {
     if (!o.page) return false;
+    if (ARCHIVES.indexOf(o.id) >= 0) return onglet === 'archives' && peut(o.rubrique, 'lecture', o.cible);
+    if (onglet === 'archives') return false;
     if (o.onglet === onglet && peut(o.rubrique, 'lecture', o.cible)) return true;
     return (o.aussi || []).indexOf(onglet) >= 0 && peut(onglet, 'lecture', null);
   }
@@ -167,16 +173,19 @@
   async function afficher(o, onglet, seul) {
     var n = ++jeton;
     var ecr = peut(o.rubrique, 'ecriture', o.cible);
+    var archive = regle(o, onglet).archive;
     document.body.classList.add('qg-mode-outil');
     document.body.classList.toggle('qg-seul', !!seul);
     $('#vue').innerHTML = '<div class="qg-outil" id="o-zone">' +
-      '<div class="qg-outil-tete"><h1>' + esc(titre(o, onglet)) + '</h1>' +
+      '<div class="qg-outil-tete"><h1>' + esc(titre(o, onglet)) + '</h1>' + (archive ? '<span class="tag">Archive</span>' : '') +
       '<span class="qg-outil-etat" id="o-etat" role="status">' + (ecr ? '' : 'Lecture seule') + '</span>' +
       '<div class="qg-outil-actions">' +
       (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au Dashboard</a>' : '') +
       '<button type="button" class="btn sec petit" data-o="plein" aria-pressed="false">Plein écran</button>' +
       (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +
       '</div></div>' +
+      (archive ? '<p class="qg-outil-archive">' + esc(archive) +
+        (peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
       '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
     try {
       var html = await lireHtml(o.id);
@@ -264,12 +273,15 @@
   window.QG_OUTILS = {
     charger: charger,
     pour: pour,
+    titre: titre,
     signal: signal,
     sousMenu: function (onglet) { return pour(onglet).length > 1; },
     ouvrir: function (reste, ctx, onglet) {
       var outils = pour(onglet.id);
       if (!outils.length) { fermer(); window.scrollTo(0, 0); return vide(onglet.titre); }
       var p = String(reste || '').split('/');
+      // Ancienne adresse d'un outil archivé (#/tableau/pilotage) : renvoi vers les Archives
+      if (onglet.id !== 'archives' && ARCHIVES.indexOf(p[0]) >= 0) { fermer(); location.replace('#/archives/' + reste); return; }
       var o = outils.find(function (x) { return x.id === p[0]; });
       if (!o) { fermer(); location.replace('#/' + onglet.id + '/' + outils[0].id); return; }
       var seul = p[1] === 'seul';
