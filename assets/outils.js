@@ -414,7 +414,11 @@
         fermer(); location.replace(rg && rg.lien ? rg.lien.href + suite : '#/'); return;
       }
       var o = outils.find(function (x) { return x.id === p[0]; });
-      if (!o) { fermer(); location.replace('#/' + onglet.id + '/' + outils[0].id); return; }
+      if (!o) {
+        // Plan en lecture seule : on arrive sur le plan FLORE 2027, pas dans l'outil de dessin
+        var defaut = onglet.id === 'plan' && !p[0] && !peut('plan', 'ecriture') && outils.find(function (x) { return x.id === 'plan-flore'; });
+        fermer(); location.replace('#/' + onglet.id + '/' + (defaut || outils[0]).id); return;
+      }
       var seul = p[1] === 'seul';
       sousMenu(onglet.id, outils, o.id);
       if (o.natif) {

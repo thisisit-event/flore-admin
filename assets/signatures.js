@@ -102,7 +102,7 @@ window.QG_SIGNATURES = (function () {
     var histo = anciennes.length ? '<details class="sig-histo"><summary class="lien">Historique : ' + pluriel(anciennes.length, 'signature') + ' de versions précédentes ou de documents retirés</summary><ul class="sig-liste">' +
       anciennes.map(function (s) { return '<li class="sig-ligne"><span class="sig-doc"><b>' + esc(s.titre) + '</b></span><span class="tag">Version ' + s.version + '</span>' + ligneSignature(s, null) + '</li>'; }).join('') + '</ul></details>' : '';
     return '<div class="sig-fiche" id="signatures-fiche">' +
-      (docs.length ? '<ul class="sig-liste">' + lignes + '</ul>' : '<p class="histo" style="margin:0">Aucun document à signer proposé pour le moment (gestion dans <a href="#/exposants/reglages">Réglages</a>).</p>') +
+      (docs.length ? '<ul class="sig-liste">' + lignes + '</ul>' : '<p class="histo" style="margin:0">Aucun document à signer proposé pour le moment. <a href="#/exposants/reglages">Gérer dans Réglages</a></p>') +
       histo + '</div>';
   }
   function blocFiche(e) {

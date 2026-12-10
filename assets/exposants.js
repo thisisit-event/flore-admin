@@ -448,8 +448,25 @@ window.QG_EXPOSANTS = (function () {
       '<span class="dos-barre" aria-hidden="true"><i style="width:' + b.pourcent + '%"></i></span>' +
       '<b class="mono">' + (complet ? 'Complet' : b.pourcent + ' %') + '</b></span>';
   }
+  function sansPrix(o) {
+    if (o.prix_ht_fige !== null && o.prix_ht_fige !== undefined) return false;
+    var c = (D.catalogue || []).find(function (z) { return z.code === o.option_code; }) || {};
+    return c.prix_ht === null || c.prix_ht === undefined || c.prix_ht === '';
+  }
+  // Historique : des mots, pas des noms de tables
+  var JOURNAL_MOTS = { identite: 'son profil', dossier: 'son dossier', options: 'ses options', logistique: 'sa logistique', communication: 'sa communication',
+    produits: 'ses produits', engagements: 'ses engagements', demandes: 'un message', document_ajouter: 'un document', document_retirer: 'un document' };
+  var JOURNAL_ACTIONS = { enregistrement: 'a enregistré', demande: 'a écrit', ajout: 'a ajouté', modification: 'a modifié', suppression: 'a supprimé' };
+  function phraseJournal(j) {
+    var qui = j.qui === 'exposant' ? 'L\'exposant' : (j.qui || '');
+    var sec = j.section || '', act = j.action || '';
+    if (sec === 'document_ajouter') return qui + ' a déposé un document';
+    if (sec === 'document_retirer') return qui + ' a retiré un document';
+    return [qui, JOURNAL_ACTIONS[act] || act, JOURNAL_MOTS[sec] || sec.replace(/_/g, ' ')].filter(Boolean).join(' ');
+  }
+
   function celluleDossier(e) {
-    if (!e.exposant || e.inactif) return '<span class="qg-zero">·</span>';
+    if (!e.exposant || e.inactif) return '<span class="dos-ferme">' + (e.inactif ? 'Inactive' : 'Sans stand') + '</span>';
     if (!e.suivi) return '<span class="dos-ferme">' + (e.prospect ? 'Prospect' : 'Accès fermé') + '</span>';
     return '<span class="dos-cel"><span class="dos-tag d-' + e.dossier + '">' + (e.dossier === 'confirmee' ? 'Confirmée' : 'À confirmer') + '</span>' +
       '<span class="dos-ligne">' + avancement(e) + (e.manqExp.length ? '<small>' + e.manqExp.length + ' manquante' + (e.manqExp.length > 1 ? 's' : '') + '</small>' : '') + '</span></span>';
@@ -713,7 +730,7 @@ window.QG_EXPOSANTS = (function () {
         champ('responsable', 'Prénom et nom du responsable', x.responsable) + champ('telephone', 'Téléphone', x.telephone, { type: 'tel' }) +
         champ('email', 'E-mail de contact', x.email, { type: 'email' }) + '</div>' +
       '<h4 class="sous-titre">Facturation</h4><div class="form">' +
-        champ('raison_sociale', 'Raison sociale', x.raison_sociale) + champ('statut_juridique', 'Statut juridique', x.statut_juridique) +
+        champ('raison_sociale', 'Raison sociale', x.raison_sociale) + champ('statut_juridique', 'Forme juridique', x.statut_juridique) +
         champ('siret', 'SIRET', x.siret) + champ('tva_intra', 'TVA intracommunautaire', x.tva_intra) +
         champ('adresse_facturation', 'Adresse de facturation', x.adresse_facturation, { multi: true }) + champ('ville', 'Code postal et ville', x.ville) + '</div>' +
       '<h4 class="sous-titre">Adresses de connexion</h4>' +
@@ -726,8 +743,8 @@ window.QG_EXPOSANTS = (function () {
       '<div class="form"><div class="champ"><label for="f-espace">Espace</label><select id="f-espace" data-f="espace"' + dis + '>' + options(ESPACES_CHOIX, x.espace || '', 'Non défini') + '</select></div>' +
         '<div class="champ"><label>N° d\'emplacement</label><input value="' + esc(x.numero_emplacement || '') + '" readonly placeholder="à attribuer ci-dessous"></div></div>' +
       (window.FLORE_EMPL ? '<h4 class="sous-titre">Votre emplacement <small class="doux">plan en vigueur, mis à jour en direct</small></h4><div id="empl-fiche"></div>' : '') +
-      '<h4 class="sous-titre">Mes options <small class="doux">' + (e.opts.length ? esc(eur(totalOpt)) + ' HT' : 'aucune') + '</small></h4>' +
-      (e.opts.length ? dl(e.opts.map(function (o) { var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {}; return [c.libelle || o.option_code, o.quantite + ' × ' + eur(prixOption(o)) + ' HT' + (o.prix_ht_fige !== null && o.prix_ht_fige !== undefined ? ' (figé)' : '')]; })) : '') +
+      '<h4 class="sous-titre">Mes options <small class="doux">' + (e.opts.length ? esc(eur(totalOpt)) + ' HT' + (e.opts.some(sansPrix) ? ' + prix à confirmer' : '') : 'aucune') + '</small></h4>' +
+      (e.opts.length ? dl(e.opts.map(function (o) { var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {}; return [c.libelle || o.option_code, o.quantite + ' × ' + (sansPrix(o) ? 'prix à confirmer' : eur(prixOption(o)) + ' HT' + (o.prix_ht_fige !== null && o.prix_ht_fige !== undefined ? ' (figé)' : ''))]; })) : '') +
       reponses('stand') + '</section>';
 
     var produits = '<section class="bloc" id="bloc-produits">' + tete('produits') +
@@ -744,7 +761,7 @@ window.QG_EXPOSANTS = (function () {
     var suivantes = E.filter(function (o) { return o.id !== e.id && sansCodePromo(o); }).sort(function (a, c) { return a.nom.localeCompare(c.nom, 'fr'); });
     var communication = '<section class="bloc" id="bloc-communication">' + tete('communication') +
       '<div class="form">' + champ('nom_affiche', 'Nom affiché', x.nom_affiche) + champ('site', 'Site', x.site) + champ('instagram', 'Instagram', x.instagram) + champ('facebook', 'Facebook', x.facebook) + '</div>' +
-      dl([['Texte court', x.texte_court], ['Texte long', x.texte_long], ['Autorisation visuels', x.autorisation_visuels ? 'Oui' : '']]) +
+      dl([['Texte de présentation', x.texte_long || x.texte_court], ['Autorisation visuels', x.autorisation_visuels ? 'Oui' : '']]) +
       '<h4 class="sous-titre">Code promo Weezevent <small class="doux">' + (code ? 'visible dans « Ma communication » de son espace' : 'il voit « Votre code promo arrive bientôt »') + '</small></h4>' +
       '<div class="form"><div class="champ"><label for="f-code_promo">Code promo</label><div class="code-ligne"><input id="f-code_promo" data-f="code_promo" class="mono code-saisie" value="' + esc(code) + '" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="FLORE-EXEMPLE10"' + ro + '>' +
         (code ? '<button type="button" class="btn sec" data-copier="' + esc(code) + '" data-msg="Code copié">Copier</button>' : '') + '</div></div>' +
@@ -820,7 +837,7 @@ window.QG_EXPOSANTS = (function () {
     var journal = [];
     try { journal = await q(db.from('journal').select('le,qui,action,section').eq('exposant_id', e.id).order('le', { ascending: false }).limit(60)); } catch (er) { journal = []; }
     z = document.getElementById('historique-l'); if (!z || etat.fiche !== e.id) return;
-    var L = journal.map(function (j) { return '<div><b>' + esc(dateH(j.le)) + '</b> · ' + esc([j.qui, j.action, j.section].filter(Boolean).join(' · ')) + '</div>'; });
+    var L = journal.map(function (j) { return '<div><b>' + esc(dateH(j.le)) + '</b> · ' + esc(phraseJournal(j)) + '</div>'; });
     var dc = e.x.derniere_connexion ? '<div class="doux">Dernière connexion de l\'exposant : ' + esc(dateH(e.x.derniere_connexion)) + '</div>' : '';
     z.innerHTML = (L.length ? L.slice(0, etat.histoTout ? 60 : 5).join('') : '<div>Rien pour le moment.</div>') + dc +
       (L.length > 5 && !etat.histoTout ? '<button type="button" class="lien" data-action="histo-tout">Tout voir (' + L.length + ')</button>' : '');

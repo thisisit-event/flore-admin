@@ -189,7 +189,7 @@ window.FLORE_BILAN = (function () {
 
     [['responsable', 'Prénom et nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
      ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
-      .forEach(function (c) { req('coordonnees', c[1], plein(e[c[0]]), c[0]); });
+      .forEach(function (c) { req('coordonnees', c[1], c[0] === 'siret' ? /^\d{14}$/.test(String(e.siret || '').replace(/\s/g, '')) : plein(e[c[0]]), c[0]); });
 
     parQuestions('stand');
 
