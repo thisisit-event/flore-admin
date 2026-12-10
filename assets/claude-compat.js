@@ -15,6 +15,15 @@
   if (ID && !DROITS[ID]) DROITS[ID] = { lecture: true, ecriture: !!O.ecriture };
   var CODE_REFUS = O.refus || 'not_granted';
 
+  // Thème FLORE commun (assets/outils-theme.css, chargé par outils.js juste après ce fichier) :
+  // l'identifiant de l'outil sert aux réglages qui lui sont propres ; le thème clair du Dashboard est imposé
+  // (les outils claude.ai passent sinon en sombre quand l'ordinateur est en mode sombre).
+  try {
+    var racineDoc = document.documentElement;
+    if (ID) racineDoc.setAttribute('data-flore-outil', ID);
+    racineDoc.setAttribute('data-theme', 'light');
+  } catch (e) { /* document déjà parti */ }
+
   function copie(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
   function erreur(code, message) { var e = new Error(message || code); e.code = code; return e; }
   function refus() { return erreur(CODE_REFUS, 'Accès en lecture seule : rien n\'est enregistré.'); }

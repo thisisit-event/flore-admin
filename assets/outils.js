@@ -8,7 +8,10 @@
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var VERSION_COMPAT = '20261211a';
+  var VERSION_COMPAT = '20261212a';
+  var VERSION_THEME = '20261212a';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
+  // Outils laissés sans thème commun : la note de frais est refaite en écran natif (assets/ndf.js), on n'y touche plus
+  var SANS_THEME = ['note-de-frais'];
 
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
@@ -129,7 +132,8 @@
     };
     var tete = '<base href="' + esc(base) + '">' +
       '<script>window.FLORE_OUTIL=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';<\/script>' +
-      '<script src="' + esc(new URL('assets/claude-compat.js?v=' + VERSION_COMPAT, location.href).href) + '"><\/script>';
+      '<script src="' + esc(new URL('assets/claude-compat.js?v=' + VERSION_COMPAT, location.href).href) + '"><\/script>' +
+      (SANS_THEME.indexOf(o.id) >= 0 ? '' : '<link rel="stylesheet" href="' + esc(new URL('assets/outils-theme.css?v=' + VERSION_THEME, location.href).href) + '">');
     html = html.replace(/^\s*<!--flore-outil \{[\s\S]*?\}-->/, '');
     var m = /<head(\s[^>]*)?>/i.exec(html);
     if (m) return html.slice(0, m.index + m[0].length) + tete + html.slice(m.index + m[0].length);

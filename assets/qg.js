@@ -13,6 +13,7 @@
   // (assets/outils.js) ; un onglet d'outils encore vide garde « bientôt » et n'est visible que par l'admin.
   var ONGLETS = [
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
+    { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
     { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
     { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true, groupe: 'festival' },
@@ -21,7 +22,6 @@
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
-    { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true, groupe: 'gestion' },
     { id: 'association', titre: 'Association', rubrique: 'association', outils: true, groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
     // Outils remplacés, gardés en lecture (assets/outils.js, ARCHIVES) : listés directement dans le groupe, replié par défaut
