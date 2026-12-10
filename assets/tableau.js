@@ -20,9 +20,11 @@
       c.rpc('budget_reel'),
       peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert') : Promise.resolve({ data: null }),
       c.from('livrables').select('libelle,statut,mois,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois'),
-      c.from('partenaires').select('id,nom,slug,couleur')
+      c.from('partenaires').select('id,nom,slug,couleur'),
+      // Équipes : seulement les postes et les équipes (aucune donnée personnelle des profils)
+      peut('equipes') ? c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'equipes').in('chemin', ['postes', 'equipes']) : Promise.resolve({ data: null })
     ]);
-    return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data };
+    return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data };
   }
 
   function cellule(chiffre, texte, alerte) {
@@ -55,6 +57,21 @@
         cellule(fmt(n(function (x) { return x.facture_ticket === 'payee'; })), 'tickets payés') + '</div>' +
         '<p class="tb-lien"><a class="lien" href="#/exposants">Ouvrir les exposants →</a></p></div>';
     }
+    if (D.eq && D.eq.length) {
+      var postes = D.eq.filter(function (d) { return d.chemin === 'postes'; }).map(function (d) { return d.donnees || {}; });
+      var equipes = D.eq.filter(function (d) { return d.chemin === 'equipes'; }).map(function (d) { return d.donnees || {}; });
+      var besoin = 0, pris = 0, clesVides = 0;
+      postes.forEach(function (q) {
+        var b = Number(q.besoin) || 0, n = Math.min((q.profilIds || []).length, b);
+        besoin += b; pris += n; if (q.cle && n < b) clesVides++;
+      });
+      var sansResp = equipes.filter(function (t) { return !t.responsableId; }).length;
+      h += '<div class="bloc"><h3>Équipes <small>depuis l\'outil Équipes</small></h3><div class="compteurs">' +
+        cellule(fmt(equipes.length), 'équipes') + cellule(fmt(sansResp), 'sans responsable', sansResp > 0) +
+        cellule(fmt(postes.length), 'postes') + cellule(fmt(pris) + ' / ' + fmt(besoin), 'personnes placées') +
+        cellule(fmt(clesVides), 'postes clés incomplets', clesVides > 0) + '</div>' +
+        '<p class="tb-lien"><a class="lien" href="#/equipes/equipes">Ouvrir les équipes →</a></p></div>';
+    }
     var noms = {}; (D.part || []).forEach(function (p) { noms[p.id] = p; });
     if (D.liv.length) {
       h += '<div class="bloc"><h3>Livrables partenaires en retard ou du mois <small>' + D.liv.length + '</small></h3><div class="tb"><table><tbody>' +
@@ -80,8 +97,9 @@
     await actualiser();
     var c = api.client, m = null;
     var relire = function () { clearTimeout(m); m = setTimeout(actualiser, 600); };
-    ['emplacements', 'partenaires', 'livrables', 'artistes_couts', 'exposants'].forEach(function (t) {
-      var ch = c.channel('qg-tb-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: '*', schema: 'public', table: t }, relire).subscribe();
+    ['emplacements', 'partenaires', 'livrables', 'artistes_couts', 'exposants', 'outils_docs'].forEach(function (t) {
+      var f = { event: '*', schema: 'public', table: t }; if (t === 'outils_docs') f.filter = 'outil=eq.equipes';
+      var ch = c.channel('qg-tb-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', f, relire).subscribe();
       vue.desabonner.push(function () { try { c.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
     });
   }
