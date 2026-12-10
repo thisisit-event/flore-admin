@@ -31,6 +31,15 @@
 .ndf-registre .ndf-num b { font-weight: 600; }
 .ndf-registre .ndf-periode { white-space: normal; min-width: 180px; color: var(--doux); }
 .ndf-registre .ndf-tel { display: none; }
+.ndf-registre th.ndf-corb-c, .ndf-registre td.ndf-corb-c { width: 44px; padding-left: 0; text-align: right; }
+.ndf-registre tr.ndf-a-suppr td { background: var(--rouge-bg); }
+.ndf-registre tr.ndf-conf-ligne td { padding: 0 10px 10px; background: var(--rouge-bg); border-bottom: 1px solid var(--trait); }
+.ndf-registre tr.ndf-conf-ligne .confirmer { justify-content: flex-end; background: var(--carte); }
+
+/* Corbeille : même bouton, même place (bout de ligne) pour une note, une dépense, un trajet, un justificatif */
+.ndf-corb { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; flex: none; border: 1px solid var(--trait-fort); border-radius: var(--r-p); background: var(--carte); color: var(--doux); cursor: pointer; }
+.ndf-corb:hover, .ndf-corb:focus-visible { color: var(--rouge); border-color: var(--rouge); background: var(--rouge-bg); }
+.ndf-corb:focus-visible { outline: 2px solid var(--rouge); outline-offset: 1px; }
 @media (max-width: 760px) {
   .ndf-compteurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ndf-compteurs > .cpt { border-bottom: 1px solid var(--trait); }
@@ -44,6 +53,13 @@
   .ndf-registre thead { display: none; }
   .ndf-registre, .ndf-registre tbody { display: block; }
   .ndf-registre tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; padding: 10px 12px; border-bottom: 1px solid var(--trait); }
+  .ndf-registre.ndf-avec-corb tr { grid-template-columns: 26px minmax(0, 1fr) auto 30px; }
+  .ndf-registre td.ndf-corb-c { grid-column: 4; grid-row: 1 / span 3; width: auto; align-self: center; }
+  .ndf-registre tr.ndf-conf-ligne { display: block; padding: 0 12px 10px; }
+  .ndf-registre tr.ndf-conf-ligne td { display: block; padding: 0; border: 0; }
+  .ndf-registre tr.ndf-a-suppr { border-bottom: 0; }
+  .ndf-registre tr.ndf-a-suppr, .ndf-registre tr.ndf-conf-ligne { background: var(--rouge-bg); }
+  .ndf-registre tr.ndf-a-suppr td, .ndf-registre tr.ndf-conf-ligne td { background: transparent; }
   .ndf-registre td { border: 0; padding: 0; white-space: normal; }
   .ndf-registre td.ndf-x { display: none; }
   .ndf-registre td.ndf-c { grid-row: 1 / span 2; padding-top: 2px; }
@@ -57,9 +73,13 @@
 /* En-tête d'une note : numéro, étape, chemin des étapes */
 .ndf-tete { padding-bottom: 12px; }
 .ndf-tete-l { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.ndf-suppr-note { margin-left: auto; color: var(--doux); }
+.ndf-suppr-note svg { margin-left: -2px; }
+.ndf-suppr-note:hover { color: var(--rouge); border-color: var(--rouge); background: var(--rouge-bg); }
+.ndf-tete-conf { margin-top: 10px; justify-content: flex-end; }
 .ndf-tete-l h1 { margin: 0; font: 400 22px/1.2 var(--police-chiffres); letter-spacing: -.01em; color: var(--marine); }
 .ndf-etat { font-size: var(--t3); }
-.ndf-etapes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border: 1px solid var(--trait); border-radius: var(--r-p); overflow: hidden; }
+.ndf-etapes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--trait); border-radius: var(--r-p); overflow: hidden; }
 .ndf-etapes li { padding: 6px 8px; font-size: var(--t3); font-weight: 500; color: var(--pale); background: var(--carte); border-right: 1px solid var(--trait); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ndf-etapes li:last-child { border-right: 0; }
 .ndf-etapes li.fait { color: var(--marine); background: var(--marine-voile); }
@@ -72,8 +92,8 @@
 .ndf-apercu { position: sticky; top: 12px; background: var(--carte); border: 1px solid var(--trait); border-radius: var(--r); overflow: hidden; }
 .ndf-apercu .part-barre b { font-size: var(--t2); }
 .ndf-apercu .part-barre .doux { font-size: var(--t3); margin-right: auto; }
-.ndf-cadre { display: block; width: 100%; height: min(calc(100vh - 110px), 980px); min-height: 520px; border: 0; background: #E9E5DC; }
-.ndf-apercu-lien { padding: 6px 10px; border-top: 1px solid var(--trait); }
+.ndf-cadre { display: block; width: 100%; height: min(calc(100vh - 110px), 980px); min-height: 520px; border: 0; background: var(--zone); }
+.ndf-apercu-ouvrir { font-size: var(--t3); }
 .ndf-apercu-bascule { display: none; }
 @media (max-width: 1199px) {
   .ndf-fiche { grid-template-columns: 1fr; }
@@ -98,6 +118,7 @@
 .ndf-lignes td:nth-child(3) input { min-width: 130px; }
 .ndf-lignes td.num input { width: 96px; }
 .ndf-lignes td.ndf-j { white-space: nowrap; }
+.ndf-lignes th.ndf-suppr, .ndf-lignes td.ndf-suppr { width: 40px; text-align: right; }
 .ndf-lignes td.ndf-j b { font-family: var(--police-chiffres); font-weight: 400; color: var(--marine); }
 .ndf-pt { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 6px; vertical-align: 1px; border: 1px solid var(--orange); background: transparent; }
 .ndf-pt.ok { border-color: var(--vert); background: var(--vert); }
@@ -131,7 +152,7 @@
   .ndf-lignes .ndf-c-km { grid-column: 4 / span 2; grid-row: 3; }
   .ndf-lignes .ndf-c-ik { grid-column: 6 / span 2; grid-row: 3; justify-content: flex-end; text-align: right; padding-bottom: 6px; }
   .ndf-lignes .ndf-c-ik::before { text-align: right; }
-  .ndf-lignes td.ndf-suppr { grid-column: 2 / span 6; grid-row: 4; align-items: flex-end; }
+  .ndf-lignes td.ndf-suppr { grid-column: 2 / span 6; grid-row: 4; align-items: flex-end; width: auto; }
   .ndf-lignes td.ndf-suppr::before, .ndf-lignes td.ndf-suppr:empty { display: none; }
   .ndf-trajets td.ndf-j { display: none; }
   .ndf-trajets .ndf-c-date, .ndf-trajets .ndf-c-motif, .ndf-trajets .ndf-c-projet, .ndf-trajets td.ndf-suppr { grid-column-start: 1; }
@@ -181,41 +202,49 @@
 .ndf-justifs li > b { width: 30px; flex: none; color: var(--marine); font-weight: 400; }
 .ndf-jt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .ndf-jt small { display: block; font-size: var(--t3); }
-.ndf-ja { display: flex; gap: 4px; flex: none; }
+.ndf-ja { display: flex; gap: 4px; flex: none; align-items: center; }
+.ndf-ja .btn.petit, .ndf-ja .ndf-corb { min-height: 30px; height: 30px; }
 .ndf-fichier { position: relative; overflow: hidden; cursor: pointer; }
 .ndf-fichier input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .ndf-fichier:focus-within { outline: 2px solid var(--marine); outline-offset: 2px; }
 @media (max-width: 560px) { .ndf-justifs li { flex-wrap: wrap; } .ndf-ja { margin-left: 40px; } }
 
-/* Signature au doigt */
-.ndf-pad { display: block; width: 100%; height: 160px; border: 1px dashed var(--trait-fort); border-radius: var(--r-p); background: #fff; touch-action: none; cursor: crosshair;
-  background-image: linear-gradient(to right, var(--trait) 0, var(--trait) 100%); background-size: calc(100% - 40px) 1px; background-position: 20px 75%; background-repeat: no-repeat; }
-.ndf-pad-petit { height: 110px; margin-top: 8px; }
-.ndf-sigs { display: flex; gap: 16px; flex-wrap: wrap; }
-.ndf-sigs figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.ndf-sigs img { width: 220px; height: 74px; object-fit: contain; border: 1px solid var(--trait); border-radius: var(--r-p); background: #fff; }
-.ndf-sigs figcaption { font-size: var(--t3); color: var(--doux); }
+/* Signatures (vignettes de la fiche) */
+.ndf-sigs { display: flex; gap: 12px; flex-wrap: wrap; }
+.ndf-sigs figure { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ndf-sigs img { display: block; width: 180px; height: 60px; object-fit: contain; border: 1px solid var(--trait); border-radius: var(--r-p); background: var(--carte); }
+.ndf-sigs figcaption { font-size: var(--t3); color: var(--doux); overflow-wrap: anywhere; max-width: 180px; }
+.ndf-sigs .ndf-sig-manque img { display: none; }
+.ndf-sigs .ndf-sig-manque .ndf-alerte { margin: 0; display: flex; align-items: center; width: 180px; height: 60px; padding: 0 10px; border: 1px dashed var(--orange); border-radius: var(--r-p); }
 
-/* Étapes et documents */
+/* Étape en cours (en haut de la fiche) et documents */
 .ndf-actions-bloc { box-shadow: inset 3px 0 0 var(--marine); }
-.ndf-etape { padding: 10px 0; border-bottom: 1px solid var(--trait); display: flex; flex-direction: column; gap: 8px; }
-.ndf-etape:first-of-type { padding-top: 0; }
+.ndf-etape { padding: 12px 0; border-bottom: 1px solid var(--trait); }
+.ndf-etape:first-child { padding-top: 0; }
 .ndf-etape:last-child { border-bottom: 0; padding-bottom: 0; }
-.ndf-etape p { margin: 0; }
-.ndf-etape .actions { align-items: flex-end; }
+.ndf-etape-principale { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.ndf-resume { display: flex; flex-direction: column; gap: 2px; min-width: 130px; }
+.ndf-resume > span:first-child { font-size: var(--t3); font-weight: 500; color: var(--doux); }
+.ndf-resume b { font-size: 22px; font-weight: 600; line-height: 1.15; color: var(--marine); }
+.ndf-resume .doux { font-size: var(--t3); }
+.ndf-action-p { margin-left: auto; align-items: flex-end; justify-content: flex-end; }
+.ndf-action-p .ndf-alerte { margin: 0 0 8px; }
+.ndf-action-p .btn.lime { min-height: 40px; padding: 0 18px; }
+.ndf-docs .actions { align-items: center; }
+.ndf-rouvrir .lien { font-size: var(--t3); color: var(--doux); }
 .ndf-date, .ndf-ref { flex-direction: column; gap: 2px; }
 .ndf-date span, .ndf-ref span { font-size: var(--t3); font-weight: 500; color: var(--doux); }
 .ndf-date input { width: 150px; }
 .ndf-ref input { width: 190px; }
-.ndf-certif { font-size: var(--t3); }
-.ndf-danger .confirmer { margin-top: 2px; }
-
-/* Règles */
-.ndf-regles summary { cursor: pointer; list-style: none; }
-.ndf-regles summary::-webkit-details-marker { display: none; }
-.ndf-regles summary::after { content: ' +'; color: var(--doux); }
-.ndf-regles[open] summary::after { content: ' -'; }
-.ndf-regles ol { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--t2); }
+@media (max-width: 560px) {
+  .ndf-action-p { margin-left: 0; width: 100%; justify-content: stretch; }
+  .ndf-action-p .btn.lime { flex: 1 1 100%; justify-content: center; }
+  .ndf-action-p .champ { flex: 1 1 140px; }
+  .ndf-action-p .champ input { width: 100%; }
+  .ndf-sigs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .ndf-sigs img, .ndf-sigs .ndf-sig-manque .ndf-alerte { width: 100%; height: 56px; }
+  .ndf-sigs figcaption { max-width: none; }
+}
 
 /* Import et réglages */
 .ndf-import, .ndf-reglages { max-width: 860px; }
@@ -223,6 +252,12 @@
 .ndf-import .case-cocher.large { grid-column: 1 / -1; }
 .ndf-reglages { display: flex; flex-direction: column; gap: 10px; }
 .ndf-logo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ndf-sigs-reg { display: flex; gap: 16px; flex-wrap: wrap; }
+.ndf-sig-reg { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.ndf-sig-cadre { width: 260px; max-width: 100%; height: 96px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--trait); border-radius: var(--r-p); background: var(--carte); }
+.ndf-sig-cadre img { max-width: calc(100% - 16px); max-height: 80px; object-fit: contain; }
+.ndf-sig-reg figcaption { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--t2); }
+.ndf-sig-reg figcaption .ndf-fichier { margin-left: auto; }
 .ndf-logo img { height: 48px; width: auto; border: 1px solid var(--trait); border-radius: var(--r-p); background: #fff; padding: 4px; }
 
 /* Lecture seule et note figée : champs grisés */
