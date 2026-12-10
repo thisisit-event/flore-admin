@@ -23,6 +23,7 @@
 .ar-lineup th[scope="row"] a { color: var(--marine); font-weight: 600; text-decoration: none; }
 .ar-lineup th[scope="row"] a:hover { text-decoration: underline; }
 .ar-lineup th small, .ar-lineup td small { margin-top: 3px; }
+.ar-lineup tbody th { text-transform: none; letter-spacing: normal; background: transparent; font-size: inherit; color: var(--texte); white-space: nowrap; }
 .ar-lineup tr.annule { opacity: .55; }
 .ar-manque { min-width: 220px; }
 .ar-pil { display: inline-flex; align-items: center; margin: 0 4px 4px 0; padding: 2px 8px; font-size: var(--t3); font-weight: 500; border: 1px solid var(--trait-fort); border-radius: 999px; color: var(--texte); background: var(--carte); white-space: nowrap; }
@@ -75,6 +76,12 @@
 .tag.ar-conf { border-color: var(--marine); background: var(--marine); color: #FFFFFF; }
 
 .ar-table { overflow-x: auto; }
+.ar-table.ar-lineup td:nth-child(2), .ar-table.ar-lineup td:nth-child(4) { max-width: 230px; }
+.ar-table.ar-lineup td:nth-child(3) { white-space: nowrap; }
+.ar-table.ar-lineup td:nth-child(5) { white-space: nowrap; }
+.ar-table th, .ar-table td { white-space: normal; }
+.ar-table thead th { white-space: nowrap; }
+.ar-table tbody th, .ar-table tfoot th { position: static; text-transform: none; letter-spacing: normal; background: transparent; font-size: inherit; color: var(--texte); font-weight: 600; }
 .ar-table table { width: 100%; border-collapse: collapse; }
 .ar-table th, .ar-table td { padding: 8px 10px; border-bottom: 1px solid var(--trait); text-align: left; vertical-align: top; }
 .ar-table thead th { font-size: var(--t3); font-weight: 500; color: var(--doux); }
@@ -112,8 +119,12 @@
   .ar-points li small { grid-column: 1; }
   .ar-lineup table, .ar-lineup tbody, .ar-lineup tr, .ar-lineup th, .ar-lineup td { display: block; }
   .ar-lineup thead { display: none; }
-  .ar-lineup tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--trait); }
-  .ar-lineup tbody th, .ar-lineup tbody td { padding: 0; border: 0; }
+  .ar-lineup tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--trait); }
+  .ar-lineup tbody th, .ar-lineup tbody td { padding: 0; border: 0; min-width: 0; max-width: none !important; white-space: normal !important; }
+  .ar-lineup td:nth-child(4) { grid-column: 1 / -1; }
+  .ar-lineup td:nth-child(5) { grid-column: 2; grid-row: 1; justify-self: end; }
+  .ar-lineup tbody th[scope="row"] { grid-row: 1; grid-column: 1; }
+  .ar-pil { white-space: normal; }
   .ar-lineup tbody th[scope="row"], .ar-lineup .ar-manque { grid-column: 1 / -1; }
   .ar-lineup th[scope="row"] a { font-size: 17px; }
   .ar-manque { min-width: 0; }
