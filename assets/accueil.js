@@ -9,8 +9,8 @@
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var OUTIL = 'invitations', CHEMIN = 'accueil';
-  // Heure de clôture de l'accueil : après elle, « pas encore arrivés » devient « no-show ». Aucune fixée pour l'instant.
-  var CLOTURE = null; // ex. '2027-04-17T20:00:00+02:00'
+  // Heure de clôture de l'accueil : après elle, « pas encore arrivés » devient « no-show ». Décision du 10/12/2026 : à la fermeture des portes, 22 h.
+  var CLOTURE = '2027-04-17T22:00:00+02:00';
 
   // Catégories affichées (ordre des onglets). « invitation » : invitation sans catégorie choisie.
   var CATS = [
