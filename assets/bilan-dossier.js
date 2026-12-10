@@ -3,7 +3,7 @@
 // formulaire(), condition(), questions(), repondu(), PAGES, ETAPES, SECTION_RELANCE, PLACE, placeDe(), lesDates(), hygieneRequise(), bilan(), texteCgv().
 // Plus d'envoi ni de validation du dossier (décision du 10/12/2026) : la place est confirmée par le paiement de l'emplacement,
 // et trois dates réglables dans parametres (paiement, options figées, fiche figée).
-// Seuls changements : « f || etat.fiche » devient « f » (ici la fiche est toujours passée en paramètre) ; lesDates() prend le jour en option.
+// Seuls changements : « f || etat.fiche » devient « f » ; chaque information manquante porte sa clé (champ) pour les questions par champ (ici la fiche est toujours passée en paramètre) ; lesDates() prend le jour en option.
 // Si l'espace exposant change son calcul, recopier ces fonctions ici : le Dashboard doit afficher le même
 // pourcentage que l'exposant. À terme, l'espace exposant pourrait charger ce fichier (un seul calcul).
 // f = { exposant, documents, produits, parametres: { formulaire, cgv_url }, contenus } : la forme de prive.fiche_json().
@@ -178,52 +178,53 @@ window.FLORE_BILAN = (function () {
     var manque = {}, compte = {};
     ETAPES.forEach(function (p) { manque[p.id] = []; compte[p.id] = { total: 0, ok: 0 }; });
     // Une information obligatoire : comptée dans l'avancement, listée si elle manque
-    var req = function (page, texte, ok) {
+    // champ : la clé de l'information (relances.champ), pour poser une question à côté du bon champ dans l'espace
+    var req = function (page, texte, ok, champ) {
       compte[page].total++;
-      if (ok) compte[page].ok++; else manque[page].push({ texte: texte, page: page });
+      if (ok) compte[page].ok++; else manque[page].push({ texte: texte, page: page, champ: champ || null });
     };
     var parQuestions = function (section) {
-      questions(section, null, e, rep, f).forEach(function (q) { if (q.obligatoire) req(section, q.libelle.replace(/ \(.*\)$/, ''), repondu(q, rep[q.id])); });
+      questions(section, null, e, rep, f).forEach(function (q) { if (q.obligatoire) req(section, q.libelle.replace(/ \(.*\)$/, ''), repondu(q, rep[q.id]), 'q:' + q.id); });
     };
 
     [['responsable', 'Prénom et nom du responsable'], ['telephone', 'Téléphone'], ['email', 'E-mail de contact'], ['raison_sociale', 'Raison sociale'],
      ['statut_juridique', 'Statut juridique'], ['siret', 'SIRET'], ['adresse_facturation', 'Adresse de facturation'], ['ville', 'Code postal et ville']]
-      .forEach(function (c) { req('coordonnees', c[1], plein(e[c[0]])); });
+      .forEach(function (c) { req('coordonnees', c[1], plein(e[c[0]]), c[0]); });
 
     parQuestions('stand');
 
     var sansProduits = e.espace === 'cocon';
     if (!sansProduits) {
       var prods = f.produits || [];
-      req('produits', 'Au moins un produit', prods.length > 0);
+      req('produits', 'Au moins un produit', prods.length > 0, 'produits');
       prods.forEach(function (p, i) {
         var nom = p.nom || 'produit ' + (i + 1);
-        req('produits', 'Composition de « ' + nom + ' »', plein(p.composition));
-        req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose);
+        req('produits', 'Composition de « ' + nom + ' »', plein(p.composition), 'produit:' + (p.id || i) + ':composition');
+        req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose, 'produit:' + (p.id || i) + ':mention');
       });
-      req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false);
+      req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false, 'atelier_partage');
       parQuestions('produits');
-      req('produits', 'Déclaration sur l\'honneur', !!e.declaration_honneur);
+      req('produits', 'Déclaration sur l\'honneur', !!e.declaration_honneur, 'declaration_honneur');
     }
 
-    req('communication', 'Nom affiché', plein(e.nom_affiche));
-    req('communication', 'Texte court', plein(e.texte_court));
-    req('communication', 'Logo', docOk('logo'));
-    req('communication', 'Au moins une photo', docOk('photo'));
-    req('communication', 'Autorisation d\'utiliser vos visuels', !!e.autorisation_visuels);
+    req('communication', 'Nom affiché', plein(e.nom_affiche), 'nom_affiche');
+    req('communication', 'Texte court', plein(e.texte_court), 'texte_court');
+    req('communication', 'Logo', docOk('logo'), 'doc:logo');
+    req('communication', 'Au moins une photo', docOk('photo'), 'doc:photo');
+    req('communication', 'Autorisation d\'utiliser vos visuels', !!e.autorisation_visuels, 'autorisation_visuels');
 
     ['assurance', 'kbis'].concat(hygieneRequise(f) ? ['hygiene'] : []).forEach(function (t) {
-      req('documents', (de(t).length && !docOk(t) ? 'Renvoyer : ' : '') + DOCS[t].titre, docOk(t));
+      req('documents', (de(t).length && !docOk(t) ? 'Renvoyer : ' : '') + DOCS[t].titre, docOk(t), 'doc:' + t);
     });
 
-    req('logistique', 'Deux personnes sur le stand', (e.equipe || []).filter(function (p) { return p.prenom && p.nom; }).length >= 2);
-    req('logistique', 'Immatriculation du véhicule', (e.vehicules || []).some(function (v) { return v.plaque; }));
-    req('logistique', 'Créneau de montage', !!e.arrivee);
-    req('logistique', 'Téléphone du jour J', plein(e.tel_jour_j));
+    req('logistique', 'Deux personnes sur le stand', (e.equipe || []).filter(function (p) { return p.prenom && p.nom; }).length >= 2, 'equipe');
+    req('logistique', 'Immatriculation du véhicule', (e.vehicules || []).some(function (v) { return v.plaque; }), 'vehicules');
+    req('logistique', 'Créneau de montage', !!e.arrivee, 'arrivee');
+    req('logistique', 'Téléphone du jour J', plein(e.tel_jour_j), 'tel_jour_j');
     parQuestions('logistique');
 
     parQuestions('engagements');
-    if (f.parametres.cgv_url || texteCgv(f)) req('engagements', 'Conditions générales de vente', !!e.cgv_acceptees);
+    if (f.parametres.cgv_url || texteCgv(f)) req('engagements', 'Conditions générales de vente', !!e.cgv_acceptees, 'cgv_acceptees');
 
     var total = 0, ok = 0, reste = [], pages = {};
     var etapes = ETAPES.map(function (p) {
