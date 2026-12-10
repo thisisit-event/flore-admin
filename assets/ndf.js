@@ -1,15 +1,15 @@
 // FLORE 2027 · QG · Compta · Notes de frais (vue native, #/compta/notes-de-frais)
-// Remplace l'outil importé « Note de frais MGE » (un seul brouillon) par un registre vivant :
-//   Registre       toutes les notes (filtres par étape et par année, total remboursé de l'année, export Pennylane groupé)
+//   Registre       toutes les notes (filtres par étape et par année, corbeille par ligne, export Pennylane groupé)
 //   Nouvelle note  numéro suivant (prochain_numero_ndf), pré-remplie avec les réglages, enregistrée en direct
-//   Fiche          dépenses, trajets, justificatifs J1, J2…, signature au doigt, étapes, aperçu du PDF
+//   Fiche          dépenses, trajets, justificatifs J1, J2…, « Signer et valider », paiement, documents, aperçu du PDF
 //   Importer       une note déjà signée (PDF) pour classer les anciennes
-//   Réglages       en-tête de l'association sur le PDF, demandeur et validateur par défaut, barème
+//   Réglages       en-tête du PDF, demandeur et validateur par défaut, barème, les deux signatures
 // Tables notes_de_frais et notes_de_frais_reglages, bucket privé « compta » (migration qg_notes_de_frais, dépôt flore-exposants).
+// Signatures d'office : celles du demandeur et de la validation sont rangées une fois pour toutes dans
+// reglages/signature-demandeur.png et reglages/signature-validation.png ; « Signer et valider » les copie dans le dossier
+// de la note (ndf/<id>/) et date la note du jour. Aucune signature ni aucun nom dans ce dépôt : tout vient de la base.
 // RÈGLE ABSOLUE : l'IBAN du demandeur ne quitte jamais cet appareil (localStorage). Il n'apparaît que sur le PDF
-// « à signer » généré ici ; la base ne reçoit que sa forme masquée (FR76 •••• 0000) et la refuse en entier.
-// La signature réutilisable du demandeur est gardée sur l'appareil seulement ; la signature d'une note est rangée
-// avec cette note dans le bucket privé (comme le PDF signé). Aucune donnée dans ce dépôt.
+// « avec IBAN complet » généré ici ; la base ne reçoit que sa forme masquée (FR76 •••• 0000) et refuse l'IBAN en entier.
 (function () {
   'use strict';
   var api = window.FLORE_API, MD = window.FLORE_MD;
@@ -27,26 +27,34 @@
   var CATS = ['Repas et réception', 'Transport (train, parking, péage)', 'Carburant', 'Achats et fournitures', 'Abonnements et logiciels', 'Formation', 'Billetterie et entrées', 'Autre'];
   // Barème kilométrique officiel (service-public.gouv.fr, barème 2026 identique à 2025), tranche jusqu'à 5 000 km par an
   var IK = { 3: 0.529, 4: 0.606, 5: 0.636, 6: 0.665, 7: 0.697 };
-  var ETAPES = ['brouillon', 'a_signer', 'signee', 'validee', 'payee', 'archivee'];
+  // Parcours : brouillon, puis « Signer et valider » (validée), payée, archivée.
+  // « À signer » et « Signée » restent connues de la base (anciennes notes) mais ne sont plus des étapes.
+  var ETAPES = ['brouillon', 'validee', 'payee', 'archivee'];
+  var ANCIENNES = ['a_signer', 'signee'];
   var STATUTS = {
     brouillon: { t: 'Brouillon', c: 'gris' }, a_signer: { t: 'À signer', c: 'orange' }, signee: { t: 'Signée', c: 'bleu' },
     validee: { t: 'Validée', c: 'bleu' }, payee: { t: 'Payée', c: 'vert' }, archivee: { t: 'Archivée', c: 'gris' }
   };
   var FIGEES = ['signee', 'validee', 'payee', 'archivee'];
-  var CLE_IBAN = 'flore-ndf-iban', CLE_SIG = 'flore-ndf-signature';
+  var CLE_IBAN = 'flore-ndf-iban';
+  var SIGS = { demandeur: 'reglages/signature-demandeur.png', validation: 'reglages/signature-validation.png' };
   var RE_IBAN = /FR\d{2}(?:[ . -]?[0-9A-Z]){23}/i;
   var BORDEAUX = [92, 11, 51];
-  var PENNYLANE = 'Dans Pennylane, glissez le PDF complet dans les notes de frais, ou envoyez-le à l\'adresse de collecte des justificatifs indiquée dans Pennylane ; le CSV garde le détail des lignes pour la comptable.';
+  var PENNYLANE = 'Pennylane : glisser le PDF complet dans les notes de frais ; le CSV garde le détail des lignes.';
+  var CORBEILLE = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.2h11M6.2 4.2V2.6h3.6v1.6M4.1 4.2l.7 9.2h6.4l.7-9.2M6.6 6.6v4.6M9.4 6.6v4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   // Champs que l'écran envoie à la base (liste fermée : jamais l'IBAN)
   var CHAMPS = ['numero', 'etablie_le', 'demandeur_nom', 'demandeur_fonction', 'demandeur_adresse', 'demandeur_email', 'validateur',
     'iban_masque', 'periode', 'explication', 'lignes', 'trajets', 'ik_cv', 'ik_electrique', 'tva', 'total_ttc', 'part_flore', 'part_asso'];
 
-  var vue = { ouverte: false, filtre: 'tous', annee: String(new Date().getFullYear()), choix: {}, confirmer: null, apercuOuvert: null };
+  // confirmer : 'supprimer' ou 'brouillon' (fiche) ; supprimer : id de la note à confirmer dans le registre ;
+  // justifArme : rang du justificatif dont la corbeille attend sa confirmation
+  var vue = { ouverte: false, filtre: 'tous', annee: String(new Date().getFullYear()), choix: {}, confirmer: null, supprimer: null, justifArme: null, apercuOuvert: null };
   var D = { notes: [], reglages: {}, pret: false };
   var courante = null;                   // note ouverte (copie modifiée à l'écran)
   var fichiersNote = [];                 // noms des fichiers de la note dans le bucket (signatures, PDF)
-  var sig = { demandeur: null, validation: null };
-  var envoi = { minuterie: null, promesse: null, attente: false };
+  var sigNote = { id: null, demandeur: null, validation: null };   // signatures de la note ouverte (data URL), le temps de l'écran
+  var sigReg = {};                       // signatures des réglages : { demandeur: data URL | false, validation: … }
+  var envoi = { minuterie: null, promesse: null, attente: false, echec: false };
   var apercu = { minuterie: null, url: null, jeton: 0 };
   var logo = { chemin: null, data: null };
   var listes = {};                       // fichiers des notes non ouvertes (le temps d'un export)
@@ -71,7 +79,6 @@
   function ibanLocal() { return (lireLocal(CLE_IBAN) || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
   function ibanGroupes(i) { return i.replace(/(.{4})/g, '$1 ').trim(); }
   function masquer(i) { i = (i || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); return /^[A-Z]{2}\d{2}[0-9A-Z]{4,}$/.test(i) ? i.slice(0, 4) + ' •••• ' + i.slice(-4) : null; }
-  function sigMemorisee() { try { return JSON.parse(lireLocal(CLE_SIG) || 'null'); } catch (e) { return null; } }
   function erreurTexte(e) {
     var m = (e && e.message) || '', c = e && e.code;
     if (/sans_iban|iban/i.test(m)) return 'Un IBAN ne s\'enregistre pas dans la base : il reste sur cet appareil, dans le champ IBAN.';
@@ -106,7 +113,6 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   }
   function blobVersData(blob) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = ko; r.readAsDataURL(blob); }); }
-  async function dataVersBlob(data) { return (await fetch(data)).blob(); }
 
   // ================================================================== Base et fichiers
   async function lire() {
@@ -160,13 +166,24 @@
     try { logo.data = await blobVersData(await lireFichier(ch)); logo.chemin = ch; } catch (e) { logo.data = null; }
     return logo.data;
   }
+  // Signature rangée avec la note (copiée des réglages au moment de « Signer et valider »)
   async function signatureDeLaNote(n, qui) {
-    if (qui === 'demandeur' && sig.demandeur && courante && courante.id === n.id) return sig.demandeur;
-    if (qui === 'validation' && sig.validation && courante && courante.id === n.id) return sig.validation;
+    var ouverte = courante && courante.id === n.id;
+    if (ouverte && sigNote.id === n.id && sigNote[qui]) return sigNote[qui];
     var nom = 'signature-' + qui + '.png';
-    var noms = courante && courante.id === n.id ? fichiersNote : (listes[n.id] = listes[n.id] || await listerFichiers(n.id));
+    var noms = ouverte ? fichiersNote : (listes[n.id] = listes[n.id] || await listerFichiers(n.id));
     if (noms.indexOf(nom) < 0) return null;
-    try { return await blobVersData(await lireFichier('ndf/' + n.id + '/' + nom)); } catch (e) { return null; }
+    try {
+      var d = await blobVersData(await lireFichier('ndf/' + n.id + '/' + nom));
+      if (ouverte) { if (sigNote.id !== n.id) sigNote = { id: n.id, demandeur: null, validation: null }; sigNote[qui] = d; }
+      return d;
+    } catch (e) { return null; }
+  }
+  // Signature des réglages (data URL), false si elle n'est pas déposée
+  async function signatureReglages(qui, forcer) {
+    if (!forcer && sigReg[qui] !== undefined) return sigReg[qui];
+    try { sigReg[qui] = await blobVersData(await lireFichier(SIGS[qui])); } catch (e) { sigReg[qui] = false; }
+    return sigReg[qui];
   }
 
   // ================================================================== Calculs
@@ -248,22 +265,22 @@
     var c = doc.splitTextToSize('Je certifie que ces dépenses ont été engagées pour le compte de l\'association, qu\'elles n\'ont pas déjà été remboursées et que chaque justificatif est joint et numéroté.', W - 2 * M);
     doc.text(c, M, y); y += c.length * 4 + 3;
     var bw = (W - 2 * M - 8) / 3;
-    var signeLe = n.signe_le || (opts.sigDem ? aujourdhui() : '');
     var boxes = [
-      ['Le demandeur', dem, 'Date et signature : ' + fd(signeLe), opts.sigDem],
-      ['Validation par l\'association', n.validateur || '', 'Date et signature : ' + fd(n.valide_le), opts.sigVal],
+      ['Le demandeur', dem, 'Signée le : ' + fd(n.signe_le), opts.sigDem],
+      ['Validation par l\'association', n.validateur || '', 'Validée le : ' + fd(n.valide_le), opts.sigVal],
       ['Remboursement', 'Virement le : ' + fd(n.paye_le), 'Référence : ' + (n.reference_virement || ''), null]
     ];
     boxes.forEach(function (b, i) {
       var x = M + i * (bw + 4);
-      doc.setDrawColor(180); doc.roundedRect(x, y, bw, 34, 2, 2);
+      doc.setDrawColor(180); doc.roundedRect(x, y, bw, 38, 2, 2);
       doc.setTextColor(20); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(plain(b[0]), x + 3, y + 6);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
-      doc.text(doc.splitTextToSize(plain(b[1]), bw - 6), x + 3, y + 12); doc.text(plain(b[2]), x + 3, y + 22);
+      doc.text(doc.splitTextToSize(plain(b[1]), bw - 6).slice(0, 2), x + 3, y + 11); doc.text(plain(b[2]), x + 3, y + 19.5);
       if (b[3]) {
+        // Signature (PNG transparent) dans le bas du cadre, proportions gardées
         try {
-          var pr = doc.getImageProperties(b[3]), lw = bw - 6, lh = 10, s = Math.min(lw / pr.width, lh / pr.height);
-          doc.addImage(b[3], 'PNG', x + 3, y + 23.3, pr.width * s, pr.height * s);
+          var pr = doc.getImageProperties(b[3]), lw = bw - 6, lh = 14, s = Math.min(lw / pr.width, lh / pr.height);
+          doc.addImage(b[3], 'PNG', x + 3, y + 21.5 + (lh - pr.height * s) / 2, pr.width * s, pr.height * s);
         } catch (e) { /* image illisible */ }
       }
     });
@@ -274,7 +291,7 @@
     }
     return doc;
   }
-  // IBAN imprimé : complet seulement sur le PDF à signer, généré ici
+  // IBAN imprimé : complet seulement sur le PDF « avec IBAN complet », généré ici
   // L'IBAN de cet appareil n'est utilisé que s'il est celui de la note (même forme masquée) :
   // une autre personne qui ouvre la note sur son appareil n'y met jamais son propre IBAN.
   function ibanDeLaNote(n) { var l = ibanLocal(); return l && (!n.iban_masque || n.iban_masque === masquer(l)) ? l : ''; }
@@ -285,7 +302,10 @@
   }
   async function pdfNote(n, complet) {
     await bibliothequesPdf();
-    var r = await Promise.all([logoData(), signatureDeLaNote(n, 'demandeur'), signatureDeLaNote(n, 'validation')]);
+    // Signatures : seulement sur une note signée (un brouillon n'en porte jamais, même s'il en reste dans son dossier)
+    var signee = n.statut !== 'brouillon' && n.statut !== 'a_signer';
+    var r = await Promise.all([logoData(), signee && n.signe_le ? signatureDeLaNote(n, 'demandeur') : null,
+      signee && n.valide_le ? signatureDeLaNote(n, 'validation') : null]);
     return construirePdf(n, { iban: ibanPour(n, complet), logo: r[0], sigDem: r[1], sigVal: r[2] }).output('blob');
   }
   // La note telle qu'archivée : PDF déposé (importé ou signé ailleurs) ou PDF généré, IBAN masqué
@@ -415,6 +435,10 @@
     return Object.keys(a).sort().reverse();
   }
   function anneeDe(n) { return String(n.etablie_le || '').slice(0, 4); }
+  function peutSupprimer(n) { var d = droits(); return d.admin || (d.ecriture && n.statut === 'brouillon'); }
+  function boutonCorbeille(attr, label) {
+    return '<button type="button" class="ndf-corb" ' + attr + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' + CORBEILLE + '</button>';
+  }
   function registre() {
     var d = droits(), an = vue.annee;
     var delAnnee = D.notes.filter(function (n) { return an === 'toutes' || anneeDe(n) === an; });
@@ -424,34 +448,39 @@
     var liste = delAnnee.filter(function (n) { return vue.filtre === 'tous' || n.statut === vue.filtre; });
     var nbChoix = Object.keys(vue.choix).filter(function (k) { return vue.choix[k]; }).length;
     var compte = function (s) { return delAnnee.filter(function (n) { return s === 'tous' || n.statut === s; }).length; };
-    var h = '<div class="titre-vue"><h1>Notes de frais</h1><p>Registre des notes de frais de l\'association : créer, signer, classer, exporter pour Pennylane.</p></div>';
+    // Les anciennes étapes n'apparaissent que si une note y est encore
+    var puces = ['tous'].concat(ETAPES).concat(ANCIENNES.filter(function (s) { return compte(s) > 0 || vue.filtre === s; }));
+    var corb = D.notes.some(peutSupprimer);
+    var h = '<div class="titre-vue"><h1>Notes de frais</h1></div>';
     h += '<div class="compteurs ndf-compteurs">' +
       '<div class="cpt"><b class="chiffre">' + esc(eur(somme(payees, 'total_ttc'))) + '</b><span>remboursé' + (an === 'toutes' ? '' : ' en ' + esc(an)) + '</span></div>' +
       '<div class="cpt"><b class="chiffre">' + esc(eur(somme(payees, 'part_flore'))) + '</b><span>dont part FLORE</span></div>' +
-      '<div class="cpt"><b class="chiffre">' + esc(eur(somme(enCours, 'total_ttc'))) + '</b><span>en attente de paiement</span></div>' +
+      '<div class="cpt"><b class="chiffre">' + esc(eur(somme(enCours, 'total_ttc'))) + '</b><span>à payer</span></div>' +
       '<div class="cpt"><b class="chiffre">' + delAnnee.length + '</b><span>note' + (delAnnee.length > 1 ? 's' : '') + (an === 'toutes' ? '' : ' en ' + esc(an)) + '</span></div>' +
       '</div>';
     h += '<div class="ndf-barre">' +
       '<div class="puces" role="group" aria-label="Filtrer par étape">' +
-        ['tous'].concat(ETAPES).map(function (s) {
-          var n = compte(s);
+        puces.map(function (s) {
           return '<button type="button" class="puce' + (vue.filtre === s ? ' on' : '') + '" data-ndf-filtre="' + s + '" aria-pressed="' + (vue.filtre === s) + '">' +
-            (s === 'tous' ? 'Toutes' : esc(STATUTS[s].t)) + ' <span class="mono">' + n + '</span></button>';
+            (s === 'tous' ? 'Toutes' : esc(STATUTS[s].t)) + ' <span class="mono">' + compte(s) + '</span></button>';
         }).join('') + '</div>' +
       '<div class="filtres ndf-filtres"><label class="sr" for="ndf-annee">Année</label><select id="ndf-annee">' +
         annees().concat(['toutes']).map(function (a) { return '<option value="' + a + '"' + (a === an ? ' selected' : '') + '>' + (a === 'toutes' ? 'Toutes les années' : a) + '</option>'; }).join('') + '</select>' +
-        (nbChoix ? '<button type="button" class="btn sec" data-ndf="export-choix">Export Pennylane (' + nbChoix + ')</button>' : '') +
+        (nbChoix ? '<button type="button" class="btn sec" data-ndf="export-choix" title="' + esc(PENNYLANE) + '">Export Pennylane (' + nbChoix + ')</button>' : '') +
         '<a class="btn sec" href="' + BASE + '/reglages">Réglages</a>' +
-        (d.ecriture ? '<a class="btn sec" href="' + BASE + '/importer">Importer une note signée</a><button type="button" class="btn lime" data-ndf="nouvelle">Nouvelle note de frais</button>' : '') +
+        (d.ecriture ? '<a class="btn sec" href="' + BASE + '/importer">Importer une note signée</a><button type="button" class="btn lime" data-ndf="nouvelle">Nouvelle note</button>' : '') +
       '</div></div>';
-    if (!d.ecriture) h += '<p class="msg info ndf-lecture">Lecture seule : vous consultez le registre sans pouvoir le modifier.</p>';
+    if (!d.ecriture) h += '<p class="msg info ndf-lecture">Lecture seule.</p>';
     if (!liste.length) {
-      h += '<div class="vide">' + (D.notes.length ? 'Aucune note pour ce filtre.' : 'Aucune note de frais pour l\'instant.' + (d.ecriture ? ' Créez la première avec « Nouvelle note de frais », ou classez une ancienne note avec « Importer une note signée ».' : '')) + '</div>';
+      h += '<div class="vide">' + (D.notes.length ? 'Aucune note pour ce filtre.' : 'Aucune note de frais.') + '</div>';
     } else {
-      h += '<div class="tb"><table class="ndf-registre"><thead><tr>' +
+      var nbCol = corb ? 10 : 9;
+      h += '<div class="tb"><table class="ndf-registre' + (corb ? ' ndf-avec-corb' : '') + '"><thead><tr>' +
         '<th class="ndf-c"><span class="sr">Choisir</span></th><th>Numéro</th><th>Établie le</th><th class="ndf-x">Période</th><th class="num">Total</th><th class="num ndf-x">Part FLORE</th><th>Étape</th><th class="ndf-x">Payée le</th><th class="ndf-x">Pennylane</th>' +
+        (corb ? '<th class="ndf-corb-c"><span class="sr">Supprimer</span></th>' : '') +
         '</tr></thead><tbody>' + liste.map(function (n) {
-          return '<tr class="cl" data-ndf-note="' + esc(n.numero) + '">' +
+          var conf = vue.supprimer === n.id;
+          return '<tr class="cl' + (conf ? ' ndf-a-suppr' : '') + '" data-ndf-note="' + esc(n.numero) + '">' +
             '<td class="ndf-c"><input type="checkbox" data-ndf-choix="' + n.id + '"' + (vue.choix[n.id] ? ' checked' : '') + ' aria-label="Choisir ' + esc(n.numero) + ' pour l\'export"></td>' +
             '<td class="ndf-num"><b class="mono">' + esc(n.numero) + '</b>' + (n.origine === 'importee' ? ' <span class="tag">importée</span>' : '') + '<small class="ndf-tel doux">' + esc(n.periode || '') + '</small></td>' +
             '<td class="mono">' + esc(fd(n.etablie_le)) + '</td>' +
@@ -461,10 +490,12 @@
             '<td>' + pastille(n.statut) + '</td>' +
             '<td class="mono ndf-x">' + esc(fd(n.paye_le)) + '</td>' +
             '<td class="ndf-x">' + (n.pennylane_exporte_le ? '<span class="tag vert">exportée le ' + esc(fd(String(n.pennylane_exporte_le).slice(0, 10))) + '</span>' : '<span class="doux">à exporter</span>') + '</td>' +
-            '</tr>';
+            (corb ? '<td class="ndf-corb-c">' + (peutSupprimer(n) ? boutonCorbeille('data-ndf-corbeille="' + n.id + '"', 'Supprimer ' + n.numero) : '') + '</td>' : '') +
+            '</tr>' +
+            (conf ? '<tr class="ndf-conf-ligne"><td colspan="' + nbCol + '"><div class="confirmer" role="alert">Supprimer ' + esc(n.numero) + ' et ses fichiers ?' +
+              '<button type="button" class="btn rouge petit" data-ndf-suppr-ok="' + n.id + '">Supprimer</button><button type="button" class="btn sec petit" data-ndf="annuler-suppr">Annuler</button></div></td></tr>' : '');
         }).join('') + '</tbody></table></div>';
     }
-    h += '<p class="ndf-aide">' + esc(PENNYLANE) + '</p>';
     return h;
   }
 
@@ -495,20 +526,19 @@
     if (!meme) {
       courante = JSON.parse(JSON.stringify(n));
       courante.lignes = courante.lignes || []; courante.trajets = courante.trajets || []; courante.justificatifs = courante.justificatifs || [];
-      sig.demandeur = null; sig.validation = null; fichiersNote = []; vue.confirmer = null;
+      sigNote = { id: n.id, demandeur: null, validation: null }; fichiersNote = []; vue.confirmer = null; vue.justifArme = null;
     }
     $('#ndf-vue').innerHTML = fiche();
     brancherFiche();
     if (!meme) {
       fichiersNote = await listerFichiers(n.id);
       if (!courante || courante.id !== n.id) return;
-      var avant = $('#ndf-signatures'); if (avant) avant.outerHTML = blocSignatures();
-      brancherPads();
+      majActions();
     }
     planifierApercu(0);
   }
   function fermerNote() {
-    courante = null; sig.demandeur = null; sig.validation = null; fichiersNote = [];
+    courante = null; sigNote = { id: null, demandeur: null, validation: null }; fichiersNote = []; vue.justifArme = null;
     clearTimeout(apercu.minuterie); if (apercu.url) { URL.revokeObjectURL(apercu.url); apercu.url = null; }
   }
   function champ(id, lib, valeur, attrs, large) {
@@ -520,80 +550,70 @@
   }
   function fiche() {
     var n = courante, d = droits(), mod = modifiable(n), ro = mod ? '' : ' disabled';
-    var idx = ETAPES.indexOf(n.statut);
+    var idx = Math.max(0, ETAPES.indexOf(n.statut));
     var h = '<div class="st-tete ndf-tete">' +
-      '<a class="lien st-retour" href="' + BASE + '">← Registre des notes de frais</a>' +
+      '<a class="lien st-retour" href="' + BASE + '">← Registre</a>' +
       '<div class="ndf-tete-l"><h1 class="mono">' + esc(n.numero) + '</h1>' + pastille(n.statut) + (n.origine === 'importee' ? '<span class="tag">importée</span>' : '') +
-      '<span class="ndf-etat doux" id="ndf-etat" role="status">' + (d.ecriture ? (figee(n) ? 'Note signée : contenu figé' : '') : 'Lecture seule') + '</span></div>' +
+      '<span class="ndf-etat doux" id="ndf-etat" role="status">' + (d.ecriture ? (figee(n) ? 'Contenu figé' : '') : 'Lecture seule') + '</span>' +
+      (peutSupprimer(n) ? '<button type="button" class="btn sec petit ndf-suppr-note" data-ndf="demande-supprimer">' + CORBEILLE + 'Supprimer</button>' : '') + '</div>' +
+      '<div id="ndf-tete-conf">' + teteConf() + '</div>' +
       '<ol class="ndf-etapes" aria-label="Étapes">' + ETAPES.map(function (s, i) {
         return '<li class="' + (i < idx ? 'fait' : i === idx ? 'ici' : '') + '"' + (i === idx ? ' aria-current="step"' : '') + '>' + esc(STATUTS[s].t) + '</li>';
       }).join('') + '</ol></div>';
     h += '<div class="ndf-fiche"><div class="ndf-form">';
-    if (figee(n) && d.ecriture) h += '<p class="msg info">Cette note est signée : son contenu ne change plus. Pour la corriger, repassez-la en brouillon (il faudra la signer à nouveau).</p>';
-    // Note et demandeur
-    h += '<div class="bloc"><h3>Note <small>numéro, date, période</small></h3><div class="form">' +
+    // Étape en cours et documents : en haut, l'action principale toujours visible
+    h += '<div class="bloc ndf-actions-bloc" id="ndf-actions">' + blocActions() + '</div>';
+    h += '<div class="bloc"><h3>Note</h3><div class="form">' +
       champ('ndf-numero', 'Numéro', n.numero, ' data-f="numero" autocomplete="off"' + (mod && n.statut === 'brouillon' ? '' : ' disabled')) +
       champ('ndf-etablie', 'Établie le', n.etablie_le, ' type="date" data-f="etablie_le"' + ro) +
-      champ('ndf-periode', 'Période ou événement', n.periode, ' data-f="periode" placeholder="Ex. : novembre 2026, lancement de la billetterie"' + ro, true) +
+      champ('ndf-periode', 'Période ou événement', n.periode, ' data-f="periode" placeholder="Ex. : novembre 2026"' + ro, true) +
       '</div></div>';
-    h += '<div class="bloc"><h3>Demandeur <small>pré-rempli avec les réglages</small></h3><div class="form">' +
+    var ibanAilleurs = n.iban_masque && !ibanDeLaNote(n);
+    h += '<div class="bloc"><h3>Demandeur</h3><div class="form">' +
       champ('ndf-dnom', 'Nom et prénom', n.demandeur_nom, ' data-f="demandeur_nom"' + ro) +
-      champ('ndf-dfonction', 'Fonction dans l\'association', n.demandeur_fonction, ' data-f="demandeur_fonction"' + ro) +
+      champ('ndf-dfonction', 'Fonction', n.demandeur_fonction, ' data-f="demandeur_fonction"' + ro) +
       champ('ndf-dadresse', 'Adresse', n.demandeur_adresse, ' data-f="demandeur_adresse"' + ro) +
       champ('ndf-demail', 'E-mail', n.demandeur_email, ' type="email" data-f="demandeur_email"' + ro) +
-      '<div class="champ"><label for="ndf-iban">IBAN pour le remboursement</label><input id="ndf-iban" autocomplete="off" spellcheck="false" placeholder="FR76 …" value="' + esc(ibanGroupes(ibanDeLaNote(n))) + '"' + (mod ? '' : ' disabled') + '>' +
-        '<small class="ndf-note-champ">Gardé sur cet appareil seulement, jamais envoyé à la base. Il n\'apparaît en entier que sur le PDF à signer.' +
-        (n.iban_masque ? (ibanDeLaNote(n) ? ' Noté masqué : <span class="mono">' + esc(n.iban_masque) + '</span>' : ' Cette note porte l\'IBAN <span class="mono">' + esc(n.iban_masque) + '</span>, absent de cet appareil.') : '') + '</small></div>' +
-      champ('ndf-valid', 'Validation par (nom et fonction)', n.validateur, ' data-f="validateur" placeholder="Ex. : la trésorière"' + ro) +
+      '<div class="champ"><label for="ndf-iban">IBAN <small class="doux">reste sur cet appareil</small></label><input id="ndf-iban" autocomplete="off" spellcheck="false" placeholder="' + esc(ibanAilleurs ? n.iban_masque : 'FR76 …') + '" value="' + esc(ibanGroupes(ibanDeLaNote(n))) + '"' + (mod ? '' : ' disabled') + '>' +
+        (ibanAilleurs ? '<small class="ndf-note-champ">Note enregistrée avec <span class="mono">' + esc(n.iban_masque) + '</span>, absent de cet appareil.</small>' : '') + '</div>' +
+      champ('ndf-valid', 'Validation par', n.validateur, ' data-f="validateur"' + ro) +
       '</div></div>';
-    // Dépenses
-    h += '<div class="bloc"><h3>Dépenses payées avec votre argent <small>une ligne = un justificatif, J1, J2… dans le même ordre</small></h3>' +
+    h += '<div class="bloc"><h3>Dépenses <small>une ligne par justificatif</small></h3>' +
       '<div id="ndf-lignes">' + tableLignes() + '</div>' +
       (mod ? '<div class="actions ndf-sous-actions"><button type="button" class="btn sec petit" data-ndf="ajout-ligne">Ajouter une dépense</button>' +
-        '<label class="case-cocher"><input type="checkbox" data-f="tva"' + (n.tva ? ' checked' : '') + '> Afficher la TVA (dépenses de 2027, association assujettie)</label></div>' : '') +
+        '<label class="case-cocher"><input type="checkbox" data-f="tva"' + (n.tva ? ' checked' : '') + '> Afficher la TVA</label></div>' : '') +
       '</div>';
-    // Trajets
-    h += '<div class="bloc"><h3>Trajets avec votre voiture <small>indemnités kilométriques, barème officiel</small></h3>' +
+    h += '<div class="bloc"><h3>Trajets en voiture <small id="ndf-taux"></small></h3>' +
       '<div class="form ndf-bareme"><div class="champ"><label for="ndf-cv">Puissance fiscale</label><select id="ndf-cv" data-f="ik_cv"' + ro + '>' +
         [3, 4, 5, 6, 7].map(function (v) { return '<option value="' + v + '"' + (Number(n.ik_cv) === v ? ' selected' : '') + '>' + (v === 3 ? '3 CV et moins' : v === 7 ? '7 CV et plus' : v + ' CV') + '</option>'; }).join('') + '</select></div>' +
-        '<label class="case-cocher ndf-elec"><input type="checkbox" data-f="ik_electrique"' + (n.ik_electrique ? ' checked' : '') + ro + '> Voiture électrique (+20 %)</label></div>' +
+        '<label class="case-cocher ndf-elec"><input type="checkbox" data-f="ik_electrique"' + (n.ik_electrique ? ' checked' : '') + ro + '> Électrique (+20 %)</label></div>' +
       '<div id="ndf-trajets">' + tableTrajets() + '</div>' +
       (mod ? '<div class="actions ndf-sous-actions"><button type="button" class="btn sec petit" data-ndf="ajout-trajet">Ajouter un trajet</button></div>' : '') +
-      '<p class="ndf-aide" id="ndf-taux"></p></div>';
-    // Totaux et explication
-    h += '<div class="bloc"><h3>Total à rembourser</h3><div id="ndf-totaux"></div></div>';
-    h += '<div class="bloc"><h3>Explication <small>utile pour la trésorière et la comptable</small></h3><div class="champ"><label class="sr" for="ndf-explication">Explication</label>' +
-      '<textarea id="ndf-explication" data-f="explication" rows="4" placeholder="Ex. : rendez-vous partenaires pour FLORE 2027 et préparation du lancement de la billetterie."' + ro + '>' + esc(n.explication || '') + '</textarea></div></div>';
-    // Justificatifs
+      '</div>';
+    h += '<div class="bloc"><h3>Total</h3><div id="ndf-totaux"></div></div>';
+    h += '<div class="bloc"><h3><label for="ndf-explication">Explication</label></h3><div class="champ">' +
+      '<textarea id="ndf-explication" data-f="explication" rows="3" placeholder="Ex. : rendez-vous partenaires pour FLORE 2027"' + ro + '>' + esc(n.explication || '') + '</textarea></div></div>';
     h += '<div class="bloc" id="ndf-justifs">' + blocJustificatifs() + '</div>';
-    // Signatures et étapes
-    h += blocSignatures();
-    h += '<div class="bloc ndf-actions-bloc" id="ndf-actions">' + blocActions() + '</div>';
-    h += '<details class="bloc ndf-regles"><summary><b>Les règles qui évitent les ennuis</b></summary><ol>' +
-      '<li><b>Un justificatif par ligne</b>, numéroté J1, J2… et joint dans le même ordre.</li>' +
-      '<li><b>Le motif dit pourquoi c\'est pour l\'association</b> : « rendez-vous partenaire pour FLORE », pas « repas ».</li>' +
-      '<li><b>Le projet sur chaque ligne</b> : FLORE, Association ou AINTERCOM. C\'est ce qui permet de suivre le budget de FLORE au centime.</li>' +
-      '<li><b>Une note par mois</b>, ou par événement.</li>' +
-      '<li><b>Validée par la trésorière</b> : le président ne valide pas sa propre note.</li>' +
-      '<li><b>Remboursée par virement</b>, avec le numéro de la note en référence.</li>' +
-      '<li><b>L\'essence ou les kilomètres</b> pour un même trajet, jamais les deux.</li>' +
-      '<li><b>À partir de 2027</b>, l\'association récupère la TVA : demandez une facture au nom de l\'association et cochez « Afficher la TVA ».</li>' +
-      '</ol></details>';
     h += '</div>';
-    // Aperçu
     h += '<aside class="ndf-apercu" aria-label="Aperçu du PDF"><div class="part-barre"><b>Aperçu du PDF</b><span class="doux">IBAN masqué</span>' +
+      '<button type="button" class="lien ndf-apercu-ouvrir" data-ndf="apercu-onglet">Nouvel onglet</button>' +
       '<button type="button" class="btn sec petit ndf-apercu-bascule" data-ndf="apercu-bascule" aria-expanded="' + (apercuOuvert() ? 'true' : 'false') + '">' + (apercuOuvert() ? 'Masquer' : 'Afficher') + '</button></div>' +
-      '<div class="ndf-apercu-corps' + (apercuOuvert() ? '' : ' cache') + '"><iframe id="ndf-cadre" class="ndf-cadre" title="Aperçu du PDF de la note"></iframe>' +
-      '<p class="ndf-aide ndf-apercu-lien"><button type="button" class="lien" data-ndf="apercu-onglet">Ouvrir l\'aperçu dans un nouvel onglet</button></p></div></aside>';
+      '<div class="ndf-apercu-corps' + (apercuOuvert() ? '' : ' cache') + '"><iframe id="ndf-cadre" class="ndf-cadre" title="Aperçu du PDF de la note"></iframe></div></aside>';
     h += '</div>';
     return h;
   }
+  function teteConf() {
+    if (vue.confirmer !== 'supprimer' || !courante) return '';
+    return '<div class="confirmer ndf-tete-conf" role="alert">Supprimer ' + esc(courante.numero) + ' et ses fichiers ?' +
+      '<button type="button" class="btn rouge petit" data-ndf="supprimer">Supprimer</button><button type="button" class="btn sec petit" data-ndf="annuler">Annuler</button></div>';
+  }
+  function majTeteConf() { var z = $('#ndf-tete-conf'); if (z) z.innerHTML = teteConf(); }
   function apercuOuvert() { return vue.apercuOuvert !== null ? vue.apercuOuvert : window.innerWidth >= 1200; }
   function tableLignes() {
     var n = courante, mod = modifiable(n), ro = mod ? '' : ' disabled';
-    if (!n.lignes.length) return '<div class="vide ndf-vide">Aucune dépense.' + (mod ? ' Ajoutez-en une ligne par justificatif.' : '') + '</div>';
+    if (!n.lignes.length) return '<div class="vide ndf-vide">Aucune dépense.</div>';
     return '<div class="tb"><table class="ndf-lignes' + (n.tva ? ' ndf-avec-tva' : '') + '"><thead><tr><th>Justif.</th><th>Date</th><th>Fournisseur</th><th>Motif pour l\'association</th><th>Projet</th><th>Catégorie</th>' +
-      (n.tva ? '<th class="num">TVA</th>' : '') + '<th class="num">Montant TTC</th><th><span class="sr">Actions</span></th></tr></thead><tbody>' +
+      (n.tva ? '<th class="num">TVA</th>' : '') + '<th class="num">Montant TTC</th>' + (mod ? '<th class="ndf-suppr"><span class="sr">Supprimer</span></th>' : '') + '</tr></thead><tbody>' +
       n.lignes.map(function (l, k) {
         var j = (n.justificatifs || [])[k];
         return '<tr>' +
@@ -605,196 +625,136 @@
           '<td data-lib="Catégorie" class="ndf-c-cat"><select data-l="' + k + ':cat" aria-label="Catégorie de J' + (k + 1) + '"' + ro + '>' + options(CATS, l.cat) + '</select></td>' +
           (n.tva ? '<td data-lib="TVA" class="num ndf-c-tva"><input type="number" step="0.01" min="0" inputmode="decimal" data-l="' + k + ':tva" value="' + (l.tva || '') + '" placeholder="0,00" aria-label="TVA de J' + (k + 1) + '"' + ro + '></td>' : '') +
           '<td data-lib="Montant TTC" class="num ndf-c-ttc"><input type="number" step="0.01" min="0" inputmode="decimal" data-l="' + k + ':ttc" value="' + (l.ttc || '') + '" placeholder="0,00" aria-label="Montant TTC de J' + (k + 1) + '"' + ro + '></td>' +
-          '<td class="ndf-suppr">' + (mod ? '<button type="button" class="btn sec petit" data-ndf-suppr-ligne="' + k + '" aria-label="Supprimer la ligne J' + (k + 1) + '">Retirer</button>' : '') + '</td>' +
+          (mod ? '<td class="ndf-suppr">' + boutonCorbeille('data-ndf-suppr-ligne="' + k + '"', 'Supprimer la dépense J' + (k + 1)) + '</td>' : '') +
           '</tr>';
       }).join('') + '</tbody></table></div>';
   }
   function tableTrajets() {
     var n = courante, mod = modifiable(n), ro = mod ? '' : ' disabled';
     if (!n.trajets.length) return '<div class="vide ndf-vide">Aucun trajet.</div>';
-    return '<div class="tb"><table class="ndf-lignes ndf-trajets"><thead><tr><th>Date</th><th>Trajet aller-retour</th><th>Motif</th><th>Projet</th><th class="num">Km</th><th class="num">Indemnité</th><th><span class="sr">Actions</span></th></tr></thead><tbody>' +
+    return '<div class="tb"><table class="ndf-lignes ndf-trajets"><thead><tr><th>Date</th><th>Trajet aller-retour</th><th>Motif</th><th>Projet</th><th class="num">Km</th><th class="num">Indemnité</th>' + (mod ? '<th class="ndf-suppr"><span class="sr">Supprimer</span></th>' : '') + '</tr></thead><tbody>' +
       n.trajets.map(function (t, k) {
         return '<tr>' +
           '<td data-lib="Date" class="ndf-c-date"><input type="date" data-t="' + k + ':date" value="' + esc(t.date || '') + '" aria-label="Date du trajet"' + ro + '></td>' +
-          '<td data-lib="Trajet" class="ndf-c-trajet"><input data-t="' + k + ':trajet" value="' + esc(t.trajet || '') + '" placeholder="Ville A vers ville B (aller-retour)" aria-label="Trajet"' + ro + '></td>' +
+          '<td data-lib="Trajet" class="ndf-c-trajet"><input data-t="' + k + ':trajet" value="' + esc(t.trajet || '') + '" placeholder="Ville A vers ville B" aria-label="Trajet"' + ro + '></td>' +
           '<td data-lib="Motif" class="ndf-motif ndf-c-motif"><input data-t="' + k + ':motif" value="' + esc(t.motif || '') + '" aria-label="Motif du trajet"' + ro + '></td>' +
           '<td data-lib="Projet" class="ndf-c-projet"><select data-t="' + k + ':projet" aria-label="Projet du trajet"' + ro + '>' + options(PROJETS, t.projet) + '</select></td>' +
           '<td data-lib="Km" class="num ndf-c-km"><input type="number" step="1" min="0" inputmode="numeric" data-t="' + k + ':km" value="' + (t.km || '') + '" aria-label="Kilomètres"' + ro + '></td>' +
           '<td data-lib="Indemnité" class="num mono ndf-c-ik" data-ik="' + k + '">' + esc(eur(ikDe(n, t))) + '</td>' +
-          '<td class="ndf-suppr">' + (mod ? '<button type="button" class="btn sec petit" data-ndf-suppr-trajet="' + k + '" aria-label="Supprimer le trajet">Retirer</button>' : '') + '</td>' +
+          (mod ? '<td class="ndf-suppr">' + boutonCorbeille('data-ndf-suppr-trajet="' + k + '"', 'Supprimer le trajet') + '</td>' : '') +
           '</tr>';
       }).join('') + '</tbody></table></div>';
   }
   function majTotaux() {
     var n = courante, t = montants(n);
     var z = $('#ndf-totaux'); if (!z) return;
-    var l = [['Dépenses sur justificatifs (' + n.lignes.length + ')', t.frais]];
-    if (n.tva) l.push(['dont TVA récupérable par l\'association', t.tva]);
+    var l = [['Dépenses (' + n.lignes.length + ')', t.frais]];
+    if (n.tva) l.push(['dont TVA récupérable', t.tva]);
     if (n.trajets.length) l.push(['Indemnités kilométriques (' + t.km + ' km)', t.ik]);
     if (n.origine === 'importee' && !n.lignes.length && !n.trajets.length) l = [];
     z.innerHTML = '<dl class="ndf-tot">' + l.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd class="mono">' + esc(eur(x[1])) + '</dd></div>'; }).join('') +
       '<div><dt>Part FLORE</dt><dd class="mono">' + esc(eur(t.flore)) + '</dd></div>' +
       '<div><dt>Part association</dt><dd class="mono">' + esc(eur(t.asso)) + '</dd></div>' +
       '<div class="ndf-total"><dt>Total à rembourser</dt><dd class="mono">' + esc(eur(t.total)) + '</dd></div></dl>' +
-      (Object.keys(t.par).length ? '<div class="ndf-parts">' + PROJETS.filter(function (p) { return t.par[p]; }).map(function (p) { return '<span class="tag">' + esc(p) + ' : ' + esc(eur(t.par[p])) + '</span>'; }).join('') + '</div>' : '');
+      (Object.keys(t.par).length > 1 ? '<div class="ndf-parts">' + PROJETS.filter(function (p) { return t.par[p]; }).map(function (p) { return '<span class="tag">' + esc(p) + ' : ' + esc(eur(t.par[p])) + '</span>'; }).join('') + '</div>' : '');
     var tx = $('#ndf-taux');
-    if (tx) tx.textContent = 'Barème officiel : ' + (n.ik_cv === 7 || n.ik_cv === '7' ? '7 CV et plus' : Number(n.ik_cv) === 3 ? '3 CV et moins' : n.ik_cv + ' CV') + ' = ' + taux(n).toFixed(3).replace('.', ',') + ' € par km' + (n.ik_electrique ? ' (électrique +20 %)' : '') + ', valable tant que vos trajets pour l\'association restent sous 5 000 km dans l\'année. Pas de ticket d\'essence pour ces trajets.';
+    if (tx) tx.textContent = taux(n).toFixed(3).replace('.', ',') + ' € par km';
+    var rs = $('#ndf-resume-total'); if (rs) rs.textContent = eur(t.total);
     document.querySelectorAll('[data-ik]').forEach(function (e) { var tr = n.trajets[Number(e.getAttribute('data-ik'))]; if (tr) e.textContent = eur(ikDe(n, tr)); });
   }
   function blocJustificatifs() {
     var n = courante, ecr = droits().ecriture, js = n.justificatifs || [];
     var manque = n.lignes.length - js.length;
-    return '<h3>Justificatifs <small>PDF ou photos, J1 pour la première dépense, J2 pour la deuxième…</small></h3>' +
+    return '<h3>Justificatifs <small>dans l\'ordre des dépenses</small></h3>' +
       (js.length ? '<ol class="ndf-justifs">' + js.map(function (j, k) {
+        var arme = vue.justifArme === k;
         return '<li><b class="mono">' + esc(j.code) + '</b><span class="ndf-jt">' + esc(j.titre || '') + ' <small class="doux">' + (j.type_mime === 'application/pdf' ? 'PDF' : 'photo') + (n.lignes[k] ? ' · ' + esc(n.lignes[k].four || n.lignes[k].motif || '') : '') + '</small></span>' +
           '<span class="ndf-ja"><button type="button" class="btn sec petit" data-ndf-voir="' + k + '">Voir</button>' +
-          (ecr ? '<button type="button" class="btn sec petit" data-ndf-monter="' + k + '"' + (k === 0 ? ' disabled' : '') + ' aria-label="Monter ' + esc(j.code) + '">Monter</button>' +
-            '<button type="button" class="btn sec petit" data-ndf-retirer="' + k + '" aria-label="Retirer ' + esc(j.code) + '">Retirer</button>' : '') + '</span></li>';
-      }).join('') + '</ol>' : '<div class="vide ndf-vide">Aucun justificatif joint.</div>') +
-      (manque > 0 ? '<p class="ndf-alerte">' + manque + ' dépense' + (manque > 1 ? 's' : '') + ' sans justificatif.</p>' : manque < 0 ? '<p class="ndf-alerte">Plus de justificatifs que de dépenses : vérifiez l\'ordre.</p>' : '') +
+          (ecr ? '<button type="button" class="btn sec petit" data-ndf-monter="' + k + '"' + (k === 0 ? ' disabled' : '') + ' aria-label="Monter ' + esc(j.code) + '" title="Monter">↑</button>' +
+            (arme ? '<button type="button" class="btn rouge petit" data-ndf-retirer="' + k + '">Supprimer ' + esc(j.code) + '</button>'
+              : boutonCorbeille('data-ndf-armer="' + k + '"', 'Supprimer ' + j.code)) : '') + '</span></li>';
+      }).join('') + '</ol>' : '<div class="vide ndf-vide">Aucun justificatif.</div>') +
+      (manque > 0 ? '<p class="ndf-alerte">' + manque + ' dépense' + (manque > 1 ? 's' : '') + ' sans justificatif.</p>' : manque < 0 ? '<p class="ndf-alerte">Plus de justificatifs que de dépenses.</p>' : '') +
       (ecr ? '<div class="actions ndf-sous-actions"><label class="btn sec petit ndf-fichier">Ajouter des justificatifs<input type="file" id="ndf-ajout-justif" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple></label><span class="doux" id="ndf-justif-etat" role="status"></span></div>' : '');
   }
-  function blocSignatures() {
-    var n = courante, d = droits(), h = '<div id="ndf-signatures">';
-    var aSigner = d.ecriture && (n.statut === 'brouillon' || n.statut === 'a_signer') && n.origine === 'creee';
-    var memo = sigMemorisee();
-    if (aSigner) {
-      h += '<div class="bloc"><h3>Signature du demandeur <small>au doigt ou à la souris, datée du jour</small></h3>' +
-        '<canvas class="ndf-pad" id="ndf-pad-dem" aria-label="Zone de signature du demandeur" role="img"></canvas>' +
-        '<div class="actions ndf-sous-actions"><button type="button" class="btn sec petit" data-ndf="sig-effacer">Effacer</button>' +
-        (memo ? '<button type="button" class="btn sec petit" data-ndf="sig-memo">Utiliser ma signature enregistrée</button>' : '') +
-        '<label class="case-cocher"><input type="checkbox" id="ndf-sig-garder"' + (memo ? ' checked' : '') + '> Mémoriser ma signature sur cet appareil</label>' +
-        '<span class="doux">Datée du ' + esc(fd(aujourdhui())) + '</span></div>' +
-        '<p class="ndf-aide">La signature mémorisée reste sur cet appareil. Celle de cette note est rangée avec la note quand vous la marquez signée.</p></div>';
-    } else if (fichiersNote.indexOf('signature-demandeur.png') >= 0 || fichiersNote.indexOf('signature-validation.png') >= 0) {
-      h += '<div class="bloc"><h3>Signatures</h3><div class="ndf-sigs">' +
-        (fichiersNote.indexOf('signature-demandeur.png') >= 0 ? '<figure><img alt="Signature du demandeur" data-ndf-sig="demandeur"><figcaption>Demandeur · ' + esc(fd(n.signe_le)) + '</figcaption></figure>' : '') +
-        (fichiersNote.indexOf('signature-validation.png') >= 0 ? '<figure><img alt="Signature de la validation" data-ndf-sig="validation"><figcaption>Validation · ' + esc(fd(n.valide_le)) + '</figcaption></figure>' : '') +
-        '</div></div>';
-    }
-    return h + '</div>';
+  // Vignettes des signatures : data-ndf-sig (celles de la note) ou data-ndf-sigreg (celles des réglages)
+  function figureSig(attr, qui, legende) {
+    return '<figure><img alt="Signature ' + (qui === 'demandeur' ? 'du demandeur' : 'de la validation') + '" ' + attr + '="' + qui + '"><figcaption>' + legende + '</figcaption></figure>';
   }
   function blocActions() {
-    var n = courante, d = droits(), h = '<h3>Étapes et documents</h3>';
-    var conf = vue.confirmer;
-    if (d.ecriture && n.origine === 'creee') {
-      if (n.statut === 'brouillon' || n.statut === 'a_signer') {
-        h += '<div class="ndf-etape"><p><b>1. Préparer le PDF à signer.</b> Il porte l\'IBAN complet (de cet appareil) et votre signature si vous l\'avez tracée ci-dessus. Il n\'est pas envoyé à la base.</p>' +
-          '<div class="actions"><button type="button" class="btn lime" data-ndf="pdf-a-signer">' + (n.statut === 'brouillon' ? 'Préparer le PDF à signer' : 'Télécharger à nouveau le PDF à signer') + '</button></div></div>';
-        h += '<div class="ndf-etape"><p><b>2. Marquer signée.</b> Avec la signature tracée ici, ou en déposant le PDF signé ailleurs (version à l\'IBAN masqué).</p>' +
-          '<div class="actions"><label class="champ ndf-date"><span>Signée le</span><input type="date" id="ndf-signe-le" value="' + aujourdhui() + '"></label>' +
-          '<button type="button" class="btn" data-ndf="signee">Marquer signée</button>' +
-          '<label class="btn sec ndf-fichier">Déposer le PDF signé<input type="file" id="ndf-depot-signe" accept="application/pdf"></label></div>' +
-          '<label class="case-cocher ndf-certif"><input type="checkbox" id="ndf-depot-masque"> Le PDF déposé ne montre pas l\'IBAN en entier</label></div>';
-      } else if (n.statut === 'signee') {
-        h += '<div class="ndf-etape"><p><b>Validation par l\'association.</b> La trésorière signe ici (facultatif) ou sur le PDF.</p>' +
-          '<canvas class="ndf-pad ndf-pad-petit" id="ndf-pad-val" aria-label="Zone de signature de la validation" role="img"></canvas>' +
-          '<div class="actions"><button type="button" class="btn sec petit" data-ndf="sigval-effacer">Effacer</button>' +
-          '<label class="champ ndf-date"><span>Validée le</span><input type="date" id="ndf-valide-le" value="' + aujourdhui() + '"></label>' +
-          '<button type="button" class="btn" data-ndf="validee">Validée par la trésorière</button></div></div>';
-      } else if (n.statut === 'validee') {
-        h += '<div class="ndf-etape"><p><b>Remboursement.</b> Date du virement et référence (le numéro de la note).</p>' +
-          '<div class="actions"><label class="champ ndf-date"><span>Payée le</span><input type="date" id="ndf-paye-le" value="' + aujourdhui() + '"></label>' +
+    var n = courante, d = droits(), h = '', t = montants(n);
+    var aSigner = n.origine === 'creee' && ['brouillon', 'a_signer', 'signee'].indexOf(n.statut) >= 0;
+    var aExporter = (n.statut === 'payee' || n.statut === 'archivee') && !n.pennylane_exporte_le;
+    var limeExport = d.ecriture && n.statut === 'payee' && !n.pennylane_exporte_le;
+    h += '<div class="ndf-etape ndf-etape-principale">';
+    if (aSigner) {
+      var manque = n.lignes.length - (n.justificatifs || []).length;
+      h += '<div class="ndf-resume"><span>À rembourser</span><b class="mono" id="ndf-resume-total">' + esc(eur(t.total)) + '</b></div>' +
+        '<div class="ndf-sigs">' + figureSig('data-ndf-sigreg', 'demandeur', esc(n.demandeur_nom || 'Demandeur')) +
+        figureSig('data-ndf-sigreg', 'validation', esc(n.validateur || 'Validation')) + '</div>';
+      if (d.ecriture) {
+        h += '<div class="actions ndf-action-p">' + (manque > 0 ? '<span class="ndf-alerte">' + manque + ' sans justificatif</span>' : '') +
+          '<button type="button" class="btn lime" data-ndf="signer-valider">Signer et valider</button></div>';
+      }
+    } else if (n.statut === 'validee') {
+      h += '<div class="ndf-resume"><span>À rembourser</span><b class="mono">' + esc(eur(t.total)) + '</b></div>' + sigsDeLaNote(n);
+      if (d.ecriture) {
+        h += '<div class="actions ndf-action-p"><label class="champ ndf-date"><span>Payée le</span><input type="date" id="ndf-paye-le" value="' + aujourdhui() + '"></label>' +
           '<label class="champ ndf-ref"><span>Référence du virement</span><input id="ndf-ref" value="' + esc(n.reference_virement || n.numero) + '"></label>' +
-          '<button type="button" class="btn" data-ndf="payee">Payée</button></div></div>';
-      } else if (n.statut === 'payee') {
-        h += '<div class="ndf-etape"><p><b>Classement.</b> Une fois exportée pour Pennylane, archivez la note.</p><div class="actions"><button type="button" class="btn" data-ndf="archivee">Archiver</button></div></div>';
+          '<button type="button" class="btn lime" data-ndf="payee">Marquer payée</button></div>';
       }
-    } else if (d.ecriture && n.origine === 'importee') {
-      h += '<div class="ndf-etape"><p><b>Note importée.</b> Le PDF signé déposé fait foi.</p><div class="actions">' +
-        '<a class="btn sec" href="' + BASE + '/importer?numero=' + encodeURIComponent(n.numero) + '">Compléter la fiche</a>' +
-        (n.statut === 'payee' ? '<button type="button" class="btn" data-ndf="archivee">Archiver</button>' : '') + '</div></div>';
+    } else {
+      h += '<div class="ndf-resume"><span>' + (n.statut === 'payee' || n.statut === 'archivee' ? 'Remboursé' : 'Total') + '</span><b class="mono">' + esc(eur(t.total)) + '</b>' +
+        (n.paye_le ? '<span class="doux">le ' + esc(fd(n.paye_le)) + (n.reference_virement ? ', réf. <span class="mono">' + esc(n.reference_virement) + '</span>' : '') + '</span>' : '') + '</div>' +
+        (n.origine === 'creee' ? sigsDeLaNote(n) : '');
+      if (d.ecriture && n.origine === 'importee') {
+        h += '<div class="actions ndf-action-p"><a class="btn sec" href="' + BASE + '/importer?numero=' + encodeURIComponent(n.numero) + '">Compléter la fiche</a>' +
+          (n.statut === 'payee' ? '<button type="button" class="btn sec" data-ndf="archivee">Archiver</button>' : '') + '</div>';
+      } else if (d.ecriture && n.statut === 'payee') {
+        h += '<div class="actions ndf-action-p"><button type="button" class="btn sec" data-ndf="archivee">Archiver</button></div>';
+      }
     }
-    h += '<div class="ndf-etape"><p><b>Documents.</b> ' + esc(PENNYLANE) + '</p><div class="actions">' +
-      '<button type="button" class="btn sec" data-ndf="pdf-archive">PDF de la note (IBAN masqué)</button>' +
-      '<button type="button" class="btn sec" data-ndf="pdf-complet">PDF complet avec justificatifs</button>' +
-      '<button type="button" class="btn ' + (n.statut === 'payee' || n.statut === 'validee' ? 'lime' : 'sec') + '" data-ndf="pennylane">Export Pennylane</button>' +
-      (n.pennylane_exporte_le ? '<span class="tag vert">exportée le ' + esc(fd(String(n.pennylane_exporte_le).slice(0, 10))) + '</span>' : '') + '</div></div>';
-    if (d.ecriture) {
-      var peutRouvrir = n.statut !== 'brouillon' && n.origine === 'creee' && (d.admin || ['payee', 'archivee'].indexOf(n.statut) < 0);
-      var peutSuppr = n.statut === 'brouillon' || d.admin;
-      if (peutRouvrir || peutSuppr) {
-        h += '<div class="ndf-etape ndf-danger"><div class="actions">' +
-          (peutRouvrir ? '<button type="button" class="btn sec" data-ndf="demande-brouillon">Repasser en brouillon</button>' : '') +
-          (peutSuppr ? '<button type="button" class="btn rouge" data-ndf="demande-supprimer">Supprimer cette note</button>' : '') + '</div>' +
-          (conf === 'brouillon' ? '<div class="confirmer">Repasser en brouillon efface les dates de signature, de validation et de paiement. <button type="button" class="btn rouge petit" data-ndf="brouillon">Confirmer</button><button type="button" class="btn sec petit" data-ndf="annuler">Annuler</button></div>' : '') +
-          (conf === 'supprimer' ? '<div class="confirmer">Supprimer ' + esc(n.numero) + ' et ses fichiers ? <button type="button" class="btn rouge petit" data-ndf="supprimer">Supprimer</button><button type="button" class="btn sec petit" data-ndf="annuler">Annuler</button></div>' : '') +
-          '</div>';
-      }
+    h += '</div>';
+    // Documents
+    h += '<div class="ndf-etape ndf-docs"><div class="actions">' +
+      '<button type="button" class="btn sec petit" data-ndf="pdf-archive">PDF de la note</button>' +
+      '<button type="button" class="btn sec petit" data-ndf="pdf-complet">PDF complet avec justificatifs</button>' +
+      (ibanDeLaNote(n) ? '<button type="button" class="btn sec petit" data-ndf="pdf-iban">PDF avec IBAN complet (cet appareil)</button>' : '') +
+      '<button type="button" class="btn ' + (limeExport ? 'lime' : 'sec petit') + '" data-ndf="pennylane" title="' + esc(PENNYLANE) + '">Export Pennylane</button>' +
+      (n.pennylane_exporte_le ? '<span class="tag vert">exportée le ' + esc(fd(String(n.pennylane_exporte_le).slice(0, 10))) + '</span>' : aExporter ? '<span class="doux">à exporter</span>' : '') +
+      '</div></div>';
+    // Correction d'une note signée
+    var peutRouvrir = d.ecriture && n.statut !== 'brouillon' && n.statut !== 'a_signer' && n.origine === 'creee' && (d.admin || ['payee', 'archivee'].indexOf(n.statut) < 0);
+    if (peutRouvrir) {
+      h += '<div class="ndf-etape ndf-rouvrir">' + (vue.confirmer === 'brouillon'
+        ? '<div class="confirmer" role="alert">Repasser en brouillon retire les signatures et les dates. <button type="button" class="btn rouge petit" data-ndf="brouillon">Repasser en brouillon</button><button type="button" class="btn sec petit" data-ndf="annuler">Annuler</button></div>'
+        : '<button type="button" class="lien" data-ndf="demande-brouillon">Corriger la note (repasser en brouillon)</button>') + '</div>';
     }
     return h;
   }
-  function majActions() { var z = $('#ndf-actions'); if (z) { z.innerHTML = blocActions(); brancherPads(); } }
-  function majJustifs() { var z = $('#ndf-justifs'); if (z) z.innerHTML = blocJustificatifs(); var l = $('#ndf-lignes'); if (l) l.innerHTML = tableLignes(); }
-
-  // ---------------------------------------------------------------- Signature au doigt
-  var pads = {};
-  // Image de la signature rognée au trait (marge de 6 px), pour qu'elle remplisse le cadre du PDF
-  function rogner(canvas) {
-    var w = canvas.width, h = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, w, h).data;
-    var x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    if (x1 < 0) return null;
-    var m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
-    var c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
-    c.getContext('2d').drawImage(canvas, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
-    return c.toDataURL('image/png');
+  function sigsDeLaNote(n) {
+    var a = fichiersNote.indexOf('signature-demandeur.png') >= 0, b = fichiersNote.indexOf('signature-validation.png') >= 0;
+    if (!a && !b) return '';
+    return '<div class="ndf-sigs">' +
+      (a ? figureSig('data-ndf-sig', 'demandeur', esc(n.demandeur_nom || 'Demandeur') + ' · ' + esc(fd(n.signe_le))) : '') +
+      (b ? figureSig('data-ndf-sig', 'validation', esc(n.validateur || 'Validation') + ' · ' + esc(fd(n.valide_le))) : '') + '</div>';
   }
-  function creerPad(canvas, quand) {
-    var ctx = canvas.getContext('2d'), ratio = window.devicePixelRatio || 1, trace = false, dernier = null, vide = true;
-    function dim() {
-      var r = canvas.getBoundingClientRect();
-      canvas.width = Math.max(1, Math.round(r.width * ratio)); canvas.height = Math.max(1, Math.round(r.height * ratio));
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#12263D';
-    }
-    dim();
-    function pos(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-    canvas.addEventListener('pointerdown', function (e) {
-      e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* rien */ }
-      trace = true; dernier = pos(e); vide = false;
-      ctx.beginPath(); ctx.moveTo(dernier.x, dernier.y); ctx.lineTo(dernier.x + 0.1, dernier.y + 0.1); ctx.stroke();
-    });
-    canvas.addEventListener('pointermove', function (e) {
-      if (!trace) return;
-      var p = pos(e); ctx.beginPath(); ctx.moveTo(dernier.x, dernier.y); ctx.lineTo(p.x, p.y); ctx.stroke(); dernier = p;
-    });
-    var fin = function () { if (!trace) return; trace = false; quand(vide ? null : rogner(canvas)); };
-    canvas.addEventListener('pointerup', fin); canvas.addEventListener('pointercancel', fin); canvas.addEventListener('pointerleave', fin);
-    return {
-      effacer: function () { ctx.clearRect(0, 0, canvas.width, canvas.height); vide = true; quand(null); },
-      charger: function (data) {
-        var img = new Image();
-        img.onload = function () {
-          var r = canvas.getBoundingClientRect(), s = Math.min(r.width / img.width, r.height / img.height);
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, (r.width - img.width * s) / 2, (r.height - img.height * s) / 2, img.width * s, img.height * s);
-          vide = false; quand(rogner(canvas));
-        };
-        img.src = data;
-      }
-    };
-  }
-  function brancherPads() {
-    var c = $('#ndf-pad-dem');
-    if (c && !c.dataset.pret) {
-      c.dataset.pret = '1';
-      pads.dem = creerPad(c, function (data) {
-        sig.demandeur = data;
-        var g = $('#ndf-sig-garder');
-        if (g && g.checked) ecrireLocal(CLE_SIG, data ? JSON.stringify({ image: data, le: aujourdhui() }) : null);
-        planifierApercu();
+  function majActions() { var z = $('#ndf-actions'); if (z) { z.innerHTML = blocActions(); chargerVignettes(); } }
+  function majJustifs() { var z = $('#ndf-justifs'); if (z) z.innerHTML = blocJustificatifs(); var l = $('#ndf-lignes'); if (l) l.innerHTML = tableLignes(); majActions(); }
+  function chargerVignettes() {
+    document.querySelectorAll('img[data-ndf-sig], img[data-ndf-sigreg]').forEach(function (img) {
+      if (img.dataset.pret) return; img.dataset.pret = '1';
+      var qui = img.getAttribute('data-ndf-sig') || img.getAttribute('data-ndf-sigreg');
+      var p = img.hasAttribute('data-ndf-sig') ? (courante ? signatureDeLaNote(courante, qui) : Promise.resolve(null)) : signatureReglages(qui);
+      p.then(function (d) {
+        if (d) { img.src = d; return; }
+        var f = img.closest('figure'); if (f) f.classList.add('ndf-sig-manque');
+        img.alt = '';
+        if (img.hasAttribute('data-ndf-sigreg')) img.insertAdjacentHTML('afterend', '<span class="ndf-alerte">Absente des <a href="' + BASE + '/reglages">réglages</a></span>');
       });
-      if (sig.demandeur) pads.dem.charger(sig.demandeur);
-    }
-    var v = $('#ndf-pad-val');
-    if (v && !v.dataset.pret) { v.dataset.pret = '1'; pads.val = creerPad(v, function (data) { sig.validation = data; }); }
-    document.querySelectorAll('img[data-ndf-sig]').forEach(function (img) {
-      if (img.dataset.pret || !courante) return; img.dataset.pret = '1';
-      signatureDeLaNote(courante, img.getAttribute('data-ndf-sig')).then(function (d) { if (d) img.src = d; });
     });
   }
-  function brancherFiche() { majTotaux(); brancherPads(); }
+  function brancherFiche() { majTotaux(); chargerVignettes(); }
 
   // ---------------------------------------------------------------- Enregistrement automatique
   function charge(n) {
@@ -819,7 +779,7 @@
     if (!envoi.attente || !n || !modifiable(n)) return;
     envoi.attente = false;
     var corps = charge(n);
-    if (RE_IBAN.test(JSON.stringify(corps))) { etat('Non enregistré : un IBAN ne s\'écrit que dans le champ IBAN (il reste sur cet appareil).'); return; }
+    if (RE_IBAN.test(JSON.stringify(corps))) { envoi.echec = true; etat('Non enregistré : un IBAN ne s\'écrit que dans le champ IBAN.'); return; }
     envoi.promesse = (async function () {
       try {
         var r = await api.client.from('notes_de_frais').update(corps).eq('id', n.id).select('*');
@@ -830,8 +790,9 @@
           courante.maj_le = neuf.maj_le;
           if (neuf.numero !== route() && route() !== null) history.replaceState(null, '', lienNote(neuf));
         }
+        envoi.echec = false;
         etat('Enregistré à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
-      } catch (e) { etat('Non enregistré : ' + erreurTexte(e)); }
+      } catch (e) { envoi.echec = true; etat('Non enregistré : ' + erreurTexte(e)); }
     })();
     await envoi.promesse; envoi.promesse = null;
   }
@@ -855,52 +816,37 @@
   }
 
   // ---------------------------------------------------------------- Étapes
-  async function etapeSignee(b) {
-    var n = courante, date = ($('#ndf-signe-le') || {}).value || aujourdhui();
-    if (!sig.demandeur) { toast('Tracez la signature, ou déposez le PDF signé.'); return; }
+  // « Signer et valider » : copie les deux signatures des réglages dans le dossier de la note, date la note du jour
+  // (signe_le et valide_le) et la passe en validée. Le trigger droits.ndf_avant n'impose aucun ordre d'étapes : un brouillon
+  // passe en validée d'une seule mise à jour (son contenu n'est figé qu'à partir de « signee »).
+  async function signerEtValider(b) {
+    var n = courante;
+    if (!(montants(n).total > 0)) { toast('Ajoutez au moins une dépense ou un trajet.'); return; }
     b.disabled = true;
     try {
       await vider();
-      await envoyerFichier('ndf/' + n.id + '/signature-demandeur.png', await dataVersBlob(sig.demandeur), 'image/png', true);
-      if (fichiersNote.indexOf('signature-demandeur.png') < 0) fichiersNote.push('signature-demandeur.png');
-      var m = await maj(n.id, { statut: 'signee', signe_le: date });
-      m = await archiverPdf(m);
-      apres(m, 'Note signée. Prochaine étape : la validation par la trésorière.');
-    } catch (e) { toast(erreurTexte(e)); b.disabled = false; }
-  }
-  async function deposerSigne(input) {
-    var f = input.files && input.files[0], n = courante; input.value = '';
-    if (!f) return;
-    if (!($('#ndf-depot-masque') || {}).checked) { toast('Cochez d\'abord : le PDF déposé ne montre pas l\'IBAN en entier.'); return; }
-    try {
-      var p = await window.FLORE_FICHIERS.preparer(f, 'justificatif');
-      if (p.type !== 'application/pdf') throw new Error('Déposez un PDF.');
-      if (await contientIban(p.blob)) throw new Error('Ce PDF semble contenir un IBAN en entier : déposez la version à l\'IBAN masqué.');
-      await vider();
-      var ch = 'ndf/' + n.id + '/note-signee.pdf';
-      await envoyerFichier(ch, p.blob, 'application/pdf', true);
-      var m = await maj(n.id, { statut: 'signee', signe_le: ($('#ndf-signe-le') || {}).value || aujourdhui(), pdf_chemin: ch });
-      apres(m, 'PDF signé déposé. Prochaine étape : la validation par la trésorière.');
-    } catch (e) { toast(e && e.message && !e.code ? e.message : erreurTexte(e)); }
-  }
-  async function etapeValidee(b) {
-    var n = courante; b.disabled = true;
-    try {
-      if (sig.validation) {
-        await envoyerFichier('ndf/' + n.id + '/signature-validation.png', await dataVersBlob(sig.validation), 'image/png', true);
-        if (fichiersNote.indexOf('signature-validation.png') < 0) fichiersNote.push('signature-validation.png');
+      if (envoi.echec) throw new Error('La note n\'est pas enregistrée : corrigez-la avant de la signer.');
+      var quis = ['demandeur', 'validation'];
+      var blobs = await Promise.all(quis.map(function (q) { return lireFichier(SIGS[q]).catch(function () { return null; }); }));
+      if (!blobs[0] || !blobs[1]) throw new Error('Signature ' + (blobs[0] ? 'de la validation' : 'du demandeur') + ' absente des réglages.');
+      for (var i = 0; i < quis.length; i++) {
+        var nom = 'signature-' + quis[i] + '.png';
+        await envoyerFichier('ndf/' + n.id + '/' + nom, blobs[i], 'image/png', true);
+        if (fichiersNote.indexOf(nom) < 0) fichiersNote.push(nom);
       }
-      var m = await maj(n.id, { statut: 'validee', valide_le: ($('#ndf-valide-le') || {}).value || aujourdhui() });
+      sigNote = { id: n.id, demandeur: await blobVersData(blobs[0]), validation: await blobVersData(blobs[1]) };
+      var jour = aujourdhui();
+      var m = await maj(n.id, { statut: 'validee', signe_le: jour, valide_le: jour });
       m = await archiverPdf(m);
-      apres(m, 'Note validée. Prochaine étape : le virement.');
-    } catch (e) { toast(erreurTexte(e)); b.disabled = false; }
+      apres(m, n.numero + ' signée et validée.');
+    } catch (e) { toast(e && e.message && !e.code ? e.message : erreurTexte(e)); b.disabled = false; }
   }
   async function etapePayee(b) {
     var n = courante; b.disabled = true;
     try {
       var m = await maj(n.id, { statut: 'payee', paye_le: ($('#ndf-paye-le') || {}).value || aujourdhui(), reference_virement: ($('#ndf-ref') || {}).value || n.numero });
       m = await archiverPdf(m);
-      apres(m, 'Note payée. Pensez à l\'export Pennylane.');
+      apres(m, n.numero + ' payée.');
     } catch (e) { toast(erreurTexte(e)); b.disabled = false; }
   }
   async function etapeSimple(b, champs, message) {
@@ -908,14 +854,31 @@
     try { await vider(); apres(await maj(courante.id, champs), message); }
     catch (e) { toast(erreurTexte(e)); b.disabled = false; }
   }
+  // Retour en brouillon : le trigger efface les dates ; les signatures et le PDF archivé de la note sont retirés
+  async function repasserBrouillon(b) {
+    var n = courante; b.disabled = true;
+    try {
+      var champs = { statut: 'brouillon' };
+      if (!pdfFourni(n)) champs.pdf_chemin = null;
+      var m = await maj(n.id, champs);
+      var anciens = fichiersNote.filter(function (x) { return /^(signature-(demandeur|validation)\.png|note\.pdf)$/.test(x); });
+      await supprimerFichiers(anciens.map(function (x) { return 'ndf/' + n.id + '/' + x; })).catch(function () {});
+      fichiersNote = fichiersNote.filter(function (x) { return anciens.indexOf(x) < 0; });
+      sigNote = { id: n.id, demandeur: null, validation: null };
+      apres(m, n.numero + ' repassée en brouillon.');
+    } catch (e) { toast(erreurTexte(e)); b.disabled = false; }
+  }
   function apres(m, message) {
     courante = Object.assign(courante, m);
     vue.confirmer = null;
     $('#ndf-vue').innerHTML = fiche(); brancherFiche(); planifierApercu(0);
     if (message) toast(message);
   }
-  async function supprimerNote(b) {
-    var n = courante; b.disabled = true;
+  // Supprime la note et tout son dossier ndf/<id>/ (signatures, PDF, justificatifs)
+  async function supprimerNote(id, b) {
+    var n = D.notes.find(function (x) { return x.id === id; }) || (courante && courante.id === id ? courante : null);
+    if (!n) return;
+    if (b) b.disabled = true;
     try {
       var noms = await listerFichiers(n.id);
       var r = await api.client.from('notes_de_frais').delete().eq('id', n.id).select('id');
@@ -923,10 +886,12 @@
       if (!r.data || !r.data.length) throw { code: '42501' };
       await supprimerFichiers(noms.map(function (x) { return 'ndf/' + n.id + '/' + x; })).catch(function () {});
       D.notes = D.notes.filter(function (x) { return x.id !== n.id; });
-      envoi.attente = false; fermerNote();
+      delete vue.choix[n.id]; delete listes[n.id];
+      vue.supprimer = null; vue.confirmer = null;
       toast(n.numero + ' supprimée');
-      location.hash = BASE;
-    } catch (e) { toast(erreurTexte(e)); b.disabled = false; }
+      if (courante && courante.id === n.id) { envoi.attente = false; fermerNote(); location.hash = BASE; }
+      else rendre();
+    } catch (e) { toast(erreurTexte(e)); if (b) b.disabled = false; }
   }
   // Recherche grossière d'un IBAN en clair dans un PDF (texte non compressé) ; la case à cocher reste la vraie garde
   async function contientIban(blob) {
@@ -971,7 +936,7 @@
     var ex = p.numero ? D.notes.find(function (n) { return n.numero === p.numero; }) : null;
     if (!d.ecriture) return '<div class="titre-vue"><h1>Importer une note signée</h1></div><div class="vide">Lecture seule : l\'import demande l\'écriture en compta. <a href="' + BASE + '">Retour au registre</a></div>';
     var v = function (k, def) { return ex && ex[k] != null ? ex[k] : (def == null ? '' : def); };
-    return '<div class="titre-vue"><h1>Importer une note signée</h1><p>Pour classer une note déjà signée (PDF) : elle rejoint le registre avec ses montants et ses dates. Un numéro qui existe déjà complète sa fiche.</p></div>' +
+    return '<div class="titre-vue"><h1>Importer une note signée</h1><p><a href="' + BASE + '">← Registre</a></p></div>' +
       '<form class="bloc ndf-import" id="ndf-import" novalidate><h3>La note</h3><div class="form">' +
       champ('imp-numero', 'Numéro (NDF-AAAA-NNN)', v('numero'), ' required placeholder="NDF-2026-001" autocomplete="off" list="ndf-numeros"') +
       '<datalist id="ndf-numeros">' + D.notes.map(function (n) { return '<option value="' + esc(n.numero) + '">'; }).join('') + '</datalist>' +
@@ -987,9 +952,9 @@
       champ('imp-paye', 'Payée le', v('paye_le'), ' type="date"') +
       champ('imp-ref', 'Référence du virement', v('reference_virement'), '') +
       '<div class="champ large"><label for="imp-expl">Explication</label><textarea id="imp-expl" rows="3">' + esc(v('explication')) + '</textarea></div>' +
-      '<div class="champ large"><label for="imp-pdf">PDF signé' + (ex && ex.pdf_chemin ? ' (déjà déposé : en choisir un autre le remplace)' : '') + '</label><input type="file" id="imp-pdf" accept="application/pdf"></div>' +
-      '<label class="case-cocher large"><input type="checkbox" id="imp-masque"> Ce PDF ne montre pas l\'IBAN en entier (version à l\'IBAN masqué)</label>' +
-      '</div><p class="ndf-aide">Les justificatifs s\'ajoutent ensuite dans la fiche, s\'ils ne sont pas déjà dans le PDF.</p>' +
+      '<div class="champ large"><label for="imp-pdf">PDF signé' + (ex && ex.pdf_chemin ? ' (déjà déposé)' : '') + '</label><input type="file" id="imp-pdf" accept="application/pdf"></div>' +
+      '<label class="case-cocher large"><input type="checkbox" id="imp-masque"> Ce PDF ne montre pas l\'IBAN en entier</label>' +
+      '</div>' +
       '<div class="actions"><button type="submit" class="btn lime" id="imp-ok">Importer</button><a class="btn sec" href="' + BASE + '">Annuler</a><span id="imp-msg" role="status"></span></div></form>';
   }
   async function importer(ev) {
@@ -1042,9 +1007,17 @@
   // ---------------------------------------------------------------- Réglages
   function vueReglages() {
     var R = D.reglages || {}, ecr = droits().ecriture, ro = ecr ? '' : ' disabled';
+    var sigReglage = function (qui, nom) {
+      return '<figure class="ndf-sig-reg"><div class="ndf-sig-cadre"><img id="r-sig-' + qui + '" alt="Signature ' + (qui === 'demandeur' ? 'du demandeur' : 'de la validation') + '" class="cache"><span class="doux" id="r-sig-vide-' + qui + '">Chargement…</span></div>' +
+        '<figcaption><b>' + (qui === 'demandeur' ? 'Demandeur' : 'Validation') + '</b>' + (nom ? '<span class="doux">' + esc(nom) + '</span>' : '') +
+        (ecr ? '<label class="btn sec petit ndf-fichier">Remplacer<input type="file" accept="image/png" data-ndf-sig-remplacer="' + qui + '" aria-label="Remplacer la signature ' + (qui === 'demandeur' ? 'du demandeur' : 'de la validation') + ' (PNG)"></label>' : '') +
+        '</figcaption></figure>';
+    };
     return '<div class="titre-vue"><h1>Réglages des notes de frais</h1><p><a href="' + BASE + '">← Registre</a></p></div>' +
       '<form class="ndf-reglages" id="ndf-reglages" novalidate>' +
-      '<div class="bloc"><h3>En-tête du PDF <small>l\'association qui rembourse</small></h3><div class="form">' +
+      '<div class="bloc"><h3>Signatures <small>PNG transparent, apposé par « Signer et valider »</small></h3><div class="ndf-sigs-reg">' +
+        sigReglage('demandeur', R.demandeur_nom) + sigReglage('validation', R.validateur) + '</div></div>' +
+      '<div class="bloc"><h3>En-tête du PDF</h3><div class="form">' +
       champ('r-anom', 'Nom de l\'association', R.association_nom, ' data-r="association_nom"' + ro) +
       champ('r-amentions', 'Mentions (forme, SIREN)', R.association_mentions, ' data-r="association_mentions"' + ro) +
       champ('r-aadresse', 'Adresse', R.association_adresse, ' data-r="association_adresse"' + ro) +
@@ -1052,21 +1025,42 @@
       '<div class="champ large"><label for="r-logo">Logo (PNG ou JPEG)</label>' +
         '<div class="ndf-logo"><img id="r-logo-img" alt="" class="' + (R.logo_chemin ? '' : 'cache') + '">' + (ecr ? '<input type="file" id="r-logo" accept="image/png,image/jpeg">' : '') + '</div></div>' +
       '</div></div>' +
-      '<div class="bloc"><h3>Nouvelle note <small>pré-remplissage</small></h3><div class="form">' +
+      '<div class="bloc"><h3>Nouvelle note <small>valeurs par défaut</small></h3><div class="form">' +
       champ('r-dnom', 'Demandeur', R.demandeur_nom, ' data-r="demandeur_nom"' + ro) +
       champ('r-dfonction', 'Fonction', R.demandeur_fonction, ' data-r="demandeur_fonction"' + ro) +
       champ('r-dadresse', 'Adresse', R.demandeur_adresse, ' data-r="demandeur_adresse"' + ro) +
       champ('r-demail', 'E-mail', R.demandeur_email, ' type="email" data-r="demandeur_email"' + ro) +
-      champ('r-valid', 'Validation par (nom et fonction)', R.validateur, ' data-r="validateur"' + ro) +
+      champ('r-valid', 'Validation par', R.validateur, ' data-r="validateur"' + ro) +
       '<div class="champ"><label for="r-cv">Puissance fiscale</label><select id="r-cv" data-r="ik_cv"' + ro + '>' + [3, 4, 5, 6, 7].map(function (v) { return '<option value="' + v + '"' + (Number(R.ik_cv || 5) === v ? ' selected' : '') + '>' + v + ' CV</option>'; }).join('') + '</select></div>' +
       '<label class="case-cocher"><input type="checkbox" data-r="ik_electrique"' + (R.ik_electrique ? ' checked' : '') + ro + '> Voiture électrique</label>' +
-      '</div><p class="ndf-aide">L\'IBAN n\'est jamais ici : chacun le saisit dans sa note, il reste sur son appareil.</p></div>' +
+      '</div></div>' +
       (ecr ? '<div class="actions"><button type="submit" class="btn lime" id="r-ok">Enregistrer</button><span id="r-msg" role="status"></span></div>' : '') +
       '</form>';
   }
   async function afficherLogo() {
     var img = $('#r-logo-img'); if (!img) return;
     var d = await logoData(); if (d && $('#r-logo-img')) { img.src = d; img.classList.remove('cache'); }
+  }
+  function afficherSignaturesReglages() {
+    ['demandeur', 'validation'].forEach(function (qui) {
+      signatureReglages(qui).then(function (d) {
+        var img = $('#r-sig-' + qui), vide = $('#r-sig-vide-' + qui); if (!img) return;
+        if (d) { img.src = d; img.classList.remove('cache'); if (vide) vide.classList.add('cache'); }
+        else { img.classList.add('cache'); if (vide) { vide.textContent = 'Aucune signature'; vide.classList.remove('cache'); } }
+      });
+    });
+  }
+  async function remplacerSignature(input) {
+    var f = input.files && input.files[0], qui = input.getAttribute('data-ndf-sig-remplacer'); input.value = '';
+    if (!f || !SIGS[qui]) return;
+    try {
+      if (f.type !== 'image/png') throw new Error('Signature : un PNG transparent.');
+      if (f.size > 2 * 1048576) throw new Error('Signature : 2 Mo au plus.');
+      await envoyerFichier(SIGS[qui], f, 'image/png', true);
+      await signatureReglages(qui, true);
+      afficherSignaturesReglages();
+      toast('Signature ' + (qui === 'demandeur' ? 'du demandeur' : 'de la validation') + ' remplacée.');
+    } catch (e) { toast(e && e.message && !e.code ? e.message : erreurTexte(e)); }
   }
   async function enregistrerReglages(ev) {
     ev.preventDefault();
@@ -1092,7 +1086,7 @@
       var ancien = D.reglages.logo_chemin;
       D.reglages = r.data[0];
       if (f && ancien && ancien !== o.logo_chemin) supprimerFichiers([ancien]).catch(function () {});
-      msg.innerHTML = '<span class="msg ok">Réglages enregistrés.</span>';
+      msg.innerHTML = '<span class="msg ok">Enregistré.</span>';
       afficherLogo();
     } catch (e) { msg.innerHTML = '<span class="msg erreur">' + esc(e && e.message && !e.code ? e.message : erreurTexte(e)) + '</span>'; }
     b.disabled = false;
@@ -1100,17 +1094,29 @@
 
   // ================================================================== Événements
   function dansVue(ev) { return vue.ouverte && ev.target.closest && ev.target.closest('#ndf-vue'); }
+  function rendreRegistre() { var z = $('#ndf-vue'), y = window.scrollY; if (z && route() === '') { z.innerHTML = registre(); window.scrollTo(0, y); } }
+  function annulerConfirmations() {
+    var avant = vue.confirmer || vue.supprimer || vue.justifArme !== null;
+    vue.confirmer = null; vue.supprimer = null; vue.justifArme = null;
+    if (!avant) return;
+    if (courante) { majTeteConf(); majActions(); majJustifs(); } else rendreRegistre();
+  }
+  var armeMinuterie = null;
   document.addEventListener('click', async function (ev) {
     if (!dansVue(ev)) return;
     var t = ev.target;
     var ch = t.closest('[data-ndf-choix]');
     if (ch) { ev.stopPropagation(); return; }
     var f = t.closest('[data-ndf-filtre]');
-    if (f) { vue.filtre = f.getAttribute('data-ndf-filtre'); rendre(); return; }
+    if (f) { vue.filtre = f.getAttribute('data-ndf-filtre'); vue.supprimer = null; rendre(); return; }
+    var cb = t.closest('[data-ndf-corbeille]');
+    if (cb) { vue.supprimer = cb.getAttribute('data-ndf-corbeille'); rendreRegistre(); var ok = document.querySelector('[data-ndf-suppr-ok]'); if (ok) ok.focus(); return; }
+    var so = t.closest('[data-ndf-suppr-ok]');
+    if (so) return supprimerNote(so.getAttribute('data-ndf-suppr-ok'), so);
     var tr = t.closest('tr[data-ndf-note]');
     if (tr && !t.closest('input, label, button, a, .ndf-c')) { location.hash = BASE + '/' + encodeURIComponent(tr.getAttribute('data-ndf-note')); return; }
     var sl = t.closest('[data-ndf-suppr-ligne]');
-    if (sl && courante) { courante.lignes.splice(Number(sl.getAttribute('data-ndf-suppr-ligne')), 1); $('#ndf-lignes').innerHTML = tableLignes(); majTotaux(); planifier(); return; }
+    if (sl && courante) { courante.lignes.splice(Number(sl.getAttribute('data-ndf-suppr-ligne')), 1); $('#ndf-lignes').innerHTML = tableLignes(); majTotaux(); majActions(); planifier(); return; }
     var st = t.closest('[data-ndf-suppr-trajet]');
     if (st && courante) { courante.trajets.splice(Number(st.getAttribute('data-ndf-suppr-trajet')), 1); $('#ndf-trajets').innerHTML = tableTrajets(); majTotaux(); planifier(); return; }
     var vj = t.closest('[data-ndf-voir]');
@@ -1121,25 +1127,31 @@
       return;
     }
     var mo = t.closest('[data-ndf-monter]');
-    if (mo && courante) { var k = Number(mo.getAttribute('data-ndf-monter')), l = courante.justificatifs.slice(); l.splice(k - 1, 0, l.splice(k, 1)[0]); changerJustifs(l); return; }
+    if (mo && courante) { var k = Number(mo.getAttribute('data-ndf-monter')), l = courante.justificatifs.slice(); l.splice(k - 1, 0, l.splice(k, 1)[0]); vue.justifArme = null; changerJustifs(l); return; }
+    // Justificatif : la corbeille se change en « Supprimer Jn » (confirmation sur place, 5 secondes)
+    var ar = t.closest('[data-ndf-armer]');
+    if (ar && courante) {
+      vue.justifArme = Number(ar.getAttribute('data-ndf-armer')); majJustifs();
+      var c = document.querySelector('[data-ndf-retirer="' + vue.justifArme + '"]'); if (c) c.focus();
+      clearTimeout(armeMinuterie); armeMinuterie = setTimeout(function () { if (vue.justifArme !== null && courante) { vue.justifArme = null; majJustifs(); } }, 5000);
+      return;
+    }
     var re = t.closest('[data-ndf-retirer]');
-    if (re && courante) { var k2 = Number(re.getAttribute('data-ndf-retirer')), l2 = courante.justificatifs.slice(), parti = l2.splice(k2, 1)[0]; changerJustifs(l2, parti.chemin); return; }
+    if (re && courante) { var k2 = Number(re.getAttribute('data-ndf-retirer')), l2 = courante.justificatifs.slice(), parti = l2.splice(k2, 1)[0]; vue.justifArme = null; changerJustifs(l2, parti.chemin); return; }
     var b = t.closest('[data-ndf]');
     if (!b) return;
     var a = b.getAttribute('data-ndf');
     if (a === 'nouvelle') return nouvelle(b);
     if (a === 'export-choix') return exporterPennylane(D.notes.filter(function (n) { return vue.choix[n.id]; }), b);
+    if (a === 'annuler-suppr') { vue.supprimer = null; rendreRegistre(); return; }
     if (!courante) return;
     if (a === 'ajout-ligne') {
       courante.lignes.push({ date: aujourdhui(), four: '', motif: '', projet: 'FLORE', cat: CATS[0], tva: 0, ttc: 0 });
-      $('#ndf-lignes').innerHTML = tableLignes(); majTotaux(); planifier();
+      $('#ndf-lignes').innerHTML = tableLignes(); majTotaux(); majActions(); planifier();
       var der = document.querySelector('#ndf-lignes tbody tr:last-child input[data-l$=":four"]'); if (der) der.focus();
       return;
     }
     if (a === 'ajout-trajet') { courante.trajets.push({ date: aujourdhui(), trajet: '', motif: '', projet: 'FLORE', km: 0 }); $('#ndf-trajets').innerHTML = tableTrajets(); majTotaux(); planifier(); return; }
-    if (a === 'sig-effacer' && pads.dem) { pads.dem.effacer(); return; }
-    if (a === 'sigval-effacer' && pads.val) { pads.val.effacer(); return; }
-    if (a === 'sig-memo') { var m = sigMemorisee(); if (m && pads.dem) pads.dem.charger(m.image); return; }
     if (a === 'apercu-bascule') {
       vue.apercuOuvert = !apercuOuvert();
       b.setAttribute('aria-expanded', vue.apercuOuvert ? 'true' : 'false'); b.textContent = vue.apercuOuvert ? 'Masquer' : 'Afficher';
@@ -1153,30 +1165,20 @@
       catch (x) { if (w2) w2.close(); toast(x && x.message && !x.code ? x.message : erreurTexte(x)); }
       return;
     }
-    if (a === 'pdf-a-signer') {
-      b.disabled = true;
-      try {
-        await vider();
-        if (!ibanLocal()) toast('Pas d\'IBAN sur cet appareil : il ne figurera pas sur le PDF.');
-        telecharger(await pdfNote(courante, true), courante.numero + '_a-signer.pdf');
-        if (courante.statut === 'brouillon') { apres(await maj(courante.id, { statut: 'a_signer' }), 'PDF à signer téléchargé (IBAN complet, sur cet appareil seulement).'); return; }
-        toast('PDF à signer téléchargé.');
-      } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); }
-      b.disabled = false; return;
-    }
-    if (a === 'signee') return etapeSignee(b);
-    if (a === 'validee') return etapeValidee(b);
+    if (a === 'signer-valider') return signerEtValider(b);
     if (a === 'payee') return etapePayee(b);
-    if (a === 'archivee') return etapeSimple(b, { statut: 'archivee' }, 'Note archivée.');
-    if (a === 'demande-brouillon') { vue.confirmer = 'brouillon'; majActions(); return; }
-    if (a === 'demande-supprimer') { vue.confirmer = 'supprimer'; majActions(); return; }
-    if (a === 'annuler') { vue.confirmer = null; majActions(); return; }
-    if (a === 'brouillon') return etapeSimple(b, { statut: 'brouillon' }, 'Note repassée en brouillon : elle se corrige puis se signe à nouveau.');
-    if (a === 'supprimer') return supprimerNote(b);
+    if (a === 'archivee') return etapeSimple(b, { statut: 'archivee' }, courante.numero + ' archivée.');
+    if (a === 'demande-brouillon') { vue.confirmer = 'brouillon'; majTeteConf(); majActions(); return; }
+    if (a === 'demande-supprimer') { vue.confirmer = 'supprimer'; majTeteConf(); majActions(); var o = document.querySelector('#ndf-tete-conf [data-ndf="supprimer"]'); if (o) o.focus(); return; }
+    if (a === 'annuler') { vue.confirmer = null; majTeteConf(); majActions(); return; }
+    if (a === 'brouillon') return repasserBrouillon(b);
+    if (a === 'supprimer') return supprimerNote(courante.id, b);
     if (a === 'pdf-archive') { b.disabled = true; try { await vider(); telecharger(await pdfArchive(courante), courante.numero + '.pdf'); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
+    if (a === 'pdf-iban') { b.disabled = true; try { await vider(); telecharger(await pdfNote(courante, true), courante.numero + '_iban-complet.pdf'); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
     if (a === 'pdf-complet') { b.disabled = true; try { await vider(); telecharger(await pdfComplet(courante), courante.numero + '_complet.pdf'); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
     if (a === 'pennylane') return exporterPennylane([D.notes.find(function (n) { return n.id === courante.id; }) || courante], b);
   });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && dansVue(ev)) annulerConfirmations(); });
   function saisie(ev) {
     if (!dansVue(ev)) return;
     var t = ev.target;
@@ -1206,11 +1208,10 @@
   document.addEventListener('change', function (ev) {
     if (!dansVue(ev)) return;
     var t = ev.target;
-    if (t.id === 'ndf-annee') { vue.annee = t.value; rendre(); return; }
-    if (t.hasAttribute('data-ndf-choix')) { vue.choix[t.getAttribute('data-ndf-choix')] = t.checked; var z = $('#ndf-vue'); var y = window.scrollY; z.innerHTML = registre(); window.scrollTo(0, y); return; }
+    if (t.id === 'ndf-annee') { vue.annee = t.value; vue.supprimer = null; rendre(); return; }
+    if (t.hasAttribute('data-ndf-choix')) { vue.choix[t.getAttribute('data-ndf-choix')] = t.checked; rendreRegistre(); return; }
     if (t.id === 'ndf-ajout-justif') return ajouterJustificatifs(t);
-    if (t.id === 'ndf-depot-signe') return deposerSigne(t);
-    if (t.id === 'ndf-sig-garder') { ecrireLocal(CLE_SIG, t.checked && sig.demandeur ? JSON.stringify({ image: sig.demandeur, le: aujourdhui() }) : null); return; }
+    if (t.hasAttribute('data-ndf-sig-remplacer')) return remplacerSignature(t);
     if (t.tagName === 'SELECT' || t.type === 'checkbox' || t.type === 'date') saisie(ev);
   });
   document.addEventListener('submit', function (ev) {
@@ -1218,10 +1219,12 @@
     if (ev.target.id === 'ndf-import') return importer(ev);
     if (ev.target.id === 'ndf-reglages') return enregistrerReglages(ev);
   });
+  function apresRendu() { if (route() === 'reglages') { afficherLogo(); afficherSignaturesReglages(); } }
   window.addEventListener('hashchange', function () {
     if (!vue.ouverte || location.hash.indexOf(BASE) !== 0) return;
+    vue.supprimer = null;
     rendre();
-    if (route() === 'reglages') afficherLogo();
+    apresRendu();
   });
   window.addEventListener('pagehide', function () { if (envoi.attente) vider(); });
 
@@ -1239,11 +1242,11 @@
     }
     if (!vue.ouverte) return;
     rendre();
-    if (route() === 'reglages') afficherLogo();
+    apresRendu();
   }
   function fermerVue() {
     if (envoi.attente) vider();
-    vue.ouverte = false; vue.confirmer = null;
+    vue.ouverte = false; vue.confirmer = null; vue.supprimer = null;
     fermerNote();
   }
   window.QG_NDF = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible };
