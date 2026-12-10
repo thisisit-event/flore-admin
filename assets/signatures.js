@@ -85,13 +85,13 @@ window.QG_SIGNATURES = (function () {
       '<small class="doux">' + esc('version ' + s.version + ' · ' + s.email) + '</small></span>' +
       '<button type="button" class="btn sec petit" data-sig-pdf="' + s.id + '" title="Document signé, avec la signature, la date et l\'empreinte">PDF</button>';
   }
-  function blocFiche(e) {
+  // État des signatures d'une structure (affiché dans le bloc « Mes engagements » de la fiche, comme dans l'espace exposant)
+  function lignesFiche(e) {
     if (!S) return '';
-    var docs = actifs(), manquants = aSigner(e.id), oblig = manquants.filter(function (d) { return d.obligatoire; }).length;
+    var docs = actifs();
     var sigs = S.signatures.filter(function (s) { return s.exposant_id === e.id; });
     var parId = {}; docs.forEach(function (d) { parId[d.id] = d; });
     var anciennes = sigs.filter(function (s) { var d = parId[s.document_id]; return !d || s.version !== d.version; });
-    var resume = !docs.length ? 'aucun document proposé' : (docs.length - manquants.length) + ' signé' + (docs.length - manquants.length > 1 ? 's' : '') + ' sur ' + docs.length + (oblig ? ' · ' + pluriel(oblig, 'obligatoire') + ' à signer' : '');
     var lignes = docs.map(function (d) {
       var s = signatureDe(e.id, d), avant = sigs.find(function (x) { return x.document_id === d.id && x.version < d.version; });
       return '<li class="sig-ligne"><span class="sig-doc"><b>' + esc(d.titre) + '</b><small class="doux">' + esc('version ' + d.version + ' · ' + (d.obligatoire ? 'obligatoire' : 'facultatif')) + '</small></span>' +
@@ -101,9 +101,13 @@ window.QG_SIGNATURES = (function () {
     }).join('');
     var histo = anciennes.length ? '<details class="sig-histo"><summary class="lien">Historique : ' + pluriel(anciennes.length, 'signature') + ' de versions précédentes ou de documents retirés</summary><ul class="sig-liste">' +
       anciennes.map(function (s) { return '<li class="sig-ligne"><span class="sig-doc"><b>' + esc(s.titre) + '</b></span><span class="tag">Version ' + s.version + '</span>' + ligneSignature(s, null) + '</li>'; }).join('') + '</ul></details>' : '';
-    return '<section class="bloc sig-fiche" id="signatures-fiche"><h3>Documents à signer <small>' + esc(resume) + '</small></h3>' +
-      (docs.length ? '<ul class="sig-liste">' + lignes + '</ul>' : '<p class="histo" style="margin:0">Aucun document proposé aux exposants pour le moment. Ils se préparent dans <a href="#/exposants/reglages#sig-reglages">Réglages</a>.</p>') +
-      histo + '<p class="histo sig-note">' + esc(INALTERABLE) + ' L\'exposant signe lui-même, depuis « À signer » dans son espace.</p></section>';
+    return '<div class="sig-fiche" id="signatures-fiche">' +
+      (docs.length ? '<ul class="sig-liste">' + lignes + '</ul>' : '<p class="histo" style="margin:0">Aucun document à signer proposé pour le moment (gestion dans <a href="#/exposants/reglages">Réglages</a>).</p>') +
+      histo + '</div>';
+  }
+  function blocFiche(e) {
+    if (!S) return '';
+    return '<section class="bloc"><h3>Signatures</h3>' + lignesFiche(e) + '<p class="histo sig-note">' + esc(INALTERABLE) + '</p></section>';
   }
 
   // ------------------------------------------------------------------ Réglages : les documents à signer
@@ -113,7 +117,7 @@ window.QG_SIGNATURES = (function () {
     var docs = S.documents;
     return '<section class="bloc" id="sig-reglages" style="margin-bottom:12px"><h3>Documents à signer <small>' +
       esc(docs.length ? pluriel(actifs().length, 'proposé') + ' aux exposants sur ' + docs.length : 'aucun document') + '</small></h3>' +
-      '<p class="histo" style="margin:0 0 10px">Les exposants les lisent et les signent dans « À signer » de leur espace. Modifier le texte d\'un document déjà signé crée une nouvelle version, à signer de nouveau. ' + esc(INALTERABLE) + '</p>' +
+      '<p class="histo" style="margin:0 0 10px">Les exposants les lisent et les signent dans « Mes engagements » de leur espace. Modifier le texte d\'un document déjà signé crée une nouvelle version, à signer de nouveau. ' + esc(INALTERABLE) + '</p>' +
       (docs.length ? '<ul class="sig-docs">' + docs.map(function (d) { return ligneDoc(d, ecrit); }).join('') + '</ul>' : '') +
       (edition && !edition.id ? editeur(null) : '') +
       (ecrit && !(edition && !edition.id) ? '<div class="actions" style="margin-top:10px"><button type="button" class="btn sec" data-sig-ajouter>Ajouter un document</button></div>' : '') +
@@ -136,7 +140,7 @@ window.QG_SIGNATURES = (function () {
       '<div class="sig-doc-tete"><b>' + esc(d.titre) + '</b><span class="mono doux">' + esc(d.code) + '</span></div>' +
       '<div class="sig-doc-infos">' + infos.join('') + '</div>' +
       '<div class="sig-doc-actions">' +
-        '<label class="dos-inter' + (!ecrit || vide ? ' inactif' : '') + '" title="' + esc(vide ? 'Rédigez le texte ou joignez le PDF avant de le proposer' : d.actif ? 'Visible dans « À signer » de chaque exposant' : 'Invisible pour les exposants') + '">' +
+        '<label class="dos-inter' + (!ecrit || vide ? ' inactif' : '') + '" title="' + esc(vide ? 'Rédigez le texte ou joignez le PDF avant de le proposer' : d.actif ? 'Visible dans « Mes engagements » de chaque exposant' : 'Invisible pour les exposants') + '">' +
           '<input type="checkbox" data-sig-actif="' + d.id + '"' + (d.actif ? ' checked' : '') + (!ecrit || (vide && !d.actif) ? ' disabled' : '') + '><span class="dos-rail" aria-hidden="true"></span><span>Proposé aux exposants</span></label>' +
         '<label class="case-cocher petite"><input type="checkbox" data-sig-oblig="' + d.id + '"' + (d.obligatoire ? ' checked' : '') + (ecrit ? '' : ' disabled') + '> Obligatoire</label>' +
         (ecrit ? '<button type="button" class="btn sec petit" data-sig-modifier="' + d.id + '">' + (vide ? 'Rédiger' : 'Modifier') + '</button>' : '') +
@@ -306,6 +310,6 @@ window.QG_SIGNATURES = (function () {
     if (t.id === 'sig-fichier' && edition) { memoriser(); edition.fichier = t.files && t.files[0] || null; redessiner(); }
   });
 
-  return { brancher: brancher, charger: charger, disponible: disponible, actifs: actifs, aSigner: aSigner, blocFiche: blocFiche, blocReglages: blocReglages,
+  return { brancher: brancher, charger: charger, disponible: disponible, actifs: actifs, aSigner: aSigner, blocFiche: blocFiche, lignesFiche: lignesFiche, blocReglages: blocReglages,
     reinitialiser: function () { S = null; edition = null; } };
 })();
