@@ -1,0 +1,318 @@
+/* FLORE 2027 · QG · Thème commun des outils (chargé dans le cadre de chaque outil par assets/outils.js)
+   Les outils importés gardent leur code tel qu'il est rangé dans la base : cette feuille ramène leurs polices,
+   couleurs, boutons, champs, tableaux, cartes et onglets au système « régie » du Dashboard (assets/admin.css).
+   Principe : chaque outil décrit ses couleurs par des variables CSS ; on les redéfinit ici avec la palette FLORE,
+   puis on corrige les composants qui en ont besoin (coins de 4 à 6 px, bordures de 1 px, pas de grands aplats).
+   L'attribut data-flore-outil="<id>" (posé par assets/claude-compat.js) permet les réglages propres à un outil.
+   Les couleurs qui portent un sens (statuts, catégories, graphiques) restent distinctes, dans la palette FLORE.
+   Les documents imprimés ou exportés (pages A4 des artistes, PDF) gardent leur mise en page. */
+
+@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-ultrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-semibold.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: 'Plex Mono'; src: url('fonts/plex-mono-regular.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+
+/* ================================================================== Jetons FLORE (mêmes valeurs que admin.css) */
+html[data-flore-outil] {
+  --fl-nuit: #0E1E3D; --fl-encre: #15395B; --fl-texte: #12263D; --fl-doux: #4E5F72; --fl-pale: #7D8B99;
+  --fl-fond: #F5F1E8; --fl-zone: #FAF7F1; --fl-carte: #FFFFFF; --fl-trait: #E3DDD0; --fl-trait-fort: #C9C1B1;
+  --fl-marine-voile: #E4EFF8; --fl-ciel: #2E7FB8; --fl-ciel-voile: #E3F1FA;
+  --fl-soleil: #DAEF52; --fl-soleil-bord: #B9CE33; --fl-soleil-voile: #F5FAD6; --fl-soleil-texte: #4F5A0C;
+  --fl-vert: #23793F; --fl-vert-bg: #E6F3E6; --fl-orange: #B4531C; --fl-orange-bg: #FFEFE4;
+  --fl-rouge: #C0392E; --fl-rouge-bg: #FCE8E5; --fl-bleu: #1F6A9C; --fl-bleu-bg: #E3F1FA;
+  /* Catégories (espaces du festival), pour les légendes et graphiques */
+  --fl-cat-1: #3E9A4D; --fl-cat-2: #C24D8E; --fl-cat-3: #E07A1F; --fl-cat-4: #7D57C1; --fl-cat-5: #2E7FB8; --fl-cat-6: #A8861B;
+  --fl-ombre: 0 8px 28px rgba(14, 36, 64, .16);
+  --fl-titre: 'Telegraf', 'Plex Sans', system-ui, sans-serif;
+  --fl-police: 'Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fl-mono: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: light;
+}
+
+/* ================================================================== Socle commun */
+html[data-flore-outil] body { font-family: var(--fl-police); -webkit-font-smoothing: antialiased; }
+:where(html[data-flore-outil]) :is(button, input, select, textarea) { font-family: inherit; }
+:where(html[data-flore-outil]) :is(h1, h2, h3) { font-family: var(--fl-titre); }
+:where(html[data-flore-outil]) :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--fl-encre); }
+:where(html[data-flore-outil]) :focus-visible { outline-color: var(--fl-encre); }
+html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--fl-texte); }
+
+/* ================================================================== Open space (tableau) */
+:root[data-flore-outil="open-space"]:not(#_) {
+  --bg: var(--fl-fond); --floor: var(--fl-zone); --surface: var(--fl-carte); --ink: var(--fl-texte); --muted: var(--fl-doux); --line: var(--fl-trait-fort);
+  --blue: var(--fl-encre); --on-blue: #fff; --lime: var(--fl-soleil); --on-lime: var(--fl-texte);
+  --red: var(--fl-rouge); --red-bg: var(--fl-rouge-bg); --orange: var(--fl-orange); --orange-bg: var(--fl-orange-bg);
+  --yellow: var(--fl-soleil-texte); --yellow-bg: var(--fl-soleil-voile);
+  --display: var(--fl-titre); --body: var(--fl-police); color-scheme: light;
+}
+[data-flore-outil="open-space"] .top { background: var(--fl-nuit); border-radius: 6px; }
+[data-flore-outil="open-space"] .top h1 { font-weight: 800; }
+[data-flore-outil="open-space"] .meet { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .4); }
+[data-flore-outil="open-space"] .prio li { border: 1px solid #EDBAB5; border-radius: 6px; }
+[data-flore-outil="open-space"] .floor { border: 1px solid var(--fl-trait); border-radius: 6px; }
+[data-flore-outil="open-space"] .desk { border-width: 1px; border-color: var(--fl-trait); border-radius: 6px; }
+[data-flore-outil="open-space"] .desk:hover { border-color: var(--fl-trait-fort); }
+[data-flore-outil="open-space"] .desk[aria-current="true"] { border-color: var(--fl-encre); box-shadow: inset 0 0 0 1px var(--fl-encre); }
+[data-flore-outil="open-space"] .desk:focus-visible { outline: 2px solid var(--fl-encre); }
+[data-flore-outil="open-space"] .screen { background: var(--fl-nuit); color: #fff; border-radius: 4px 4px 2px 2px; }
+:root[data-flore-outil="open-space"] .screen .live { color: var(--fl-soleil); }
+[data-flore-outil="open-space"] .dot { background: var(--fl-soleil); }
+[data-flore-outil="open-space"] .stand { background: var(--fl-trait-fort); }
+[data-flore-outil="open-space"] .chip, [data-flore-outil="open-space"] .lvl { border: 1px solid transparent; }
+[data-flore-outil="open-space"] :is(.chip, .lvl).r { border-color: #EDBAB5; }
+[data-flore-outil="open-space"] :is(.chip, .lvl).o { border-color: #E9C9A6; }
+[data-flore-outil="open-space"] :is(.chip, .lvl).y { border-color: var(--fl-soleil-bord); }
+[data-flore-outil="open-space"] .file { border-color: var(--fl-trait); border-radius: 6px; }
+[data-flore-outil="open-space"] .file .who h3 { font-weight: 800; }
+[data-flore-outil="open-space"] .chal { background: var(--fl-soleil-voile); border: 1px solid var(--fl-soleil-bord); box-shadow: inset 3px 0 0 var(--fl-soleil-bord); border-radius: 4px; }
+
+/* ================================================================== Artistes */
+:root[data-flore-outil="artistes"]:not(#_) {
+  --bg: var(--fl-fond); --surface: var(--fl-carte); --ink: var(--fl-texte); --muted: var(--fl-doux); --line: var(--fl-trait);
+  /* Le bleu et le lime restent ceux du document imprimé (bleu ciel FLORE) */
+  --blue: var(--fl-ciel); --on-blue: #fff; --lime: var(--fl-soleil); --on-lime: var(--fl-texte);
+  --display: var(--fl-titre); --body: var(--fl-police); color-scheme: light;
+}
+[data-flore-outil="artistes"] .top { background: var(--fl-nuit); border-radius: 6px; }
+[data-flore-outil="artistes"] .top h1 { font-weight: 800; }
+[data-flore-outil="artistes"] .side h2 { font-family: var(--fl-police); }
+[data-flore-outil="artistes"] .artist { border-radius: 4px; }
+[data-flore-outil="artistes"] .artist:hover { border-color: var(--fl-trait-fort); }
+[data-flore-outil="artistes"] .artist[aria-current="true"] { background: var(--fl-marine-voile); border-color: var(--fl-encre); color: var(--fl-encre); box-shadow: inset 3px 0 0 var(--fl-encre); }
+[data-flore-outil="artistes"] .artist[aria-current="true"] :is(.grp, .state) { color: var(--fl-doux); }
+[data-flore-outil="artistes"] .state.on, [data-flore-outil="artistes"] .artist[aria-current="true"] .state.on { background: var(--fl-soleil-voile); color: var(--fl-texte); border: 1px solid var(--fl-soleil-bord); font-weight: 500; }
+[data-flore-outil="artistes"] .tab { border-color: var(--fl-trait-fort); border-radius: 4px; min-height: 36px; padding: 6px 12px; background: var(--fl-carte); }
+[data-flore-outil="artistes"] .tab[aria-selected="true"] { background: var(--fl-encre); border-color: var(--fl-encre); color: #fff; }
+[data-flore-outil="artistes"] .dl { background: var(--fl-soleil); border-color: var(--fl-soleil-bord); border-radius: 4px; min-height: 36px; padding: 6px 12px; }
+[data-flore-outil="artistes"] .todo { background: var(--fl-soleil-voile); border: 1px solid var(--fl-soleil-bord); box-shadow: inset 3px 0 0 var(--fl-soleil-bord); border-radius: 4px; }
+[data-flore-outil="artistes"] .order { border-color: var(--fl-trait-fort); border-radius: 4px; background: var(--fl-carte); }
+[data-flore-outil="artistes"] .order[aria-current="true"] { background: var(--fl-marine-voile); border-color: var(--fl-encre); color: var(--fl-encre); box-shadow: inset 3px 0 0 var(--fl-encre); }
+[data-flore-outil="artistes"] :is(.artist, .tab, .order):focus-visible { outline: 2px solid var(--fl-encre); }
+
+/* ================================================================== Invitations */
+:root[data-flore-outil="invitations"]:not(#_) {
+  --sky: var(--fl-ciel); --sky-soft: var(--fl-ciel-voile); --lime: var(--fl-soleil-bord); --lime-soft: var(--fl-soleil-voile);
+  --ink: var(--fl-texte); --ink-soft: var(--fl-doux); --paper: #fff; --card: var(--fl-carte); --line: var(--fl-trait);
+  --good: var(--fl-vert); --bad: var(--fl-rouge);
+  --display: var(--fl-titre); --body: var(--fl-police); color-scheme: light;
+}
+[data-flore-outil="invitations"] body { background: var(--fl-fond); }
+[data-flore-outil="invitations"] :focus-visible { outline: 2px solid var(--fl-encre); }
+[data-flore-outil="invitations"] .search { border: 1px solid var(--fl-trait-fort); border-radius: 4px; padding: 7px 10px; }
+[data-flore-outil="invitations"] .btn { border: 1px solid var(--fl-trait-fort); border-radius: 4px; padding: 7px 12px; font-weight: 600; }
+[data-flore-outil="invitations"] .btn:hover { border-color: var(--fl-texte); }
+[data-flore-outil="invitations"] .note { border-color: var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="invitations"] .col { background: var(--fl-carte); border: 1px solid var(--fl-trait); border-radius: 6px; }
+[data-flore-outil="invitations"] .col-head { background: var(--soft); border: 1px solid var(--main); border-radius: 4px; color: var(--fl-texte); }
+[data-flore-outil="invitations"] .col.inv .col-head { box-shadow: inset 3px 0 0 var(--fl-ciel); }
+[data-flore-outil="invitations"] .col.acc .col-head { box-shadow: inset 3px 0 0 var(--fl-soleil-bord); }
+[data-flore-outil="invitations"] .add input { border: 1px solid var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="invitations"] .row input { border-width: 1px; border-radius: 4px; }
+[data-flore-outil="invitations"] .row input:hover, [data-flore-outil="invitations"] .row input:focus { border-color: var(--fl-trait-fort); }
+[data-flore-outil="invitations"] .add button { background: var(--fl-encre); border-radius: 4px; font-weight: 600; }
+[data-flore-outil="invitations"] .add button:hover { background: var(--fl-nuit); }
+[data-flore-outil="invitations"] .row { border-radius: 4px; }
+[data-flore-outil="invitations"] .ok { border-width: 1px; border-color: var(--fl-trait-fort); }
+[data-flore-outil="invitations"] .del { border-radius: 4px; }
+[data-flore-outil="invitations"] .empty { border: 1px dashed var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="invitations"] #toast { background: var(--fl-nuit); border-radius: 4px; font-weight: 500; }
+
+/* ================================================================== Équipes */
+:root[data-flore-outil="equipes"]:not(#_) {
+  --bleu: var(--fl-encre); --bleu-fonce: var(--fl-encre); --azur: var(--fl-ciel); --lime: var(--fl-soleil);
+  --bg: var(--fl-fond); --surface: var(--fl-carte); --surface-2: var(--fl-zone); --ligne: var(--fl-trait);
+  --fg: var(--fl-texte); --fg-2: var(--fl-doux); --fg-3: var(--fl-pale);
+  --ok: var(--fl-vert); --ok-bg: var(--fl-vert-bg); --att: var(--fl-orange); --att-bg: var(--fl-orange-bg);
+  --crit: var(--fl-rouge); --crit-bg: var(--fl-rouge-bg); --info: var(--fl-bleu); --info-bg: var(--fl-bleu-bg);
+  --f-titre: var(--fl-titre); --f-texte: var(--fl-police);
+  --r: 6px; --ombre: var(--fl-ombre); color-scheme: light;
+}
+[data-flore-outil="equipes"] .bandeau { background: var(--fl-nuit); border-radius: 6px; }
+[data-flore-outil="equipes"] .marque h1 { font-weight: 800; }
+[data-flore-outil="equipes"] .marque h1 span { color: #fff; }
+[data-flore-outil="equipes"] .etat { border-radius: 4px; }
+[data-flore-outil="equipes"] .nav a[aria-current="page"] { color: var(--fl-encre); border-bottom-color: var(--fl-encre); }
+[data-flore-outil="equipes"] .nav .bdg { border-radius: 3px; }
+[data-flore-outil="equipes"] .chip { border-color: var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="equipes"] .chip[aria-pressed="true"] { background: var(--fl-encre); border-color: var(--fl-encre); }
+[data-flore-outil="equipes"] .btn { border-color: var(--fl-trait-fort); border-radius: 4px; font-weight: 600; }
+[data-flore-outil="equipes"] .btn:hover { border-color: var(--fl-texte); }
+[data-flore-outil="equipes"] .btn.prim { background: var(--fl-encre); border-color: var(--fl-encre); }
+[data-flore-outil="equipes"] .btn.prim:hover { background: var(--fl-nuit); }
+[data-flore-outil="equipes"] :is(.recherche, .sel, .champ input, .champ select, .champ textarea, .taux input) { border-color: var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="equipes"] .pill { border-radius: 3px; }
+[data-flore-outil="equipes"] .guide { background: var(--fl-soleil-voile); border: 1px solid var(--fl-soleil-bord); border-radius: 6px; }
+[data-flore-outil="equipes"] .guide li::before { background: var(--fl-encre); }
+[data-flore-outil="equipes"] .cle { color: var(--fl-soleil-texte); }
+[data-flore-outil="equipes"] .pro { background: var(--fl-encre); }
+[data-flore-outil="equipes"] :is(.simu, .bloc) { border-radius: 6px; }
+[data-flore-outil="equipes"] .membre, [data-flore-outil="equipes"] .pers, [data-flore-outil="equipes"] .ap, [data-flore-outil="equipes"] .fermer, [data-flore-outil="equipes"] .toast { border-radius: 4px; }
+[data-flore-outil="equipes"] .membre:hover, [data-flore-outil="equipes"] .ap:hover { border-color: var(--fl-trait-fort); }
+[data-flore-outil="equipes"] .ap[aria-pressed="true"] { background: var(--fl-encre); border-color: var(--fl-encre); }
+[data-flore-outil="equipes"] .zone { border: 1px solid var(--fl-trait-fort); border-radius: 6px; }
+[data-flore-outil="equipes"] .zone.cible { border: 1px dashed var(--fl-encre); background: var(--fl-soleil-voile); }
+[data-flore-outil="equipes"] .zone .zone { border: 1px dashed var(--fl-trait-fort); background: var(--fl-zone); }
+[data-flore-outil="equipes"] .passage { border: 1px dashed var(--fl-trait-fort); border-radius: 6px; }
+[data-flore-outil="equipes"] :is(.zn, .groupe) { font-weight: 800; }
+[data-flore-outil="equipes"] .toast { background: var(--fl-nuit); }
+
+/* ================================================================== BP 2027 (compta) */
+:root[data-flore-outil="bp2027"]:not(#_) {
+  --bg: var(--fl-fond); --ink: var(--fl-texte); --muted: var(--fl-doux); --line: var(--fl-trait); --soft: var(--fl-zone);
+  --sky: var(--fl-ciel); --sky-soft: var(--fl-ciel-voile); --lime: var(--fl-soleil-bord); --lime-soft: var(--fl-soleil-voile);
+  --good: var(--fl-vert); --bad: var(--fl-rouge); --warn: var(--fl-orange);
+  --f-display: var(--fl-titre); --f-body: var(--fl-police); color-scheme: light;
+}
+/* Même largeur de lecture que les autres outils (le BP s'étalait jusqu'à 1560 px) */
+[data-flore-outil="bp2027"] .wrap { max-width: 1320px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+[data-flore-outil="bp2027"] :is(.card, .mcard, .plan, .minbox, .ladder li, .todo label) { border-radius: 6px; }
+[data-flore-outil="bp2027"] .todo label { background: var(--fl-carte); }
+/* Titres ramenés à l'échelle des autres outils (le grand titre prenait un tiers de l'écran) */
+[data-flore-outil="bp2027"] h1 { font-size: clamp(24px, 3vw, 32px); }
+[data-flore-outil="bp2027"] h2 { font-size: clamp(19px, 2.2vw, 23px); }
+[data-flore-outil="bp2027"] .track .fill { background: var(--fl-ciel); }
+[data-flore-outil="bp2027"] :is(.verdict, .mhero) { border-width: 1px; border-radius: 6px; }
+[data-flore-outil="bp2027"] .verdict.ko { background: var(--fl-rouge-bg); border-color: #EDBAB5; }
+[data-flore-outil="bp2027"] .mhero { border-color: #C3DCEE; }
+[data-flore-outil="bp2027"] .group { border-radius: 6px; border: 1px solid var(--fl-trait); }
+[data-flore-outil="bp2027"] .meter { background: linear-gradient(90deg, #F2C6C1 0%, #F6DCC4 45%, #E6EFB5 55%, #BFDCC4 100%); }
+[data-flore-outil="bp2027"] .btn { border-radius: 4px; background: var(--fl-encre); border: 1px solid var(--fl-encre); padding: 8px 14px; }
+[data-flore-outil="bp2027"] .btn:hover { background: var(--fl-nuit); }
+[data-flore-outil="bp2027"] .btn.light { background: var(--fl-carte); color: var(--fl-texte); border-color: var(--fl-trait-fort); }
+[data-flore-outil="bp2027"] .stack { border-radius: 4px; }
+[data-flore-outil="bp2027"] .bt caption { background: var(--fl-zone); border-bottom: 1px solid var(--fl-trait); }
+[data-flore-outil="bp2027"] .bt th { background: var(--fl-zone); color: var(--fl-doux); }
+[data-flore-outil="bp2027"] .bt tr.sec td { background: var(--fl-marine-voile); color: var(--fl-encre); }
+[data-flore-outil="bp2027"] .bt tr.tot td { background: var(--fl-fond); border-top: 1px solid var(--fl-texte); }
+[data-flore-outil="bp2027"] :is(.bt input, .mreel input, .plan-now select, .plan-now input, .filters select, .filters input) { border: 1px solid var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="bp2027"] .obj-in input { border: 1px solid var(--fl-ciel); border-radius: 4px; }
+[data-flore-outil="bp2027"] :is(.tag, .badge, .qurg, .chips span, .mzone) { border-radius: 3px; }
+[data-flore-outil="bp2027"] .tag.auto { background: var(--fl-zone); }
+[data-flore-outil="bp2027"] :is(.tag.todo, .qurg, .badge.mid) { background: var(--fl-orange-bg); }
+[data-flore-outil="bp2027"] .badge.ok { background: var(--fl-vert-bg); }
+[data-flore-outil="bp2027"] .badge.ko { background: var(--fl-rouge-bg); }
+[data-flore-outil="bp2027"] .tabs button { border-color: var(--fl-trait-fort); border-radius: 4px; padding: 6px 12px; }
+[data-flore-outil="bp2027"] .tabs button[aria-selected="true"] { background: var(--fl-encre); border-color: var(--fl-encre); }
+[data-flore-outil="bp2027"] #tb-recettes { background: var(--fl-vert-bg); border-color: #B9DCC7; }
+[data-flore-outil="bp2027"] #tb-recettes[aria-selected="true"] { background: var(--fl-vert); border-color: var(--fl-vert); }
+[data-flore-outil="bp2027"] #tb-depenses { background: var(--fl-rouge-bg); border-color: #EDBAB5; }
+[data-flore-outil="bp2027"] #tb-depenses[aria-selected="true"] { background: var(--fl-rouge); border-color: var(--fl-rouge); }
+[data-flore-outil="bp2027"] #t-rec th { background: var(--fl-vert-bg); }
+[data-flore-outil="bp2027"] #t-dep th { background: var(--fl-rouge-bg); }
+[data-flore-outil="bp2027"] .mcard.now, [data-flore-outil="bp2027"] .ladder li.next { border: 1px solid var(--fl-ciel); box-shadow: inset 0 0 0 1px var(--fl-ciel); }
+[data-flore-outil="bp2027"] .mbar { border-color: #C3DCEE; }
+[data-flore-outil="bp2027"] .mcamp div { border-radius: 4px; }
+[data-flore-outil="bp2027"] .mhist div i { background: var(--fl-trait-fort); }
+[data-flore-outil="bp2027"] .ladder li.on { background: var(--fl-vert-bg); border-color: #B9DCC7; }
+[data-flore-outil="bp2027"] .plan.on { border: 1px solid var(--fl-encre); box-shadow: inset 0 0 0 1px var(--fl-encre); }
+[data-flore-outil="bp2027"] .pl-B { border-left-color: var(--fl-cat-6); }
+
+/* ================================================================== Livrables partenaires */
+:root[data-flore-outil="livrables"]:not(#_) {
+  --bg: var(--fl-fond); --ink: var(--fl-texte); --mut: var(--fl-doux); --line: var(--fl-trait); --sub: var(--fl-zone);
+  --navy: var(--fl-encre); --red: var(--fl-rouge); --redbg: var(--fl-rouge-bg); --green: var(--fl-vert);
+  --amber: var(--fl-orange); --ambg: var(--fl-orange-bg); color-scheme: light;
+}
+html[data-flore-outil="livrables"], [data-flore-outil="livrables"] body { background: var(--fl-fond); }
+[data-flore-outil="livrables"] textarea, [data-flore-outil="livrables"] input[type=text], [data-flore-outil="livrables"] input[type=date], [data-flore-outil="livrables"] select.f { font-family: var(--fl-police); border-color: var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="livrables"] :is(.arw, .opt, .x) { border-color: var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="livrables"] .mo { border-color: var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="livrables"] .btn { border-radius: 4px; }
+[data-flore-outil="livrables"] .btn:not(.ghost):not(.warn):hover { background: var(--fl-nuit); }
+[data-flore-outil="livrables"] .btn.ghost { box-shadow: inset 0 0 0 1px var(--fl-trait-fort); }
+[data-flore-outil="livrables"] .it input { border: 1px solid var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="livrables"] .seg { border-radius: 6px; }
+[data-flore-outil="livrables"] .seg button { border-radius: 4px; }
+[data-flore-outil="livrables"] .opt.on { background: var(--fl-marine-voile); }
+[data-flore-outil="livrables"] :is(.due, .rulebox, .banner) { border-radius: 4px; }
+[data-flore-outil="livrables"] .savebar { background: var(--fl-nuit); border-radius: 6px; }
+[data-flore-outil="livrables"] aside { border-radius: 0; border-left: 1px solid var(--fl-trait); box-shadow: var(--fl-ombre); }
+[data-flore-outil="livrables"] h1, [data-flore-outil="livrables"] h2 { font-weight: 800; }
+
+/* ================================================================== Schär partenariat (document de séance) */
+:root[data-flore-outil="schar"]:not(#_) {
+  --sky-deep: var(--fl-ciel); --sun: var(--fl-soleil); --sun-deep: #6F7F12; --sun-pale: var(--fl-soleil-voile); --sky-pale: var(--fl-ciel-voile);
+  --ink: var(--fl-encre); --ink-soft: var(--fl-doux); --navy: var(--fl-nuit); --line: var(--fl-trait); color-scheme: light;
+}
+[data-flore-outil="schar"] body { background: var(--fl-fond); }
+[data-flore-outil="schar"] :is(h1, h2, h3, .pg-brand, .split-card .amt, .total-strip b, .agenda .num, .opt-price, .total-opts .big, .seance-time, .brain-rules .n, .matrix-cell .qtitle, .capture-label) { font-family: var(--fl-titre); }
+[data-flore-outil="schar"] .page { box-shadow: none; border: 1px solid var(--fl-trait); }
+[data-flore-outil="schar"] :is(.split-card, .total-strip, .impact-item, .note, .their-block, .post-block, .opt-card, .total-opts, .matrix-cell) { border-radius: 6px; }
+[data-flore-outil="schar"] .opt-card { border-width: 1px; border-color: var(--fl-soleil-bord); }
+[data-flore-outil="schar"] .matrix-cell { border-width: 1px; border-color: var(--fl-trait-fort); }
+[data-flore-outil="schar"] .opt-card .warn { border-radius: 4px; }
+[data-flore-outil="schar"] :is(.post-block .tag, .brain-cat) { border-radius: 3px; }
+@media print { [data-flore-outil="schar"] body { background: #fff; } [data-flore-outil="schar"] .page { border: 0; } }
+
+/* ================================================================== Plan FLORE 2027 */
+:root[data-flore-outil="plan-flore"]:not(#_) {
+  --bleu: var(--fl-ciel); --nuit: var(--fl-nuit); --lime: var(--fl-soleil); --bg: var(--fl-fond); --fg: var(--fl-texte); --fg2: var(--fl-doux);
+  --carte: var(--fl-carte); --ligne: var(--fl-trait); --sol: var(--fl-zone);
+  --sale: var(--fl-cat-3); --sucre: var(--fl-cat-2); --epi: var(--fl-cat-6); --bien: var(--fl-cat-1); --part: var(--fl-cat-4); color-scheme: light;
+}
+[data-flore-outil="plan-flore"] body { font-family: var(--fl-police); }
+[data-flore-outil="plan-flore"] :is(h1, h2, h3) { font-family: var(--fl-titre); font-weight: 800; }
+[data-flore-outil="plan-flore"] .maq { background: var(--fl-soleil-voile); border: 1px solid var(--fl-soleil-bord); border-radius: 3px; font-weight: 600; }
+[data-flore-outil="plan-flore"] :is(.modes button, .chips button) { border: 1px solid var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="plan-flore"] .modes button[aria-pressed=true] { background: var(--fl-encre); border-color: var(--fl-encre); }
+[data-flore-outil="plan-flore"] .chips button[aria-pressed=true] { background: var(--fl-soleil); border-color: var(--fl-soleil-bord); }
+[data-flore-outil="plan-flore"] :is(.carteW, .pan) { border-radius: 6px; }
+[data-flore-outil="plan-flore"] .carteW svg { border-radius: 4px; }
+[data-flore-outil="plan-flore"] .q { border: 1px solid var(--fl-trait-fort); border-radius: 4px; }
+[data-flore-outil="plan-flore"] :is(.hb, .ha) { border-width: 1px; border-radius: 6px; }
+[data-flore-outil="plan-flore"] :is(.rep, .st, .fiche) { border-radius: 4px; }
+[data-flore-outil="plan-flore"] .fiche { border-width: 1px; border-color: var(--fl-soleil-bord); background: var(--fl-soleil-voile); }
+[data-flore-outil="plan-flore"] .in { border-radius: 3px; }
+[data-flore-outil="plan-flore"] .ico { border-radius: 4px; }
+
+/* ================================================================== Pilotage du 22/10 (archive) */
+:root[data-flore-outil="pilotage"]:not(#_) {
+  --bg: var(--fl-fond); --panel: var(--fl-carte); --ink: var(--fl-texte); --ink2: var(--fl-doux); --line: var(--fl-trait);
+  --navy: var(--fl-encre); --sky: var(--fl-ciel); --lime: var(--fl-soleil); --limeInk: var(--fl-texte);
+  --ok: var(--fl-vert); --okBg: var(--fl-vert-bg); --warn: var(--fl-orange); --warnBg: var(--fl-orange-bg); --bad: var(--fl-rouge); --badBg: var(--fl-rouge-bg);
+  --mute: var(--fl-pale); --muteBg: #EEEBE4;
+  --display: var(--fl-titre); --body: var(--fl-police); --mono: var(--fl-police); color-scheme: light;
+  /* Catégories de dépenses : douze teintes distinctes, prises dans la palette FLORE */
+  --c-salle: var(--fl-cat-4); --c-stands: var(--fl-cat-1); --c-bar: var(--fl-cat-3); --c-mob: var(--fl-cat-6); --c-art: var(--fl-cat-2); --c-tech: var(--fl-ciel);
+  --c-secu: var(--fl-rouge); --c-mkt: var(--fl-soleil-bord); --c-admin: var(--fl-pale); --c-bil: var(--fl-encre); --c-spons: var(--fl-bleu); --c-calc: var(--fl-trait-fort);
+}
+[data-flore-outil="pilotage"] .kpi .v { font-variant-numeric: tabular-nums; }
+[data-flore-outil="pilotage"] :is(.chip, .badge) { border-radius: 3px; }
+[data-flore-outil="pilotage"] nav.tabs button[aria-selected="true"], [data-flore-outil="pilotage"] nav.tabs button[aria-current] { border-bottom-color: var(--fl-encre); color: var(--fl-texte); }
+
+/* ================================================================== ImplantCAD (plan technique) */
+:root[data-flore-outil="implantcad"]:not(#_) {
+  --bg: var(--fl-fond); --panel: var(--fl-carte); --panel-2: var(--fl-zone); --line: var(--fl-trait); --line-2: var(--fl-trait);
+  --fg: var(--fl-texte); --fg-2: var(--fl-doux); --fg-3: var(--fl-pale);
+  --accent: var(--fl-encre); --accent-fg: #fff; --accent-soft: var(--fl-marine-voile);
+  --paper: #FFFFFF; --sel: var(--fl-ciel); --danger: var(--fl-orange); --ok: var(--fl-vert);
+  --font: var(--fl-police); --mono: var(--fl-mono); --shadow: var(--fl-ombre); --rad: 4px; color-scheme: light;
+}
+[data-flore-outil="implantcad"] :is(.tools, .menu .dd, .modal) { border-radius: 6px; }
+[data-flore-outil="implantcad"] #appVer { font-family: var(--fl-mono); }
+
+/* ================================================================== Scène 3D (studio sombre, couleurs de nuit FLORE) */
+:root[data-flore-outil="scene"]:not(#_) {
+  --bg: var(--fl-nuit); --panel: #132849; --raise: #1B3459; --line: #2B4670; --fg: var(--fl-fond); --mute: #A7B4C4;
+  --accent: var(--fl-soleil); --blue: #7DB8E2; --warn: #EBA172; --ok: #8CCFA5;
+  --f-ui: var(--fl-police); --f-mono: var(--fl-mono); color-scheme: dark;
+}
+[data-flore-outil="scene"] :is(nav.tabs, .group, .legend3d, .view, aside, #toast) { border-radius: 6px; }
+[data-flore-outil="scene"] :is(nav.tabs button, .chip, .btn, .issues li, .kpi, .f select) { border-radius: 4px; }
+[data-flore-outil="scene"] :is(.group, .legend3d) { background: rgba(14, 30, 61, .86); }
+[data-flore-outil="scene"] .view { background: #0A1630; }
+[data-flore-outil="scene"] :is(.ntab td, .inv td) { border-bottom-color: #22395E; }
+
+/* ================================================================== Maquettes 3D des activations (Liberlo, Matin Léger)
+   La scène 3D (couleurs et lettrages du partenaire) ne change pas ; seule l'interface flottante passe au système FLORE. */
+:root:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]):not(#_) { --display: var(--fl-titre); --ui: var(--fl-police); }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head { background: rgba(255, 255, 255, .94); border: 1px solid var(--fl-trait); border-radius: 6px; color: var(--fl-texte); box-shadow: var(--fl-ombre); }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head h1 { color: var(--fl-texte); font-weight: 800; }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head p { color: var(--fl-doux); }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) :is(.views button, .tools button) { background: rgba(255, 255, 255, .94); color: var(--fl-texte); border: 1px solid var(--fl-trait-fort); border-radius: 4px; font-family: var(--fl-police); font-weight: 500; }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) :is(.views button, .tools button):hover { border-color: var(--fl-texte); }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) :is(.views, .tools) button[aria-pressed="true"] { background: var(--fl-encre); border-color: var(--fl-encre); color: #fff; }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) button:focus-visible { outline-color: var(--fl-soleil); }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .hint { color: #fff; text-shadow: 0 1px 2px rgba(14, 30, 61, .8); opacity: 1; }
