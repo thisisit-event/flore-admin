@@ -173,3 +173,14 @@
   .as-ap-cadre { min-height: 0; height: 62vh; }
   .as-ap-barre { padding: 10px 12px; }
 }
+
+/* RIB à copier (admins complets) */
+.as-rib-liste { display: flex; flex-wrap: wrap; gap: 8px; }
+.as-rib { flex: 1 1 320px; border: 1px solid var(--trait); border-radius: var(--r-p); background: var(--carte); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.as-rib-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.as-rib-tete b { color: var(--marine); font-weight: 600; }
+.as-rib-tete span { color: var(--doux); font-size: var(--t3); }
+.as-rib-ligne { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 8px; }
+.as-rib-lib { font-size: var(--t3); font-weight: 600; color: var(--doux); letter-spacing: .04em; }
+.as-rib-val { font-size: 15px; color: var(--texte); user-select: all; overflow-wrap: anywhere; }
+.as-rib-tout { align-self: flex-start; margin-top: 2px; }
