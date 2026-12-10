@@ -536,11 +536,13 @@
     vue.ouverte = true; vue.ecriture = !!(ctx && ctx.ecriture);
     vue.edition = null; vue.ajoutDoc = false; vue.confirmer = null;
     z.innerHTML = '<div id="as-vue" class="as-vue"><div class="chargement">Chargement…</div></div>';
+    // Fluidité : déjà lu une fois, on réaffiche tout de suite et on relit en arrière-plan
+    if (D.infos) { ecouter(); rendre(); lire().then(function () { if (vue.ouverte) rendre(); }, function () {}); return; }
     try { await lire(); }
     catch (e) { var y = $('#as-vue'); if (y) y.innerHTML = '<div class="titre-vue"><h1>Association</h1></div><div class="vide">Impossible de lire l\'association. ' + esc(messageErreur(e)) + '</div>'; return; }
     if (!vue.ouverte) return;
     ecouter(); rendre();
   }
   function quitter() { vue.ouverte = false; vue.desabonner.forEach(function (d) { d(); }); vue.desabonner = []; }
-  window.QG_ASSOCIATION = { ouvrir: ouvrir, quitter: quitter, reinitialiser: function () { quitter(); vue.doc = null; D = { infos: null, docs: [], dem: [], partenaires: [], urls: {} }; } };
+  window.QG_ASSOCIATION = { prechauffer: function () { if (!D.infos) lire().catch(function () {}); }, ouvrir: ouvrir, quitter: quitter, reinitialiser: function () { quitter(); vue.doc = null; D = { infos: null, docs: [], dem: [], partenaires: [], rib: [], urls: {} }; } };
 })();

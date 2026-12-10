@@ -83,10 +83,13 @@
       throw r.error;
     }
     liste = r.data || [];
+    prechargerHtml();
   }
 
+  // Fluidité (10/12) : un outil déjà lu s'ouvre tout de suite depuis le cache ; sa version est contrôlée ensuite (verifierVersion).
   async function lireHtml(id) {
     var c = cacheHtml[id];
+    if (c) return c.html;
     var t = await api.client.from('outils').select('maj_le').eq('id', id).maybeSingle();
     if (t.error) throw t.error;
     if (!t.data) return null;
@@ -97,6 +100,75 @@
     cacheHtml[id] = { maj: r.data.maj_le, html: r.data.html };
     return r.data.html;
   }
+
+  async function verifierVersion(id) {
+    var c = cacheHtml[id];
+    if (!c) return false;
+    var t = await api.client.from('outils').select('html,maj_le').eq('id', id).neq('maj_le', c.maj).maybeSingle();
+    if (t.error || !t.data) return false;
+    cacheHtml[id] = { maj: t.data.maj_le, html: t.data.html };
+    return true;
+  }
+  // Préchargement discret des outils légers après la connexion (les gros, 3D et ImplantCAD, se chargent à la demande)
+  function prechargerHtml() {
+    var ids = liste.filter(function (o) { return o.page && !cacheHtml[o.id] && ARCHIVES.indexOf(o.id) < 0 && ['plan', 'activations'].indexOf(o.rubrique) < 0; })
+      .map(function (o) { return o.id; });
+    var go = function () {
+      ids.forEach(function (id, i) {
+        setTimeout(function () {
+          if (cacheHtml[id]) return;
+          api.client.from('outils').select('html,maj_le').eq('id', id).maybeSingle().then(function (h) {
+            if (!h.error && h.data && h.data.html && !cacheHtml[id]) cacheHtml[id] = { maj: h.data.maj_le, html: h.data.html };
+          });
+        }, 300 * i);
+      });
+    };
+    // Données des vues natives lues une fois en arrière-plan : le premier clic s'affiche tout de suite
+    var natives = function () {
+      ['QG_PARTENAIRES', 'QG_ASSOCIATION'].forEach(function (m, i) {
+        setTimeout(function () { try { if (window[m] && window[m].prechauffer && peut(m === 'QG_PARTENAIRES' ? 'partenaires' : 'association', 'lecture', null)) window[m].prechauffer(); } catch (e) { /* sans droit : rien */ } }, 800 * (i + 1));
+      });
+    };
+    if (window.requestIdleCallback) requestIdleCallback(natives, { timeout: 2500 }); else setTimeout(natives, 1200);
+    if (ids.length) { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else setTimeout(go, 1500); }
+  }
+
+  // Cadres gardés en vie : revenir sur un outil déjà ouvert est instantané (pas de rechargement).
+  // Les cadres vivent dans un calque fixe placé exactement sur la zone de l'outil (#o-cadre) ; un cadre déplacé dans la page se rechargerait.
+  var reserve = null, cadres = {}, ordreCadres = [], MAX_CADRES = 5, suivi = 0;
+  function calque() {
+    if (reserve) return reserve;
+    reserve = document.createElement('div');
+    reserve.id = 'o-reserve';
+    reserve.style.cssText = 'position:fixed;display:none;z-index:10;background:#fff';
+    document.body.appendChild(reserve);
+    return reserve;
+  }
+  function placer() {
+    if (!ouvert || ouvert.natif || !reserve) return;
+    var z = document.getElementById('o-cadre');
+    if (!z) { reserve.style.display = 'none'; return; }
+    var r = z.getBoundingClientRect();
+    reserve.style.left = r.left + 'px'; reserve.style.top = r.top + 'px';
+    reserve.style.width = r.width + 'px'; reserve.style.height = r.height + 'px';
+    reserve.style.zIndex = document.body.classList.contains('qg-plein') ? '101' : '10';
+    reserve.style.display = 'block';
+    suivi = requestAnimationFrame(placer);
+  }
+  function montrer(cle) {
+    Object.keys(cadres).forEach(function (k) { cadres[k].style.display = k === cle ? 'block' : 'none'; });
+    ordreCadres = ordreCadres.filter(function (k) { return k !== cle; }); ordreCadres.push(cle);
+    while (ordreCadres.length > MAX_CADRES) jeter(ordreCadres.shift());
+    cancelAnimationFrame(suivi); placer();
+  }
+  function jeter(cle) {
+    var f = cadres[cle];
+    if (!f) return;
+    try { if (f.contentWindow && f.contentWindow.FLORE_COMPAT) f.contentWindow.FLORE_COMPAT.fermer(); } catch (e) { /* cadre déjà parti */ }
+    f.remove(); delete cadres[cle];
+    ordreCadres = ordreCadres.filter(function (k) { return k !== cle; });
+  }
+  function toutJeter() { Object.keys(cadres).forEach(jeter); if (reserve) reserve.style.display = 'none'; }
 
   // Réglages de l'outil, rangés en tête de son code : <!--flore-outil {"sync":[…],"prive":{…},"refus":"…"}-->
   function reglages(html) {
@@ -172,8 +244,9 @@
     if (!ouvert) return;
     if (ouvert.natif) { if (ouvert.natif.quitter) ouvert.natif.quitter(); ouvert = null; return; }
     var f = ouvert.cadre;
-    try { if (f && f.contentWindow && f.contentWindow.FLORE_COMPAT) f.contentWindow.FLORE_COMPAT.fermer(); } catch (e) { /* cadre déjà parti */ }
-    if (f) f.remove();
+    try { if (f && f.contentWindow && f.contentWindow.FLORE_COMPAT) f.contentWindow.FLORE_COMPAT.vider(); } catch (e) { /* cadre déjà parti */ }
+    cancelAnimationFrame(suivi);
+    if (reserve) reserve.style.display = 'none';
     ouvert = null;
     document.body.classList.remove('qg-mode-outil', 'qg-seul');
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
@@ -205,6 +278,14 @@
         (regle(o, onglet).lien ? ' <a href="' + esc(regle(o, onglet).lien.href) + '">' + esc(regle(o, onglet).lien.texte) + '</a>'
           : peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
       '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
+    var cle = o.id + '@' + onglet + (seul ? '|seul' : '');
+    if (cadres[cle]) {
+      $('#o-cadre').innerHTML = '';
+      ouvert = { id: o.id, onglet: onglet, seul: !!seul, cadre: cadres[cle], outil: o, dernierGeste: 0, cle: cle };
+      montrer(cle);
+      verifierVersion(o.id).then(function (neuf) { if (neuf && ouvert && ouvert.cle === cle) signal(o.id, 'maj-distante'); });
+      return;
+    }
     try {
       var html = await lireHtml(o.id);
       if (n !== jeton) return;
@@ -222,10 +303,13 @@
           ['input', 'keydown', 'pointerdown', 'change'].forEach(function (t) { d.addEventListener(t, marquer, true); });
         } catch (e) { /* cadre fermé */ }
       });
+      f.style.display = 'none';
+      calque().appendChild(f);
       f.srcdoc = doc;
+      cadres[cle] = f;
       $('#o-cadre').innerHTML = '';
-      $('#o-cadre').appendChild(f);
-      ouvert = { id: o.id, onglet: onglet, seul: !!seul, cadre: f, outil: o, dernierGeste: 0 };
+      ouvert = { id: o.id, onglet: onglet, seul: !!seul, cadre: f, outil: o, dernierGeste: 0, cle: cle };
+      montrer(cle);
     } catch (e) {
       if (n !== jeton) return;
       $('#o-cadre').innerHTML = '<div class="vide">Impossible d\'ouvrir cet outil. Vérifiez votre connexion. <button type="button" class="btn" data-o="recharger">Réessayer</button></div>';
@@ -248,13 +332,14 @@
 
   function recharger() {
     if (!ouvert) return;
-    var o = ouvert.outil, onglet = ouvert.onglet, seul = ouvert.seul;
+    var o = ouvert.outil, onglet = ouvert.onglet, seul = ouvert.seul, cle = ouvert.cle;
     fermer();
+    jeter(cle);
     afficher(o, onglet, seul);
   }
 
   async function pleinEcran(b) {
-    var z = $('#o-zone');
+    var z = ouvert && ouvert.cadre ? ouvert.cadre : $('#o-zone');
     if (!z) return;
     if (z.requestFullscreen && !document.body.classList.contains('qg-plein')) {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -322,6 +407,9 @@
       afficher(o, onglet.id, seul);
     },
     quitter: fermer,
-    reinitialiser: function () { fermer(); liste = []; cacheHtml = {}; }
+    reinitialiser: function () {
+      fermer(); toutJeter(); liste = []; cacheHtml = {};
+      NATIVES.forEach(function (n) { var m = window[n.natif]; if (m && m.reinitialiser) m.reinitialiser(); });
+    }
   };
 })();

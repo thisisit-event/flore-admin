@@ -169,7 +169,8 @@
     }
     z.innerHTML = h;
   }
-  async function actualiser() { try { var D = await lire(); if (vue.ouverte) rendre(D); } catch (e) { var z = $('#tb-vue'); if (z) z.innerHTML = '<div class="vide">Lecture impossible pour l\'instant.</div>'; } }
+  var dernier = null;   // fluidité : dernier état lu, réaffiché tout de suite au retour sur l'onglet
+  async function actualiser() { try { var D = await lire(); dernier = D; if (vue.ouverte) rendre(D); } catch (e) { var z = $('#tb-vue'); if (z) z.innerHTML = '<div class="vide">Lecture impossible pour l\'instant.</div>'; } }
 
   // La pastille de l'onglet Exposants a changé : on relit (nouveau message ou message traité)
   var dernierMessages = null;
@@ -187,7 +188,7 @@
   async function ouvrirVue(conteneur) {
     vue.ouverte = true;
     conteneur.innerHTML = '<div id="tb-vue"><div class="chargement">Chargement…</div></div>';
-    await actualiser();
+    if (dernier) { rendre(dernier); actualiser(); } else await actualiser();
     var c = api.client, m = null;
     var relire = function () { clearTimeout(m); m = setTimeout(actualiser, 600); };
     ['emplacements', 'partenaires', 'livrables', 'artistes_couts', 'exposants', 'outils_docs', 'association_demarches', 'association_docs'].forEach(function (t) {
@@ -197,5 +198,5 @@
     });
   }
   function fermerVue() { vue.ouverte = false; vue.desabonner.forEach(function (d) { d(); }); vue.desabonner = []; }
-  window.QG_TABLEAU = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible };
+  window.QG_TABLEAU = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible, reinitialiser: function () { fermerVue(); dernier = null; } };
 })();
