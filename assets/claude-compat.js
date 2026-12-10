@@ -490,7 +490,7 @@
     publish: function () { return Promise.reject(erreur('not_granted', 'Publication indisponible dans le Dashboard')); }
   };
 
-  // Emplacements du plan (table du QG) pour ImplantCAD : lecture, écoute en direct, report du plan
+  // Emplacements du plan (table du QG) pour ImplantCAD : lecture et écoute en direct (noms sur les stands)
   var desabonnements = [];
   function emplacements() {
     var E = null;
@@ -501,14 +501,36 @@
       lire: function () { return E.lire().then(copie); },
       noms: function () { return E.noms().then(copie); },
       ecouter: function (fn) { var d = E.ecouter(function (l) { fn(copie(l)); }); desabonnements.push(d); return d; },
-      deriver: function (objets) { return copie(E.deriver(copie(objets))); },
-      preparerReport: function (derives, info) {
-        return E.preparerReport(copie(derives), copie(info)).then(function (r) {
-          var x = copie({ maj: r.maj, ajouts: r.ajouts, retraits: r.retraits, invalides: r.invalides, inchanges: r.inchanges, total: r.total });
-          x.appliquer = function () { return r.appliquer().then(copie); };
-          return x;
-        });
-      }
+      deriver: function (objets) { return copie(E.deriver(copie(objets))); }
+    };
+  }
+
+  // Implantation en vigueur (assets/plan.js) pour ImplantCAD, Plan FLORE 2027 et Scène 3D : une seule source,
+  // légende commune, publication depuis ImplantCAD, liens d'une vue à l'autre et vers la fiche de la structure
+  function plan() {
+    var P = null;
+    try { P = parent && parent.FLORE_PLAN && parent.FLORE_PLAN.pourOutil(ID); } catch (e) { P = null; }
+    if (!P) return null;
+    return {
+      legende: copie(P.legende),
+      droits: function () { return copie(P.droits()); },
+      etat: function () { return P.etat(); },
+      entete: function () { return P.entete().then(copie); },
+      lire: function () { return P.lire().then(copie); },
+      emplacements: function () { return P.emplacements().then(copie); },
+      noms: function () { return P.noms().then(copie); },
+      ecouter: function (fn) { var d = P.ecouter(function (x) { fn(copie(x)); }); desabonnements.push(d); return d; },
+      publier: function (p, simuler) { return P.publier(copie(p), !!simuler).then(copie); },
+      deriver: function (objets) { return copie(P.deriver(copie(objets))); },
+      focus: function () { return P.focus(); },
+      surFocus: function (fn) { var d = P.surFocus(fn); desabonnements.push(d); return d; },
+      aller: function (vue, num) { P.aller(String(vue), num == null ? null : String(num)); },
+      vues: function () { return copie(P.vues()); },
+      ouvrirExposant: function (id) { P.ouvrirExposant(String(id)); },
+      zones: function () { return P.zones().then(copie); },
+      zonesEtat: function () { return P.zonesEtat(); },
+      zonesDepuisObjets: function (objets) { return copie(P.zonesDepuisObjets(copie(objets))); },
+      ajouterZone: function (z) { return P.ajouterZone(copie(z)).then(copie); }
     };
   }
 
@@ -560,6 +582,7 @@
         case 'user': return Promise.resolve(utilisateur);
         case 'artifact': return Promise.resolve(artefact);
         case 'flore.emplacements': return Promise.resolve(emplacements());
+        case 'flore.plan': return Promise.resolve(plan());
         case 'flore.base': return Promise.resolve(baseCommune());
         default: return Promise.resolve(null);
       }

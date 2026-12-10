@@ -1,6 +1,8 @@
-// FLORE 2027 · QG · Emplacements du plan (table emplacements, migration qg_emplacements)
+// FLORE 2027 · QG · Emplacements du plan (table emplacements, migrations qg_emplacements et qg_implantation)
 // Une seule logique pour trois écrans : la vue « Emplacements » de l'onglet Plan, le bloc de la fiche exposant
-// et ImplantCAD (noms sur les stands, bouton « Mettre à jour les emplacements »).
+// et ImplantCAD (noms sur les stands). Les emplacements suivent le plan en vigueur d'ImplantCAD : chaque
+// enregistrement du plan les met à jour (assets/plan.js, implantation_publier), sans jamais toucher à l'attribution.
+// Un emplacement supprimé du plan alors qu'une structure y est attribuée reste en place, marqué « hors plan ».
 // Lecture : rubrique plan ou exposants. Écriture : plan ou exposants en écriture. La base décide (RLS) ;
 // attribuer un emplacement met à jour exposants.numero_emplacement par la base.
 (function () {
@@ -14,6 +16,7 @@
   var TYPES = { exposant: 'Exposant', partenaire: 'Partenaire', activation: 'Activation', loge: 'Loge', bar: 'Bar', autre: 'Autre' };
   var HALLS = { A: 'Hall A', B: 'Hall B', C: 'Hall C', auditorium: 'Auditorium', exterieur: 'Extérieur', autre: 'Autre' };
   var CHAMPS = 'id,num,hall,type,libelle,largeur,profondeur,surface,phase,eau,kw,x,y,rotation,indice,exposant_id,statut,note,maj_le,maj_par';
+  var avecHors = true;   // colonne hors_plan (migration qg_implantation) : lue si elle existe
   var NUM_OK = /^[A-Z0-9][A-Z0-9-]{0,29}$/;
 
   function moi() { return (window.QG && window.QG.moi) || { admin: false, acces: [] }; }
@@ -31,7 +34,11 @@
   // ================================================================== Données et temps réel
   var lignes = [], noms = {}, ecouteurs = [], canal = null, enDirect = false, minuteur = null;
   async function lire() {
-    var r = await api.client.from('emplacements').select(CHAMPS).order('num');
+    var r = await api.client.from('emplacements').select(CHAMPS + (avecHors ? ',hors_plan,hors_plan_le' : '')).order('num');
+    if (r.error && avecHors && /hors_plan|42703|PGRST204/i.test((r.error.message || '') + (r.error.code || ''))) {
+      avecHors = false;
+      r = await api.client.from('emplacements').select(CHAMPS).order('num');
+    }
     if (r.error) throw r.error;
     lignes = r.data || [];
     return lignes;
@@ -145,54 +152,10 @@
     return res;
   }
 
-  // Compare le plan à la table ; appliquer() n'efface jamais rien : les disparus passent en « retire »
-  async function preparerReport(derives, info) {
-    info = info || {};
-    var actuels = await lire(), parNum = {};
-    actuels.forEach(function (l) { parNum[l.num] = l; });
-    var maj = [], ajouts = [], retraits = [], invalides = [], inchanges = 0;
-    var ecart = function (x, y) { x = nombre(x); y = nombre(y); return (x === null) !== (y === null) || (x !== null && Math.abs(x - y) > 0.015); };
-    var note = 'Ajout ImplantCAD' + (info.indice ? ' indice ' + info.indice : '') + ' du ' + new Date().toLocaleDateString('fr-FR');
-    Object.keys(derives).forEach(function (num) {
-      if (!NUM_OK.test(num)) { invalides.push(num); return; }
-      var d = derives[num], l = parNum[num];
-      if (!l) {
-        ajouts.push({ num: num, hall: d.hall, type: d.type, libelle: d.libelle, largeur: d.largeur, profondeur: d.profondeur, surface: d.surface, phase: d.phase,
-          eau: !!d.eau, kw: d.kw, x: d.x, y: d.y, rotation: d.rotation || 0, indice: info.indice || 'H', note: note });
-        return;
-      }
-      var c = {};
-      ['largeur', 'profondeur', 'surface', 'x', 'y', 'rotation', 'kw'].forEach(function (k) { if (ecart(l[k], d[k])) c[k] = d[k]; });
-      if ((l.phase || null) !== (d.phase || null)) c.phase = d.phase || null;
-      if (!!l.eau !== !!d.eau) c.eau = !!d.eau;
-      if (info.indice && l.indice !== info.indice) c.indice = info.indice;
-      if (l.statut === 'retire') c.statut = l.exposant_id ? 'option' : 'libre';
-      if (Object.keys(c).length) maj.push({ id: l.id, num: num, champs: c }); else inchanges++;
-    });
-    actuels.forEach(function (l) { if (!derives[l.num] && l.statut !== 'retire') retraits.push({ id: l.id, num: l.num, exposant_id: l.exposant_id }); });
-    return {
-      maj: maj, ajouts: ajouts, retraits: retraits, invalides: invalides, inchanges: inchanges, total: Object.keys(derives).length,
-      appliquer: async function () {
-        for (var i = 0; i < maj.length; i += 10) {
-          await Promise.all(maj.slice(i, i + 10).map(async function (m) {
-            var r = await api.client.from('emplacements').update(m.champs).eq('id', m.id).select('id');
-            if (r.error) throw r.error;
-            if (!r.data || !r.data.length) throw new Error('lecture seule');
-          }));
-        }
-        if (ajouts.length) { var r = await api.client.from('emplacements').insert(ajouts).select('id'); if (r.error) throw r.error; }
-        if (retraits.length) {
-          var r2 = await api.client.from('emplacements').update({ statut: 'retire' }).in('id', retraits.map(function (x) { return x.id; })).select('id');
-          if (r2.error) throw r2.error;
-        }
-        prevenir();
-        return { maj: maj.length, ajouts: ajouts.length, retraits: retraits.length };
-      }
-    };
-  }
-
   // ================================================================== Vue « Emplacements » (onglet Plan)
   var filtres = { hall: '', type: '', phase: '', eau: '', statut: '', q: '' };
+  var HORS = { titre: 'Hors plan' };
+  function horsPlan(l) { return !!l.hors_plan && l.statut !== 'retire'; }
   var vue = { ouverte: false, desabonner: null, edition: null };
   function options(map, val, vide) {
     return (vide ? '<option value="">' + esc(vide) + '</option>' : '') + Object.keys(map).map(function (k) { return '<option value="' + esc(k) + '"' + (k === val ? ' selected' : '') + '>' + esc(map[k]) + '</option>'; }).join('');
@@ -209,7 +172,8 @@
       if (filtres.type && l.type !== filtres.type) return false;
       if (filtres.phase && (filtres.phase === '-' ? l.phase : l.phase !== filtres.phase)) return false;
       if (filtres.eau && String(!!l.eau) !== filtres.eau) return false;
-      if (filtres.statut && l.statut !== filtres.statut) return false;
+      if (filtres.statut === 'hors_plan') { if (!horsPlan(l)) return false; }
+      else if (filtres.statut && l.statut !== filtres.statut) return false;
       if (q && (l.num + ' ' + (l.libelle || '') + ' ' + nomDe(l.exposant_id)).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
@@ -222,14 +186,17 @@
     var zone = $('#empl-vue');
     if (!zone) return;
     var D = droits(), F = filtrees();
-    var compte = function (s) { return lignes.filter(function (l) { return l.statut === s; }).length; };
+    var compte = function (s) { return lignes.filter(function (l) { return s === 'hors_plan' ? horsPlan(l) : l.statut === s; }).length; };
+    var cpts = ['libre', 'option', 'attribue', 'reserve', 'retire'].concat(compte('hors_plan') || filtres.statut === 'hors_plan' ? ['hors_plan'] : []);
+    var vis = window.FLORE_PLAN ? window.FLORE_PLAN.prendreFocus('emplacements') : null;
+    if (vis) { filtres = { hall: '', type: '', phase: '', eau: '', statut: '', q: vis }; vue.focus = vis; }
     var phases = {}; lignes.forEach(function (l) { if (l.phase) phases[l.phase] = l.phase; }); phases['-'] = 'Sans phase';
     var halls = {}; lignes.forEach(function (l) { halls[l.hall] = HALLS[l.hall] || l.hall; });
     var types = {}; lignes.forEach(function (l) { types[l.type] = TYPES[l.type] || l.type; });
     var focus = document.activeElement && document.activeElement.id === 'empl-q';
     zone.innerHTML =
-      '<div class="compteurs">' + ['libre', 'option', 'attribue', 'reserve', 'retire'].map(function (s) {
-        return '<button type="button" class="cpt' + (filtres.statut === s ? ' on' : '') + '" data-empl-cpt="' + s + '"><b>' + compte(s) + '</b><span>' + esc(STATUTS[s]) + '</span></button>';
+      '<div class="compteurs">' + cpts.map(function (s) {
+        return '<button type="button" class="cpt' + (filtres.statut === s ? ' on' : '') + (s === 'hors_plan' ? ' qg-empl-cpt-hors' : '') + '" data-empl-cpt="' + s + '"><b>' + compte(s) + '</b><span>' + esc(s === 'hors_plan' ? HORS.titre : STATUTS[s]) + '</span></button>';
       }).join('') + '</div>' +
       '<div class="filtres">' +
         '<input type="search" id="empl-q" placeholder="Numéro, libellé ou structure" value="' + esc(filtres.q) + '" aria-label="Rechercher">' +
@@ -243,10 +210,11 @@
       (F.length ? '<div class="tb"><table class="qg-empl"><thead><tr><th>N°</th><th>Hall</th><th>Type</th><th>Libellé</th><th>Dimensions</th><th>Phase</th><th>Eau</th><th class="num">kW</th><th>Statut</th><th>Structure</th>' + (D.ecriture ? '<th></th>' : '') + '</tr></thead><tbody>' +
         F.map(function (l) {
           var ed = vue.edition === l.id;
-          var structure = l.exposant_id ? (D.noms ? esc(nomDe(l.exposant_id) || 'Structure inconnue') : 'Attribué') : '<span class="doux">' + (l.statut === 'reserve' ? 'Réservé' : 'Libre') + '</span>';
-          return '<tr data-empl="' + l.id + '"' + (l.statut === 'retire' ? ' class="qg-inactif"' : '') + '><td><b>' + esc(l.num) + '</b></td><td>' + esc(HALLS[l.hall] || l.hall) + '</td><td>' + esc(TYPES[l.type] || l.type) + '</td>' +
+          var structure = l.exposant_id ? (D.noms ? '<a href="' + lienFiche(l.exposant_id) + '">' + esc(nomDe(l.exposant_id) || 'Structure inconnue') + '</a>' : 'Attribué') : '<span class="doux">' + (l.statut === 'reserve' ? 'Réservé' : 'Libre') + '</span>';
+          var surPlan = l.statut === 'retire' || horsPlan(l) ? '' : ' <a class="qg-empl-voir" href="#/plan/plan-flore" data-plan-aller="plan-flore" data-plan-num="' + esc(l.num) + '" title="Voir ' + esc(l.num) + ' sur le Plan FLORE 2027" aria-label="Voir ' + esc(l.num) + ' sur le plan">plan</a>';
+          return '<tr data-empl="' + l.id + '"' + (l.statut === 'retire' ? ' class="qg-inactif"' : horsPlan(l) ? ' class="qg-empl-hors"' : '') + (vue.focus === l.num ? ' aria-current="true"' : '') + '><td><b>' + esc(l.num) + '</b>' + surPlan + '</td><td>' + esc(HALLS[l.hall] || l.hall) + '</td><td>' + esc(TYPES[l.type] || l.type) + '</td>' +
             '<td class="qg-empl-lib">' + esc(l.libelle || '') + '</td><td>' + esc(dims(l)) + '</td><td>' + esc(l.phase || '') + '</td><td>' + (l.eau ? 'Oui' : '') + '</td><td class="num">' + esc(fmt(l.kw)) + '</td>' +
-            '<td>' + badge(l.statut) + '</td>' +
+            '<td>' + badge(l.statut) + (horsPlan(l) ? ' <span class="tag rouge" title="Supprimé dans ImplantCAD le ' + esc(new Date(l.hors_plan_le || l.maj_le).toLocaleDateString('fr-FR')) + ' : la structure garde son numéro, à replacer">Hors plan</span>' : '') + '</td>' +
             (ed
               ? '<td colspan="2"><div class="qg-empl-edit">' +
                   (D.noms ? '<select data-empl-champ="exposant" aria-label="Structure">' + choixExposant(l.exposant_id) + '</select>' : '') +
@@ -262,18 +230,22 @@
   }
   async function ouvrirVue(conteneur) {
     vue.ouverte = true; vue.edition = null;
-    conteneur.innerHTML = '<div class="titre-vue"><h1>Emplacements</h1><p>Plan en vigueur, mis à jour depuis ImplantCAD. Attribuer un emplacement l\'inscrit sur la fiche de la structure.</p></div><div id="empl-vue"><div class="chargement">Chargement…</div></div>';
+    conteneur.innerHTML = '<div class="titre-vue"><h1>Emplacements</h1><p>Le plan en vigueur d\'ImplantCAD, mis à jour à chaque enregistrement du plan. Attribuer un emplacement l\'inscrit sur la fiche de la structure ; déplacer un stand dans ImplantCAD ne change jamais son attribution.</p></div>' +
+      (window.FLORE_PLAN ? '<div class="plan-bande plan-bande-native" id="empl-bande"></div>' : '') + '<div id="empl-vue"><div class="chargement">Chargement…</div></div>';
+    if (window.FLORE_PLAN) window.FLORE_PLAN.bande(document.getElementById('empl-bande'), 'emplacements');
     try { await Promise.all([lire(), lireNoms()]); }
     catch (e) { var z = $('#empl-vue'); if (z) z.innerHTML = '<div class="vide">Impossible de lire les emplacements. ' + esc(erreurTexte(e)) + '</div>'; return; }
     if (!vue.ouverte) return;
     if (vue.desabonner) vue.desabonner();
     vue.desabonner = ecouter(function () { if (vue.ouverte && !vue.edition) rendreVue(); });
+    if (window.FLORE_PLAN && !vue.focusFin) vue.focusFin = window.FLORE_PLAN.surFocus(function (v, num) { if (v === 'emplacements' && vue.ouverte) { filtres = { hall: '', type: '', phase: '', eau: '', statut: '', q: num }; vue.focus = num; rendreVue(); } });
     rendreVue();
   }
-  function fermerVue() { vue.ouverte = false; vue.edition = null; if (vue.desabonner) { vue.desabonner(); vue.desabonner = null; } }
+  function fermerVue() { vue.ouverte = false; vue.edition = null; vue.focus = null; if (vue.desabonner) { vue.desabonner(); vue.desabonner = null; } if (vue.focusFin) { vue.focusFin(); vue.focusFin = null; } }
+  function lienFiche(id) { return window.FLORE_PLAN ? window.FLORE_PLAN.lienExposant(id) : '#/exposants/structure/' + id; }
 
   document.addEventListener('input', function (ev) {
-    if (ev.target.id === 'empl-q') { filtres.q = ev.target.value; rendreVue(); }
+    if (ev.target.id === 'empl-q') { filtres.q = ev.target.value; vue.focus = null; rendreVue(); }
   });
   document.addEventListener('change', function (ev) {
     var f = ev.target.getAttribute && ev.target.getAttribute('data-empl-filtre');
@@ -319,7 +291,7 @@
       libres.forEach(function (l) { var k = (HALLS[l.hall] || l.hall) + ' · ' + (TYPES[l.type] || l.type); (parHall[k] = parHall[k] || []).push(l); });
       conteneur.innerHTML = (siens.length
         ? '<div class="tb"><table><tbody>' + siens.map(function (l) {
-            return '<tr data-empl-f="' + l.id + '"><td><b>' + esc(l.num) + '</b></td><td>' + esc(HALLS[l.hall] || l.hall) + ' · ' + esc(TYPES[l.type] || l.type) + '</td><td>' + esc(dims(l)) + (l.eau ? ' · eau' : '') + (l.phase ? ' · ' + esc(l.phase) : '') + '</td><td>' +
+            return '<tr data-empl-f="' + l.id + '"' + (horsPlan(l) ? ' class="qg-empl-hors"' : '') + '><td><b>' + esc(l.num) + '</b>' + (horsPlan(l) ? ' <span class="tag rouge" title="Supprimé du plan en vigueur dans ImplantCAD : la structure garde ce numéro, à replacer">Hors plan</span>' : '') + '</td><td>' + esc(HALLS[l.hall] || l.hall) + ' · ' + esc(TYPES[l.type] || l.type) + '</td><td>' + esc(dims(l)) + (l.eau ? ' · eau' : '') + (l.phase ? ' · ' + esc(l.phase) : '') + '</td><td>' +
               (ecriture && l.statut !== 'retire'
                 ? '<select data-empl-f-statut aria-label="Statut de ' + esc(l.num) + '">' + options({ option: 'En option', attribue: 'Attribué' }, l.statut) + '</select>'
                 : badge(l.statut)) + '</td>' +
@@ -367,11 +339,11 @@
       lire: function () { return lire().then(function (l) { return JSON.parse(JSON.stringify(l)); }); },
       noms: function () { return lireNoms().then(function (m) { var r = {}; Object.keys(m).forEach(function (k) { r[k] = m[k].nom; }); return r; }); },
       ecouter: ecouter,
-      deriver: deriver,
-      preparerReport: preparerReport
+      deriver: deriver
     };
   }
 
-  window.FLORE_EMPL = { droits: droits, lire: lire, lireNoms: lireNoms, ecouter: ecouter, modifier: modifier, deriver: deriver, preparerReport: preparerReport, blocFiche: blocFiche, pourOutil: pourOutil, STATUTS: STATUTS };
+  window.FLORE_EMPL = { droits: droits, lire: lire, lireNoms: lireNoms, ecouter: ecouter, modifier: modifier, deriver: deriver, blocFiche: blocFiche, pourOutil: pourOutil, STATUTS: STATUTS,
+    lignesCourantes: function () { return lignes; }, rafraichir: prevenir };
   window.QG_EMPLACEMENTS = { ouvrir: ouvrirVue, quitter: fermerVue };
 })();

@@ -8,7 +8,7 @@
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var VERSION_COMPAT = '20261212a';
+  var VERSION_COMPAT = '20261214p';
   var VERSION_THEME = '20261213t';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
   // Outils laissés sans thème commun : la note de frais est refaite en écran natif (assets/ndf.js), on n'y touche plus
   var SANS_THEME = ['note-de-frais'];
@@ -277,7 +277,9 @@
       (archive ? '<p class="qg-outil-archive">' + esc(archive) +
         (regle(o, onglet).lien ? ' <a href="' + esc(regle(o, onglet).lien.href) + '">' + esc(regle(o, onglet).lien.texte) + '</a>'
           : peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
+      (onglet === 'plan' && window.FLORE_PLAN ? '<div class="plan-bande" id="o-plan-bande"></div>' : '') +
       '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
+    if (onglet === 'plan' && window.FLORE_PLAN) window.FLORE_PLAN.bande($('#o-plan-bande'), o.id);   // même implantation dans les 4 vues (assets/plan.js)
     var cle = o.id + '@' + onglet + (seul ? '|seul' : '');
     if (cadres[cle]) {
       $('#o-cadre').innerHTML = '';
