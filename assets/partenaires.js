@@ -1,12 +1,15 @@
 // FLORE 2027 · QG · Partenaires (vue native)
 // Vue d'ensemble de tous les partenaires, puis un onglet par partenaire (généré depuis la base, aucun nom ici) :
-// synthèse « event manager » (budget disponible, priorités), mise en place du jour J, conférences, livrables,
-// documents en aperçu avec versions, infos du contrat.
-// Sources : tables communes (partenaires, partenaires_docs, partenaires_docs_versions, livrables ; budget_lignes en
-// lecture si la personne voit la compta) et, pour ce qu'aucune table ne couvre, outils_docs de l'outil « partenaires » :
+// synthèse « event manager » (argent au BP, activation, échéances, priorités), mise en place du jour J, conférences,
+// livrables, documents (pièces signées et documents du Dashboard), infos du contrat.
+// Argent : le BP 2027 fait foi (table budget_lignes, lisible avec la rubrique compta). Le montant d'un partenaire est sa
+// ligne de recette (partenaires.donnees.ligne_bp, ou budget_lignes.donnees.partenaire = slug) : prévu = pu_ht × q_objectif,
+// reçu = deja. Les dépenses d'une activation sont les lignes de dépense du BP dont la catégorie est
+// partenaires.donnees.categorie_activation, face à l'enveloppe du contrat (donnees.enveloppe_activation).
+// Pas de catégorie : pas de bloc activation. Lecture seule ici : le BP se modifie dans l'outil BP.
+// Ce qu'aucune table ne couvre est rangé dans outils_docs de l'outil « partenaires » :
 //   chemin « mise_en_place » : un élément à prévoir pour le jour J (doc_id = id de l'élément)
 //   chemin « conferences »   : une conférence portée par un partenaire
-//   chemin « engagements »   : une dépense engagée pour un partenaire (vient en moins de son budget disponible)
 // Chaque document porte donnees.partenaire = id du partenaire. La base décide (RLS) : aucune donnée dans ce fichier.
 (function () {
   'use strict';
@@ -23,14 +26,12 @@
 
   // Rangement dans outils_docs (même format que claude-compat.js : une ligne par document, donnees = objet simple)
   var OUTIL = 'partenaires';
-  var CH = { mep: 'mise_en_place', conf: 'conferences', eng: 'engagements' };
+  var CH = { mep: 'mise_en_place', conf: 'conferences' };
   var CAT_MEP = { stand: 'Stand', materiel: 'Matériel', logos: 'Logos et visuels', supports: 'Supports', conferences: 'Conférences', horaires: 'Horaires et accès', autre: 'Autre' };
   var ETATS_MEP = { a_faire: 'À faire', en_cours: 'En cours', fait: 'Fait' };
   var TAG_MEP = { a_faire: '', en_cours: 'type', fait: 'vert' };
   var ETATS_CONF = { a_confirmer: 'À confirmer', confirme: 'Confirmée', annule: 'Annulée' };
   var TAG_CONF = { a_confirmer: 'manque', confirme: 'vert', annule: 'rouge' };
-  var ETATS_ENG = { prevu: 'Prévu', engage: 'Engagé', paye: 'Payé' };
-  var TAG_ENG = { prevu: '', engage: 'type', paye: 'vert' };
   // Liste type proposée quand la mise en place d'un partenaire est vide (générique, à ajuster)
   var LISTE_TYPE = [
     ['stand', 'Emplacement et surface du stand'], ['stand', 'Montage et démontage du stand'],
@@ -47,7 +48,7 @@
   var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'infos'];
 
   var vue = { ouverte: false, desabonner: [], slug: null, onglet: 'synthese', doc: null, version: null, form: null, aRelire: false, sens: 'tout' };
-  var D = { partenaires: [], docs: [], livrables: [], versions: {}, mep: [], conf: [], eng: [], bp: [], stockage: true, signes: [], signesOk: false };
+  var D = { partenaires: [], docs: [], livrables: [], versions: {}, mep: [], conf: [], bp: [], bpOk: false, stockage: true, signes: [], signesOk: false, invites: [] };
   // Contrats et pièces signées : table association_docs (colonne partenaire_id), fichiers dans le bucket privé « association ».
   // Module partagé facultatif (lister, urlApercu, envoyer) : utilisé s'il est chargé, sinon accès direct équivalent.
   var BUCKET = 'association';
@@ -61,8 +62,52 @@
   function nomMois(m) { return new Date(m + '-01T12:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); }
   function finMois(m) { var a = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)); var d = new Date(a, n, 0); return m + '-' + String(d.getDate()).padStart(2, '0'); }
   function dansJours(n) { var d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function norm(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function prevuLigne(l) { return (Number(l.pu_ht) || 0) * (Number(l.q_objectif) || 0); }
+  // Ligne de recette du BP reliée au partenaire
+  function ligneBp(p) {
+    if (!D.bpOk) return null;
+    var code = (p.donnees || {}).ligne_bp;
+    return (code && D.bp.find(function (l) { return l.code === code; })) ||
+      D.bp.find(function (l) { return l.bloc === 'Recette' && (l.donnees || {}).partenaire === p.slug; }) || null;
+  }
+  // Argent d'un partenaire : le BP fait foi ; la fiche ne sert que si le BP n'est pas lisible ou pas relié
+  function argent(p) {
+    var l = ligneBp(p), fiche = Number(p.montant_ht || 0);
+    if (l) {
+      var prevu = prevuLigne(l), recu = Number(l.deja) || 0;
+      return { bp: true, code: l.code, prevu: prevu, recu: recu, reste: Math.max(0, prevu - recu), fiche: fiche, ecart: Math.abs(fiche - prevu) >= 0.5 };
+    }
+    return { bp: false, code: null, prevu: fiche, recu: null, reste: null, fiche: fiche, ecart: false };
+  }
   // Un partenaire sans montant (média, caution…) n'entre pas dans les totaux du sponsoring
-  function finance(p) { return Number(p.montant_ht || 0) > 0; }
+  function finance(p) { return argent(p).prevu > 0; }
+  // Activation : lignes de dépense du BP de la catégorie donnée par la fiche, face à l'enveloppe du contrat
+  function categorieActiv(p) { return String((p.donnees || {}).categorie_activation || '').trim(); }
+  function activation(p) {
+    var cat = norm(categorieActiv(p));
+    var L = cat ? D.bp.filter(function (l) { return l.bloc !== 'Recette' && norm(l.categorie) === cat; }) : [];
+    var env = Number((p.donnees || {}).enveloppe_activation); env = env > 0 ? env : null;
+    var total = L.reduce(function (a, l) { return a + prevuLigne(l); }, 0), paye = L.reduce(function (a, l) { return a + (Number(l.deja) || 0); }, 0);
+    return { lignes: L, env: env, total: total, paye: paye, reste: env !== null ? env - total : null };
+  }
+  // État de chaque échéance du contrat : fait (fait: true), reçue (le cumul « deja » du BP couvre les encaissements
+  // dans l'ordre des dates), en retard (encaissement non couvert dont la date est passée), passée, à venir
+  function etatsContrat(p) {
+    var a = argent(p), t = aujourdhui(), cumul = 0, res = new Map();
+    echContrat(p).forEach(function (e) {
+      var etat;
+      if (e.sens === 'encaissement') {
+        if (e.montant_ht !== undefined && e.montant_ht !== null && e.montant_ht !== '') cumul += Number(e.montant_ht) || 0;
+        else cumul = Math.max(cumul, a.prevu);
+        if (e.fait) etat = 'recu';
+        else if (a.recu !== null && cumul > 0 && a.recu >= cumul - 0.5) etat = 'recu';
+        else etat = e.date < t ? (a.recu !== null ? 'retard' : 'passee') : 'avenir';
+      } else etat = e.fait ? 'fait' : (e.date < t ? 'passee' : 'avenir');
+      res.set(e, etat);
+    });
+    return res;
+  }
   function formule(p) { return p.formule || PALIERS[p.palier] || ''; }
   function echContrat(p) {
     var L = ((p.donnees || {}).echeances || []).filter(function (e) { return e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || ''); });
@@ -79,6 +124,7 @@
   }
   // outils_docs suit les droits de l'outil « partenaires » (toute la rubrique) : même règle que droits.outils_permis
   function ecrOutil() { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'partenaires' && !a.cible && a.niveau === 'ecriture'; }); }
+  function voit(r) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === r; }); }
   function voitCompta() { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'compta'; }); }
   function visible() { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'partenaires'; }); }
   function erreurTexte(e) {
@@ -103,16 +149,21 @@
     r.forEach(function (x) { if (x.error) throw x.error; });
     D.partenaires = r[0].data; D.docs = r[1].data; D.livrables = r[2].data;
     var s = await Promise.all([
-      c.from('outils_docs').select('doc_id,chemin,donnees,version').eq('outil', OUTIL).in('chemin', [CH.mep, CH.conf, CH.eng]),
-      // Lignes de dépense du BP 2027 reliées à un partenaire (donnees.partenaire = slug) : comptées comme engagées
-      voitCompta() ? c.from('budget_lignes').select('code,bloc,poste,pu_ht,q_objectif,donnees').not('donnees->>partenaire', 'is', null) : Promise.resolve({ data: [] })
+      c.from('outils_docs').select('doc_id,chemin,donnees,version').eq('outil', OUTIL).in('chemin', [CH.mep, CH.conf]),
+      // Le BP 2027 fait foi : recettes des partenaires et dépenses des activations (lisible avec la rubrique compta)
+      voitCompta() ? c.from('budget_lignes').select('code,bloc,categorie,poste,pu_ht,q_objectif,deja,donnees,ordre').order('ordre') : Promise.resolve({ data: null, error: { code: 'compta' } })
     ]);
     D.stockage = !s[0].error;
     var docs = (s[0].data || []).map(function (x) { x.donnees = x.donnees || {}; return x; });
     D.mep = docs.filter(function (x) { return x.chemin === CH.mep; });
     D.conf = docs.filter(function (x) { return x.chemin === CH.conf; });
-    D.eng = docs.filter(function (x) { return x.chemin === CH.eng; });
-    D.bp = (s[1].error ? [] : (s[1].data || [])).filter(function (l) { return l.bloc !== 'Recette'; });
+    D.bpOk = !s[1].error; D.bp = D.bpOk ? (s[1].data || []) : [];
+    // Invitations reliées à un partenaire (rubrique invitations)
+    if (voit('invitations')) {
+      var iv = await c.from('invites').select('id,partenaire_id,places,confirme').not('partenaire_id', 'is', null);
+      D.invites = iv.error ? [] : (iv.data || []);
+    } else D.invites = [];
+    sousMenu();
     await lireSignes();
   }
   // Défensif : table absente (PGRST205), colonne absente ou droits manquants → bloc vide, l'écran continue
@@ -153,7 +204,7 @@
   function ecouter() {
     var c = api.client, m = null;
     var relire = function () { clearTimeout(m); m = setTimeout(function () { if (vue.form) { vue.aRelire = true; return; } relireMaintenant(); }, 400); };
-    ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs'].forEach(function (t) {
+    ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs', 'budget_lignes'].forEach(function (t) {
       var f = { event: '*', schema: 'public', table: t }; if (t === 'outils_docs') f.filter = 'outil=eq.' + OUTIL;
       var ch = c.channel('qg-part-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', f, relire).subscribe();
       vue.desabonner.push(function () { try { c.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
@@ -172,21 +223,12 @@
     return { fait: l.filter(function (x) { return x.donnees.etat === 'fait'; }).length, cours: l.filter(function (x) { return x.donnees.etat === 'en_cours'; }).length, total: l.length,
       retard: l.filter(function (x) { return x.donnees.etat !== 'fait' && x.donnees.echeance && x.donnees.echeance < t; }).length };
   }
-  // Budget : montant du contrat HT moins les dépenses engagées (outils_docs) et les lignes de dépense du BP reliées
-  function budget(p) {
-    var lignes = de(D.eng, p.id).map(function (x) { return { id: x.doc_id, libelle: x.donnees.libelle, montant: Number(x.donnees.montant_ht) || 0, etat: x.donnees.etat || 'engage', date: x.donnees.date || '', note: x.donnees.note || '', fournisseur: x.donnees.fournisseur || '' }; });
-    D.bp.filter(function (l) { return (l.donnees || {}).partenaire === p.slug; }).forEach(function (l) {
-      lignes.push({ bp: l.code, libelle: l.poste, montant: (Number(l.pu_ht) || 0) * (Number(l.q_objectif) || 0), etat: 'engage', date: '', note: '' });
-    });
-    var somme = function (e) { return lignes.filter(function (x) { return !e || x.etat === e; }).reduce(function (a, x) { return a + x.montant; }, 0); };
-    var contrat = Number(p.montant_ht || 0);
-    return { lignes: lignes, contrat: contrat, prevu: somme('prevu'), engage: somme('engage'), paye: somme('paye'), total: somme(), dispo: contrat - somme() };
-  }
   // Échéances ouvertes d'un partenaire (livrables et mise en place), triées ; en retard d'abord
   function echeances(pid, avecContrat) {
     var t = aujourdhui(), mois = t.slice(0, 7), L = [];
-    if (avecContrat) echContrat(partenaire(pid) || {}).forEach(function (e) {
-      if (e.date < t) return;
+    var pc = partenaire(pid) || {}, et = avecContrat ? etatsContrat(pc) : null;
+    if (avecContrat) echContrat(pc).forEach(function (e) {
+      if (e.date < t || et.get(e) === 'fait' || et.get(e) === 'recu') return;
       L.push({ type: SENS[e.sens] || 'Contrat', libelle: e.quoi || '', cle: e.date, quand: dateCourte(e.date), retard: false, onglet: 'synthese', pid: pid });
     });
     D.livrables.forEach(function (x) {
@@ -226,11 +268,11 @@
     var f = z.querySelector('form.part-form [name="libelle"], form.part-form [name="titre"]');
     if (f && vue.form && vue.form.focus) { f.focus(); vue.form.focus = false; }
   }
-  // Barre d'onglets : vue d'ensemble, puis un onglet par partenaire visible (ordre de la base)
+  // Barre d'onglets : vue d'ensemble, puis un onglet par partenaire visible (même ordre que la barre latérale)
   function navigation(p) {
     return '<nav class="part-nav" aria-label="Partenaires">' +
       '<a href="' + lien() + '"' + (!p && !vue.slug ? ' aria-current="page"' : '') + '>Vue d\'ensemble</a>' +
-      D.partenaires.map(function (x) {
+      parPalier().map(function (x) {
         return '<a href="' + lien(x.slug) + '"' + (p && p.id === x.id ? ' aria-current="page"' : '') + '><i class="part-pt" style="background:' + esc(x.couleur || '#15395B') + '"></i>' + esc(x.nom) + '</a>';
       }).join('') + '</nav>';
   }
@@ -244,28 +286,37 @@
   // ---------------------------------------------------------------- Vue d'ensemble
   function globale() {
     if (!D.partenaires.length) return '<div class="vide">Aucun partenaire visible avec vos accès.</div>';
-    var somme = function (L) { return L.reduce(function (a, p) { return a + Number(p.montant_ht || 0); }, 0); };
     var signes = D.partenaires.filter(function (p) { return p.statut === 'signe'; });
     var signe = signes.filter(finance), autres = signes.length - signe.length;
     var cours = D.partenaires.filter(function (p) { return p.statut === 'proposition' || p.statut === 'negociation'; });
+    var somme = function (L, k) { return L.reduce(function (a, p) { return a + (Number(argent(p)[k]) || 0); }, 0); };
+    var ecarts = D.partenaires.filter(function (p) { return argent(p).ecart; }).length;
     var t = aujourdhui(), d30 = dansJours(30), fin = dansJours(FENETRE);
     // Livrables et mise en place : en retard ou dans les 30 jours
     var travail = []; D.partenaires.forEach(function (p) { travail = travail.concat(echeances(p.id)); });
     travail.sort(function (a, b) { return a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0; });
     var retard = travail.filter(function (e) { return e.retard; }), bientot = travail.filter(function (e) { return !e.retard && e.cle <= d30; });
-    // Échéances des contrats, toutes fiches mélangées, sur la fenêtre
-    var contrat = [];
-    D.partenaires.forEach(function (p) { echContrat(p).forEach(function (e) { if (e.date >= t && e.date <= fin) contrat.push({ p: p, e: e }); }); });
-    contrat.sort(function (a, b) { return a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : 0; });
-    var aEncaisser = contrat.filter(function (x) { return x.e.sens === 'encaissement'; });
-    var montantEnc = aEncaisser.reduce(function (a, x) { return a + (Number(x.e.montant_ht) || 0); }, 0);
-    var contrat30 = contrat.filter(function (x) { return x.e.date <= d30; }).length;
+    // Échéances des contrats : encaissements en retard, puis tout ce qui reste à faire sur la fenêtre
+    var contrat = [], encRetard = [];
+    D.partenaires.forEach(function (p) {
+      var et = etatsContrat(p);
+      echContrat(p).forEach(function (e) {
+        var x = { p: p, e: e, etat: et.get(e) };
+        if (x.etat === 'retard') encRetard.push(x);
+        else if ((x.etat === 'avenir') && e.date <= fin) contrat.push(x);
+      });
+    });
+    var tri = function (a, b) { return a.e.date < b.e.date ? -1 : a.e.date > b.e.date ? 1 : 0; };
+    encRetard.sort(tri); contrat.sort(tri); contrat = encRetard.concat(contrat);
+    var contrat30 = contrat.filter(function (x) { return x.etat === 'avenir' && x.e.date <= d30; }).length;
 
-    var h = '<div class="titre-vue part-titre"><h1>Partenaires</h1><p>' + D.partenaires.length + ' partenaire' + (D.partenaires.length > 1 ? 's' : '') + ' · montants HT · lu en direct dans la base</p></div>';
-    h += '<div class="part-kpis">' +
-      kpi('Sponsoring signé', '<span class="chiffre">' + fmt(somme(signe)) + '</span><small> € HT</small>', signe.length + ' signé' + (signe.length > 1 ? 's' : '') + ', dans le BP' + (autres ? ' · ' + autres + ' sans montant' : '')) +
-      kpi('En cours', fmt(cours.length), cours.length ? euros(somme(cours)) + ', non compté' : 'aucune négociation') +
-      kpi('À encaisser', '<span class="chiffre">' + fmt(montantEnc) + '</span><small> € HT</small>', aEncaisser.length ? aEncaisser.length + ' encaissement' + (aEncaisser.length > 1 ? 's' : '') + ' sous ' + FENETRE + ' jours' : 'rien sous ' + FENETRE + ' jours') +
+    var h = '<div class="titre-vue part-titre"><h1>Partenaires</h1><p>' + D.partenaires.length + ' partenaire' + (D.partenaires.length > 1 ? 's' : '') + ' · montants HT · ' + (D.bpOk ? 'le BP 2027 fait foi' : 'BP 2027 non lisible avec vos accès : montants des fiches') + '</p></div>';
+    h += '<div class="part-kpis six">' +
+      kpi(D.bpOk ? 'Signé au BP' : 'Signé (fiches)', '<span class="chiffre">' + fmt(somme(signe, 'prevu')) + '</span><small> € HT</small>', signe.length + ' signé' + (signe.length > 1 ? 's' : '') + (autres ? ' · ' + autres + ' sans montant' : '') + (ecarts ? ' · ' + ecarts + ' écart' + (ecarts > 1 ? 's' : '') + ' avec la fiche' : '')) +
+      (D.bpOk ? kpi('Reçu', '<span class="chiffre">' + fmt(somme(signe, 'recu')) + '</span><small> € HT</small>', 'versé, selon le BP') +
+        kpi('Reste à recevoir', '<span class="chiffre">' + fmt(somme(signe, 'reste')) + '</span><small> € HT</small>', encRetard.length ? encRetard.length + ' encaissement' + (encRetard.length > 1 ? 's' : '') + ' en retard' : 'aucun encaissement en retard', encRetard.length > 0)
+        : kpi('Reçu', '<span class="doux">BP non lisible</span>', 'rubrique compta') + kpi('Reste à recevoir', '<span class="doux">BP non lisible</span>', 'rubrique compta')) +
+      kpi('En cours', fmt(cours.length), cours.length ? euros(somme(cours, 'prevu')) + ', non compté' : 'aucune négociation') +
       kpi('En retard', fmt(retard.length), retard.length ? 'livrables et mise en place' : 'rien en retard', retard.length > 0) +
       kpi('Dans les 30 jours', fmt(bientot.length + contrat30), 'échéances à venir') +
       '</div>';
@@ -274,15 +325,19 @@
     ORDRE_PALIER.concat([null]).forEach(function (pal) {
       var L = D.partenaires.filter(function (p) { return pal ? p.palier === pal : ORDRE_PALIER.indexOf(p.palier) < 0; });
       if (!L.length) return;
-      lignes += '<tr class="part-groupe"><td colspan="9"><b>' + esc(pal ? PALIERS[pal] : 'Sans palier') + '</b> <span class="doux">' + L.length + '</span></td></tr>';
+      lignes += '<tr class="part-groupe"><td colspan="10"><b>' + esc(pal ? PALIERS[pal] : 'Sans palier') + '</b> <span class="doux">' + L.length + '</span></td></tr>';
       lignes += L.map(function (p) {
-        var lv = compteLiv(p.id), mp = compteMep(p.id), ech = echeances(p.id, true);
+        var lv = compteLiv(p.id), mp = compteMep(p.id), ech = echeances(p.id, true), a = argent(p);
         var lvRetard = ech.filter(function (e) { return e.retard && e.type.indexOf('Livrable') === 0; }).length;
         var proch = ech.find(function (e) { return !e.retard; });
+        var nRetardEnc = encRetard.filter(function (x) { return x.p.id === p.id; }).length;
         return '<tr class="cl" data-part="' + esc(p.slug) + '">' +
           '<td class="pg-nom"><a class="part-nom" href="' + lien(p.slug) + '"><i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i>' + esc(p.nom) + '</a>' + (formule(p) ? '<small class="doux part-formule">' + esc(formule(p)) + '</small>' : '') + '</td>' +
           '<td class="pg-statut"><span class="tag ' + (TAG_STATUT[p.statut] || '') + '">' + esc(STATUTS[p.statut] || p.statut) + '</span></td>' +
-          '<td class="num pg-montant">' + (finance(p) ? esc(euros(p.montant_ht)) : '<span class="doux pg-sans">sans montant</span>') + '</td>' +
+          '<td class="num pg-montant"><span class="pg-lib">Au BP</span>' + (finance(p) ? esc(euros(a.prevu)) + (a.bp ? '' : '<small class="doux pg-sous">' + (D.bpOk ? 'pas de ligne au BP' : 'montant de la fiche') + '</small>') +
+              (a.ecart ? '<small class="part-ecart pg-sous" title="Le BP fait foi">fiche : ' + esc(fmt(a.fiche)) + ' €</small>' : '') : '<span class="doux pg-sans">sans montant</span>') + '</td>' +
+          '<td class="num pg-recu"><span class="pg-lib">Reçu</span>' + (a.recu !== null && a.prevu > 0 ? '<span class="chiffre">' + esc(fmt(a.recu)) + ' €</span><small class="doux pg-sous">' + (a.reste ? 'reste ' + esc(fmt(a.reste)) + ' €' : 'tout reçu') + '</small>' +
+              (nRetardEnc ? '<span class="tag rouge pg-sous">' + nRetardEnc + ' en retard</span>' : '') : '<span class="doux">' + (finance(p) ? 'non lisible' : '') + '</span>') + '</td>' +
           '<td class="pg-liv"><span class="pg-lib">Livrables</span>' + mini(lv.fait, lv.total, lvRetard) + '</td>' +
           '<td class="pg-mep"><span class="pg-lib">Mise en place</span>' + mini(mp.fait, mp.total, mp.retard) + '</td>' +
           '<td class="pg-proch">' + (proch ? '<span class="pg-lib">Prochaine échéance</span><b class="part-proch-q">' + esc(proch.quand) + '</b> <span class="doux part-proch-t">' + esc(proch.type) + '</span><small class="doux">' + esc(proch.libelle) + '</small>' : '<span class="doux">aucune échéance</span>') + '</td>' +
@@ -291,37 +346,40 @@
           '<td class="pg-voir" aria-hidden="true"><svg viewBox="0 0 6 10" width="6" height="10"><path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></td></tr>';
       }).join('');
     });
-    h += '<div class="tb part-glob"><table class="part-table"><thead><tr><th>Partenaire</th><th>Statut</th><th class="num">Montant</th><th>Livrables</th><th>Mise en place</th><th>Prochaine échéance</th><th class="num">Docs</th><th>Public</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table></div>';
+    h += '<div class="tb part-glob"><table class="part-table"><thead><tr><th>Partenaire</th><th>Statut</th><th class="num">Au BP</th><th class="num">Reçu</th><th>Livrables</th><th>Mise en place</th><th>Prochaine échéance</th><th class="num">Docs</th><th>Public</th><th></th></tr></thead><tbody>' + lignes + '</tbody></table></div>';
 
     // Prochaines échéances des contrats (filtre par sens) | livrables et mise en place à traiter
     var nb = { tout: contrat.length }; Object.keys(SENS).forEach(function (k) { nb[k] = contrat.filter(function (x) { return x.e.sens === k; }).length; });
     if (vue.sens !== 'tout' && !SENS[vue.sens]) vue.sens = 'tout';
     var vus = contrat.filter(function (x) { return vue.sens === 'tout' || x.e.sens === vue.sens; });
     var apres = null;
-    if (!contrat.length) D.partenaires.forEach(function (p) { echContrat(p).forEach(function (e) { if (e.date > fin && (!apres || e.date < apres.e.date)) apres = { p: p, e: e }; }); });
+    if (!contrat.length) D.partenaires.forEach(function (p) { echContrat(p).forEach(function (e) { if (e.date > fin && !e.fait && (!apres || e.date < apres.e.date)) apres = { p: p, e: e }; }); });
     h += '<div class="part-grille part-grille-glob">' +
-      '<section class="bloc part-proch"><h3>Prochaines échéances <small>contrats, ' + FENETRE + ' prochains jours</small></h3>' +
+      '<section class="bloc part-proch"><h3>Prochaines échéances <small>contrats, ' + FENETRE + ' prochains jours' + (encRetard.length ? ', encaissements en retard en tête' : '') + '</small></h3>' +
         '<div class="part-filtres" role="group" aria-label="Filtrer par sens">' + ['tout'].concat(Object.keys(SENS)).map(function (k) {
           return '<button type="button" class="part-filtre' + (vue.sens === k ? ' on' : '') + '" data-part-sens="' + k + '" aria-pressed="' + (vue.sens === k) + '"' + (k !== 'tout' && !nb[k] ? ' disabled' : '') + '>' +
             (k === 'tout' ? 'Tout' : SENS[k]) + ' <span class="chiffre">' + nb[k] + '</span></button>';
         }).join('') + '</div>' +
-        (vus.length ? '<ul class="part-cl">' + vus.map(function (x) { return ligneContrat(x.e, x.p, true); }).join('') + '</ul>'
+        (vus.length ? '<ul class="part-cl">' + vus.map(function (x) { return ligneContrat(x.e, x.p, true, x.etat === 'retard' ? 'retard' : '', x.etat); }).join('') + '</ul>'
           : '<p class="doux part-rien">' + (contrat.length ? 'Aucune échéance de ce type sur la période.' : 'Aucune échéance de contrat dans les ' + FENETRE + ' jours.' + (apres ? ' La suivante : ' + esc(dateCourte(apres.e.date)) + ', ' + esc(apres.p.nom) + '.' : '')) + '</p>') +
       '</section>' +
       '<section class="bloc part-ech"><h3>Livrables et mise en place <small>' + (retard.length + bientot.length ? retard.length + ' en retard · ' + bientot.length + ' sous 30 jours' : 'rien à signaler') + '</small></h3>' +
         (retard.length + bientot.length ? listeEcheances(retard.concat(bientot).slice(0, 10), true) + (retard.length + bientot.length > 10 ? '<p class="part-suite doux">Et ' + (retard.length + bientot.length - 10) + ' autres dans les onglets des partenaires.</p>' : '')
           : '<p class="doux part-rien">Aucun livrable ni élément de mise en place en retard ou prévu dans les 30 jours.</p>') +
-      '</section></div>';
+      '</section></div>' + blocProspects();
     return h;
   }
-  // Une échéance du contrat : date, partenaire (vue d'ensemble), quoi, article, sens, montant éventuel (lu dans la base)
-  function ligneContrat(e, p, avecPartenaire, cls) {
+  var ETAT_ECH = { recu: ['vert', 'Reçue'], fait: ['vert', 'Fait'], retard: ['rouge', 'Non reçue'] };
+  // Une échéance du contrat : date, partenaire (vue d'ensemble), quoi, article, sens, état, montant éventuel (lu dans la base)
+  function ligneContrat(e, p, avecPartenaire, cls, etat) {
+    var et = ETAT_ECH[etat];
     return '<li class="' + (cls || '') + '">' + (avecPartenaire ? '<a href="' + lien(p.slug) + '">' : '<div>') +
       '<span class="part-cl-d chiffre">' + esc(dateCourte(e.date)) + '</span>' +
       '<span class="part-cl-l">' + (avecPartenaire ? '<span class="part-nom"><i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i>' + esc(p.nom) + '</span>' : '') +
         '<span class="part-cl-q">' + esc(e.quoi || '') + '</span>' + (e.article ? '<small class="doux">' + esc(e.article) + '</small>' : '') + '</span>' +
       '<span class="part-cl-s">' + (cls && cls.indexOf('prochaine') >= 0 ? '<span class="tag part-tag-proch">Prochaine</span>' : '') +
-        '<span class="tag ' + (TAG_SENS[e.sens] || '') + '">' + esc(SENS[e.sens] || 'Contrat') + '</span>' +
+        (et ? '<span class="tag ' + et[0] + '">' + et[1] + '</span>' : '') +
+        '<span class="tag ' + (et ? '' : (TAG_SENS[e.sens] || '')) + '">' + esc(SENS[e.sens] || 'Contrat') + '</span>' +
         (e.montant_ht != null && e.montant_ht !== '' ? '<b class="chiffre part-cl-m">' + esc(euros(e.montant_ht)) + '</b>' : '') + '</span>' +
       (avecPartenaire ? '</a>' : '</div>') + '</li>';
   }
@@ -352,6 +410,7 @@
       documents: 'Documents' + (nDocs ? ' <span class="nb">' + nDocs + '</span>' : ''),
       infos: 'Infos'
     };
+    var a = argent(p);
     var contrat = p.statut === 'signe' ? 'Signé' + (p.signe_le ? ' le ' + dateCourte(p.signe_le) : '') : (STATUTS[p.statut] || p.statut);
     var fait = function (lib, val, cls) { return '<div class="part-fait' + (cls ? ' ' + cls : '') + '"><dt>' + lib + '</dt><dd>' + (val || '<span class="doux">non renseigné</span>') + '</dd></div>'; };
     var tete = '<div class="st-tete part-tete">' +
@@ -361,10 +420,13 @@
         (p.annonce_publique ? '<span class="tag vert">Annoncé</span>' : '<span class="tag">Confidentiel : rien en public</span>') + '</div></div>' +
       '<dl class="part-faits">' +
         fait('Formule', esc(formule(p)) + (p.formule && p.palier && PALIERS[p.palier] && p.formule.indexOf(PALIERS[p.palier]) < 0 ? ' <small class="doux">palier ' + esc(PALIERS[p.palier].toLowerCase()) + '</small>' : '')) +
-        fait('Montant du contrat', finance(p) ? '<span class="chiffre">' + esc(euros(p.montant_ht)) + '</span>' : '<span class="doux">Sans montant</span>') +
+        fait(a.bp ? 'Au BP 2027' : 'Montant', finance(p) ? '<span class="chiffre">' + esc(euros(a.prevu)) + '</span>' + (a.bp ? ' <small class="doux">ligne ' + esc(a.code) + '</small>' : ' <small class="doux">' + (D.bpOk ? 'fiche, pas de ligne au BP' : 'fiche, BP non lisible') + '</small>') +
+          (a.ecart ? '<small class="part-ecart">La fiche indique ' + esc(euros(a.fiche)) + ' : le BP fait foi.</small>' : '') : '<span class="doux">Sans montant</span>') +
+        fait('Reçu', a.recu !== null && a.prevu > 0 ? '<span class="chiffre">' + esc(euros(a.recu)) + '</span><small class="doux part-sous">' + (a.reste ? 'reste à recevoir ' + esc(euros(a.reste)) : 'tout est reçu') + '</small>' : '<span class="doux">' + (finance(p) ? 'non lisible sans le BP' : 'sans objet') + '</span>') +
         fait('Contrat', esc(contrat)) +
         fait('Contact', p.contact_nom || p.contact_email ? esc(p.contact_nom || '') + (p.contact_email ? '<a href="mailto:' + esc(p.contact_email) + '">' + esc(p.contact_email) + '</a>' : '') : '', 'part-contact') +
       '</dl>' +
+      liensPartenaire(p, docs) +
       '<div class="bascule" role="tablist">' + ONGLETS.map(function (o) {
         return '<a role="tab" href="' + lien(p.slug, o) + '"' + (vue.onglet === o ? ' aria-current="page"' : '') + '>' + titres[o] + '</a>';
       }).join('') + '</div></div>';
@@ -375,38 +437,72 @@
     if (vue.onglet === 'documents') corps = blocDocs(p, docs);
     if (vue.onglet === 'livrables') corps = blocLivrables(p);
     if (vue.onglet === 'infos') corps = blocInfos(p);
-    if (!D.stockage && ['synthese', 'mise-en-place', 'conferences'].indexOf(vue.onglet) >= 0) corps = '<div class="msg info part-msg">La mise en place, les conférences et les dépenses engagées ne sont pas lisibles avec vos accès.</div>' + corps;
+    if (!D.stockage && ['synthese', 'mise-en-place', 'conferences'].indexOf(vue.onglet) >= 0) corps = '<div class="msg info part-msg">La mise en place et les conférences ne sont pas lisibles avec vos accès.</div>' + corps;
     return '<div class="structure part-fiche">' + tete + corps + '</div>';
+  }
+
+  // Tout ce qui touche ce partenaire ailleurs dans le Dashboard : ses outils, le BP, les livrables, documents, invitations
+  function liensPartenaire(p, docs) {
+    var O = window.QG_OUTILS, L = [], vus = {};
+    var ajoute = function (href, texte, sous) { if (vus[href]) return; vus[href] = true; L.push('<a class="part-lien" href="' + href + '">' + texte + (sous ? ' <small>' + sous + '</small>' : '') + '</a>'); };
+    var propres = (p.donnees || {}).outils || [];
+    if (O && O.pour) ['partenaires', 'technique', 'artistes', 'invitations'].forEach(function (og) {
+      O.pour(og).forEach(function (o) {
+        if (o.natif) return;
+        if (o.id === p.slug || (o.cible && o.cible === p.slug) || propres.indexOf(o.id) >= 0) ajoute('#/' + og + '/' + o.id, esc(O.titre(o, og)), 'outil');
+      });
+    });
+    var nLiv = D.livrables.filter(function (x) { return x.partenaire_id === p.id; }).length;
+    if (nLiv && O && O.pour && O.pour('partenaires').some(function (o) { return o.id === 'livrables'; })) ajoute('#/partenaires/livrables', 'Livrables partenaires', nLiv + ' pour ce partenaire');
+    if (activOutils(p).length) ajoute(lien(p.slug, 'synthese'), 'Activation', activOutils(p).length > 1 ? activOutils(p).length + ' présentations' : 'présentation');
+    if (categorieActiv(p) && voitCompta()) ajoute('#/compta/bp2027', 'Activation au BP 2027', esc(categorieActiv(p)));
+    else if (argent(p).bp && voitCompta()) ajoute('#/compta/bp2027', 'BP 2027', 'ligne ' + esc(argent(p).code));
+    var nDocs = docs.length + signes(p.id).length;
+    if (nDocs) ajoute(lien(p.slug, 'documents'), 'Documents', nDocs + (nDocs > 1 ? ' pièces' : ' pièce'));
+    var iv = D.invites.filter(function (x) { return x.partenaire_id === p.id; });
+    if (iv.length) {
+      var places = iv.reduce(function (a, x) { return a + (Number(x.places) || 0); }, 0);
+      var outilInv = O && O.pour && O.pour('invitations').find(function (o) { return !o.natif; });
+      ajoute(outilInv ? '#/invitations/' + outilInv.id : '#/invitations', 'Invitations', iv.length + ' invité' + (iv.length > 1 ? 's' : '') + ', ' + places + ' place' + (places > 1 ? 's' : ''));
+    }
+    return L.length ? '<nav class="part-liens" aria-label="Relié à ce partenaire"><span class="part-liens-lib">Relié</span>' + L.join('') + '</nav>' : '';
+  }
+
+  // Sous-menu de la barre latérale : tous les partenaires, puis chacun (triés par palier), avant les outils de l'onglet
+  function ordrePalier(p) { var i = ORDRE_PALIER.indexOf(p.palier); return i < 0 ? 99 : i; }
+  function parPalier() { return D.partenaires.slice().sort(function (a, b) { return ordrePalier(a) - ordrePalier(b) || (a.ordre || 0) - (b.ordre || 0); }); }
+  function sousMenu() {
+    if (!window.QG || !window.QG.complementSous) return;
+    window.QG.complementSous('partenaires', function (reste) {
+      if (!D.partenaires.length) return '';
+      var m = /^fiches(?:\/([^/]+))?/.exec(reste || ''), actif = m ? (m[1] || '') : null;
+      var L = parPalier();
+      return '<a href="' + lien() + '"' + (actif === '' ? ' aria-current="page"' : '') + '><span>Tous les partenaires</span></a>' +
+        '<div class="qg-sous-partenaires">' + L.map(function (p) {
+          return '<a href="' + lien(p.slug, 'synthese') + '"' + (actif === p.slug ? ' aria-current="page"' : '') + '><i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i><span>' + esc(p.nom) + '</span></a>';
+        }).join('') + '</div>';
+    });
   }
 
   // ---------------------------------------------------------------- Synthèse / event manager
   function blocSynthese(p) {
-    var b = budget(p), mp = compteMep(p.id), ech = echeances(p.id);
+    var a = argent(p), mp = compteMep(p.id), ech = echeances(p.id), et = etatsContrat(p);
     var retard = ech.filter(function (e) { return e.retard; }), prochaines = ech.filter(function (e) { return !e.retard; }).slice(0, 6);
-    var confs = de(D.conf, p.id).slice().sort(triConf);
-    var lv = compteLiv(p.id);
-    var fin = finance(p), proch = echContrat(p).find(function (e) { return e.date >= aujourdhui(); });
-    var h = '<div class="part-kpis">' +
-      (fin ? kpi('Montant du contrat', '<span class="chiffre">' + fmt(b.contrat) + '</span><small> € HT</small>', esc(formule(p)))
-           : kpi('Prochaine échéance', proch ? '<span class="part-kpi-date">' + esc(dateCourte(proch.date)) + '</span>' : '<span class="doux">aucune</span>', proch ? esc(proch.quoi || '') : 'au contrat')) +
-      kpi('Engagé', '<span class="chiffre">' + fmt(b.total) + '</span><small> € HT</small>', b.lignes.length ? b.lignes.length + ' dépense' + (b.lignes.length > 1 ? 's' : '') + (b.prevu ? ', dont ' + fmt(b.prevu) + ' € prévus' : '') : 'aucune dépense') +
-      (fin ? kpi('Budget disponible', '<span class="chiffre">' + fmt(b.dispo) + '</span><small> € HT</small>', b.dispo < 0 ? 'dépassement' : Math.round(100 * b.dispo / b.contrat) + ' % du contrat', b.dispo < 0, 'dispo')
-           : kpi('Conférences', fmt(confs.filter(function (c) { return c.donnees.etat !== 'annule'; }).length), 'samedi 17 avril 2027')) +
-      kpi('Mise en place', '<span class="chiffre">' + mp.fait + '</span><small> / ' + mp.total + '</small>', mp.retard ? mp.retard + ' en retard' : (mp.total ? 'éléments faits' : 'à préparer'), mp.retard > 0) +
-      kpi('Livrables', '<span class="chiffre">' + lv.fait + '</span><small> / ' + lv.total + '</small>', retard.filter(function (e) { return e.type === 'Livrable'; }).length ? retard.filter(function (e) { return e.type === 'Livrable'; }).length + ' en retard' : 'faits', retard.some(function (e) { return e.type === 'Livrable'; })) +
-      '</div>';
-    h += '<div class="part-grille">';
-    // Colonne budget
-    var barre = '';
-    if (fin) {
-      var tot = Math.max(b.contrat, b.total), pc = function (v) { return (100 * v / tot).toFixed(2) + '%'; };
-      barre = '<div class="part-barre-budget" role="img" aria-label="' + esc(fmt(b.paye + b.engage) + ' € engagés, ' + fmt(b.prevu) + ' € prévus, ' + fmt(Math.max(0, b.dispo)) + ' € disponibles') + '">' +
-        '<i class="engage" style="width:' + pc(b.paye + b.engage) + '"></i><i class="prevu" style="width:' + pc(b.prevu) + '"></i><i class="dispo" style="width:' + pc(Math.max(0, b.dispo)) + '"></i></div>' +
-        '<p class="tb-legende"><span><i style="background:var(--marine)"></i>' + fmt(b.paye + b.engage) + ' € engagés ou payés</span><span><i style="background:var(--ciel)"></i>' + fmt(b.prevu) + ' € prévus</span><span><i style="background:var(--vert)"></i>' + fmt(Math.max(0, b.dispo)) + ' € disponibles</span></p>';
-    }
-    h += '<div class="part-col"><section class="bloc part-budget"><h3>' + (fin ? 'Budget du partenariat <small>contrat HT moins les dépenses engagées</small>' : 'Dépenses engagées <small>partenariat sans montant : rien à déduire</small>') + bouton('eng', 'Ajouter une dépense') + '</h3>' +
-      barre + formulaire('eng', p) + tableEng(p, b) + '</section>' + blocFrise(p) + '</div>';
-    // Colonne priorités
+    var confs = de(D.conf, p.id).slice().sort(triConf), nConf = confs.filter(function (c) { return c.donnees.etat !== 'annule'; }).length;
+    var lv = compteLiv(p.id), lvRetard = retard.filter(function (e) { return e.type.indexOf('Livrable') === 0; }).length;
+    var nEncRetard = 0; et.forEach(function (v) { if (v === 'retard') nEncRetard++; });
+    var proch = echContrat(p).find(function (e) { return et.get(e) === 'avenir'; });
+    var kProch = kpi('Prochaine échéance', proch ? '<span class="part-kpi-date">' + esc(dateCourte(proch.date)) + '</span>' : '<span class="doux">aucune</span>', proch ? esc(proch.quoi || '') : 'au contrat');
+    var h = '<div class="part-kpis">';
+    if (finance(p) && a.bp) h += kpi('Au BP 2027', '<span class="chiffre">' + fmt(a.prevu) + '</span><small> € HT</small>', 'ligne ' + esc(a.code) + (a.ecart ? ' · la fiche diffère' : ''), false) +
+      kpi('Reçu', '<span class="chiffre">' + fmt(a.recu) + '</span><small> € HT</small>', a.prevu ? Math.round(100 * a.recu / a.prevu) + ' % du montant au BP' : '') +
+      kpi('Reste à recevoir', '<span class="chiffre">' + fmt(a.reste) + '</span><small> € HT</small>', nEncRetard ? nEncRetard + ' encaissement' + (nEncRetard > 1 ? 's' : '') + ' en retard' : (a.reste ? 'aucun retard' : 'tout est reçu'), nEncRetard > 0, a.reste ? '' : 'dispo');
+    else if (finance(p)) h += kpi('Montant de la fiche', '<span class="chiffre">' + fmt(a.prevu) + '</span><small> € HT</small>', D.bpOk ? 'aucune ligne au BP 2027' : 'BP 2027 non lisible avec vos accès') + kProch + kpi('Conférences', fmt(nConf), 'samedi 17 avril 2027');
+    else h += kProch + kpi('Conférences', fmt(nConf), 'samedi 17 avril 2027') + kpi('Documents', fmt(compteDocs(p.id)), 'signés et du Dashboard');
+    h += kpi('Mise en place', '<span class="chiffre">' + mp.fait + '</span><small> / ' + mp.total + '</small>', mp.retard ? mp.retard + ' en retard' : (mp.total ? 'éléments faits' : 'à préparer'), mp.retard > 0) +
+      kpi('Livrables', '<span class="chiffre">' + lv.fait + '</span><small> / ' + lv.total + '</small>', lvRetard ? lvRetard + ' en retard' : 'faits', lvRetard > 0) + '</div>';
+    if (a.ecart) h += '<p class="part-avert">La fiche indique ' + esc(euros(a.fiche)) + ', le BP 2027 ' + esc(euros(a.prevu)) + ' (ligne ' + esc(a.code) + ') : le BP fait foi.' + (voitCompta() ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>';
+    h += '<div class="part-grille"><div class="part-col">' + blocActivation(p) + blocFrise(p, et) + '</div>';
     h += '<div class="part-col">' +
       '<section class="bloc"><h3>À traiter <small>' + (retard.length ? retard.length + ' en retard · ' : '') + prochaines.length + ' à venir</small></h3>' +
         (retard.length || prochaines.length ? listeEcheances(retard.concat(prochaines), false) : '<p class="doux part-rien">Aucune échéance ouverte. Ajoutez des échéances à la mise en place pour les voir ici.</p>') + '</section>' +
@@ -418,30 +514,75 @@
     '</div></div>';
     return h;
   }
-  // Frise des échéances du contrat : passées grisées, la prochaine mise en avant
-  function blocFrise(p) {
-    var L = echContrat(p), t = aujourdhui();
-    if (!L.length) return '';
-    var iProch = L.findIndex(function (e) { return e.date >= t; }), passees = iProch < 0 ? L.length : iProch;
-    return '<section class="bloc part-frise-bloc"><h3>Échéances du contrat <small>' + L.length + ' au total · ' + passees + ' passée' + (passees > 1 ? 's' : '') + '</small></h3>' +
-      '<ol class="part-cl part-frise">' + L.map(function (e, i) {
-        return ligneContrat(e, p, false, i < passees ? 'passee' : i === iProch ? 'prochaine' : 'avenir');
-      }).join('') + '</ol></section>';
+  // Activation : enveloppe du contrat face aux lignes de dépense du BP (lecture seule, le BP se modifie dans son outil)
+  // Outils de la rubrique « activations » (présentations 3D modifiables) : rattachés à un partenaire par leur cible (ou leur id) = slug.
+  // L'onglet Activations n'est plus dans le menu : ils s'ouvrent depuis la fiche, l'adresse #/activations/<outil> reste valable.
+  function outilsActiv() {
+    var O = window.QG_OUTILS;
+    return O && O.pour ? O.pour('activations').filter(function (o) { return !o.natif; }) : [];
   }
-  function tableEng(p, b) {
-    if (!b.lignes.length) return vue.form && vue.form.chemin === 'eng' ? '' : '<p class="doux part-rien">Aucune dépense engagée pour ce partenaire.' + (finance(p) ? ' Chaque dépense ajoutée vient en moins du budget disponible.' : '') + '</p>';
-    var ecr = ecrOutil();
-    var L = b.lignes.slice().sort(function (x, y) { return (x.date || '9') < (y.date || '9') ? -1 : 1; });
-    return '<div class="tb part-t"><table class="part-lt part-lt-eng"><thead><tr><th>Dépense</th><th>État</th><th>Date</th><th class="num">Montant</th>' + (ecr ? '<th></th>' : '') + '</tr></thead><tbody>' +
-      L.map(function (x) {
-        return '<tr><td class="lt-l"><b>' + esc(x.libelle || '') + '</b>' + (x.fournisseur || x.note ? '<small class="doux">' + esc([x.fournisseur, x.note].filter(Boolean).join(' · ')) + '</small>' : '') + '</td>' +
-          '<td class="lt-e">' + (x.bp ? '<span class="tag type">BP ' + esc(x.bp) + '</span>' : '<span class="tag ' + (TAG_ENG[x.etat] || '') + '">' + esc(ETATS_ENG[x.etat] || '') + '</span>') + '</td>' +
-          '<td class="lt-d doux">' + esc(dateCourte(x.date)) + '</td>' +
-          '<td class="num lt-m">' + esc(fmt(x.montant)) + ' €</td>' +
-          (ecr ? '<td class="lt-a">' + (x.bp ? '' : actions('eng', x.id)) + '</td>' : '') + '</tr>';
+  function cleOutil(o) { return String(o.cible || o.id || '').trim().toLowerCase(); }
+  function activOutils(p) { return outilsActiv().filter(function (o) { return cleOutil(o) === p.slug; }); }
+  function carteOutil(o, i, L, prospect) {
+    var m = moi(), ecr = m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'activations' && a.niveau === 'ecriture' && (!a.cible || a.cible === cleOutil(o)); });
+    var t = window.QG_OUTILS.titre(o, 'activations');
+    return '<div class="part-outil"><span class="part-outil-t"><b>' + esc(t) + '</b><small>' + (prospect ? 'Présentation pour la marque' : 'Présentation pour le partenaire') + ' · ' + (ecr ? 'modifiable' : 'lecture seule') + '</small></span>' +
+      '<span class="part-outil-a"><a class="btn petit lime" href="#/activations/' + encodeURIComponent(o.id) + '">Ouvrir en grand</a>' +
+      '<a class="btn petit sec" href="#/activations/' + encodeURIComponent(o.id) + '/seul" target="_blank" rel="opener">Nouvel onglet</a></span></div>';
+  }
+  // Vue d'ensemble : activations préparées pour des marques qui ne sont pas (encore) dans la table des partenaires
+  function blocProspects() {
+    var L = outilsActiv().filter(function (o) { return !D.partenaires.some(function (p) { return p.slug === cleOutil(o); }); });
+    if (!L.length) return '';
+    return '<section class="bloc part-activ part-prospects"><h3>Activations de prospects <small>' + L.length + ' présentation' + (L.length > 1 ? 's' : '') + ', pas encore de fiche partenaire</small></h3>' +
+      '<div class="part-outils">' + L.map(function (o) { return carteOutil(o, 0, L, true); }).join('') + '</div></section>';
+  }
+  function blocActivation(p) {
+    var lienBp = voitCompta() ? '<a class="btn petit sec part-h3-btn" href="#/compta/bp2027">Ouvrir dans le BP 2027</a>' : '';
+    var cat = categorieActiv(p), outils = activOutils(p);
+    if (!cat && !outils.length) return '';
+    var cartes = outils.length ? '<div class="part-outils">' + outils.map(carteOutil).join('') + '</div>' : '';
+    if (!cat) return '<section class="bloc part-activ" id="part-activation"><h3>Activation <small>présentation pour le partenaire</small></h3>' + cartes + '</section>';
+    var tete = '<section class="bloc part-activ" id="part-activation"><h3>Activation <small>dépenses du BP 2027, catégorie « ' + esc(cat) + ' »</small>' + lienBp + '</h3>' + cartes;
+    if (!D.bpOk) return tete + '<p class="doux part-rien">Le BP 2027 n\'est pas lisible avec vos accès : l\'activation s\'y suit.</p></section>';
+    var x = activation(p);
+    if (!x.lignes.length && x.env === null) return tete + '<p class="doux part-rien">Aucune ligne de cette catégorie au BP 2027 pour l\'instant.</p></section>';
+    var stat = function (lib, val, sous, cls) { return '<div class="part-stat' + (cls ? ' ' + cls : '') + '"><span>' + lib + '</span><b class="chiffre">' + val + '</b>' + (sous ? '<small>' + sous + '</small>' : '') + '</div>'; };
+    var h = tete + '<div class="part-stats">' +
+      (x.env !== null ? stat('Enveloppe', fmt(x.env) + ' €', 'prévue au contrat') : stat('Enveloppe', '<span class="doux">non fixée</span>', 'rien au contrat')) +
+      stat('Lignes au BP', fmt(x.total) + ' €', x.lignes.length + ' ligne' + (x.lignes.length > 1 ? 's' : '')) +
+      stat('Payé', fmt(x.paye) + ' €', x.total ? Math.round(100 * x.paye / x.total) + ' % des lignes' : '') +
+      (x.reste !== null ? stat('Reste dans l\'enveloppe', fmt(x.reste) + ' €', x.reste < 0 ? 'dépassement' : Math.round(100 * x.reste / x.env) + ' % de l\'enveloppe', x.reste < 0 ? 'rouge' : 'vert') : '') +
+      '</div>';
+    var base = Math.max(x.env || 0, x.total);
+    if (base > 0) {
+      var pc = function (v) { return (100 * Math.max(0, v) / base).toFixed(2) + '%'; };
+      h += '<div class="part-barre-budget" role="img" aria-label="' + esc(fmt(x.paye) + ' € payés, ' + fmt(x.total - x.paye) + ' € prévus non payés' + (x.reste !== null ? ', ' + fmt(Math.max(0, x.reste)) + ' € restants' : '')) + '">' +
+        '<i class="engage" style="width:' + pc(x.paye) + '"></i><i class="prevu" style="width:' + pc(x.total - x.paye) + '"></i>' + (x.reste !== null ? '<i class="dispo" style="width:' + pc(x.reste) + '"></i>' : '') + '</div>' +
+        '<p class="tb-legende"><span><i style="background:var(--marine)"></i>' + fmt(x.paye) + ' € payés</span><span><i style="background:var(--ciel)"></i>' + fmt(x.total - x.paye) + ' € prévus, à payer</span>' +
+        (x.reste !== null ? '<span><i style="background:var(--vert)"></i>' + fmt(Math.max(0, x.reste)) + ' € restants</span>' : '') + '</p>';
+    }
+    if (x.lignes.length) h += '<div class="tb part-t"><table class="part-lt part-lt-bp"><thead><tr><th>Ligne</th><th>Poste</th><th class="num">Prévu</th><th class="num">Payé</th></tr></thead><tbody>' +
+      x.lignes.map(function (l) {
+        var v = prevuLigne(l), d = Number(l.deja) || 0;
+        return '<tr class="' + (v > 0 && d >= v ? 'fait' : '') + '"><td class="lt-c chiffre">' + esc(l.code) + '</td><td class="lt-l">' + esc(l.poste || '') + '</td>' +
+          '<td class="num lt-m">' + (v ? esc(fmt(v)) + ' €' : '<span class="doux">à chiffrer</span>') + '</td><td class="num lt-p">' + (d ? esc(fmt(d)) + ' €' : '<span class="doux">0 €</span>') + '</td></tr>';
       }).join('') +
-      '<tr class="part-total"><td class="lt-l"><b>Total engagé</b></td><td class="lt-e"></td><td class="lt-d"></td><td class="num lt-m"><b>' + fmt(b.total) + ' €</b></td>' + (ecr ? '<td class="lt-a"></td>' : '') + '</tr>' +
-      '</tbody></table></div>';
+      '<tr class="part-total"><td class="lt-c"></td><td class="lt-l"><b>Total</b></td><td class="num lt-m"><b>' + fmt(x.total) + ' €</b></td><td class="num lt-p"><b>' + fmt(x.paye) + ' €</b></td></tr></tbody></table></div>';
+    return h + '</section>';
+  }
+  // Frise des échéances du contrat : faites ou reçues en vert, en retard en rouge, passées grisées, la prochaine en avant
+  function blocFrise(p, et) {
+    var L = echContrat(p);
+    if (!L.length) return '';
+    et = et || etatsContrat(p);
+    var iProch = L.findIndex(function (e) { return et.get(e) === 'avenir'; });
+    var n = { ok: 0, retard: 0 }; et.forEach(function (v) { if (v === 'recu' || v === 'fait') n.ok++; if (v === 'retard') n.retard++; });
+    return '<section class="bloc part-frise-bloc"><h3>Échéances du contrat <small>' + L.length + ' au total · ' + n.ok + ' faite' + (n.ok > 1 ? 's' : '') + ' ou reçue' + (n.ok > 1 ? 's' : '') + (n.retard ? ' · ' + n.retard + ' en retard' : '') + '</small></h3>' +
+      '<ol class="part-cl part-frise">' + L.map(function (e, i) {
+        var v = et.get(e), cls = v === 'recu' || v === 'fait' ? 'faite' : v === 'retard' ? 'retard' : v === 'passee' ? 'passee' : i === iProch ? 'prochaine' : 'avenir';
+        return ligneContrat(e, p, false, cls, v);
+      }).join('') + '</ol></section>';
   }
 
   // ---------------------------------------------------------------- Mise en place
@@ -517,7 +658,7 @@
   }
   function formulaire(quoi, p) {
     if (!vue.form || vue.form.chemin !== quoi) return '';
-    var src = { mep: D.mep, conf: D.conf, eng: D.eng }[quoi];
+    var src = { mep: D.mep, conf: D.conf }[quoi];
     var x = vue.form.id ? (src.find(function (y) { return y.doc_id === vue.form.id; }) || {}).donnees || {} : {};
     var v = function (k) { return esc(x[k] == null ? '' : String(x[k])); };
     var h = '';
@@ -538,22 +679,14 @@
         champ('Salle', '<input name="salle" maxlength="120" value="' + v('salle') + '" placeholder="Salle ou scène">') +
         champ('État', '<select name="etat">' + options(ETATS_CONF, x.etat || 'a_confirmer') + '</select>') +
         champ('Note', '<input name="note" maxlength="600" value="' + v('note') + '" placeholder="Facultatif">', 'large');
-    } else {
-      h = champ('Dépense', '<input name="libelle" required maxlength="300" value="' + v('libelle') + '" placeholder="Ex. impression des supports du stand">', 'large') +
-        champ('Montant HT (€)', '<input name="montant_ht" type="number" required min="0" step="0.01" inputmode="decimal" value="' + v('montant_ht') + '">') +
-        champ('État', '<select name="etat">' + options(ETATS_ENG, x.etat || 'engage') + '</select>') +
-        champ('Date', '<input name="date" type="date" value="' + v('date') + '">') +
-        champ('Fournisseur', '<input name="fournisseur" maxlength="200" value="' + v('fournisseur') + '" placeholder="Facultatif">') +
-        champ('Note', '<input name="note" maxlength="600" value="' + v('note') + '" placeholder="Facultatif">', 'large');
     }
     return '<form class="part-form" data-part-form="' + quoi + '" data-pid="' + esc(p.id) + '" novalidate>' +
-      '<div class="part-form-tete">' + (vue.form.id ? 'Modifier' : { mep: 'Nouvel élément de mise en place', conf: 'Nouvelle conférence', eng: 'Nouvelle dépense engagée' }[quoi]) + '</div>' +
+      '<div class="part-form-tete">' + (vue.form.id ? 'Modifier' : { mep: 'Nouvel élément de mise en place', conf: 'Nouvelle conférence' }[quoi]) + '</div>' +
       '<div class="part-form-champs part-f-' + quoi + '">' + h + '</div>' +
       '<div class="part-form-pied"><span class="part-form-msg" role="status"></span><button type="button" class="btn sec petit" data-part-annuler>Annuler</button><button type="submit" class="btn lime petit">Enregistrer</button></div></form>';
   }
   function lireForm(f, quoi) {
     var d = {}; Array.prototype.forEach.call(f.elements, function (el) { if (el.name) d[el.name] = el.value.trim(); });
-    if (quoi === 'eng') d.montant_ht = d.montant_ht === '' ? null : Math.round(Number(String(d.montant_ht).replace(',', '.')) * 100) / 100;
     Object.keys(d).forEach(function (k) { if (d[k] === '') delete d[k]; });
     return d;
   }
@@ -565,7 +698,7 @@
     if (!r.data || !r.data.length) throw { code: '42501' };
     var vers = {}; r.data.forEach(function (x) { vers[x.doc_id] = x.version; });
     lignes.forEach(function (l) {
-      var liste = l.chemin === CH.mep ? D.mep : l.chemin === CH.conf ? D.conf : D.eng;
+      var liste = l.chemin === CH.mep ? D.mep : D.conf;
       var i = liste.findIndex(function (y) { return y.doc_id === l.doc_id; });
       var n = { doc_id: l.doc_id, chemin: l.chemin, donnees: l.donnees, version: vers[l.doc_id] || 1 };
       if (i >= 0) liste[i] = n; else liste.push(n);
@@ -574,7 +707,7 @@
   async function supprimer(quoi, id) {
     var r = await api.client.from('outils_docs').delete().eq('outil', OUTIL).eq('chemin', CH[quoi]).eq('doc_id', id);
     if (r.error) throw r.error;
-    var liste = { mep: D.mep, conf: D.conf, eng: D.eng }[quoi], i = liste.findIndex(function (y) { return y.doc_id === id; });
+    var liste = { mep: D.mep, conf: D.conf }[quoi], i = liste.findIndex(function (y) { return y.doc_id === id; });
     if (i >= 0) liste.splice(i, 1);
   }
   function fermerForm() { vue.form = null; if (vue.aRelire) { vue.aRelire = false; relireMaintenant(); } else rendre(); }
@@ -702,7 +835,7 @@
     var sp = ev.target.closest('[data-part-suppr]');
     if (sp) {
       var quoi = sp.getAttribute('data-part-suppr'), id = sp.getAttribute('data-id');
-      if (!window.confirm({ mep: 'Supprimer cet élément de mise en place ?', conf: 'Supprimer cette conférence ?', eng: 'Supprimer cette dépense ? Le budget disponible remontera d\'autant.' }[quoi])) return;
+      if (!window.confirm({ mep: 'Supprimer cet élément de mise en place ?', conf: 'Supprimer cette conférence ?' }[quoi])) return;
       sp.disabled = true;
       try { await supprimer(quoi, id); window.QG.toast('Supprimé'); if (vue.form && vue.form.id === id) vue.form = null; rendre(); }
       catch (e) { window.QG.toast(erreurTexte(e)); sp.disabled = false; }
@@ -773,15 +906,14 @@
     }
     var d = lireForm(f, quoi);
     if ((quoi === 'conf' ? !d.titre : !d.libelle)) { msg.textContent = quoi === 'conf' ? 'Indiquez le titre.' : 'Indiquez le libellé.'; return; }
-    if (quoi === 'eng' && (d.montant_ht == null || !(d.montant_ht >= 0))) { msg.textContent = 'Indiquez un montant HT.'; return; }
     if (quoi === 'conf' && d.debut && d.fin && d.fin <= d.debut) { msg.textContent = 'La fin doit suivre le début.'; return; }
-    var src = { mep: D.mep, conf: D.conf, eng: D.eng }[quoi], id = vue.form && vue.form.id;
+    var src = { mep: D.mep, conf: D.conf }[quoi], id = vue.form && vue.form.id;
     var avant = id ? ((src.find(function (y) { return y.doc_id === id; }) || {}).donnees || {}) : {};
     d.partenaire = pid; if (avant.ordre != null) d.ordre = avant.ordre;
     var btn = f.querySelector('[type="submit"]'); btn.disabled = true; msg.textContent = '';
     try {
-      await ecrire([{ chemin: CH[quoi], doc_id: id || nouvelId({ mep: 'm', conf: 'c', eng: 'd' }[quoi]), donnees: d }]);
-      window.QG.toast(id ? 'Modification enregistrée' : { mep: 'Élément ajouté', conf: 'Conférence ajoutée', eng: 'Dépense ajoutée : budget disponible mis à jour' }[quoi]);
+      await ecrire([{ chemin: CH[quoi], doc_id: id || nouvelId({ mep: 'm', conf: 'c' }[quoi]), donnees: d }]);
+      window.QG.toast(id ? 'Modification enregistrée' : { mep: 'Élément ajouté', conf: 'Conférence ajoutée' }[quoi]);
       fermerForm();
     } catch (e) { msg.textContent = erreurTexte(e); btn.disabled = false; }
   });
@@ -795,7 +927,7 @@
     }
     if (t.hasAttribute('data-part-etat')) {
       var quoi = t.getAttribute('data-part-etat'), id = t.getAttribute('data-id');
-      var src = { mep: D.mep, conf: D.conf, eng: D.eng }[quoi], x = src.find(function (y) { return y.doc_id === id; });
+      var src = { mep: D.mep, conf: D.conf }[quoi], x = src.find(function (y) { return y.doc_id === id; });
       if (!x) return;
       var d = Object.assign({}, x.donnees, { etat: t.value }), ancien = x.donnees.etat;
       t.disabled = true;
