@@ -463,8 +463,8 @@
     var iv = D.invites.filter(function (x) { return x.partenaire_id === p.id; });
     if (iv.length) {
       var places = iv.reduce(function (a, x) { return a + (Number(x.places) || 0); }, 0);
-      var outilInv = O && O.pour && O.pour('invitations').find(function (o) { return !o.natif; });
-      ajoute(outilInv ? '#/invitations/' + outilInv.id : '#/invitations', 'Invitations', iv.length + ' invité' + (iv.length > 1 ? 's' : '') + ', ' + places + ' place' + (places > 1 ? 's' : ''));
+      // Vue Invitations filtrée sur ce partenaire (utilisées / quota)
+      ajoute('#/invitations/liste/' + encodeURIComponent(p.slug), 'Invitations', iv.length + ' invité' + (iv.length > 1 ? 's' : '') + ', ' + places + ' place' + (places > 1 ? 's' : ''));
     }
     return L.length ? '<nav class="part-liens" aria-label="Relié à ce partenaire"><span class="part-liens-lib">Relié</span>' + L.join('') + '</nav>' : '';
   }

@@ -156,7 +156,7 @@
     };
     function blocAccompagnants(g) {
       return '<fieldset class="ca-bloc"><legend>Accompagnants nommés</legend>' +
-        '<p class="ca-aide">Chaque personne deviendra une accréditation (Invitations), avec sa zone d\'accès.</p>' +
+        '<p class="ca-aide">Dès que l\'artiste est confirmé, chaque personne nommée reçoit automatiquement une accréditation (Invitations, Accréditations), avec sa zone d\'accès.</p>' +
         '<div class="ca-acc-liste" id="lg-acc">' + accompagnantsListe(g).map(ligneAccompagnant).join('') + '</div>' +
         '<button type="button" class="ca-lien" data-lgf="acc-ajouter">Ajouter un accompagnant</button></fieldset>';
     }
