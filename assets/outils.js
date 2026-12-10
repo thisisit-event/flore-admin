@@ -18,7 +18,8 @@
     // L'ancien outil Artistes reste ouvert dans Technique (garde : rider global, ordre de passage, rider de chaque artiste, sans budget)
     'artistes@technique': { titre: 'Rider technique global', ordre: 1, garde: true },
     'scene@technique': { ordre: 2 },
-    'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.' },
+    'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
+      lien: { href: '#/compta/bp2027', texte: 'Ouvrir le BP 2027' } },
     'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
       lien: { href: '#/compta/notes-de-frais', texte: 'Ouvrir les notes de frais' } },
     'schar@archives': { titre: 'Schär partenariat (ancien document de travail)', archive: 'Ancien document de travail Schär, remplacé par la fiche Schär de l\'onglet Partenaires (contrat, échéances, activation, livrables, documents). Gardé en lecture pour mémoire.',
@@ -306,8 +307,15 @@
       var outils = pour(onglet.id);
       if (!outils.length) { fermer(); window.scrollTo(0, 0); return vide(onglet.titre); }
       var p = String(reste || '').split('/');
-      // Ancienne adresse d'un outil archivé (#/tableau/pilotage) : renvoi vers les Archives
-      if (onglet.id !== 'archives' && ARCHIVES.indexOf(p[0]) >= 0 && !regle({ id: p[0] }, onglet.id).garde) { fermer(); location.replace('#/archives/' + reste); return; }
+      // Outils remplacés (décision du 10/12 : plus d'Archives dans le menu) : renvoi direct vers l'écran qui les remplace.
+      // Leur contenu reste en base, rien n'est supprimé.
+      // Exception « garde » : l'ancien outil Artistes reste ouvert dans Technique (rider global).
+      if ((ARCHIVES.indexOf(p[0]) >= 0 && !regle({ id: p[0] }, onglet.id).garde) || (onglet.id === 'archives' && !p[0])) {
+        var rg = AUSSI[(p[0] || ARCHIVES[0]) + '@archives'];
+        // Ancienne fiche d'un artiste (#/artistes/artistes/<slug>) : vers sa nouvelle fiche
+        var suite = p[0] === 'artistes' && /^[a-z0-9-]+$/.test(p[1] || '') && p[1] !== 'seul' ? '/' + p[1] : '';
+        fermer(); location.replace(rg && rg.lien ? rg.lien.href + suite : '#/'); return;
+      }
       var o = outils.find(function (x) { return x.id === p[0]; });
       if (!o) { fermer(); location.replace('#/' + onglet.id + '/' + outils[0].id); return; }
       var seul = p[1] === 'seul';

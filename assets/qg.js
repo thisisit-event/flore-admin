@@ -25,15 +25,14 @@
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
     { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
-    // Outils remplacés, gardés en lecture (assets/outils.js, ARCHIVES) : listés directement dans le groupe, replié par défaut
-    { id: 'archives', titre: 'Archives', outils: true, groupe: 'archives', liste: true }
+    // Outils remplacés (assets/outils.js, ARCHIVES) : hors du menu, leurs anciennes adresses renvoient vers l'écran qui les remplace
+    { id: 'archives', titre: 'Archives', outils: true, horsMenu: 'tableau' }
   ];
   // Groupes de la barre latérale, repliables (état gardé sur l'appareil)
   var GROUPES = [
     { id: 'festival', titre: 'Festival' },
     { id: 'organisation', titre: 'Organisation' },
-    { id: 'gestion', titre: 'Gestion' },
-    { id: 'archives', titre: 'Archives', replie: true }
+    { id: 'gestion', titre: 'Gestion' }
   ];
   var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
