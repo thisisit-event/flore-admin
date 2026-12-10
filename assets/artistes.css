@@ -374,3 +374,35 @@ body.qg-charge-artistes { background: var(--bg); overscroll-behavior: none; }
   .ca-feuille-corps { padding: 14px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .ca *, .ca *::before { animation: none !important; } }
+
+/* ======================================================================= Documents PDF et rider technique global
+   assets/artistes-pdf.js (feuille de route, fiche technique, synthèse) et assets/artistes-rider.js (vue native). */
+.ar-docs-pdf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 12px; }
+.ar-docs-pdf > span { font-size: var(--t3); font-weight: 600; color: var(--doux); }
+.ar-docs-pdf .ar-case { min-height: 28px; font-size: var(--t3); gap: 6px; }
+.ar-tete-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rd-source { margin: -4px 0 12px; }
+.rd .ar-carte { margin-bottom: 12px; }
+.rd .rd-grille { margin-bottom: 12px; align-items: start; }
+.rd .rd-grille .ar-carte { margin-bottom: 0; }
+.rd-table { border: 1px solid var(--trait); border-radius: var(--r-p); }
+.rd-table table { font-size: var(--t3); }
+.rd-table th, .rd-table td { white-space: normal; vertical-align: top; position: static; }
+.rd-table tbody th { text-transform: none; letter-spacing: normal; font-size: inherit; font-weight: 600; color: var(--texte); background: var(--zone); }
+.rd-table tbody tr:last-child th, .rd-table tbody tr:last-child td { border-bottom: 0; }
+.rd-table.rd-cle tbody th { width: 34%; min-width: 120px; }
+.rd-table .rd-valider { background: #FCECD6; }
+.rd-table tr.rd-fort th, .rd-table tr.rd-fort td { background: var(--marine); color: #FFFFFF; font-weight: 600; }
+.rd-table tr.rd-gris th, .rd-table tr.rd-gris td { color: var(--doux); }
+.rd-table tr.rd-jour th { background: var(--marine-voile); color: var(--marine); font-weight: 700; letter-spacing: .04em; }
+.rd-table.rd-planning td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-table.rd-plateau table { min-width: 980px; }
+.rd-table.rd-plateau tbody th { min-width: 130px; }
+.rd-fiches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.rd-fiches > span { font-size: var(--t3); color: var(--doux); margin-right: 4px; }
+.rd-patchs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.rd-patchs h3 { margin: 0 0 6px; font: 600 var(--t2)/1.3 var(--police-titre); color: var(--texte); }
+@media (max-width: 760px) {
+  .rd .rd-grille { grid-template-columns: minmax(0, 1fr); }
+  .rd-table.rd-cle tbody th { width: auto; min-width: 96px; }
+}

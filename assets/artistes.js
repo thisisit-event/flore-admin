@@ -166,6 +166,7 @@
     return '<div class="titre-vue ar-titre"><h1>Line-up</h1><p>Édition 2027, triée par heure de passage</p><div class="ar-titre-act">' +
         (window.QG_ARTISTES_JOURJ && window.QG_ARTISTES_JOURJ.visible() ? '<a class="btn sec" href="#/artistes/jour-j">Jour J</a>' : '') +
         (mode ? '<a class="btn lime" href="#/artistes/logistique">Mode chargé des artistes</a>' : '') + '</div></div>' +
+      documentsLineup() +
       '<div class="ar-kpis">' +
         kpi('Artistes confirmés', conf.length + '<small> / ' + actifs.length + '</small>', actifs.length - conf.length ? (actifs.length - conf.length) + ' en option ou pressentis' : 'tout le line-up') +
         kpi('Contrats signés', signes + '<small> / ' + conf.length + '</small>', conf.length - signes ? (conf.length - signes) + ' à faire signer' : 'aucun en attente') +
@@ -176,6 +177,19 @@
       '<div class="ar-table ar-lineup"><table><thead><tr><th>Artiste</th><th>Passage</th><th>Balances</th><th>Arrivée</th><th>Contrat</th><th>Ce qui manque</th></tr></thead><tbody>' +
         parPassage().map(ligneLineup).join('') + '</tbody></table></div>') +
       '<p class="ar-note">Échéances proposées : bio et photo au 1er février, rider au 15 février, contrat signé au 1er mars, hébergement et transport au 15 mars, facture ou GUSO le jour J. Un point marqué « sans objet » sur la fiche ne compte plus.</p>';
+  }
+  // Documents PDF du line-up (assets/artistes-pdf.js) : synthèse globale (avec le budget pour artistes_contrats), rider global
+  var pdfBudget = false;
+  function documentsLineup() {
+    if (!window.FLORE_ART_PDF) return '';
+    return '<div class="ar-docs-pdf"><span>Documents</span><button type="button" class="btn sec petit" data-ar="pdf-synthese">Synthèse (PDF)</button>' +
+      (peut('artistes_contrats', 'lecture') ? '<label class="ar-case"><input type="checkbox" id="ar-pdf-budget"' + (pdfBudget ? ' checked' : '') + '> avec le budget</label>' : '') +
+      (window.QG_ARTISTES_RIDER && window.QG_ARTISTES_RIDER.visible() ? '<a class="btn sec petit" href="#/artistes/rider">Rider technique global</a>' : '') + '</div>';
+  }
+  function retardsParArtiste() {
+    var r = {};
+    D.artistes.forEach(function (a) { r[a.id] = points(a).filter(function (p) { return p.etat === 'retard'; }).map(function (p) { return p.lib; }); });
+    return r;
   }
   function ligneLineup(a) {
     var l = L(a), g = D.log[a.id] || {}, m = a.statut === 'annule' ? [] : manques(a);
@@ -201,7 +215,8 @@
           (a.annonce_publique ? ' <span class="tag type">Annoncé</span>' : ' <span class="tag">Pas encore annoncé</span>') + (a.scene ? ' · ' + esc(a.scene) : '') + '</p></div>' +
         '<dl class="ar-horaires"><div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
           '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' : 'à définir') + '</dd></div>' +
-          '<div><dt>Contrat</dt><dd>' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</dd></div></dl></header>' +
+          '<div><dt>Contrat</dt><dd>' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</dd></div></dl>' +
+        (window.FLORE_ART_PDF ? '<div class="ar-tete-act"><button type="button" class="btn sec petit" data-ar="pdf-feuille">Feuille de route (PDF)</button></div>' : '') + '</header>' +
       '<nav class="ar-nav" aria-label="Sections de la fiche">' + onglets.map(function (o) {
         return '<a href="' + esc(lien(a.slug, o[0])) + '"' + (vue.onglet === o[0] ? ' aria-current="page"' : '') + '>' + esc(o[1]) + '</a>';
       }).join('') + '</nav><div class="ar-corps">' + corps + '</div>';
@@ -291,7 +306,8 @@
   function ongletTechnique(a) {
     var lignes = riderLignes(a), g = D.log[a.id] || {}, tech = peut('technique', 'lecture');
     return carte('Rider', lignes.length ? champs(lignes.map(function (l) { return [l[0], esc(String(l[1] || '')), true]; })) : '<p class="ar-pale">Rider pas encore reçu.</p>',
-        tech ? '<a class="btn sec petit" href="#/technique/artistes/' + encodeURIComponent(a.slug) + '">Ouvrir dans Technique</a>' : '') +
+        (window.FLORE_ART_PDF && (peut('artistes', 'lecture') || tech) ? '<button type="button" class="btn sec petit" data-ar="pdf-fiche-tech">Fiche technique (PDF)</button>' : '') +
+        (window.QG_ARTISTES_RIDER && window.QG_ARTISTES_RIDER.visible() ? '<a class="btn sec petit" href="#/artistes/rider">Rider technique global</a>' : '')) +
       carte('Besoins plateau', g.besoins_tech ? '<p class="ar-texte">' + esc(g.besoins_tech) + '</p>' : '<p class="ar-pale">Pas encore renseignés (Planning et logistique).</p>') +
       listeDocs(a, ['rider'], 'Rider en PDF');
   }
@@ -535,9 +551,13 @@
     else if (a === 'envoyer-doc') envoyerDoc(t);
     else if (a === 'supprimer-doc') supprimerDoc(t.getAttribute('data-d'), t);
     else if (a === 'apercu') { var id = t.getAttribute('data-d'); vue.apercu = vue.apercu === id ? null : id; rendre(); }
+    else if (a === 'pdf-feuille' && x) window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.feuilleDeRoute(x.id); });
+    else if (a === 'pdf-fiche-tech' && x) window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.ficheTechnique(x.id); });
+    else if (a === 'pdf-synthese') window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.synthese({ retards: retardsParArtiste(), budget: pdfBudget }); });
   }
   function changement(ev) {
-    var t = ev.target; if (!vue.ouverte || !t.hasAttribute('data-ar-maj')) return;
+    var t = ev.target; if (vue.ouverte && t.id === 'ar-pdf-budget') { pdfBudget = t.checked; return; }
+    if (!vue.ouverte || !t.hasAttribute('data-ar-maj')) return;
     var champ = t.getAttribute('data-ar-maj'), o = {}; o[champ] = t.value;
     t.disabled = true;
     majArtiste(o).then(function (ok) { if (ok) toast('Enregistré'); });

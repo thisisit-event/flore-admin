@@ -377,6 +377,7 @@
         '<button type="button" class="ca-lien" data-ca="details" aria-expanded="' + ouvert + '">' + (ouvert ? 'Masquer le détail' : 'Tout le détail') + '</button>' +
         (g.contact_tel ? '<a class="ca-lien ca-appel" href="tel:' + esc(String(g.contact_tel).replace(/[^0-9+]/g, '')) + '">' + ICONES.tel + '<span>Appeler ' + esc(g.contact_nom || 'le contact') + '</span></a>' : '') +
         (S.ecriture ? '<button type="button" class="ca-lien" data-ca="modifier">Modifier</button>' : '') +
+        (window.FLORE_ART_PDF ? '<button type="button" class="ca-lien" data-ca="feuille-pdf">Feuille de route (PDF)</button>' : '') +
       '</div>' +
       (ouvert ? '<dl class="ca-details">' + (lignes.length ? lignes.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') : '<div><dd>Rien de renseigné pour l\'instant.</dd></div>') + '</dl>' : '') +
       '</article>';
@@ -508,6 +509,7 @@
     else if (a === 'effacer') { S.q = ''; var q = document.getElementById('ca-q'); q.value = ''; q.focus(); majEffacer(); liste(); }
     else if (a === 'relire') { S.erreur = false; liste(); actualiser(); }
     else if (a === 'plein') pleinEcran();
+    else if (a === 'feuille-pdf') window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.feuilleDeRoute(id); });
   }
   function majEffacer() { var b = document.querySelector('[data-ca="effacer"]'); if (b) b.hidden = !S || !S.q; }
   function saisie(ev) { if (!S || ev.target.id !== 'ca-q') return; S.q = ev.target.value; majEffacer(); liste(); document.getElementById('ca-liste').scrollTop = 0; }
