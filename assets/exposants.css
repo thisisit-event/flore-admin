@@ -333,3 +333,19 @@ p.ech-form { margin: 0; }
 .ingr-qg { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ingr-qg .vg { width: 34px; height: 34px; border-radius: 3px; border: 1px solid var(--trait); background: var(--zone) center / cover no-repeat; cursor: zoom-in; padding: 0; flex: none; }
 .ingr-qg .vg.vide { display: inline-flex; align-items: center; justify-content: center; border-style: dashed; color: var(--doux); cursor: default; font-weight: 600; }
+
+/* Parcours en 5 temps (calculé) et prochaine action FLORE */
+.prochaine-flore { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0 4px; font-size: var(--t3); }
+.prochaine-flore .lien { font-weight: 600; }
+.parcours { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.parcours li { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border: 1px solid var(--trait-fort); border-radius: 5px; color: var(--doux, #6B7280); font-size: 12px; background: var(--carte); }
+.parcours li b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: var(--fond, #F3F4F6); font: 600 11px/1 var(--police-chiffres); }
+.parcours li.fait { color: var(--marine); }
+.parcours li.fait b { background: var(--marine); color: #FFFFFF; }
+.parcours li.ici { color: var(--marine); border-color: var(--marine); font-weight: 600; }
+.parcours li.ici b { background: var(--lime); color: var(--nuit); }
+@media (max-width: 900px) { .parcours li:not(.ici) span { display: none; } }
+.tag.prochaine { border-color: var(--marine); color: var(--marine); background: var(--carte); font-weight: 500; }
+.prod-verif { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--trait-fort); border-radius: 5px; font-size: var(--t3); }
+.prod-verif.ok { border-style: solid; border-color: var(--marine); color: var(--marine); }
+.site-bloque { flex-basis: 100%; font-size: 12px; }

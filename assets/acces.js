@@ -58,6 +58,7 @@ window.QG_ACCES = (function () {
   function vueListe() {
     var rappel = '<div class="qg-rappel" role="note">Ajouter une personne n\'envoie rien. Elle se connecte elle-même avec son e-mail.</div>';
     var actifs = D.membres.filter(function (m) { return m.actif; }).length;
+    var anciens = D.membres.filter(function (m) { return !m.actif; });
     $('#vue').innerHTML = '<div class="titre-vue"><h1>Accès</h1><p>' + actifs + ' membre' + (actifs > 1 ? 's' : '') + ' actif' + (actifs > 1 ? 's' : '') + '</p></div>' + rappel +
       '<section class="bloc" style="margin:12px 0"><h3>Ajouter une personne</h3>' +
         '<form id="a-ajout" class="form qg-ajout" novalidate>' +
@@ -66,17 +67,21 @@ window.QG_ACCES = (function () {
           '<div class="champ"><label for="a-fonction">Fonction</label><input id="a-fonction" maxlength="200" placeholder="ex. Directeur technique"></div>' +
           '<div class="champ qg-ajout-bouton"><button type="submit" class="btn lime">Ajouter</button></div>' +
         '</form></section>' +
-      '<div class="section"><h2>Membres</h2><span class="n">' + D.membres.length + '</span></div>' +
-      (D.membres.length
-        ? '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Fonction</th><th>Actif</th><th>Accès</th></tr></thead><tbody>' +
-          D.membres.map(function (m) {
+      '<div class="section"><h2>Membres</h2><span class="n">' + actifs + '</span></div>' +
+      (actifs ? tableMembres(D.membres.filter(function (m) { return m.actif; }))
+        : '<div class="vide">Personne pour le moment. Ajoutez la première personne ci-dessus.</div>') +
+      (anciens.length ? '<details class="qg-anciens"><summary>Anciens membres <span class="n">' + anciens.length + '</span><small>accès coupés, historique conservé</small></summary>' + tableMembres(anciens) + '</details>' : '') +
+      blocAdmins();
+  }
+  // Une personne qui quitte l'équipe est désactivée, jamais effacée : ses accès sont coupés, son nom reste dans l'historique
+  function tableMembres(L) {
+    return '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Fonction</th><th>Actif</th><th>Accès</th></tr></thead><tbody>' +
+          L.map(function (m) {
             var r = resume(m.email);
             return '<tr class="cl' + (m.actif ? '' : ' qg-inactif') + '" data-membre="' + esc(m.email) + '"><td><b>' + esc(m.nom || '') + '</b></td><td>' + esc(m.email) + '</td><td>' + esc(m.fonction || '') + '</td>' +
               '<td>' + (m.actif ? '<span class="tag vert">Actif</span>' : '<span class="tag">Désactivé</span>') + '</td>' +
               '<td class="qg-resume">' + (m.actif ? (r ? esc(r) : '<span class="histo">Aucun accès</span>') : '<span class="histo">Aucun accès (désactivé)</span>') + '</td></tr>';
-          }).join('') + '</tbody></table></div>'
-        : '<div class="vide">Personne pour le moment. Ajoutez la première personne ci-dessus.</div>') +
-      blocAdmins();
+          }).join('') + '</tbody></table></div>';
   }
 
   // Admins complets : voient et modifient tout, y compris cet onglet et les réglages

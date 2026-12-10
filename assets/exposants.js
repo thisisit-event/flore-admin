@@ -30,7 +30,13 @@ window.QG_EXPOSANTS = (function () {
   var ETAPES = { prospect: 'Prospect', appele: 'En contact', devis_envoye: 'Devis envoyé', signe: 'Signé', paye: 'Payé', fiche_recue: 'Fiche reçue', conforme: 'Conforme', refuse: 'Refusé', desiste: 'Désisté' };
   var TYPES = { exposant: 'Exposant', partenaire: 'Partenaire', association: 'Association', intervenant: 'Intervenant', presse: 'Presse', prestataire: 'Prestataire', autre: 'Autre' };
   // Glossaire (audit 4.9) : emplacement payé, devis envoyé, à facturer
-  var EMPLACEMENT = { a_faire: 'À facturer', envoyee: 'Devis envoyé', payee: 'Payé' };
+  var EMPLACEMENT = { a_faire: 'À facturer', envoyee: 'Facture envoyée', payee: 'Payé' };
+  // Parcours exposant en 5 temps : calculé, jamais choisi à la main (seuls Prospect, Refusé et Désisté se choisissent)
+  var TEMPS = { 1: 'Inscrit', 2: 'Place réservée', 3: 'Validé, en ligne', 4: 'Prêt pour le jour J', 5: 'Jour J' };
+  var FILTRE_TEMPS = { t1: '1 · Inscrit', t2: '2 · Place réservée', t3: '3 · Validé, en ligne', t4: '4 · Prêt pour le jour J', t5: '5 · Jour J', prospect: 'Prospect', refuse: 'Refusé', desiste: 'Désisté' };
+  var STATUT_EXPO = { en_cours: 'Dans le parcours', prospect: 'Prospect', refuse: 'Refusé', desiste: 'Désisté' };
+  var DEBUT_FACTURES = '2027-01-01', JOUR_J = '2027-04-17';
+  var PAGES_VALIDATION = ['produits', 'documents', 'communication', 'engagements'];
   var FACT_OPTIONS = { a_faire: 'À facturer', envoyee: 'Facture envoyée', payee: 'Payée' };
   var COULEURS = { vert: 'Vert', orange: 'Orange', rouge: 'Rouge' };
   var ETATS_DOC = { recu: 'Reçu', valide: 'Validé', a_refaire: 'À refaire' };
@@ -173,6 +179,21 @@ window.QG_EXPOSANTS = (function () {
 
   // Ce qui manque, en un seul compte : côté exposant (le dossier, comme dans son espace, et les documents obligatoires à signer
   // sous « Mes engagements ») et côté FLORE (emplacement, accès, N° d'emplacement, code promo, fiche publique, messages)
+  function auj() { return new Date().toISOString().slice(0, 10); }
+  function libTemps(e) { return e.temps ? e.temps + ' · ' + TEMPS[e.temps] : ETAPES[e.x.etape]; }
+  // Une seule prochaine action FLORE par exposant, dans l'ordre où le comité doit les faire
+  function prochaineAction(x, nMes, nDocs, nProds, pubModifiee, bloquants) {
+    if (nMes) return { t: 'Répondre à ' + pluriel(nMes, 'message'), ancre: 'echanges' };
+    if (!x.acces_ouvert) return { t: 'Ouvrir l\'accès à l\'espace exposant', ancre: 'bloc-suivi', k: 'acces' };
+    if (x.facture_ticket !== 'payee' && auj() >= DEBUT_FACTURES) return x.facture_ticket === 'envoyee' ? { t: 'Pointer le paiement de l\'emplacement', ancre: 'bloc-suivi' } : { t: 'Envoyer la facture de l\'emplacement', ancre: 'bloc-suivi' };
+    if (nDocs) return { t: 'Vérifier ' + pluriel(nDocs, 'document'), ancre: 'bloc-documents' };
+    if (nProds && !x.produits_verifies_le) return { t: 'Vérifier les produits', ancre: 'bloc-produits' };
+    if (pubModifiee) return { t: 'Mettre à jour la fiche publique', ancre: 'bloc-communication' };
+    if (!x.fiche_site_active && !bloquants.length) return { t: 'Valider et mettre en ligne', ancre: 'bloc-communication' };
+    if (x.facture_ticket === 'payee' && !x.numero_emplacement) return { t: 'Attribuer l\'emplacement', ancre: 'bloc-stand' };
+    if (!x.code_promo) return { t: 'Créer le code promo', ancre: 'bloc-communication' };
+    return null;
+  }
   function element(x, g) {
     var esp = ESPACES[x.espace] && x.espace !== 'nd' ? x.espace : 'nd';
     var inactif = x.etape === 'refuse' || x.etape === 'desiste';
@@ -193,14 +214,29 @@ window.QG_EXPOSANTS = (function () {
     var manqFlore = [];
     if (demOuvertes.length) manqFlore.push({ k: 'messages', t: pluriel(demOuvertes.length, 'message') + ' à traiter' });
     if (engage) {
-      if (x.facture_ticket !== 'payee') manqFlore.push({ k: 'paiement', t: x.facture_ticket === 'envoyee' ? 'Emplacement : devis envoyé, pas encore payé' : 'Emplacement à facturer' });
+      if (x.facture_ticket !== 'payee') manqFlore.push({ k: 'paiement', t: x.facture_ticket === 'envoyee' ? 'Emplacement : facture envoyée, pas encore payée' : 'Emplacement à facturer' + (auj() < DEBUT_FACTURES ? ' (à partir du 1er janvier)' : '') });
       if (!x.acces_ouvert) manqFlore.push({ k: 'acces', t: 'Accès fermé : l\'exposant ne peut pas remplir son dossier' });
       if (x.facture_ticket === 'payee' && !x.numero_emplacement) manqFlore.push({ k: 'numero', t: 'N° d\'emplacement à attribuer' });
       if (!x.code_promo) manqFlore.push({ k: 'promo', t: 'Code promo à créer' });
       if (pubModifiee) manqFlore.push({ k: 'site', t: 'Fiche publique à mettre à jour' });
       if (aVerifier.length) manqFlore.push({ k: 'docs', t: pluriel(aVerifier.length, 'document reçu', 'documents reçus') + ' à vérifier' });
+      if (g.produits.length && !x.produits_verifies_le) manqFlore.push({ k: 'produits', t: 'Produits à vérifier' });
     }
     var refaire = g.documents.some(function (d) { return d.etat === 'a_refaire'; });
+    // Ce qui empêche de valider le dossier et de mettre la fiche en ligne
+    var bloquants = [];
+    if (engage) {
+      if (x.facture_ticket !== 'payee') bloquants.push('l\'emplacement n\'est pas payé');
+      if (aVerifier.length) bloquants.push(pluriel(aVerifier.length, 'document') + ' à vérifier');
+      if (refaire) bloquants.push('un document est à refaire');
+      if (!g.produits.length) bloquants.push('aucun produit déclaré');
+      else if (!x.produits_verifies_le) bloquants.push('les produits ne sont pas vérifiés');
+      var manqVal = manqExp.filter(function (m) { return PAGES_VALIDATION.indexOf(m.page) >= 0; });
+      if (manqVal.length) bloquants.push(pluriel(manqVal.length, 'information manquante', 'informations manquantes') + ' côté exposant');
+    }
+    var temps = !engage ? null : x.fiche_site_active ? (!manqExp.length && x.numero_emplacement ? 4 : 3) : x.facture_ticket === 'payee' ? 2 : 1;
+    if (temps >= 3 && auj() >= JOUR_J) temps = 5;
+    var prochaine = !engage ? null : prochaineAction(x, demOuvertes.length, aVerifier.length, g.produits.length, pubModifiee, bloquants);
     var dts = [x.cree_le, x.maj_le, x.derniere_connexion].concat(g.relances.map(function (r) { return r.le; }), g.demandes.map(function (d) { return d.cree_le; }), g.echanges.map(function (c) { return c.le; })).filter(Boolean).sort();
     var derniere = dts[dts.length - 1] || null;
     var age = jours(derniere);
@@ -212,10 +248,11 @@ window.QG_EXPOSANTS = (function () {
     else if (refaire) { point = 'rouge'; raison = 'Document à refaire'; }
     else if (age !== null && age > SANS_NOUVELLES) { point = 'rouge'; raison = 'Sans nouvelles depuis ' + age + ' jours'; }
     else if (verrouille() && manqExp.length) { point = 'rouge'; raison = 'Fiche figée et incomplète'; }
-    else { point = 'orange'; raison = !x.acces_ouvert ? ETAPES[x.etape] : manqExp.length ? pluriel(manqExp.length, 'information manquante', 'informations manquantes') : x.facture_ticket !== 'payee' ? 'Emplacement à payer' : 'En cours'; }
+    else { point = 'orange'; raison = !x.acces_ouvert ? 'Accès fermé' : manqExp.length ? pluriel(manqExp.length, 'information manquante', 'informations manquantes') : x.facture_ticket !== 'payee' ? 'Emplacement à payer' : 'En cours'; }
     var nom = x.nom_affiche || x.raison_sociale || x.slug;
     return {
-      x: x, id: x.id, nom: nom, esp: esp, point: point, raison: raison, age: age, derniere: derniere,
+      x: x, id: x.id, nom: nom, esp: esp, point: point, raison: raison, age: age, derniere: derniere, temps: temps, prochaine: prochaine, bloquants: bloquants,
+      codeTemps: inactif || prospect ? x.etape : temps ? 't' + temps : '',
       dossier: dossier, bilan: bilan, suivi: suivi, engage: engage, pubModifiee: pubModifiee, manqExp: manqExp, manqFlore: manqFlore, aSigner: aSigner,
       rel: g.relances, relOuvertes: g.relances.filter(function (r) { return r.message && !r.traitee_le; }),
       derniereRelance: g.relances.length ? g.relances[g.relances.length - 1].le : null,
@@ -404,7 +441,7 @@ window.QG_EXPOSANTS = (function () {
     if (!champ.value.trim()) { z.hidden = true; z.innerHTML = ''; return; }
     z.hidden = false;
     z.innerHTML = L.length ? L.slice(0, 8).map(function (e, i) {
-      return '<button type="button" class="expo-res' + (i === 0 ? ' premier' : '') + '" data-fiche="' + e.id + '"><i class="pt p-' + e.point + '"></i><span><b>' + esc(e.nom) + '</b><small>' + esc([e.esp !== 'nd' ? ESPACES[e.esp] : '', ETAPES[e.x.etape]].filter(Boolean).join(' · ')) + '</small></span></button>';
+      return '<button type="button" class="expo-res' + (i === 0 ? ' premier' : '') + '" data-fiche="' + e.id + '"><i class="pt p-' + e.point + '"></i><span><b>' + esc(e.nom) + '</b><small>' + esc([e.esp !== 'nd' ? ESPACES[e.esp] : '', libTemps(e)].filter(Boolean).join(' · ')) + '</small></span></button>';
     }).join('') + (L.length > 8 ? '<a class="expo-res-tous" href="' + lien('suivi') + '" data-chercher-tout>' + esc('Voir les ' + L.length + ' résultats') + '</a>' : '')
       : '<p class="expo-res-vide">Aucun exposant ne correspond.</p>';
   }
@@ -429,9 +466,9 @@ window.QG_EXPOSANTS = (function () {
       if (f === 'sans-promo' && !sansCodePromo(e)) return false;
       if (f === 'prospects' && !e.prospect) return false;
       if (f === 'a-signer' && !(e.suivi && SIG && SIG.aSigner(e.id).length)) return false;
-      if (!etat.inactifs && e.inactif && etat.etape !== e.x.etape) return false;
+      if (!etat.inactifs && e.inactif && etat.etape !== e.codeTemps) return false;
       if (etat.espace && e.esp !== etat.espace) return false;
-      if (etat.etape && e.x.etape !== etat.etape) return false;
+      if (etat.etape && e.codeTemps !== etat.etape) return false;
       if (etat.type && e.x.type_contact !== etat.type) return false;
       if (etat.acces && String(!!e.x.acces_ouvert) !== etat.acces) return false;
       if (etat.membre && (e.x.membre_comite || '') !== etat.membre) return false;
@@ -473,7 +510,8 @@ window.QG_EXPOSANTS = (function () {
   }
   function signaux(e) {
     var x = e.x, tags = [];
-    if (e.demOuvertes) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'message') + ' à traiter</span>');
+    if (e.prochaine) tags.push('<span class="tag prochaine" title="Prochaine action FLORE">' + esc(e.prochaine.t) + '</span>');
+    if (e.demOuvertes && !(e.prochaine && e.prochaine.ancre === 'echanges')) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'message') + ' à traiter</span>');
     if (e.relOuvertes.length) tags.push('<span class="tag manque" title="Demandes de complément pas encore traitées par l\'exposant">' + pluriel(e.relOuvertes.length, 'demande ouverte', 'demandes ouvertes') + '</span>');
     if (etat.filtre === 'a-signer' && SIG) { var n = SIG.aSigner(e.id).length; if (n) tags.push('<span class="tag manque">' + pluriel(n, 'document') + ' à signer</span>'); }
     if (etat.filtre === 'a-relancer') ORDRE_GROUPES.forEach(function (k) { if (dansGroupe(e, k)) tags.push('<span class="tag">' + esc(k === 'sans_nouvelles' ? e.age + ' j sans nouvelles' : k === 'pieces_manquantes' ? 'Dossier incomplet' : 'Devis envoyé') + '</span>'); });
@@ -485,7 +523,7 @@ window.QG_EXPOSANTS = (function () {
   function ligneHtml(e) {
     var x = e.x;
     var espace = e.esp !== 'nd' ? ESPACES[e.esp] : (e.exposant ? 'Espace à définir' : TYPES[x.type_contact]);
-    var sous = [espace, ETAPES[x.etape]].filter(Boolean).join(' · ');
+    var sous = [espace, libTemps(e)].filter(Boolean).join(' · ');
     return '<tr class="cl esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom + ', ' + e.raison) + '">' +
       '<td class="qg-pt"><i class="pt p-' + e.point + '" title="' + esc(e.raison) + '"></i></td>' +
       '<td class="qg-nom"><b>' + esc(e.nom) + '</b><small>' + esc(sous) + '</small></td>' +
@@ -566,7 +604,7 @@ window.QG_EXPOSANTS = (function () {
       '</div>' +
       '<details class="plus-filtres"' + (etat.plusOuvert || nbPlus ? ' open' : '') + '><summary class="lien">Plus de filtres' + (nbPlus ? ' (' + nbPlus + ')' : '') + '</summary><div class="filtres">' +
         '<select data-filtre="espace" aria-label="Espace">' + options(ESPACES, etat.espace, 'Tous les espaces') + '</select>' +
-        '<select data-filtre="etape" aria-label="Étape">' + options(ETAPES, etat.etape, 'Toutes les étapes') + '</select>' +
+        '<select data-filtre="etape" aria-label="Temps du parcours">' + options(FILTRE_TEMPS, etat.etape, 'Tous les temps') + '</select>' +
         '<select data-filtre="type" aria-label="Type">' + options(TYPES, etat.type, 'Tous les types') + '</select>' +
         '<select data-filtre="acces" aria-label="Accès">' + options({ 'true': 'Accès ouvert', 'false': 'Accès fermé' }, etat.acces, 'Accès ouvert ou fermé') + '</select>' +
         '<select data-filtre="place" aria-label="Place">' + options(PLACES, etat.place, 'Toutes les places') + '</select>' +
@@ -587,6 +625,12 @@ window.QG_EXPOSANTS = (function () {
   }
 
   // ================================================================== Fiche exposant
+  // Frise des 5 temps : passés en marine, temps actuel en lime
+  function parcoursHtml(t) {
+    return '<ol class="parcours" aria-label="Parcours : temps ' + t + ' sur 5, ' + esc(TEMPS[t]) + '">' + [1, 2, 3, 4, 5].map(function (k) {
+      return '<li class="' + (k < t ? 'fait' : k === t ? 'ici' : '') + '"' + (k === t ? ' aria-current="step"' : '') + '><b>' + k + '</b><span>' + esc(TEMPS[k]) + '</span></li>';
+    }).join('') + '</ol>';
+  }
   var MODES = function (id, mode) {
     return '<div class="bascule" role="tablist">' +
       '<a role="tab" href="' + lien('structure/' + id) + '"' + (mode !== 'exposant' ? ' aria-current="page"' : '') + '>Dossier</a>' +
@@ -601,8 +645,11 @@ window.QG_EXPOSANTS = (function () {
           (peutEcrire() && mode !== 'exposant' ? '<button type="button" class="btn lime" id="btn-ecrire" data-action="ecrire">Écrire</button>' : '') +
           (estAdmin() ? '<button type="button" class="btn rouge petit st-suppr" data-action="supprimer-demande" title="Supprimer cette structure">' + CORBEILLE + '<span>Supprimer</span></button>' : '') +
         '</div></div>' +
-      '<div class="etat"><i class="p-' + e.point + '"></i>' + esc(e.raison) + ' · ' + esc(ETAPES[x.etape]) + ' · ' + esc(ESPACES[e.esp]) +
+      '<div class="etat"><i class="p-' + e.point + '"></i>' + esc(e.raison) + (e.temps ? '' : ' · ' + esc(libTemps(e))) + ' · ' + esc(ESPACES[e.esp]) +
         (e.exposant ? '' : ' · ' + esc(TYPES[x.type_contact])) + ' · ' + (x.acces_ouvert ? '<span class="tag lime">Accès ouvert</span>' : '<span class="tag">Accès fermé</span>') + '</div>' +
+      (e.engage ? '<div class="prochaine-flore">' + parcoursHtml(e.temps) + (e.prochaine
+        ? '<span>À faire par FLORE : <a class="lien" href="#' + e.prochaine.ancre + '" data-ancre="' + e.prochaine.ancre + '">' + esc(e.prochaine.t) + '</a></span>'
+        : '<span class="doux">Rien à faire côté FLORE pour l\'instant</span>') + '</div>' : '') +
       '<div class="coord">' +
         (e.tel ? '<button type="button" class="cbtn" data-copier="' + esc(e.tel) + '" title="Copier le téléphone"><small>Tél.</small>' + esc(e.tel) + '</button>' : '<span class="cbtn manque"><small>Tél.</small>à récupérer</span>') +
         (e.mail ? '<button type="button" class="cbtn" data-copier="' + esc(e.mail) + '" title="Copier l\'e-mail"><small>E-mail</small>' + esc(e.mail) + '</button>' : '<span class="cbtn manque"><small>E-mail</small>à récupérer</span>') +
@@ -678,6 +725,7 @@ window.QG_EXPOSANTS = (function () {
       if (m.k === 'promo') return '<a class="lien" href="#bloc-communication" data-ancre="bloc-communication">Saisir le code</a>';
       if (m.k === 'numero') return '<a class="lien" href="#bloc-stand" data-ancre="bloc-stand">Choisir</a>';
       if (m.k === 'docs') return '<a class="lien" href="#bloc-documents" data-ancre="bloc-documents">Voir</a>';
+      if (m.k === 'produits') return '<a class="lien" href="#bloc-produits" data-ancre="bloc-produits">Voir</a>';
       if (m.k === 'paiement') return '<a class="lien" href="#bloc-suivi" data-ancre="bloc-suivi">Mettre à jour</a>';
       return '';
     };
@@ -769,7 +817,10 @@ window.QG_EXPOSANTS = (function () {
               : '<span class="vg vide" title="Pas de photo d\'étiquette">?</span>') +
               '<span>' + esc(g.nom) + (g.marque ? ' <small class="doux">' + esc(g.marque) + '</small>' : '') + '</span></span>';
           }).join('') + '<small class="doux">' + p.ingredients.filter(function (g) { return g.etiquette; }).length + ' étiquette(s) sur ' + p.ingredients.length + '</small></span>' : '') + '</div>';
-      }).join('') + '</div>' : '<p class="histo">Aucun produit déclaré.</p>') + reponses('produits') + '</section>';
+      }).join('') + '</div>' : '<p class="histo">Aucun produit déclaré.</p>') + reponses('produits') +
+      (e.prods.length ? '<div class="prod-verif' + (x.produits_verifies_le ? ' ok' : '') + '">' + (x.produits_verifies_le
+        ? '<span>Produits vérifiés le ' + esc(dateC(x.produits_verifies_le)) + (x.produits_verifies_par ? ' par ' + esc(equipe()[x.produits_verifies_par] || x.produits_verifies_par) : '') + '. Une modification de l\'exposant retire ce repère.</span>' + (lecture ? '' : '<button type="button" class="lien" data-action="produits-verifies" data-v="0">Annuler</button>')
+        : '<span>Relisez chaque produit, ses ingrédients et ses étiquettes avec la charte.</span>' + (lecture ? '' : '<button type="button" class="btn sec petit" data-action="produits-verifies" data-v="1">Produits vérifiés</button>')) + '</div>' : '') + '</section>';
 
     var code = x.code_promo || '';
     var suivantes = E.filter(function (o) { return o.id !== e.id && sansCodePromo(o); }).sort(function (a, c) { return a.nom.localeCompare(c.nom, 'fr'); });
@@ -828,8 +879,11 @@ window.QG_EXPOSANTS = (function () {
   }
   function blocSite(e, lecture) {
     var x = e.x;
-    var inter = '<label class="dos-inter' + (lecture ? ' inactif' : '') + '" title="' + esc(x.fiche_site_active ? 'Instantané du ' + dateH(x.fiche_publique_le) : 'La fiche n\'est pas sur le site FLORE') + '">' +
-      '<input type="checkbox" data-fiche-site="' + e.id + '"' + (x.fiche_site_active ? ' checked' : '') + (lecture ? ' disabled' : '') + '><span class="dos-rail" aria-hidden="true"></span><span>Fiche sur le site FLORE</span></label>';
+    // Valider et mettre en ligne : seulement quand plus rien ne bloque (retirer la fiche reste toujours possible)
+    var bloque = !x.fiche_site_active && e.bloquants.length;
+    var inter = '<label class="dos-inter' + (lecture || bloque ? ' inactif' : '') + '" title="' + esc(x.fiche_site_active ? 'Instantané du ' + dateH(x.fiche_publique_le) : 'La fiche n\'est pas sur le site FLORE') + '">' +
+      '<input type="checkbox" data-fiche-site="' + e.id + '"' + (x.fiche_site_active ? ' checked' : '') + (lecture || bloque ? ' disabled' : '') + '><span class="dos-rail" aria-hidden="true"></span><span>' + (x.fiche_site_active ? 'Validé, fiche sur le site FLORE' : 'Valider et mettre en ligne') + '</span></label>' +
+      (bloque ? '<span class="doux site-bloque">Pas encore possible : ' + esc(e.bloquants.join(', ')) + '.</span>' : '');
     var etatPub = !x.fiche_site_active ? '' : e.pubModifiee ? '<span class="tag manque">Modifiée depuis la publication</span>' : '<span class="doux">' + (x.fiche_publique_le ? 'publiée le ' + esc(dateC(x.fiche_publique_le)) : 'publiée') + '</span>';
     return '<div class="actions">' + inter + etatPub + (!lecture && x.fiche_site_active && e.pubModifiee ? '<button type="button" class="btn sec petit" data-action="fiche-maj">Mettre à jour la fiche publique</button>' : '') + '</div>';
   }
@@ -837,7 +891,7 @@ window.QG_EXPOSANTS = (function () {
     var x = e.x, dis = lecture ? ' disabled' : '', ro = lecture ? ' readonly' : '';
     var sel = function (col, lab, obj, v, vide) { return '<div class="champ"><label for="f-' + col + '">' + esc(lab) + '</label><select id="f-' + col + '" data-f="' + col + '"' + dis + '>' + options(obj, v, vide) + '</select></div>'; };
     return '<section class="bloc bloc-interne" id="bloc-suivi"><h3>Suivi interne <small>jamais visible par l\'exposant</small></h3><div class="form">' +
-      sel('etape', 'Étape', ETAPES, x.etape) + sel('type_contact', 'Type', TYPES, x.type_contact) +
+      (e.exposant ? sel('etape', 'Statut (le temps du parcours se calcule seul)', STATUT_EXPO, STATUT_EXPO[x.etape] && x.etape !== 'en_cours' ? x.etape : 'en_cours') : sel('etape', 'Étape', ETAPES, x.etape)) + sel('type_contact', 'Type', TYPES, x.type_contact) +
       sel('facture_ticket', 'Paiement de l\'emplacement (payé = place confirmée)', EMPLACEMENT, x.facture_ticket) + sel('facture_options', 'Facture des options', FACT_OPTIONS, x.facture_options) +
       sel('membre_comite', 'Membre du comité', equipe(x.membre_comite), x.membre_comite || '', 'Personne') +
       '<div class="champ"><label for="f-couleur">Couleur de conformité</label><select id="f-couleur" data-f="couleur"' + dis + '>' + options(COULEURS, x.couleur_forcee ? x.couleur_conformite : '', 'Automatique' + (x.couleur_conformite && !x.couleur_forcee ? ' (' + COULEURS[x.couleur_conformite] + ')' : '')) + '</select></div>' +
@@ -1028,7 +1082,7 @@ window.QG_EXPOSANTS = (function () {
     if (k === 'badges') { var b = []; engages.forEach(function (e) { (e.x.equipe || []).forEach(function (p) { b.push({ exposant: e.nom, prenom: p.prenom || '', nom: p.nom || '' }); }); }); return csv('flore-badges', b); }
     if (k === 'parking') { var pk = []; engages.forEach(function (e) { (e.x.vehicules || []).forEach(function (v) { pk.push({ exposant: e.nom, vehicule: v.type, plaque: v.plaque, creneau: ARRIVEES[e.x.arrivee] || '', heure_prevue: e.x.heure_arrivee_precise || '', tel_jour_j: e.x.tel_jour_j || '' }); }); }); return csv('flore-parking', pk); }
     if (k === 'codes-promo') return csv('flore-codes-promo', E.filter(function (e) { return e.x.code_promo; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }).map(function (e) { return { exposant: e.nom, code: e.x.code_promo }; }));
-    if (k === 'complet') return csv('flore-structures', E.map(function (e) { var x = Object.assign({}, e.x); x.emails_acces = (x.emails_acces || []).join(', '); x.etat = e.raison; x.derniere_relance = e.derniereRelance || ''; return x; }));
+    if (k === 'complet') return csv('flore-structures', E.map(function (e) { var x = Object.assign({}, e.x); x.emails_acces = (x.emails_acces || []).join(', '); x.etat = e.raison; x.temps = e.temps ? libTemps(e) : ''; x.prochaine_action = e.prochaine ? e.prochaine.t : ''; x.derniere_relance = e.derniereRelance || ''; return x; }));
   }
 
   // ================================================================== Réglages (dont les textes et les documents à signer)
@@ -1185,6 +1239,7 @@ window.QG_EXPOSANTS = (function () {
       if (c === 'emails_acces') patch.emails_acces = Array.prototype.slice.call(document.querySelectorAll('[data-f="emails_acces"]')).map(function (z) { return z.value.trim().toLowerCase(); }).filter(Boolean);
       else if (c === 'couleur') { patch.couleur_forcee = !!v; patch.couleur_conformite = v || null; }
       else if (c === 'code_promo') patch.code_promo = codePromoNorm(v) || null;
+      else if (c === 'etape' && v === 'en_cours') patch.etape = ['prospect', 'refuse', 'desiste'].indexOf(f.x.etape) >= 0 ? 'appele' : f.x.etape;
       else if (c === 'etape' || c === 'type_contact' || c === 'facture_ticket' || c === 'facture_options') patch[c] = v;
       else patch[c] = v || null;
     });
@@ -1310,6 +1365,11 @@ window.QG_EXPOSANTS = (function () {
     if (a === 'histo-tout') { etat.histoTout = true; if (f) chargerHistorique(f); return; }
     if (a === 'fil-tout') { etat.filTout = true; rendre(true); return; }
     if (a === 'filtres-effacer') { ['espace', 'etape', 'type', 'acces', 'membre', 'place'].forEach(function (k) { etat[k] = ''; }); etat.inactifs = false; vueSuivi(); return; }
+    if (a === 'produits-verifies') {
+      t.disabled = true;
+      if (!(await majStructure(f.id, { produits_verifies_le: t.dataset.v === '1' ? new Date().toISOString() : null }, t.dataset.v === '1' ? 'Produits vérifiés' : 'Vérification annulée'))) t.disabled = false;
+      return;
+    }
     if (a === 'fiche-maj') {
       t.disabled = true; rafraichir.espace = true;
       if (!(await ecrire(function () { return api.rpc('fiche_publique_publier', { p_exposant_id: f.id }); }, 'Fiche publique mise à jour'))) t.disabled = false;

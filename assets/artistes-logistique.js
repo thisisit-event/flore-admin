@@ -89,12 +89,8 @@
     var j = a.balance_jour === 'vendredi' ? 'Ven.' : a.balance_jour === 'line_check' ? 'Line check' : 'Sam.';
     return j + ' ' + hm(a.balance_debut) + (a.balance_fin ? ' à ' + hm(a.balance_fin) : '');
   }
-  // Créneau des balances du samedi : 8 h à 11 h
-  function horsCreneau(a) {
-    if (a.balance_jour !== 'samedi' || !a.balance_debut) return false;
-    var d = a.balance_debut.slice(0, 5), f = (a.balance_fin || a.balance_debut).slice(0, 5);
-    return d < '08:00' || f > '11:00';
-  }
+  // Balances : aucun créneau officiel, les horaires se calent avec le directeur technique (décision du 11/12/2026)
+  function horsCreneau() { return false; }
   function passage(a) { return a.passage_debut ? hm(a.passage_debut) + (a.passage_fin ? ' à ' + hm(a.passage_fin) : '') : ''; }
   function repas(g) {
     g = g || {};

@@ -275,7 +275,7 @@
       var heure = function (id, lib, v) { return '<div class="champ"><label for="' + id + '">' + esc(lib) + '</label><input type="time" id="' + id + '" value="' + esc(hhmm(v)) + '"></div>'; };
       h = carte('Horaires', '<form class="ar-form-h" id="ar-form-h" novalidate>' +
         '<fieldset class="ca-bloc"><legend>Balances</legend><div class="ca-ligne"><div class="champ"><label for="fh-bal-j">Jour</label><select id="fh-bal-j">' +
-          [['sam', 'Samedi 17 (créneau 8 h à 11 h)'], ['ven', 'Vendredi 16'], ['line', 'Line check (samedi)']].map(function (o) { return '<option value="' + o[0] + '"' + ((bal[0] || 'sam') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+          [['sam', 'Samedi 17'], ['ven', 'Vendredi 16'], ['line', 'Line check (samedi)']].map(function (o) { return '<option value="' + o[0] + '"' + ((bal[0] || 'sam') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
           '</select></div>' + heure('fh-bal-d', 'Début', bal[1]) + heure('fh-bal-f', 'Fin', bal[2]) + '</div></fieldset>' +
         '<fieldset class="ca-bloc"><legend>Passage (samedi 17)</legend><div class="ca-ligne">' + heure('fh-set-d', 'Début', set[0]) + heure('fh-set-f', 'Fin', set[1]) +
           '<div class="champ"><label for="fh-set-t">Durée</label><input id="fh-set-t" maxlength="120" value="' + esc(set[2] || '') + '" placeholder="45 min"></div></div></fieldset>' +
@@ -602,10 +602,6 @@
       if (a.passage_debut) E.push({ date: F.JOUR_J, h: hhmm(a.passage_debut), fin: hhmm(a.passage_fin), type: 'passage', a: a, info: a.passage_duree || '' });
       if (g.depart_heure) E.push({ date: g.depart_date || F.JOUR_J, h: hhmm(g.depart_heure), type: 'depart', a: a, info: [g.depart_moyen, g.depart_lieu].filter(Boolean).join(' · '), jourAConfirmer: !g.depart_date, fait: g.parti_le });
     });
-    if (!J.filtre || E.some(function (e) { return e.type === 'balances' && e.date === F.JOUR_J; })) {
-      E.push({ date: F.JOUR_J, h: '08:00', type: 'repere', texte: 'Ouverture du créneau des balances (8 h à 11 h)' });
-      E.push({ date: F.JOUR_J, h: '11:00', type: 'repere', texte: 'Fin du créneau des balances' });
-    }
     return E.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : x.h < y.h ? -1 : x.h > y.h ? 1 : (x.type === 'repere' ? -1 : 1); });
   }
   function jourLong(d) { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
@@ -627,7 +623,7 @@
       jours.map(function (j) {
         return '<section class="jj-jour"><h2>' + esc(jourLong(j)) + '</h2><ol class="jj-liste">' + E.filter(function (e) { return e.date === j; }).map(function (e) {
           if (e.type === 'repere') return '<li class="jj-repere"><span class="jj-h chiffre">' + esc(F.hm(e.h)) + '</span><span>' + esc(e.texte) + '</span></li>';
-          var creneau = j === F.JOUR_J && e.type === 'balances' && !e.hors;
+          var creneau = false;
           return '<li class="jj-ev t-' + e.type + (creneau ? ' creneau' : '') + (e.fait ? ' fait' : '') + '">' +
             '<span class="jj-h chiffre">' + esc(F.hm(e.h)) + (e.fin && e.fin !== e.h ? '<small>à ' + esc(F.hm(e.fin)) + '</small>' : '') + '</span>' +
             '<span class="jj-type">' + esc(TYPES[e.type]) + '</span>' +
