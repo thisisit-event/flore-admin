@@ -135,3 +135,8 @@ body.qg-seul .qg-outil { height: 100vh; height: 100dvh; }
 .part-nom { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
 .part-pt { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
 @media (max-width: 760px) { .part-table .pt-cache { display: none; } .part-table td { white-space: normal; } }
+.cpt.alerte b { color: var(--orange, #B45F06); }
+.tb-lien { margin: 8px 0 0; font-size: var(--t3); }
+#tb-vue .bloc { margin-bottom: 12px; }
+#tb-vue .bloc .compteurs { margin: 0; border: 0; }
+#tb-vue .compteurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }

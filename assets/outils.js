@@ -20,6 +20,8 @@
   var NATIVES = [
     { id: 'emplacements', titre: 'Emplacements', onglet: 'plan', ordre: 4, natif: 'QG_EMPLACEMENTS',
       visible: function () { return !!(window.FLORE_EMPL && window.FLORE_EMPL.droits().lecture && peut('plan', 'lecture', null)); } },
+    { id: 'aujourdhui', titre: 'Aujourd\'hui', onglet: 'tableau', ordre: -1, natif: 'QG_TABLEAU',
+      visible: function () { return !!(window.QG_TABLEAU && window.QG_TABLEAU.visible()); } },
     { id: 'fiches', titre: 'Fiches partenaires', onglet: 'partenaires', ordre: -1, natif: 'QG_PARTENAIRES',
       visible: function () { return !!(window.QG_PARTENAIRES && window.QG_PARTENAIRES.visible()); } }
   ];
