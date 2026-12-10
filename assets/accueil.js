@@ -3,6 +3,9 @@
 // La présence et la catégorie (partenaire, proche…) n'ont pas de colonne : elles sont rangées à côté, dans
 // outils_docs (outil « invitations », chemin « accueil », un document par invité : doc_id = id de l'invité),
 // écrites comme le fait la couche de compatibilité des outils (upsert sur outil, chemin, doc_id).
+// Les arrivées se comptent personne par personne : donnees = { arrives (0 à places), present_le (heure de la
+// première arrivée), arrivees (historique court [{ n, le }]), categorie, par }. Un ancien document qui n'a que
+// present_le compte toutes ses places comme arrivées.
 // Aucune migration, aucune nouvelle table. La base décide des droits (rubrique invitations).
 (function () {
   'use strict';
@@ -11,6 +14,10 @@
   var OUTIL = 'invitations', CHEMIN = 'accueil';
   // Heure de clôture de l'accueil : après elle, « pas encore arrivés » devient « no-show ». Décision du 10/12/2026 : à la fermeture des portes, 22 h.
   var CLOTURE = '2027-04-17T22:00:00+02:00';
+  // Historique des arrivées gardé court : au-delà, les deux plus anciennes sont fusionnées (le total ne change pas)
+  var HISTORIQUE_MAX = 20;
+  // Au-delà de ce reste, le choix du nombre passe par un compteur plutôt que par un bouton par nombre
+  var BOUTONS_MAX = 20;
 
   // Catégories affichées (ordre des onglets). « invitation » : invitation sans catégorie choisie.
   var CATS = [
@@ -35,11 +42,24 @@
   // ------------------------------------------------------------------ Outils
   function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae').toLowerCase(); }
   function places(i) { var n = parseInt(i.places, 10); return n > 0 ? n : 1; }
-  function heure(iso) { var d = new Date(iso); return d.getHours() + 'h' + String(d.getMinutes()).padStart(2, '0'); }
+  function heure(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.getHours() + '\u00a0h\u00a0' + String(d.getMinutes()).padStart(2, '0'); }
   function fmt(n) { return new Intl.NumberFormat('fr-FR').format(n); }
   function accorde(n, un, plusieurs) { return n > 1 ? plusieurs : un; }
   function doc(id) { return (S && S.docs[id]) || {}; }
-  function present(i) { return !!doc(i.id).present_le; }
+  // Personnes arrivées pour une invitation (0 à places). Ancien document sans « arrives » : present_le = tout le monde.
+  function arrives(i) {
+    var d = doc(i.id), p = places(i);
+    if (typeof d.arrives === 'number' && isFinite(d.arrives)) return Math.max(0, Math.min(p, Math.floor(d.arrives)));
+    return d.present_le ? p : 0;
+  }
+  function restants(i) { return places(i) - arrives(i); }
+  // Liste des arrivées { n, le }, reconstituée pour un ancien document (une seule arrivée à present_le)
+  function historique(i) {
+    var d = doc(i.id), h = Array.isArray(d.arrivees) ? d.arrivees.filter(function (a) { return a && a.n > 0 && a.le; }) : [];
+    if (!h.length && arrives(i) > 0) h = [{ n: arrives(i), le: d.present_le || null }];
+    return h.map(function (a) { return { n: Math.floor(a.n), le: a.le }; });
+  }
+  function personnes(n) { return n + ' ' + accorde(n, 'personne', 'personnes'); }
   function categorie(i) {
     var c = doc(i.id).categorie;
     if (c && CAT[c]) return c;
@@ -133,12 +153,30 @@
     }
   }
 
-  function marquer(id, oui) {
+  // Arrivée de n personnes d'une invitation (bornée au reste)
+  function arriver(id, n) {
     var i = trouver(id);
     if (!i || !S.ecriture) return;
-    if (oui) { S.juste = id; clearTimeout(S.minJuste); S.minJuste = setTimeout(function () { if (S) S.juste = null; }, 700); }
-    ecrireDoc(id, { present_le: oui ? new Date().toISOString() : null }).then(function (ok) {
-      if (ok && !oui) toast('Arrivée annulée : ' + i.nom);
+    var p = places(i), deja = arrives(i);
+    n = Math.min(p - deja, Math.max(1, parseInt(n, 10) || 1));
+    if (n <= 0) return;
+    var le = new Date().toISOString(), h = historique(i).concat({ n: n, le: le });
+    while (h.length > HISTORIQUE_MAX) h.splice(0, 2, { n: h[0].n + h[1].n, le: h[0].le });
+    S.juste = id; clearTimeout(S.minJuste); S.minJuste = setTimeout(function () { if (S) S.juste = null; }, 700);
+    ecrireDoc(id, { arrives: deja + n, present_le: doc(id).present_le || le, arrivees: h });
+  }
+
+  // Annule la dernière arrivée enregistrée (toute l'arrivée pour une invitation à une place)
+  function annulerDerniere(id) {
+    var i = trouver(id);
+    if (!i || !S.ecriture) return;
+    var p = places(i), deja = arrives(i), h = historique(i);
+    if (!deja) return;
+    var der = h.pop(), reste = h.length && der ? Math.max(0, deja - der.n) : 0;
+    var champs = reste ? { arrives: reste, present_le: h[0].le || doc(id).present_le, arrivees: h } : { arrives: 0, present_le: null, arrivees: [] };
+    ecrireDoc(id, champs).then(function (ok) {
+      if (!ok) return;
+      toast(reste ? 'Dernière arrivée annulée : ' + i.nom + ' (' + reste + ' sur ' + p + ' ' + accorde(reste, 'arrivé', 'arrivés') + ')' : 'Arrivée annulée : ' + i.nom);
     });
   }
 
@@ -160,7 +198,10 @@
     if (r.error || !r.data || !r.data[0] || !r.data[0].id) throw (r.error || new Error('ajout'));
     var i = r.data[0];
     if (S && !trouver(i.id)) S.invites.push(i);
-    await ecrireDoc(i.id, { categorie: v.categorie, present_le: v.arrive ? new Date().toISOString() : null });
+    // « Déjà arrivé » : toutes les places de l'invitation sont arrivées
+    var le = new Date().toISOString(), p = places(i);
+    await ecrireDoc(i.id, v.arrive ? { categorie: v.categorie, arrives: p, present_le: le, arrivees: [{ n: p, le: le }] }
+      : { categorie: v.categorie, arrives: 0, present_le: null, arrivees: [] });
     return i;
   }
 
@@ -196,8 +237,9 @@
   }
 
   function chiffres() {
+    // Les chiffres comptent les personnes arrivées ; une invitation reste « en attente » tant que tout le monde n'est pas là
     var tot = 0, pres = 0, fiches = S.invites.length, fichesPres = 0;
-    S.invites.forEach(function (i) { var p = places(i); tot += p; if (present(i)) { pres += p; fichesPres++; } });
+    S.invites.forEach(function (i) { var p = places(i), a = arrives(i); tot += p; pres += a; if (a >= p) fichesPres++; });
     var reste = tot - pres, clos = cloture();
     var part = tot ? Math.round(pres / tot * 1000) / 10 : 0;
     var el = document.getElementById('acc-chiffres');
@@ -218,7 +260,7 @@
     var par = {};
     S.invites.forEach(function (i) {
       var c = categorie(i); par[c] = par[c] || { t: 0, p: 0 };
-      par[c].t += places(i); if (present(i)) par[c].p += places(i);
+      par[c].t += places(i); par[c].p += arrives(i);
     });
     var tous = { t: 0, p: 0 };
     Object.keys(par).forEach(function (k) { tous.t += par[k].t; tous.p += par[k].p; });
@@ -235,19 +277,34 @@
   function rangLigne(i, q) {
     var c = '<span class="acc-cat cat-' + categorie(i) + '">' + esc(CAT[categorie(i)].titre) + '</span>';
     if (S.ecriture) c = '<button type="button" class="acc-cat cat-' + categorie(i) + '" data-acc="categorie" aria-label="Catégorie : ' + esc(CAT[categorie(i)].titre) + '. Modifier">' + esc(CAT[categorie(i)].titre) + '</button>';
-    var st = structure(i), p = places(i), pr = present(i), d = doc(i.id);
-    var action;
-    if (pr) {
-      action = '<span class="acc-present' + (S.juste === i.id ? ' nouveau' : '') + '">' + ICONES.coche + '<span>Présent à ' + esc(heure(d.present_le)) + '</span></span>' +
-        (S.ecriture ? '<button type="button" class="acc-annuler" data-acc="annuler">Annuler</button>' : '');
+    var st = structure(i), p = places(i), a = arrives(i), h = historique(i);
+    var etat = !a ? '' : a >= p ? 'present' : 'partiel';
+    var der = h.length ? h[h.length - 1].le : doc(i.id).present_le;
+    var quand = (h.length > 1 ? 'dernière arrivée à ' : 'à ') + heure(der);
+    var detail = h.length > 1 ? ' title="' + esc('Arrivées : ' + h.map(function (x) { return x.n + ' à ' + heure(x.le); }).join(', ')) + '"' : '';
+    var nouveau = S.juste === i.id ? ' nouveau' : '';
+    // « Annuler la dernière arrivée » dès qu'une invitation a plusieurs places en partie arrivées, ou plusieurs arrivées
+    var long = etat === 'partiel' || h.length > 1;
+    var annuler = S.ecriture && etat ? '<button type="button" class="acc-annuler' + (long ? ' long' : '') + '" data-acc="annuler">' + (long ? 'Annuler la dernière arrivée' : 'Annuler') + '</button>' : '';
+    var action, double = false;
+    if (etat === 'present' && p === 1) {
+      action = '<span class="acc-present' + nouveau + '">' + ICONES.coche + '<span>Présent ' + esc(quand) + '</span></span>' + annuler;
+    } else if (etat === 'present') {
+      action = '<span class="acc-present deux' + nouveau + '"' + detail + '>' + ICONES.coche + '<span><b>Tous présents</b><small>' + esc(quand) + '</small></span></span>';
+      if (long) { action = '<div class="acc-action-ligne">' + action + '</div>' + annuler; double = true; } else action += annuler;
+    } else if (etat === 'partiel') {
+      action = '<div class="acc-action-ligne"><span class="acc-partiel' + nouveau + '"' + detail + '><b>' + a + ' sur ' + p + ' ' + accorde(a, 'arrivé', 'arrivés') + '</b><small>' + esc(quand) + '</small></span>' +
+        (S.ecriture ? '<button type="button" class="acc-suite" data-acc="arrive" aria-label="Nouvelle arrivée, ' + esc(personnes(p - a)) + ' encore ' + accorde(p - a, 'attendue', 'attendues') + '">' + ICONES.plus + '<span>Arrivée</span></button>' : '') +
+        '</div>' + annuler;
+      double = !!annuler;
     } else {
       action = S.ecriture ? '<button type="button" class="acc-arrive" data-acc="arrive">Arrivé</button>' : '<span class="acc-attente">Pas encore arrivé</span>';
     }
-    return '<article class="acc-ligne' + (pr ? ' present' : '') + '" data-id="' + esc(i.id) + '">' +
+    return '<article class="acc-ligne' + (etat ? ' ' + etat : '') + '" data-id="' + esc(i.id) + '">' +
       '<div class="acc-qui"><b class="acc-nom">' + surligner(i.nom, q) + '</b>' +
         '<span class="acc-detail">' + c + (st ? '<span class="acc-struct">' + surligner(st, q) + '</span>' : '') + '</span></div>' +
       '<span class="acc-places" title="' + p + ' ' + accorde(p, 'place', 'places') + '"><b class="mono">' + p + '</b> ' + accorde(p, 'place', 'places') + '</span>' +
-      '<div class="acc-action">' + action + '</div></article>';
+      '<div class="acc-action' + (double ? ' double' : '') + '">' + action + '</div></article>';
   }
 
   function liste() {
@@ -300,6 +357,7 @@
   function feuille(html) {
     var d = document.getElementById('acc-feuille');
     d.innerHTML = html;
+    d.dataset.cat = ''; d.dataset.pour = ''; d.dataset.arrivee = ''; d.dataset.n = '';
     if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
     return d;
   }
@@ -344,7 +402,7 @@
         fermerFeuille();
         S.q = ''; var qi = document.getElementById('acc-q'); if (qi) qi.value = ''; majEffacer();
         rendre();
-        toast(i.nom + (arrive ? ' ajouté et marqué présent' : ' ajouté à la liste'));
+        toast(i.nom + (!arrive ? ' ajouté à la liste' : places(i) > 1 ? ' ajouté : ' + personnes(places(i)) + ' ' + accorde(places(i), 'présente', 'présentes') : ' ajouté et marqué présent'));
       } catch (e) {
         b.disabled = false; b.textContent = 'Ajouter';
         msg.textContent = 'Ajout impossible pour l\'instant. Vérifiez la connexion et réessayez.';
@@ -360,6 +418,43 @@
     d.dataset.cat = ''; d.dataset.pour = id;
   }
 
+  // Choix rapide du nombre de personnes qui arrivent (invitation à plusieurs places) : le reste complet est présélectionné
+  function feuilleNombre(id) {
+    var i = trouver(id); if (!i) return;
+    var p = places(i), a = arrives(i), r = p - a;
+    if (r <= 0) return;
+    var choix;
+    if (r <= BOUTONS_MAX) {
+      var nb = []; for (var k = 1; k <= r; k++) nb.push(k);
+      choix = '<div class="acc-nombres' + (r <= 6 ? ' peu' : '') + '" role="radiogroup" aria-label="Nombre de personnes">' + nb.map(function (k) {
+        return '<button type="button" role="radio" class="acc-nombre" data-acc="nombre" data-n="' + k + '" aria-checked="' + (k === r) + '">' + k + '</button>';
+      }).join('') + '</div>';
+    } else {
+      choix = '<div class="acc-champ"><span>Nombre de personnes</span><div class="acc-pas">' +
+        '<button type="button" data-acc="moins" aria-label="Une personne de moins">' + ICONES.moins + '</button>' +
+        '<input id="an-nb" type="number" inputmode="numeric" min="1" max="' + r + '" value="' + r + '" aria-label="Nombre de personnes">' +
+        '<button type="button" data-acc="plus" aria-label="Une personne de plus">' + ICONES.plus + '</button></div></div>';
+    }
+    var d = feuille('<div class="acc-form"><div class="acc-form-tete"><h2>Combien arrivent ?</h2><button type="button" class="acc-fermer" data-acc="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
+      '<p class="acc-form-sous">' + esc(i.nom) + '<span>' + (a ? a + ' sur ' + p + ' déjà ' + accorde(a, 'arrivé', 'arrivés') + ', ' + personnes(r) + ' ' + accorde(r, 'attendue', 'attendues') : 'Invitation pour ' + personnes(p)) + '</span></p>' +
+      choix +
+      '<div class="acc-form-actions"><button type="button" class="acc-sec" data-acc="fermer">Annuler</button>' +
+      '<button type="button" class="acc-principal" data-acc="valider-nombre" id="an-ok"></button></div></div>');
+    d.dataset.arrivee = id; d.dataset.n = String(r);
+    majNombre();
+    setTimeout(function () { var b = d.querySelector('#an-ok'); if (b) b.focus({ preventScroll: true }); }, 60);
+  }
+  function nombreChoisi() {
+    var d = document.getElementById('acc-feuille'), champ = document.getElementById('an-nb');
+    var max = champ ? parseInt(champ.max, 10) : parseInt(d.dataset.n, 10) || 1;
+    return Math.min(max, Math.max(1, parseInt(champ ? champ.value : d.dataset.n, 10) || 1));
+  }
+  function majNombre() {
+    var b = document.getElementById('an-ok'); if (!b) return;
+    var n = nombreChoisi();
+    b.textContent = 'Valider ' + n + ' ' + accorde(n, 'arrivée', 'arrivées');
+  }
+
   function majEffacer() { var b = document.querySelector('[data-acc="effacer"]'); if (b) b.hidden = !S || !S.q; }
 
   // ------------------------------------------------------------------ Gestes
@@ -368,8 +463,17 @@
     var t = ev.target.closest('[data-acc]');
     if (!t) return;
     var a = t.getAttribute('data-acc'), ligne = t.closest('.acc-ligne'), id = ligne && ligne.getAttribute('data-id');
-    if (a === 'arrive') marquer(id, true);
-    else if (a === 'annuler') marquer(id, false);
+    if (a === 'arrive') { var inv = trouver(id); if (inv && restants(inv) > 1) feuilleNombre(id); else arriver(id, 1); }
+    else if (a === 'annuler') annulerDerniere(id);
+    else if (a === 'nombre') {
+      var fn = document.getElementById('acc-feuille');
+      fn.dataset.n = t.getAttribute('data-n');
+      fn.querySelectorAll('[data-acc="nombre"]').forEach(function (b) { b.setAttribute('aria-checked', b === t ? 'true' : 'false'); });
+      majNombre();
+    } else if (a === 'valider-nombre') {
+      var fv = document.getElementById('acc-feuille'), pourQui = fv.dataset.arrivee, n = nombreChoisi();
+      fermerFeuille(); if (pourQui) arriver(pourQui, n);
+    }
     else if (a === 'filtre') { S.filtre = t.getAttribute('data-f'); onglets(); liste(); document.getElementById('acc-liste').scrollTop = 0; }
     else if (a === 'effacer') { S.q = ''; var q = document.getElementById('acc-q'); q.value = ''; q.focus(); majEffacer(); liste(); }
     else if (a === 'ajouter') feuilleAjout(t.closest('.acc-vide') ? S.q.trim() : '');
@@ -378,8 +482,9 @@
     else if (a === 'relire') { S.erreur = false; liste(); actualiser(); }
     else if (a === 'plein') pleinEcran();
     else if (a === 'plus' || a === 'moins') {
-      var p = document.getElementById('af-places');
-      p.value = Math.min(99, Math.max(1, (parseInt(p.value, 10) || 1) + (a === 'plus' ? 1 : -1)));
+      var p = document.querySelector('#acc-feuille .acc-pas input'), max = parseInt(p.max, 10) || 99;
+      p.value = Math.min(max, Math.max(1, (parseInt(p.value, 10) || 1) + (a === 'plus' ? 1 : -1)));
+      majNombre();
     } else if (a === 'choisir') {
       var d = document.getElementById('acc-feuille'), c = t.getAttribute('data-cat');
       if (d.dataset.pour) { var pour = d.dataset.pour; d.dataset.pour = ''; fermerFeuille(); changerCategorie(pour, c); return; }
@@ -430,6 +535,7 @@
       if (ev.target === ev.currentTarget) { fermerFeuille(); return; } // appui hors de la feuille
       clic(ev);
     });
+    document.getElementById('acc-feuille').addEventListener('input', function (ev) { if (ev.target.id === 'an-nb') majNombre(); });
     acc.addEventListener('input', saisie);
     acc.addEventListener('keydown', clavier);
     document.addEventListener('fullscreenchange', majPlein);

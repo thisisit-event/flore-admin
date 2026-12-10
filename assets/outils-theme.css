@@ -7,12 +7,8 @@
    Les couleurs qui portent un sens (statuts, catégories, graphiques) restent distinctes, dans la palette FLORE.
    Les documents imprimés ou exportés (pages A4 des artistes, PDF) gardent leur mise en page. */
 
-@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-ultrabold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
-@font-face { font-family: 'Telegraf'; src: url('fonts/telegraf-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Plex Sans'; src: url('fonts/plex-sans-semibold.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
-@font-face { font-family: 'Plex Mono'; src: url('fonts/plex-mono-regular.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable-Italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
 
 /* ================================================================== Jetons FLORE (mêmes valeurs que admin.css) */
 html[data-flore-outil] {
@@ -25,14 +21,14 @@ html[data-flore-outil] {
   /* Catégories (espaces du festival), pour les légendes et graphiques */
   --fl-cat-1: #3E9A4D; --fl-cat-2: #C24D8E; --fl-cat-3: #E07A1F; --fl-cat-4: #7D57C1; --fl-cat-5: #2E7FB8; --fl-cat-6: #A8861B;
   --fl-ombre: 0 8px 28px rgba(14, 36, 64, .16);
-  --fl-titre: 'Telegraf', 'Plex Sans', system-ui, sans-serif;
-  --fl-police: 'Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --fl-mono: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --fl-titre: 'Inter', system-ui, -apple-system, sans-serif;
+  --fl-police: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fl-mono: 'Inter', system-ui, -apple-system, sans-serif;
   color-scheme: light;
 }
 
 /* ================================================================== Socle commun */
-html[data-flore-outil] body { font-family: var(--fl-police); -webkit-font-smoothing: antialiased; }
+html[data-flore-outil] body { font-family: var(--fl-police); letter-spacing: -.006em; -webkit-font-smoothing: antialiased; }
 :where(html[data-flore-outil]) :is(button, input, select, textarea) { font-family: inherit; }
 :where(html[data-flore-outil]) :is(h1, h2, h3) { font-family: var(--fl-titre); }
 :where(html[data-flore-outil]) :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--fl-encre); }
@@ -48,7 +44,7 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
   --display: var(--fl-titre); --body: var(--fl-police); color-scheme: light;
 }
 [data-flore-outil="open-space"] .top { background: var(--fl-nuit); border-radius: 6px; }
-[data-flore-outil="open-space"] .top h1 { font-weight: 800; }
+[data-flore-outil="open-space"] .top h1 { font-weight: 700; }
 [data-flore-outil="open-space"] .meet { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .4); }
 [data-flore-outil="open-space"] .prio li { border: 1px solid #EDBAB5; border-radius: 6px; }
 [data-flore-outil="open-space"] .floor { border: 1px solid var(--fl-trait); border-radius: 6px; }
@@ -65,7 +61,7 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="open-space"] :is(.chip, .lvl).o { border-color: #E9C9A6; }
 [data-flore-outil="open-space"] :is(.chip, .lvl).y { border-color: var(--fl-soleil-bord); }
 [data-flore-outil="open-space"] .file { border-color: var(--fl-trait); border-radius: 6px; }
-[data-flore-outil="open-space"] .file .who h3 { font-weight: 800; }
+[data-flore-outil="open-space"] .file .who h3 { font-weight: 700; }
 [data-flore-outil="open-space"] .chal { background: var(--fl-soleil-voile); border: 1px solid var(--fl-soleil-bord); box-shadow: inset 3px 0 0 var(--fl-soleil-bord); border-radius: 4px; }
 
 /* ================================================================== Artistes */
@@ -76,7 +72,7 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
   --display: var(--fl-titre); --body: var(--fl-police); color-scheme: light;
 }
 [data-flore-outil="artistes"] .top { background: var(--fl-nuit); border-radius: 6px; }
-[data-flore-outil="artistes"] .top h1 { font-weight: 800; }
+[data-flore-outil="artistes"] .top h1 { font-weight: 700; }
 [data-flore-outil="artistes"] .side h2 { font-family: var(--fl-police); }
 [data-flore-outil="artistes"] .artist { border-radius: 4px; }
 [data-flore-outil="artistes"] .artist:hover { border-color: var(--fl-trait-fort); }
@@ -130,7 +126,7 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
   --r: 6px; --ombre: var(--fl-ombre); color-scheme: light;
 }
 [data-flore-outil="equipes"] .bandeau { background: var(--fl-nuit); border-radius: 6px; }
-[data-flore-outil="equipes"] .marque h1 { font-weight: 800; }
+[data-flore-outil="equipes"] .marque h1 { font-weight: 700; }
 [data-flore-outil="equipes"] .marque h1 span { color: #fff; }
 [data-flore-outil="equipes"] .etat { border-radius: 4px; }
 [data-flore-outil="equipes"] .nav a[aria-current="page"] { color: var(--fl-encre); border-bottom-color: var(--fl-encre); }
@@ -155,7 +151,7 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="equipes"] .zone.cible { border: 1px dashed var(--fl-encre); background: var(--fl-soleil-voile); }
 [data-flore-outil="equipes"] .zone .zone { border: 1px dashed var(--fl-trait-fort); background: var(--fl-zone); }
 [data-flore-outil="equipes"] .passage { border: 1px dashed var(--fl-trait-fort); border-radius: 6px; }
-[data-flore-outil="equipes"] :is(.zn, .groupe) { font-weight: 800; }
+[data-flore-outil="equipes"] :is(.zn, .groupe) { font-weight: 700; }
 [data-flore-outil="equipes"] .toast { background: var(--fl-nuit); }
 
 /* ================================================================== BP 2027 (compta) */
@@ -229,7 +225,7 @@ html[data-flore-outil="livrables"], [data-flore-outil="livrables"] body { backgr
 [data-flore-outil="livrables"] :is(.due, .rulebox, .banner) { border-radius: 4px; }
 [data-flore-outil="livrables"] .savebar { background: var(--fl-nuit); border-radius: 6px; }
 [data-flore-outil="livrables"] aside { border-radius: 0; border-left: 1px solid var(--fl-trait); box-shadow: var(--fl-ombre); }
-[data-flore-outil="livrables"] h1, [data-flore-outil="livrables"] h2 { font-weight: 800; }
+[data-flore-outil="livrables"] h1, [data-flore-outil="livrables"] h2 { font-weight: 700; }
 
 /* ================================================================== Schär partenariat (document de séance) */
 :root[data-flore-outil="schar"]:not(#_) {
@@ -253,7 +249,7 @@ html[data-flore-outil="livrables"], [data-flore-outil="livrables"] body { backgr
   --sale: var(--fl-cat-3); --sucre: var(--fl-cat-2); --epi: var(--fl-cat-6); --bien: var(--fl-cat-1); --part: var(--fl-cat-4); color-scheme: light;
 }
 [data-flore-outil="plan-flore"] body { font-family: var(--fl-police); }
-[data-flore-outil="plan-flore"] :is(h1, h2, h3) { font-family: var(--fl-titre); font-weight: 800; }
+[data-flore-outil="plan-flore"] :is(h1, h2, h3) { font-family: var(--fl-titre); font-weight: 700; }
 [data-flore-outil="plan-flore"] .maq { background: var(--fl-soleil-voile); border: 1px solid var(--fl-soleil-bord); border-radius: 3px; font-weight: 600; }
 [data-flore-outil="plan-flore"] :is(.modes button, .chips button) { border: 1px solid var(--fl-trait-fort); border-radius: 4px; }
 [data-flore-outil="plan-flore"] .modes button[aria-pressed=true] { background: var(--fl-encre); border-color: var(--fl-encre); }
@@ -309,7 +305,7 @@ html[data-flore-outil="livrables"], [data-flore-outil="livrables"] body { backgr
    La scène 3D (couleurs et lettrages du partenaire) ne change pas ; seule l'interface flottante passe au système FLORE. */
 :root:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]):not(#_) { --display: var(--fl-titre); --ui: var(--fl-police); }
 :is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head { background: rgba(255, 255, 255, .94); border: 1px solid var(--fl-trait); border-radius: 6px; color: var(--fl-texte); box-shadow: var(--fl-ombre); }
-:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head h1 { color: var(--fl-texte); font-weight: 800; }
+:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head h1 { color: var(--fl-texte); font-weight: 700; }
 :is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head p { color: var(--fl-doux); }
 :is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) :is(.views button, .tools button) { background: rgba(255, 255, 255, .94); color: var(--fl-texte); border: 1px solid var(--fl-trait-fort); border-radius: 4px; font-family: var(--fl-police); font-weight: 500; }
 :is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) :is(.views button, .tools button):hover { border-color: var(--fl-texte); }

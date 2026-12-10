@@ -17,7 +17,8 @@
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
     { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
     { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true, groupe: 'festival' },
-    { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true, groupe: 'festival' },
+    // Hors menu : les activations se montrent dans la fiche de leur partenaire ; l'adresse #/activations/<outil> s'ouvre encore en grand
+    { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true, horsMenu: 'partenaires' },
     { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true, groupe: 'festival' },
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
@@ -71,9 +72,24 @@
     document.body.classList.toggle('qg-a-pastille', Object.keys(pastilles).some(function (k) { return pastilles[k].n > 0; }));
   }
 
+  // Compléments du sous-menu, posés par un onglet : QG.complementSous('partenaires', function (reste) { return html; })
+  // Le HTML rendu passe en tête du sous-menu de l'onglet ouvert ; un lien des outils qui mène au même endroit est retiré.
+  var complements = {};
+  function majComplement() {
+    if (!courant || !complements[courant.id]) return;
+    var z = $('#sous-onglets');
+    if (!z) { majMenu(); z = $('#sous-onglets'); if (!z) return; }
+    var v = z.querySelector('.qg-sous-plus'); if (v) v.remove();
+    var h = ''; try { h = complements[courant.id](courantReste) || ''; } catch (e) { h = ''; }
+    if (!h) return;
+    z.insertAdjacentHTML('afterbegin', '<div class="qg-sous-plus">' + h + '</div>');
+    z.querySelectorAll(':scope > a').forEach(function (a) { if (z.querySelector('.qg-sous-plus a[href="' + a.getAttribute('href') + '"]')) a.remove(); });
+  }
+  function complementSous(id, f) { complements[id] = f; if (courant && courant.id === id) majComplement(); }
+
   // Partagé avec les onglets
   window.QG = {
-    moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille,
+    moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
     rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'technique', 'equipes', 'invitations', 'compta', 'association'],
     contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique) }; }
   };
@@ -81,10 +97,10 @@
   // ================================================================== Menu et onglets
   var CHEVRON = '<svg class="chevron" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
   function item(o) {
-    var actif = courant && courant.id === o.id;
+    var ici = courant && courant.id === o.id, actif = ici || (courant && courant.horsMenu === o.id);
     var m = module(o);
     var bientot = o.outils ? nbOutils(o) === 0 : !o.module;
-    var sous = actif && avecSousMenu(o, m), plie = sous && pref.plies[o.id] === true;
+    var sous = ici && (avecSousMenu(o, m) || !!complements[o.id]), plie = sous && pref.plies[o.id] === true;
     return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(o.titre) + '</span>' +
       (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + '</a>' +
       (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
@@ -100,7 +116,7 @@
     }).join('');
   }
   function majMenu() {
-    var vis = ONGLETS.filter(visible);
+    var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
     var rendu = function (o) { return o.liste ? itemsListe(o) : item(o); };
     var h = vis.filter(function (o) { return !o.groupe; }).map(rendu).join('');
     GROUPES.forEach(function (g) {
@@ -162,6 +178,7 @@
     var mod = module(o);
     if (mod) mod.ouvrir(reste, window.QG.contexte(o.rubrique), o);
     else { window.scrollTo(0, 0); enConstruction(o); }
+    majComplement();
   }
   window.addEventListener('hashchange', router);
 

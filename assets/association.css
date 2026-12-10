@@ -8,10 +8,10 @@
 /* Bandeau : prochaine échéance mise en avant, puis trois compteurs */
 .as-bandeau { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--trait); border: 1px solid var(--trait); border-radius: var(--r); overflow: hidden; }
 .as-bandeau > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 14px 16px 13px; background: var(--carte); }
-.as-val { font: 400 22px/1.15 var(--police-chiffres); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--marine); }
+.as-val { font: 600 22px/1.15 var(--police-chiffres); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--marine); }
 .as-sous { font-size: var(--t3); color: var(--doux); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-prochaine { box-shadow: inset 3px 0 0 var(--marine); }
-.as-prochaine .as-val { font-family: var(--police-titre); font-weight: 800; font-size: 20px; letter-spacing: 0; }
+.as-prochaine .as-val { font-family: var(--police-titre); font-weight: 700; font-size: 20px; letter-spacing: 0; }
 .as-prochaine.alerte { box-shadow: inset 3px 0 0 var(--lime-fonce); background: var(--lime-voile) !important; }
 .as-prochaine.alerte .as-sous { color: var(--texte); font-weight: 500; }
 .as-cpt.alerte { box-shadow: inset 0 3px 0 var(--orange); }
@@ -173,3 +173,14 @@
   .as-ap-cadre { min-height: 0; height: 62vh; }
   .as-ap-barre { padding: 10px 12px; }
 }
+
+/* RIB à copier (admins complets) */
+.as-rib-liste { display: flex; flex-wrap: wrap; gap: 8px; }
+.as-rib { flex: 1 1 320px; border: 1px solid var(--trait); border-radius: var(--r-p); background: var(--carte); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.as-rib-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.as-rib-tete b { color: var(--marine); font-weight: 600; }
+.as-rib-tete span { color: var(--doux); font-size: var(--t3); }
+.as-rib-ligne { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 8px; }
+.as-rib-lib { font-size: var(--t3); font-weight: 600; color: var(--doux); letter-spacing: .04em; }
+.as-rib-val { font-size: 15px; color: var(--texte); user-select: all; overflow-wrap: anywhere; }
+.as-rib-tout { align-self: flex-start; margin-top: 2px; }

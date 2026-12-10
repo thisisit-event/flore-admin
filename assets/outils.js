@@ -8,8 +8,8 @@
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var VERSION_COMPAT = '20261213p';
-  var VERSION_THEME = '20261212a';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
+  var VERSION_COMPAT = '20261214p';
+  var VERSION_THEME = '20261213t';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
   // Outils laissés sans thème commun : la note de frais est refaite en écran natif (assets/ndf.js), on n'y touche plus
   var SANS_THEME = ['note-de-frais'];
 
@@ -17,11 +17,17 @@
   var AUSSI = {
     'artistes@technique': { titre: 'Rider technique global', ordre: 1 },
     'scene@technique': { ordre: 2 },
-    'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.' }
+    'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.' },
+    'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
+      lien: { href: '#/compta/notes-de-frais', texte: 'Ouvrir les notes de frais' } },
+    'schar@archives': { titre: 'Schär partenariat (ancien document de travail)', archive: 'Ancien document de travail Schär, remplacé par la fiche Schär de l\'onglet Partenaires (contrat, échéances, activation, livrables, documents). Gardé en lecture pour mémoire.',
+      lien: { href: '#/partenaires/fiches/schar/synthese', texte: 'Ouvrir la fiche Schär' } },
+    'livrables@archives': { titre: 'Livrables partenaires (ancien outil)', archive: 'Ancien outil des livrables, remplacé par l\'onglet Livrables de chaque fiche partenaire (mêmes données, table des livrables). Gardé en lecture pour mémoire.',
+      lien: { href: '#/partenaires/fiches', texte: 'Ouvrir les partenaires' } }
   };
   // Outils remplacés : rangés dans l'onglet « Archives » (groupe replié en bas du menu) au lieu de leur onglet d'origine.
   // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
-  var ARCHIVES = ['pilotage'];
+  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
@@ -32,7 +38,9 @@
     { id: 'fiches', titre: 'Fiches partenaires', onglet: 'partenaires', ordre: -1, natif: 'QG_PARTENAIRES',
       visible: function () { return !!(window.QG_PARTENAIRES && window.QG_PARTENAIRES.visible()); } },
     { id: 'accueil', titre: 'Mode accueil', onglet: 'invitations', ordre: 90, natif: 'QG_ACCUEIL',
-      visible: function () { return !!(window.QG_ACCUEIL && window.QG_ACCUEIL.visible()); } }
+      visible: function () { return !!(window.QG_ACCUEIL && window.QG_ACCUEIL.visible()); } },
+    { id: 'notes-de-frais', titre: 'Notes de frais', onglet: 'compta', ordre: 2, natif: 'QG_NDF',
+      visible: function () { return !!(window.QG_NDF && window.QG_NDF.visible()); } }
   ];
 
   var liste = [];          // outils lisibles par la personne connectée (la base filtre)
@@ -193,7 +201,8 @@
       (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +
       '</div></div>' +
       (archive ? '<p class="qg-outil-archive">' + esc(archive) +
-        (peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
+        (regle(o, onglet).lien ? ' <a href="' + esc(regle(o, onglet).lien.href) + '">' + esc(regle(o, onglet).lien.texte) + '</a>'
+          : peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
       (onglet === 'plan' && window.FLORE_PLAN ? '<div class="plan-bande" id="o-plan-bande"></div>' : '') +
       '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
     if (onglet === 'plan' && window.FLORE_PLAN) window.FLORE_PLAN.bande($('#o-plan-bande'), o.id);   // même implantation dans les 4 vues (assets/plan.js)

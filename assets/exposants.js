@@ -5,9 +5,11 @@
 // Droits (vérifiés par la base, RLS) : admin complet = tout ; écriture sur la rubrique exposants = modifier
 // les structures, relances, demandes et textes ; lecture = tout voir, rien modifier.
 // L'écran masque seulement les boutons qui seraient refusés.
-// Dossier v2 (migration espace_dossier_v2 de flore-exposants) : statut du dossier, avancement et informations
-// manquantes calculés comme dans l'espace exposant (assets/bilan-dossier.js), demandes de FLORE (relances.message),
-// fiche sur le site. Messages des exposants (table demandes) : vue Messages et pastille dans la barre latérale.
+// Dossier sans envoi (migration dossier_sans_envoi de flore-exposants, décision du 10/12/2026) : plus d'envoi ni de
+// validation ; la place est confirmée par le paiement de l'emplacement ; trois dates réglables (paiement, options figées,
+// fiche figée). Avancement et informations manquantes calculés comme dans l'espace exposant (assets/bilan-dossier.js),
+// demandes de complément (relances.message), fiche publique par instantané (fiche_publique_publier).
+// Messages des exposants (table demandes) : vue Messages et pastille ; jamais clos sans réponse écrite.
 // Aucun e-mail n'est envoyé d'ici : les réponses s'affichent dans l'espace de l'exposant.
 window.QG_EXPOSANTS = (function () {
   'use strict';
@@ -36,21 +38,20 @@ window.QG_EXPOSANTS = (function () {
   var DOCS_EXP = { assurance: 'votre attestation d\'assurance responsabilité civile, valable le 17 avril 2027', kbis: 'votre extrait Kbis de moins de 6 mois', hygiene: 'votre attestation de formation à l\'hygiène alimentaire' };
   var SOURCES = { certifie_afdiag: 'Certifié AFDIAG', emballe_mention: 'Emballé avec mention', fait_maison: 'Fait maison' };
   var ARRIVEES = { vendredi_14_18: 'Vendredi 14h-18h', samedi_7_9: 'Samedi 7h-9h' };
-  var MOTIFS = { sans_nouvelles: 'Sans nouvelles', pieces_manquantes: 'Pièces manquantes', ticket_non_paye: 'Ticket non payé', invitation: 'Invitation', autre: 'Autre' };
+  var MOTIFS = { sans_nouvelles: 'Sans nouvelles', pieces_manquantes: 'Pièces manquantes', ticket_non_paye: 'Emplacement non réglé', invitation: 'Invitation', autre: 'Autre' };
   var STATUTS_TEXTE = { reference: 'Référence v1', brouillon: 'Brouillon', publie: 'Publié' };
   var CATEGORIES = ['Restauration (plats sur place)', 'Traiteur et plats à emporter', 'Snacks salés et apéritif', 'Pâtisserie et douceurs', 'Biscuiterie', 'Boulangerie et pains', 'Glaces et desserts frais', 'Épicerie salée', 'Épicerie sucrée', 'Boissons', 'Bien-être et santé', 'Livres, ateliers et services', 'Autre'];
   var SALE = ['Restauration (plats sur place)', 'Traiteur et plats à emporter', 'Snacks salés et apéritif'];
   var PRISES = ['signe', 'paye', 'fiche_recue', 'conforme'];
   var CUISINE = ['jardin', 'foodtruck'];
-  // Dossier exposant v2 : statut (exposants.statut_dossier), dans l'ordre des filtres rapides
+  // Place de l'exposant : confirmée par le paiement de l'emplacement (facture_ticket = 'payee'), dans l'ordre des filtres rapides
   var BILAN = window.FLORE_BILAN;
   var DOSSIERS = {
-    envoye: { titre: 'Envoyé, en attente de validation', court: 'En attente de validation', filtre: 'En attente de validation' },
-    incomplet: { titre: 'Incomplet', court: 'Incomplet', filtre: 'Incomplets' },
-    a_corriger: { titre: 'Corrections demandées', court: 'Corrections demandées', filtre: 'Corrections demandées' },
-    valide: { titre: 'Validé', court: 'Validé', filtre: 'Validés' }
+    a_confirmer: { titre: 'Place à confirmer', court: 'À confirmer', filtre: 'À confirmer' },
+    confirmee: { titre: 'Place confirmée', court: 'Confirmée', filtre: 'Places confirmées' },
+    publication: { titre: 'Fiche publique à mettre à jour', court: 'Fiche à mettre à jour', filtre: 'Fiche modifiée depuis la publication' }
   };
-  var ORDRE_DOSSIERS = ['envoye', 'incomplet', 'a_corriger', 'valide'];
+  var ORDRE_DOSSIERS = ['a_confirmer', 'confirmee', 'publication'];
   // Sections d'une demande de FLORE (relances.section) : l'étape de l'espace où elle s'affiche
   var SECTIONS = { general: 'Général (Mes engagements)', coordonnees: 'Mon profil', stand: 'Mon stand et mes options', produits: 'Mes produits',
     communication: 'Ma communication', documents: 'Mes documents', logistique: 'Ma logistique' };
@@ -63,7 +64,7 @@ window.QG_EXPOSANTS = (function () {
   var lien = function (v) { return BASE + (v && v !== 'accueil' ? '/' + v : ''); };
   var D = null, E = [], PAR_ID = {};
   var contenus = null;
-  var etat = { vue: 'accueil', fiche: null, recherche: '', point: '', espace: '', etape: '', type: '', acces: '', membre: '', inactifs: false, cpt: '', dossier: '', contactsEtape: '', texte: null, messages: 'a_traiter' };
+  var etat = { vue: 'accueil', fiche: null, recherche: '', point: '', espace: '', etape: '', type: '', acces: '', membre: '', inactifs: false, cpt: '', dossier: '', promo: '', contactsEtape: '', texte: null, messages: 'a_traiter' };
 
   var estAdmin = function () { return moi.role === 'admin'; };
   var peutEcrire = function () { return moi.role === 'admin' || moi.role === 'ecriture'; };
@@ -73,6 +74,7 @@ window.QG_EXPOSANTS = (function () {
     var m = (e && (e.message || e.details)) || '';
     if (/duplicate key.*slug/i.test(m)) return 'Cet identifiant existe déjà.';
     if (/duplicate key.*cle/i.test(m)) return 'Un texte porte déjà cette clé.';
+    if (/duplicate key.*code_promo/i.test(m)) return 'Ce code promo est déjà attribué à une autre structure.';
     if (/[àâéèêîôûç]/i.test(m)) return m;
     if (/permission|row-level/i.test(m)) return 'Action non autorisée pour votre compte.';
     if (/fetch|network/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau.';
@@ -102,6 +104,14 @@ window.QG_EXPOSANTS = (function () {
       Object.keys(obj).map(function (k) { return '<option value="' + esc(k) + '"' + (k === actuelle ? ' selected' : '') + '>' + esc(obj[k]) + '</option>'; }).join('');
   }
 
+  // ================================================================== Code promo de billetterie (Weezevent)
+  // Créé par Morgan dans Weezevent, recopié ici (exposants.code_promo et code_promo_note, migration exposants_code_promo de
+  // flore-exposants) ; l'exposant le voit dans « Ma communication ». La base normalise et vérifie (format, doublon, droits).
+  var CODE_PROMO = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
+  var codePromoNorm = function (v) { return String(v || '').trim().toUpperCase(); };
+  // Structures à qui créer un code : exposants engagés (ni prospects, ni refusés ou désistés), sans code
+  var sansCodePromo = function (e) { return e.exposant && !e.prospect && !e.inactif && !e.x.code_promo; };
+
   // ================================================================== Données
   async function charger() {
     var r = await Promise.all([
@@ -118,7 +128,11 @@ window.QG_EXPOSANTS = (function () {
       // CGV publiées et visibles : comptées dans le bilan comme dans l'espace exposant (texteCgv)
       q(db.from('contenus').select('cle,titre').eq('cle', 'cgv').eq('statut', 'publie').eq('visible_exposant', true)).catch(function () { return []; })
     ]);
-    D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10] };
+    // Fiches publiées dont le contenu a changé depuis l'instantané (null si la fonction n'existe pas encore)
+    var modifiees = null;
+    try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
+    D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
+      modifiees: Array.isArray(modifiees) ? modifiees : null };
     calculer();
     publier(D.demandes.filter(function (d) { return d.statut !== 'repondue'; }).length);
   }
@@ -130,7 +144,11 @@ window.QG_EXPOSANTS = (function () {
     if (courant && !m[courant]) m[courant] = courant;
     return m;
   }
-  var verrouille = function () { return D && new Date() > new Date(D.p.date_verrouillage); };
+  // Les trois dates (paiement, options figées, fiche figée), calculées comme dans l'espace exposant
+  var dates = function () { return BILAN.lesDates(D ? D.p : {}); };
+  var verrouille = function () { return !!D && dates().ficheFigee; };
+  var jourL = function (j) { return BILAN.jourLong(j); };
+  var dateFiche = function () { return jourL(D.p.date_fiche_figee || '2027-03-31'); };
   var prixOption = function (o) { var c = D.catalogue.find(function (x) { return x.code === o.option_code; }) || {}; return o.prix_ht_fige !== null && o.prix_ht_fige !== undefined ? Number(o.prix_ht_fige) : Number(c.prix_ht || 0); };
 
   function calculer() {
@@ -147,7 +165,7 @@ window.QG_EXPOSANTS = (function () {
     var m = [];
     var ok = function (t) { return docs.some(function (d) { return d.type === t && d.etat !== 'a_refaire'; }); };
     var aRefaire = function (t) { return !ok(t) && docs.some(function (d) { return d.type === t && d.etat === 'a_refaire'; }); };
-    if (x.facture_ticket !== 'payee') m.push({ k: 'ticket', t: x.facture_ticket === 'envoyee' ? 'Ticket : facture envoyée, pas encore payée' : 'Ticket : facture à envoyer', exp: x.facture_ticket === 'envoyee' ? 'le règlement de votre facture de réservation, envoyée par e-mail' : null });
+    if (x.facture_ticket !== 'payee') m.push({ k: 'ticket', t: x.facture_ticket === 'envoyee' ? 'Emplacement : devis envoyé, pas encore réglé' : 'Emplacement : devis à envoyer', exp: x.facture_ticket === 'envoyee' ? 'le règlement par virement de votre devis d\'emplacement, envoyé par e-mail : c\'est lui qui confirme votre place' : null });
     if (!(x.raison_sociale && x.siret && x.adresse_facturation)) m.push({ k: 'facturation', t: 'Coordonnées de facturation', exp: 'vos coordonnées de facturation (raison sociale, SIRET, adresse)' });
     var logo = docs.some(function (d) { return d.type === 'logo' && d.etat !== 'a_refaire'; });
     if (!(x.nom_affiche && x.texte_court && logo)) m.push({ k: 'communication', t: 'Communication (nom, texte court, logo)', exp: 'votre communication : nom du stand, texte court et logo' });
@@ -180,19 +198,20 @@ window.QG_EXPOSANTS = (function () {
     else if (x.etape === 'conforme' || (exposant ? manq.length === 0 : PRISES.indexOf(x.etape) >= 0)) { point = 'vert'; raison = x.etape === 'conforme' ? 'Conforme' : 'Complet'; }
     else if (refaire) { point = 'rouge'; raison = 'Document à refaire'; }
     else if (age !== null && age > SANS_NOUVELLES) { point = 'rouge'; raison = 'Sans nouvelles depuis ' + age + ' jours'; }
-    else if (verrouille() && manq.length) { point = 'rouge'; raison = 'Fiche verrouillée et incomplète'; }
+    else if (verrouille() && manq.length) { point = 'rouge'; raison = 'Fiche figée et incomplète'; }
     else { point = 'orange'; raison = manq.length ? pluriel(manq.length, 'point à relancer', 'points à relancer') : 'En cours'; }
     var tel = x.telephone || x.tel_jour_j || '';
     var mail = x.email || (x.emails_acces || [])[0] || '';
     var nom = x.nom_affiche || x.raison_sociale || x.slug;
     var chiffres = [x.telephone, x.tel_jour_j].join(' ').replace(/\D/g, '');
-    // Dossier v2 : même calcul que l'espace exposant ; suivi dès que l'espace est ouvert ou le dossier a bougé
-    var dossier = DOSSIERS[x.statut_dossier] ? x.statut_dossier : 'incomplet';
+    // Même calcul que l'espace exposant ; la place est confirmée par le paiement de l'emplacement ; suivi dès que l'espace est ouvert ou la place réglée
+    var dossier = x.facture_ticket === 'payee' ? 'confirmee' : 'a_confirmer';
     var bilan = BILAN ? BILAN.bilan({ exposant: x, documents: g.documents, produits: g.produits, parametres: D.p, contenus: D.cgv || [] }) : null;
-    var suivi = exposant && !inactif && (x.acces_ouvert || dossier !== 'incomplet');
+    var suivi = exposant && !inactif && (x.acces_ouvert || dossier === 'confirmee');
+    var pubModifiee = !!(x.fiche_site_active && D.modifiees && D.modifiees.indexOf(x.id) >= 0);
     var relOuvertes = g.relances.filter(function (r) { return r.message && !r.traitee_le; });
     return {
-      dossier: dossier, bilan: bilan, suivi: suivi, relOuvertes: relOuvertes,
+      dossier: dossier, bilan: bilan, suivi: suivi, relOuvertes: relOuvertes, pubModifiee: pubModifiee,
       x: x, id: x.id, nom: nom, esp: esp, point: point, raison: raison, manq: manq, age: age, derniere: derniere,
       rel: g.relances, derniereRelance: g.relances.length ? g.relances[g.relances.length - 1].le : null,
       prods: g.produits, docs: g.documents, opts: g.options, dem: g.demandes,
@@ -219,7 +238,7 @@ window.QG_EXPOSANTS = (function () {
         'Merci pour votre participation à FLORE. Pour finaliser votre dossier, il nous manque encore :\n\n' +
         items.map(function (i, n) { return (n + 1) + '. ' + i.exp; }).join('\n') +
         '\n\nTout se complète dans votre espace exposant : https://exposants.flore-festival.fr, avec l\'adresse ' + ((x.emails_acces || [])[0] || e.mail) +
-        '. Vous avez jusqu\'au ' + dateL(D.p.date_verrouillage) + '.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,' + sig };
+        '. Votre fiche reste modifiable jusqu\'au ' + dateFiche() + ' inclus.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,' + sig };
     }
     return { motif: 'sans_nouvelles', objet: 'FLORE 2027 · Des nouvelles de votre côté ?', corps: bj +
       'Nous prenons de vos nouvelles avant FLORE. Tout se passe bien de votre côté ? Une question, répondez simplement à ce mail.\n\nBelle journée,' + sig };
@@ -229,15 +248,15 @@ window.QG_EXPOSANTS = (function () {
     return { motif: 'invitation', objet: 'FLORE 2027 · Votre espace exposant est ouvert', corps: 'Bonjour' + (p ? ' ' + p : '') + ',\n\n' +
       'Votre espace exposant FLORE est ouvert. Vous y renseignez tout ce qu\'il faut pour le festival : coordonnées, communication, produits, documents et logistique.\n\n' +
       'Pour vous connecter : https://exposants.flore-festival.fr avec l\'adresse ' + (x.emails_acces || []).join(' ou ') + '. Vous recevrez un code par e-mail, sans mot de passe.\n\n' +
-      'Vous pouvez compléter votre fiche jusqu\'au ' + dateL(D.p.date_verrouillage) + '.\n\nAu plaisir de vous accueillir,\n\nL\'équipe FLORE' };
+      'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : vous pouvez compléter votre fiche jusqu\'au ' + dateFiche() + ' inclus. Votre place est confirmée par le paiement de l\'emplacement, sur devis, par virement, à partir du ' + jourL(D.p.date_paiement_emplacement || '2027-01-01') + '.\n\nAu plaisir de vous accueillir,\n\nL\'équipe FLORE' };
   }
   var GROUPES = {
     sans_nouvelles: { titre: 'Sans nouvelles depuis plus de ' + SANS_NOUVELLES + ' jours', objet: 'FLORE 2027 · Des nouvelles de votre côté ?',
       corps: function () { return 'Bonjour,\n\nNous revenons vers vous au sujet de FLORE, le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse. Où en êtes-vous ? Une question, répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
     pieces_manquantes: { titre: 'Pièces ou informations manquantes', objet: 'FLORE 2027 · Votre dossier exposant n\'est pas encore complet',
-      corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://exposants.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, avant le ' + dateL(D.p.date_verrouillage) + '.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
-    ticket_non_paye: { titre: 'Ticket non payé (facture envoyée)', objet: 'FLORE 2027 · Votre facture de réservation',
-      corps: function () { return 'Bonjour,\n\nNotre facture de réservation vous a été envoyée par e-mail. Son règlement confirme votre place à FLORE. Si vous ne la retrouvez pas, répondez simplement à ce mail et nous vous la renvoyons.\n\nBelle journée,\n\nL\'équipe FLORE'; } }
+      corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://exposants.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, jusqu\'au ' + dateFiche() + ' inclus.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
+    ticket_non_paye: { titre: 'Emplacement non réglé (devis envoyé)', objet: 'FLORE 2027 · Votre devis d\'emplacement',
+      corps: function () { return 'Bonjour,\n\nVotre devis d\'emplacement vous a été envoyé par e-mail. Son règlement par virement confirme votre place à FLORE. Si vous ne le retrouvez pas, répondez simplement à ce mail et nous vous le renvoyons.\n\nBelle journée,\n\nL\'équipe FLORE'; } }
   };
   function membresGroupe(k) {
     var actifs = E.filter(function (e) { return !e.inactif && !e.prospect; });
@@ -272,7 +291,7 @@ window.QG_EXPOSANTS = (function () {
     await charger();
     if (!actif) return;
     // Vue exposant : on garde l'espace affiché, seul le bandeau du dossier est redessiné ; l'espace est rechargé
-    // après une action de l'équipe (statut, fiche sur le site) pour montrer la même chose que le bandeau
+    // après une action de l'équipe (demande de complément, fiche sur le site) pour montrer la même chose que le bandeau
     if (etat.vue === 'structure' && etat.mode === 'exposant') {
       majOnglets();
       var ex = PAR_ID[etat.fiche], ban = document.getElementById('dos-bandeau');
@@ -337,7 +356,9 @@ window.QG_EXPOSANTS = (function () {
       if (etat.cpt === 'contact' && !['appele', 'devis_envoye'].includes(e.x.etape)) return false;
       if (etat.cpt === 'ticket' && e.x.facture_ticket !== 'payee') return false;
       if (etat.cpt === 'complets' && !(e.exposant && e.point === 'vert')) return false;
-      if (etat.dossier && !(e.suivi && e.dossier === etat.dossier)) return false;
+      if (etat.dossier === 'publication' ? !e.pubModifiee : etat.dossier && !(e.suivi && e.dossier === etat.dossier)) return false;
+      if (etat.promo === 'sans' && !sansCodePromo(e)) return false;
+      if (etat.promo === 'avec' && !e.x.code_promo) return false;
       if (t && e.rech.indexOf(t) < 0 && !(chif.length >= 4 && e.chiffres.indexOf(chif) >= 0)) return false;
       return true;
     });
@@ -348,7 +369,8 @@ window.QG_EXPOSANTS = (function () {
     if (x.acces_ouvert) tags.push('<span class="tag lime">Fiche ouverte</span>');
     if (e.demOuvertes) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'message') + ' à traiter</span>');
     if (e.relOuvertes.length) tags.push('<span class="tag manque" title="Demandes de FLORE pas encore traitées par l\'exposant">' + pluriel(e.relOuvertes.length, 'demande') + ' FLORE</span>');
-    if (x.fiche_site_active) tags.push('<span class="tag vert">Sur le site</span>');
+    if (x.code_promo) tags.push('<span class="tag promo" title="Code promo Weezevent' + (x.code_promo_note ? ' : ' + esc(x.code_promo_note) : '') + '"><span class="sr">Code promo </span><b class="mono">' + esc(x.code_promo) + '</b></span>');
+    if (x.fiche_site_active) tags.push(e.pubModifiee ? '<span class="tag manque" title="Le contenu a changé depuis la publication">Site : à mettre à jour</span>' : '<span class="tag vert">Sur le site</span>');
     if (e.point === 'rouge') tags.push('<span class="tag rouge">' + esc(e.age > SANS_NOUVELLES ? e.age + ' j sans nouvelles' : e.raison) + '</span>');
     var espace = e.esp !== 'nd' ? ESPACES[e.esp] : (e.exposant ? 'Espace à définir' : '');
     var bureau = [x.categorie_offre || x.activite, x.ville].filter(Boolean).join(' · ');
@@ -363,7 +385,7 @@ window.QG_EXPOSANTS = (function () {
       '<td class="qg-tags-c"><span class="qg-tags">' + tags.join('') + '</span></td>' +
       '<td class="qg-x num">' + (e.derniere ? esc(dateC(e.derniere)) + (e.age !== null ? ' <span class="doux">' + e.age + ' j</span>' : '') : '<span class="qg-zero">·</span>') + '</td></tr>';
   }
-  // ================================================================== Dossier v2 : étiquette, avancement
+  // ================================================================== Place et dossier : étiquette, avancement
   function etiquetteDossier(st, court) {
     return '<span class="dos-tag d-' + st + '">' + esc(court ? DOSSIERS[st].court : DOSSIERS[st].titre) + '</span>';
   }
@@ -388,17 +410,20 @@ window.QG_EXPOSANTS = (function () {
     var b = e.bilan;
     return '<span class="dos-cel">' + etiquetteDossier(e.dossier, true) +
       '<span class="dos-ligne">' + avancement(b) +
-        (e.dossier === 'envoye' && e.x.dossier_envoye_le ? '<small>envoyé le ' + esc(dateC(e.x.dossier_envoye_le)) + '</small>'
-          : b && b.nbManque ? '<small title="' + esc(b.reste.map(function (m) { return court(m.texte); }).join(', ')) + '">' + b.nbManque + ' manquante' + (b.nbManque > 1 ? 's' : '') + '</small>' : '') + '</span></span>';
+        (b && b.nbManque ? '<small title="' + esc(b.reste.map(function (m) { return court(m.texte); }).join(', ')) + '">' + b.nbManque + ' manquante' + (b.nbManque > 1 ? 's' : '') + '</small>' : '') + '</span></span>';
   }
   function filtresDossier() {
     var S = E.filter(function (e) { return e.suivi; });
-    return '<div class="dos-filtres" role="group" aria-label="Filtrer les dossiers exposants"><span class="dos-filtres-lib">Dossiers</span>' +
+    var D3 = dates();
+    return '<div class="dos-filtres" role="group" aria-label="Filtrer les places exposants"><span class="dos-filtres-lib">Places</span>' +
       ORDRE_DOSSIERS.map(function (k) {
-        var n = S.filter(function (e) { return e.dossier === k; }).length, on = etat.dossier === k;
-        return '<button type="button" class="dos-puce d-' + k + (on ? ' on' : '') + (k === 'envoye' && n ? ' attente' : '') + '" data-dossier="' + k + '" aria-pressed="' + on + '">' +
+        var n = k === 'publication' ? E.filter(function (e) { return e.pubModifiee; }).length : S.filter(function (e) { return e.dossier === k; }).length, on = etat.dossier === k;
+        if (k === 'publication' && !n && !on) return '';
+        return '<button type="button" class="dos-puce d-' + k + (on ? ' on' : '') + (k !== 'confirmee' && n ? ' attente' : '') + '" data-dossier="' + k + '" aria-pressed="' + on + '">' +
           '<i aria-hidden="true"></i>' + esc(DOSSIERS[k].filtre) + '<b class="mono">' + n + '</b></button>';
-      }).join('') + '</div>';
+      }).join('') +
+      (D3.prochaine ? '<span class="dos-echeance" title="Les trois dates se règlent dans Réglages">Prochaine échéance : <b>' + esc(D3.prochaine.quand) + '</b>, ' + esc(D3.prochaine.titre.toLowerCase()) + '</span>'
+        : '<span class="dos-echeance">Fiches figées depuis le ' + esc(dateFiche()) + '</span>') + '</div>';
   }
 
   function vueAccueil() {
@@ -408,7 +433,7 @@ window.QG_EXPOSANTS = (function () {
       ['prospect', n(function (e) { return e.prospect; }), 'prospects'],
       ['contact', n(function (e) { return ['appele', 'devis_envoye'].includes(e.x.etape); }), 'en contact'],
       ['ouvertes', n(function (e) { return e.x.acces_ouvert; }), 'fiches ouvertes'],
-      ['ticket', n(function (e) { return e.x.facture_ticket === 'payee'; }), 'tickets payés'],
+      ['ticket', n(function (e) { return e.x.facture_ticket === 'payee'; }), 'places confirmées'],
       ['complets', n(function (e) { return e.exposant && e.point === 'vert'; }), 'complets']
     ];
     var cap = function (k) { return D.p['capacite_' + k]; };
@@ -424,13 +449,13 @@ window.QG_EXPOSANTS = (function () {
     var F = filtrer();
     var tri = function (a, b) { return (b.demOuvertes - a.demOuvertes) || ((b.age || 0) - (a.age || 0)) || a.nom.localeCompare(b.nom, 'fr'); };
     var groupes = [['rouge', 'À traiter', 'bloqués ou sans nouvelles'], ['orange', 'En cours', 'il manque des éléments'], ['vert', 'Complets ou validés', ''], ['gris', 'Prospects', etat.inactifs ? 'et refusés ou désistés' : '']];
-    // Filtre dossier : une seule liste, la plus ancienne attente en premier pour « En attente de validation »
+    // Filtre place : une seule liste ; à confirmer : devis envoyés d'abord, puis du plus avancé au moins avancé
     var triDossier = function (a, b) {
-      if (etat.dossier === 'envoye') return String(a.x.dossier_envoye_le || '').localeCompare(String(b.x.dossier_envoye_le || '')) || a.nom.localeCompare(b.nom, 'fr');
-      if (etat.dossier === 'incomplet') return ((b.bilan ? b.bilan.pourcent : 0) - (a.bilan ? a.bilan.pourcent : 0)) || a.nom.localeCompare(b.nom, 'fr');
+      if (etat.dossier === 'a_confirmer') return ((b.x.facture_ticket === 'envoyee') - (a.x.facture_ticket === 'envoyee')) || ((b.bilan ? b.bilan.pourcent : 0) - (a.bilan ? a.bilan.pourcent : 0)) || a.nom.localeCompare(b.nom, 'fr');
+      if (etat.dossier === 'confirmee') return ((a.bilan ? a.bilan.pourcent : 0) - (b.bilan ? b.bilan.pourcent : 0)) || a.nom.localeCompare(b.nom, 'fr');
       return a.nom.localeCompare(b.nom, 'fr');
     };
-    var aideDossier = { envoye: 'du plus ancien envoi au plus récent', incomplet: 'du plus avancé au moins avancé', a_corriger: 'en attente de l\'exposant', valide: '' };
+    var aideDossier = { a_confirmer: 'devis envoyés d\'abord, puis du plus avancé au moins avancé', confirmee: 'du moins avancé au plus avancé', publication: 'contenu changé depuis la publication sur le site' };
     $('#vue').innerHTML =
       '<div class="compteurs">' + cpts.map(function (c) {
         var on = c[0] === 'prospect' ? etat.etape === 'prospect' : c[0] === 'ouvertes' ? etat.acces === 'true' : etat.cpt === c[0];
@@ -446,6 +471,7 @@ window.QG_EXPOSANTS = (function () {
         '<select data-filtre="type" aria-label="Type">' + options(TYPES, etat.type, 'Tous les types') + '</select>' +
         '<select data-filtre="acces" aria-label="Accès">' + options({ 'true': 'Accès ouvert', 'false': 'Accès fermé' }, etat.acces, 'Accès ouvert ou fermé') + '</select>' +
         (Object.keys(membres).length ? '<select data-filtre="membre" aria-label="Comité">' + options(membres, etat.membre, 'Tout le comité') + '</select>' : '') +
+        '<select data-filtre="promo" aria-label="Code promo">' + options({ sans: 'Sans code promo (' + E.filter(sansCodePromo).length + ')', avec: 'Avec code promo (' + E.filter(function (e) { return !!e.x.code_promo; }).length + ')' }, etat.promo, 'Code promo : tous') + '</select>' +
         '<label class="case-cocher"><input type="checkbox" id="inactifs"' + (etat.inactifs ? ' checked' : '') + '> Refusés et désistés</label>' +
         (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
       '</div>' +
@@ -459,8 +485,8 @@ window.QG_EXPOSANTS = (function () {
           if (!G.length) return '';
           return '<tr class="qg-groupe"><td colspan="8"><b>' + esc(g[1]) + '</b><span class="mono">' + G.length + '</span>' + (g[2] ? ' · ' + esc(g[2]) : '') + '</td></tr>' + G.map(ligneHtml).join('');
         }).join('');
-        return corps ? '<div class="tb"><table class="qg-liste"><thead><tr><th></th><th>Structure</th><th class="qg-x">Espace</th><th class="qg-x">Étape</th><th class="qg-x">Ticket</th><th>Dossier</th><th>Signaux</th><th class="qg-x num">Dernière nouvelle</th></tr></thead><tbody>' + corps + '</tbody></table></div>'
-          : '<div class="vide">' + (etat.dossier ? 'Aucun dossier « ' + esc(DOSSIERS[etat.dossier].filtre.toLowerCase()) + ' » pour le moment.' : 'Aucune structure ne correspond à ces filtres.') + '</div>';
+        return corps ? '<div class="tb"><table class="qg-liste"><thead><tr><th></th><th>Structure</th><th class="qg-x">Espace</th><th class="qg-x">Étape</th><th class="qg-x">Emplacement</th><th>Place et dossier</th><th>Signaux</th><th class="qg-x num">Dernière nouvelle</th></tr></thead><tbody>' + corps + '</tbody></table></div>'
+          : '<div class="vide">' + (etat.dossier ? 'Aucune structure « ' + esc(DOSSIERS[etat.dossier].filtre.toLowerCase()) + ' » pour le moment.' : 'Aucune structure ne correspond à ces filtres.') + '</div>';
       })()
       : '<div class="vide">Aucune structure pour le moment.' + (estAdmin() ? ' <a href="' + lien('nouvelle') + '">Créer la première</a>.' : '') + '</div>');
     var r = $('#recherche');
@@ -536,7 +562,7 @@ window.QG_EXPOSANTS = (function () {
         '<div class="champ"><label for="f-type">Type</label><select id="f-type">' + options(TYPES, x.type_contact) + '</select></div>' +
         '<div class="champ"><label for="f-espace">Espace</label><select id="f-espace">' + options({ jardin: ESPACES.jardin, boutique: ESPACES.boutique, foodtruck: ESPACES.foodtruck, cocon: ESPACES.cocon }, x.espace || '', 'Non défini') + '</select></div>' +
         '<div class="champ"><label for="f-comite">Membre du comité</label><select id="f-comite">' + options(membres, x.membre_comite || '', 'Personne') + '</select></div>' +
-        '<div class="champ"><label for="f-ticket">Facture ticket</label><select id="f-ticket">' + options(FACTURES, x.facture_ticket) + '</select></div>' +
+        '<div class="champ"><label for="f-ticket">Emplacement (payée = place confirmée)</label><select id="f-ticket">' + options(FACTURES, x.facture_ticket) + '</select></div>' +
         '<div class="champ"><label for="f-fopt">Facture options</label><select id="f-fopt">' + options(FACTURES, x.facture_options) + '</select></div>' +
         '<div class="champ"><label for="f-couleur">Couleur de conformité</label><select id="f-couleur">' + options(COULEURS, x.couleur_forcee ? x.couleur_conformite : '', 'Automatique' + (x.couleur_conformite && !x.couleur_forcee ? ' (' + COULEURS[x.couleur_conformite] + ')' : '')) + '</select></div>' +
         '<div class="champ"><label for="f-empl">N° d\'emplacement</label><input id="f-empl" value="' + esc(x.numero_emplacement || '') + '" readonly title="Choisi dans le bloc Emplacements ci-dessous"></div>' +
@@ -556,6 +582,9 @@ window.QG_EXPOSANTS = (function () {
         champ('f-rs', 'Raison sociale', x.raison_sociale) + champ('f-siret', 'SIRET', x.siret) + champ('f-tva', 'TVA intracommunautaire', x.tva_intra) +
         '<div class="champ large"><label for="f-adr">Adresse de facturation</label><textarea id="f-adr" style="min-height:56px">' + esc(x.adresse_facturation || '') + '</textarea></div>' +
       '</div>' + (lecture ? '' : '<div class="actions" style="margin-top:10px"><button type="button" class="btn sec" data-action="coordonnees">Enregistrer les coordonnées</button></div>') + '</section>' +
+
+      // Code promo de billetterie (Weezevent) : affiché dans « Ma communication » de son espace
+      blocCodePromo(e, lecture) +
 
       // Message personnel
       '<section class="bloc"><h3>Message de l\'équipe FLORE <small>' + (x.message_flore ? 'affiché depuis le ' + esc(dateH(x.message_flore_le)) + ' · ' + esc(x.message_flore_par || '') : 'aucun message affiché') + '</small></h3>' +
@@ -611,35 +640,59 @@ window.QG_EXPOSANTS = (function () {
       '</div></div>' +
       '<datalist id="liste-categories">' + CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
     chargerVignettes();
+    if (etat.focusPromo) { etat.focusPromo = false; var zp = document.getElementById('code-promo-fiche'), cp = document.getElementById('f-code'); if (zp) zp.scrollIntoView({ block: 'center' }); if (cp && !cp.readOnly) cp.focus({ preventScroll: true }); }
     var zoneEmpl = document.getElementById('empl-fiche');
     if (zoneEmpl) window.FLORE_EMPL.blocFiche(zoneEmpl, { id: id, nom: e.nom }, !lecture, function (nums) {
       x.numero_emplacement = nums || null;
       var champEmpl = document.getElementById('f-empl'); if (champEmpl) champEmpl.value = nums || '';
     });
   }
-  // Bandeau du dossier en tête de fiche : statut, avancement, actions de l'équipe (la base vérifie les droits)
+  // Bloc « Code promo Weezevent » de la fiche : champ, note, copier ; structure suivante sans code pour les créer à la chaîne
+  function blocCodePromo(e, lecture) {
+    var x = e.x, code = x.code_promo || '';
+    var suivantes = E.filter(function (o) { return o.id !== e.id && sansCodePromo(o); }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
+    var suivante = suivantes[0];
+    return '<section class="bloc code-promo" id="code-promo-fiche"><h3>Code promo Weezevent <small>' + (code ? 'visible dans « Ma communication » de son espace' : 'pas encore de code : l\'exposant voit « Votre code promo arrive bientôt »') + '</small></h3>' +
+      '<div class="form">' +
+        '<div class="champ"><label for="f-code">Code promo Weezevent</label><div class="code-ligne"><input id="f-code" class="mono code-saisie" value="' + esc(code) + '" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="FLORE-EXEMPLE10"' + (lecture ? ' readonly' : '') + '>' +
+          (code ? '<button type="button" class="btn sec" data-copier="' + esc(code) + '" data-msg="Code copié">Copier</button>' : '') + '</div></div>' +
+        '<div class="champ"><label for="f-code-note">Note (ce que donne le code)</label><input id="f-code-note" value="' + esc(x.code_promo_note || '') + '" maxlength="140" placeholder="10 % sur le billet adulte"' + (lecture ? ' readonly' : '') + '></div>' +
+      '</div>' +
+      '<p class="histo" style="margin:8px 0 0">Créez d\'abord le code dans Weezevent, puis recopiez-le ici à l\'identique : lettres sans accent, chiffres et tiret, de 3 à 30 caractères. Aucun e-mail n\'est envoyé.</p>' +
+      '<div class="actions" style="margin-top:10px">' +
+        (lecture ? '' : '<button type="button" class="btn" data-action="code-promo">Enregistrer le code promo</button>' + (code ? '<button type="button" class="lien" data-action="code-promo-effacer">Retirer le code</button>' : '')) +
+        (suivante ? '<a class="lien code-suivante" href="' + lien('structure/' + suivante.id + '/suivi') + '" data-promo-suivante>Suivante sans code promo : ' + esc(suivante.nom) + ' <span class="doux">(' + suivantes.length + ' restante' + (suivantes.length > 1 ? 's' : '') + ')</span></a>' : '<span class="histo">Toutes les structures engagées ont un code promo.</span>') +
+      '</div></section>';
+  }
+  // Bandeau en tête de fiche : place, avancement, actions de l'équipe (la base vérifie les droits)
   function bandeauDossier(e) {
     if (!e.exposant) return '';
     var x = e.x, st = e.dossier, b = e.bilan, ecrit = peutEcrire();
     var infos = [];
+    if (st === 'confirmee') infos.push('<span>emplacement réglé' + (x.place_confirmee_le ? ' le ' + esc(dateC(x.place_confirmee_le)) : '') + '</span>');
+    else infos.push('<span>' + (x.facture_ticket === 'envoyee' ? 'devis envoyé, pas encore réglé' : 'devis d\'emplacement à envoyer') + '</span>');
     if (b) infos.push('<span>' + esc(manquantes(b)) + '</span>');
     infos.push('<span>' + (e.relOuvertes.length ? '<a href="' + lien('structure/' + e.id + '/suivi') + '#dossier-fiche">' + pluriel(e.relOuvertes.length, 'demande') + ' de FLORE ouverte' + (e.relOuvertes.length > 1 ? 's' : '') + '</a>' : 'aucune demande de FLORE ouverte') + '</span>');
     if (e.demOuvertes) infos.push('<span><a href="' + lien('structure/' + e.id + '/suivi') + '#messages-fiche">' + pluriel(e.demOuvertes, 'message') + ' à traiter</a></span>');
-    if (st === 'envoye' && x.dossier_envoye_le) infos.push('<span>envoyé le ' + esc(dateH(x.dossier_envoye_le)) + '</span>');
-    if (st === 'valide' && x.dossier_valide_le) infos.push('<span>validé le ' + esc(dateC(x.dossier_valide_le)) + (x.dossier_valide_par ? ' par ' + esc(x.dossier_valide_par) : '') + '</span>');
+    if (verrouille()) infos.push('<span>fiche figée depuis le ' + esc(dateFiche()) + '</span>');
     if (!x.acces_ouvert) infos.push('<span>accès fermé</span>');
-    var interrupteur = '<label class="dos-inter' + (st !== 'valide' ? ' inactif' : '') + '" title="' + esc(st === 'valide' ? (x.fiche_site_active ? 'La fiche est affichée sur le site FLORE' : 'La fiche n\'est pas affichée sur le site FLORE') : 'Validez d\'abord le dossier') + '">' +
-      '<input type="checkbox" data-fiche-site="' + e.id + '"' + (x.fiche_site_active ? ' checked' : '') + (st !== 'valide' || !ecrit ? ' disabled' : '') + '>' +
+    // Fiche publique : un instantané, mis à jour seulement par « Mettre à jour la fiche publique »
+    var titreInter = x.fiche_site_active ? 'La fiche publiée sur le site FLORE est l\'instantané du ' + dateH(x.fiche_publique_le) : 'La fiche n\'est pas sur le site FLORE';
+    var interrupteur = '<label class="dos-inter' + (!ecrit ? ' inactif' : '') + '" title="' + esc(titreInter) + '">' +
+      '<input type="checkbox" data-fiche-site="' + e.id + '"' + (x.fiche_site_active ? ' checked' : '') + (!ecrit ? ' disabled' : '') + '>' +
       '<span class="dos-rail" aria-hidden="true"></span><span>Fiche sur le site FLORE</span></label>';
+    var etatPub = !x.fiche_site_active ? ''
+      : e.pubModifiee ? '<span class="tag manque">Modifiée depuis la publication</span>'
+      : '<span class="dos-pub doux">' + (x.fiche_publique_le ? 'publiée le ' + esc(dateC(x.fiche_publique_le)) : 'publiée') + '</span>';
     return '<div class="dos-bandeau d-' + st + '" id="dos-bandeau">' +
       '<div class="dos-resume">' + etiquetteDossier(st) + avancement(b) + '<span class="dos-infos">' + infos.join('') + '</span></div>' +
       '<div class="dos-actions">' +
-        (ecrit && st !== 'valide' ? '<button type="button" class="btn lime petit" data-action="dossier-valider">Valider le dossier</button>' : '') +
-        (ecrit ? '<button type="button" class="btn sec petit" data-action="dossier-corrections">' + (st === 'a_corriger' ? 'Ajouter une demande' : 'Demander des corrections') + '</button>' : '') +
-        interrupteur +
+        (ecrit ? '<button type="button" class="btn sec petit" data-action="dossier-corrections">Demander un complément</button>' : '') +
+        interrupteur + etatPub +
+        (ecrit && x.fiche_site_active && e.pubModifiee ? '<button type="button" class="btn lime petit" data-action="fiche-maj">Mettre à jour la fiche publique</button>' : '') +
         (etat.mode !== 'exposant' ? '<a class="lien dos-vue" href="' + lien('structure/' + e.id + '/exposant') + '">Vue exposant</a>' : '') +
       '</div><div class="dos-zone" id="dos-zone"></div>' +
-      (ecrit ? '' : '<p class="dos-note">Lecture seule : valider ou demander des corrections demande l\'accès en écriture aux exposants.</p>') +
+      (ecrit ? '' : '<p class="dos-note">Lecture seule : demander un complément ou publier la fiche demande l\'accès en écriture aux exposants.</p>') +
       '</div>';
   }
   // Bloc « Dossier exposant » (Suivi FLORE) : l'avancement étape par étape et les demandes de FLORE ouvertes
@@ -661,18 +714,18 @@ window.QG_EXPOSANTS = (function () {
     }).join('') + '</div>' : '';
     return '<section class="bloc dos-bloc" id="dossier-fiche"><h3>Dossier exposant <small>' + esc(DOSSIERS[e.dossier].titre) + (b ? ' · ' + (b.nbManque ? b.pourcent + ' %, ' + esc(manquantes(b)) : 'complet') : '') + '</small></h3>' +
       etapes + demandes +
-      '<p class="histo" style="margin:10px 0 0">Calcul identique à l\'espace exposant. Une demande de FLORE se clôt toute seule quand l\'exposant enregistre l\'étape concernée.</p></section>';
+      '<p class="histo" style="margin:10px 0 0">Calcul identique à l\'espace exposant. Rien à valider : le dossier s\'enregistre au fur et à mesure. Une demande de complément se clôt toute seule quand l\'exposant enregistre l\'étape concernée.</p></section>';
   }
-  // Formulaire « Demander des corrections » : une demande visible en haut de l'étape choisie, puis statut « à corriger »
+  // Formulaire « Demander un complément » : une demande visible en haut de l'étape choisie de son espace
   function formCorrections(e) {
     var z = document.getElementById('dos-zone'); if (!z) return;
     if (z.firstChild) { z.innerHTML = ''; return; }
     z.innerHTML = '<div class="dos-form">' +
       '<div class="champ"><label for="dc-section">Étape concernée dans son espace</label><select id="dc-section">' + options(SECTIONS, 'general') + '</select></div>' +
-      '<div class="champ large"><label for="dc-message">Ce qu\'il faut corriger (visible par l\'exposant)</label><textarea id="dc-message" maxlength="2000" rows="3" placeholder="Par exemple : pouvez-vous ajouter la composition complète de vos cookies ?"></textarea></div>' +
-      '<div class="actions"><button type="button" class="btn lime petit" data-action="dossier-corrections-envoyer">' + (e.dossier === 'a_corriger' ? 'Ajouter la demande' : 'Demander les corrections') + '</button>' +
+      '<div class="champ large"><label for="dc-message">Ce qu\'il faut compléter (visible par l\'exposant)</label><textarea id="dc-message" maxlength="2000" rows="3" placeholder="Par exemple : pouvez-vous ajouter la composition complète de vos cookies ?"></textarea></div>' +
+      '<div class="actions"><button type="button" class="btn lime petit" data-action="dossier-corrections-envoyer">Envoyer la demande</button>' +
       '<button type="button" class="lien" data-action="dossier-corrections-annuler">Annuler</button></div>' +
-      '<p class="histo">Le message s\'affiche en haut de cette étape dans son espace' + (e.dossier === 'a_corriger' ? '' : ' et le dossier passe en « Corrections demandées »') + '. Aucun e-mail n\'est envoyé.</p></div>';
+      '<p class="histo">Le message s\'affiche en haut de cette étape dans son espace' + (verrouille() ? ' (sa fiche est figée : vous complétez à sa place depuis la Vue exposant)' : '') + '. Aucun e-mail n\'est envoyé.</p></div>';
     var t = document.getElementById('dc-message'); if (t) t.focus();
   }
 
@@ -699,7 +752,7 @@ window.QG_EXPOSANTS = (function () {
       : ouvert
       ? champ + '<div class="actions"><button type="button" class="btn lime petit" data-repondre="' + d.id + '">Répondre</button>' +
           (d.statut === 'recue' ? '<button type="button" class="btn sec petit" data-encours="' + d.id + '">Marquer en cours</button>' : '') +
-          '<button type="button" class="btn sec petit" data-traite="' + d.id + '" title="Sans réponse écrite : l\'exposant verra « Répondue »">Marquer traité</button></div>'
+          '<span class="histo">Un message se clôt par une réponse écrite, affichée dans son espace.</span></div>'
       : '<details class="msg-modifier"><summary class="lien">' + (d.reponse ? 'Modifier la réponse' : 'Répondre quand même') + '</summary>' + champ +
           '<div class="actions"><button type="button" class="btn sec petit" data-repondre="' + d.id + '">' + (d.reponse ? 'Enregistrer la réponse' : 'Répondre') + '</button>' +
           '<button type="button" class="lien" data-rouvrir="' + d.id + '">Remettre à traiter</button></div></details>';
@@ -886,6 +939,7 @@ window.QG_EXPOSANTS = (function () {
       bloc('pennylane-options', 'Pennylane : options', 'Facture 2 (après le verrouillage) : une ligne par option commandée.') +
       bloc('badges', 'Badges', 'Une ligne par personne de l\'équipe de chaque exposant.') +
       bloc('parking', 'Parking', 'Véhicules, plaques et créneaux d\'arrivée.') +
+      bloc('codes-promo', 'Codes promo Weezevent', 'Nom de l\'exposant et son code, pour vérifier dans Weezevent. Seulement les structures qui ont un code.') +
       bloc('complet', 'Liste complète', 'Toutes les structures et toutes leurs informations.') + '</div>';
   }
   function exporter(k) {
@@ -903,11 +957,11 @@ window.QG_EXPOSANTS = (function () {
     }
     if (k === 'badges') { var b = []; engages.forEach(function (e) { (e.x.equipe || []).forEach(function (p) { b.push({ exposant: e.nom, prenom: p.prenom || '', nom: p.nom || '' }); }); }); return csv('flore-badges', b); }
     if (k === 'parking') { var pk = []; engages.forEach(function (e) { (e.x.vehicules || []).forEach(function (v) { pk.push({ exposant: e.nom, vehicule: v.type, plaque: v.plaque, arrivee: ARRIVEES[e.x.arrivee] || '', heure_prevue: e.x.heure_arrivee_precise || '', tel_jour_j: e.x.tel_jour_j || '' }); }); }); return csv('flore-parking', pk); }
+    if (k === 'codes-promo') return csv('flore-codes-promo', E.filter(function (e) { return e.x.code_promo; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }).map(function (e) { return { exposant: e.nom, code: e.x.code_promo }; }));
     if (k === 'complet') return csv('flore-structures', E.map(function (e) { var x = Object.assign({}, e.x); x.emails_acces = (x.emails_acces || []).join(', '); x.point_etat = POINTS[e.point]; x.derniere_relance = e.derniereRelance || ''; return x; }));
   }
 
   // ================================================================== Réglages
-  function versChampDate(iso) { var d = new Date(iso), p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
   function vueReglages() {
     var p = D.p, ro = estAdmin() ? '' : ' disabled';
     var num = function (id, lab, v, aide) { return '<div class="champ"><label for="' + id + '">' + esc(lab) + '</label><input id="' + id + '" type="number" min="0" step="any" value="' + esc(v === null || v === undefined ? '' : v) + '"' + ro + (aide ? ' placeholder="' + esc(aide) + '"' : '') + '></div>'; };
@@ -915,9 +969,14 @@ window.QG_EXPOSANTS = (function () {
       '<section class="bloc" style="margin-bottom:12px"><h3>Annonce pour tous les exposants <small>' + (p.annonce ? 'en ligne depuis le ' + esc(dateH(p.annonce_le)) : 'aucune annonce') + '</small></h3>' +
         '<textarea class="edit" id="r-annonce" maxlength="500"' + ro + ' placeholder="Affichée en haut de l\'espace de tous les exposants">' + esc(p.annonce || '') + '</textarea>' +
         (estAdmin() ? '<div class="actions" style="margin-top:8px"><button type="button" class="btn" data-action="annonce">Publier l\'annonce</button>' + (p.annonce ? '<button type="button" class="lien" data-action="annonce-effacer">Effacer l\'annonce</button>' : '') + '</div>' : '') + '</section>' +
-      '<section class="bloc" style="margin-bottom:12px"><h3>Festival et verrouillage</h3><div class="form">' +
-        '<div class="champ"><label for="r-date">Verrouillage des fiches (heure de Paris)</label><input id="r-date" type="datetime-local" value="' + versChampDate(p.date_verrouillage) + '"' + ro + '></div>' +
-        num('r-prix', 'Prix du ticket HT', p.prix_ticket_ht) + num('r-tva', 'TVA (0,20 pour 20 %)', p.tva) +
+      '<section class="bloc" style="margin-bottom:12px"><h3>Les trois dates <small>heure de Paris, dans l\'ordre</small></h3>' +
+        '<p class="histo" style="margin:0 0 10px">Plus d\'envoi ni de validation du dossier : la place est confirmée par le paiement de l\'emplacement. L\'équipe en écriture modifie toujours, à toute date ; Mes demandes reste ouvert.</p><div class="form">' +
+        '<div class="champ"><label for="r-d1">1. Paiement de l\'emplacement, à partir du</label><input id="r-d1" type="date" value="' + esc(p.date_paiement_emplacement || '2027-01-01') + '"' + ro + '></div>' +
+        '<div class="champ"><label for="r-d2">2. Options et stand définitif figés le</label><input id="r-d2" type="date" value="' + esc(p.date_options_figees || '2027-03-15') + '"' + ro + '></div>' +
+        '<div class="champ"><label for="r-d3">3. Fiche modifiable par l\'exposant jusqu\'au (inclus)</label><input id="r-d3" type="date" value="' + esc(p.date_fiche_figee || '2027-03-31') + '"' + ro + '></div>' +
+      '</div></section>' +
+      '<section class="bloc" style="margin-bottom:12px"><h3>Festival</h3><div class="form">' +
+        num('r-prix', 'Prix de l\'emplacement HT', p.prix_ticket_ht) + num('r-tva', 'TVA (0,20 pour 20 %)', p.tva) +
         '<div class="champ"><label for="r-cgv">Lien des CGV exposant</label><input id="r-cgv" type="url" value="' + esc(p.cgv_url || '') + '"' + ro + '></div>' +
         num('r-cap-jardin', 'Places Jardin des Saveurs', p.capacite_jardin, 'à définir') + num('r-cap-boutique', 'Places Boutique Flore', p.capacite_boutique, 'à définir') +
         num('r-cap-foodtruck', 'Places food trucks', p.capacite_foodtruck, 'à définir') + num('r-cap-cocon', 'Places Cocon Flore', p.capacite_cocon, 'à définir') +
@@ -934,7 +993,7 @@ window.QG_EXPOSANTS = (function () {
             '<td>' + (estAdmin() ? '<button type="button" class="btn petit sec" data-option="' + c.code + '">Enregistrer</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></section>' +
       '<section class="bloc" style="margin-bottom:12px"><h3>Équipe</h3><p class="histo" style="margin:0">Qui voit quoi se règle dans l\'onglet ' + (estAdmin() ? '<a href="#/acces">Accès</a>' : 'Accès (admin)') + ', rubrique par rubrique.</p></section>' +
-      (estAdmin() ? '<section class="bloc"><h3>Après le verrouillage</h3><p class="histo" style="margin:0 0 10px">Fige le prix de chaque option commandée, pour la facture 2 dans Pennylane. À faire une fois, après le ' + esc(dateL(p.date_verrouillage)) + '.</p><div id="zone-figer"><button type="button" class="btn sec" data-action="figer-demande">Figer les prix des options</button></div></section>' : '');
+      (estAdmin() ? '<section class="bloc"><h3>Après les options figées</h3><p class="histo" style="margin:0 0 10px">Fige le prix de chaque option commandée, pour la facture des options dans Pennylane. À faire une fois, après le ' + esc(jourL(p.date_options_figees || '2027-03-15')) + '.</p><div id="zone-figer"><button type="button" class="btn sec" data-action="figer-demande">Figer les prix des options</button></div></section>' : '');
   }
 
   // ================================================================== Nouvelle structure
@@ -966,7 +1025,11 @@ window.QG_EXPOSANTS = (function () {
 
     if (ds.copier !== undefined) { copier(ds.copier, ds.msg); return; }
     if (ds.relancer) { var ids = [ds.relancer]; setTimeout(function () { noterRelance(ids, ds.motif || 'autre', ds.objet); }, 50); return; }
-    if (ds.fiche) { location.hash = lien('structure/' + ds.fiche); return; }
+    if (ds.fiche) {
+      if (etat.vue === 'accueil' && etat.promo === 'sans') { etat.focusPromo = true; location.hash = lien('structure/' + ds.fiche + '/suivi'); return; }
+      location.hash = lien('structure/' + ds.fiche); return;
+    }
+    if (ds.promoSuivante !== undefined) { etat.focusPromo = true; return; }
     if (ds.cpt) {
       var k = ds.cpt;
       if (k === 'prospect') { etat.etape = etat.etape === 'prospect' ? '' : 'prospect'; etat.cpt = ''; }
@@ -986,7 +1049,11 @@ window.QG_EXPOSANTS = (function () {
       majMessage(ds.repondre, { reponse: rep }, 'Réponse enregistrée, visible dans son espace'); return;
     }
     if (ds.encours) { majMessage(ds.encours, { statut: 'en_cours' }, 'Message en cours'); return; }
-    if (ds.traite) { majMessage(ds.traite, { statut: 'repondue' }, 'Message marqué traité'); return; }
+    if (ds.traite) {
+      var dm = D.demandes.find(function (x) { return x.id === ds.traite; });
+      if (!dm || !String(dm.reponse || '').trim()) { toast('Écrivez une réponse avant de clore ce message.'); return; }
+      majMessage(ds.traite, { statut: 'repondue' }, 'Message marqué traité'); return;
+    }
     if (ds.rouvrir) { majMessage(ds.rouvrir, { statut: 'recue' }, 'Message remis à traiter'); return; }
     if (ds.messages) { etat.messages = ds.messages; vueMessages(); return; }
     if (ds.clore) {
@@ -1023,25 +1090,20 @@ window.QG_EXPOSANTS = (function () {
 
     var a = ds.action; if (!a) return;
     var f = PAR_ID[etat.fiche];
-    if (a === 'dossier-valider') {
-      var valider = function () { rafraichir.espace = true; return majStructure(f.id, { statut_dossier: 'valide' }, 'Dossier validé'); };
-      if (f.bilan && f.bilan.nbManque) confirmerDansPage(t, 'Il manque encore ' + pluriel(f.bilan.nbManque, 'information') + '. Valider quand même ?', valider);
-      else valider();
+    if (a === 'fiche-maj') {
+      t.disabled = true; rafraichir.espace = true;
+      if (!(await ecrire(function () { return api.rpc('fiche_publique_publier', { p_exposant_id: f.id }); }, 'Fiche publique mise à jour'))) t.disabled = false;
       return;
     }
     if (a === 'dossier-corrections') { formCorrections(f); return; }
     if (a === 'dossier-corrections-annuler') { var zc = document.getElementById('dos-zone'); if (zc) zc.innerHTML = ''; return; }
     if (a === 'dossier-corrections-envoyer') {
       var sec = val('dc-section') || 'general', mes = val('dc-message');
-      if (!mes && f.dossier === 'a_corriger') { toast('Écrivez la demande.'); return; }
+      if (!mes) { toast('Écrivez la demande.'); return; }
       t.disabled = true; rafraichir.espace = true;
-      var ok = await ecrire(async function () {
-        if (mes) await q(db.from('relances').insert({ exposant_id: f.id, motif: 'autre', section: sec, message: mes, objet: mes.slice(0, 300) }));
-        if (f.dossier !== 'a_corriger') {
-          var r3 = await q(db.from('exposants').update({ statut_dossier: 'a_corriger' }).eq('id', f.id).select('id'));
-          if (!r3.length) throw new Error('Vous ne pouvez pas modifier cet exposant.');
-        }
-      }, f.dossier === 'a_corriger' ? 'Demande ajoutée, visible dans son espace' : 'Corrections demandées');
+      var ok = await ecrire(function () {
+        return q(db.from('relances').insert({ exposant_id: f.id, motif: 'autre', section: sec, message: mes, objet: mes.slice(0, 300) }));
+      }, 'Demande envoyée, visible dans son espace');
       if (!ok) t.disabled = false;
       return;
     }
@@ -1075,6 +1137,14 @@ window.QG_EXPOSANTS = (function () {
       }
       return;
     }
+    if (a === 'code-promo') {
+      var code = codePromoNorm(val('f-code')), note = val('f-code-note');
+      if (code && !(CODE_PROMO.test(code) && code.length >= 3 && code.length <= 30)) { toast('Code promo invalide : lettres sans accent, chiffres et tiret, de 3 à 30 caractères.'); return; }
+      if (code && E.some(function (o) { return o.id !== f.id && o.x.code_promo === code; })) { toast('Ce code promo est déjà attribué à une autre structure.'); return; }
+      if (!code && note) { toast('Indiquez le code promo, ou videz aussi la note.'); return; }
+      majStructure(f.id, { code_promo: code || null, code_promo_note: note || null }, code ? 'Code promo enregistré, visible dans son espace' : 'Code promo retiré'); return;
+    }
+    if (a === 'code-promo-effacer') { majStructure(f.id, { code_promo: null, code_promo_note: null }, 'Code promo retiré'); return; }
     if (a === 'message') { majStructure(f.id, { message_flore: val('f-message') || null }, 'Message publié'); return; }
     if (a === 'message-effacer') { majStructure(f.id, { message_flore: null }, 'Message effacé'); return; }
     if (a === 'supprimer-demande') {
@@ -1089,7 +1159,11 @@ window.QG_EXPOSANTS = (function () {
     if (a === 'annonce-effacer') { ecrire(function () { return q(db.from('parametres').update({ annonce: null }).eq('id', true).select('id')); }, 'Annonce effacée'); return; }
     if (a === 'parametres') {
       var ent = function (id) { var v = val(id); return v === '' ? null : Number(v); };
-      ecrire(function () { return q(db.from('parametres').update({ date_verrouillage: new Date(val('r-date')).toISOString(), prix_ticket_ht: Number(val('r-prix')), tva: Number(val('r-tva')), cgv_url: val('r-cgv') || null,
+      var d1 = val('r-d1'), d2 = val('r-d2'), d3 = val('r-d3');
+      if (!d1 || !d2 || !d3) { toast('Renseignez les trois dates.'); return; }
+      if (!(d1 <= d2 && d2 <= d3)) { toast('Les trois dates doivent se suivre : paiement, puis options figées, puis fiche figée.'); return; }
+      // date_verrouillage est recopiée par la base depuis la date des options figées
+      ecrire(function () { return q(db.from('parametres').update({ date_paiement_emplacement: d1, date_options_figees: d2, date_fiche_figee: d3, prix_ticket_ht: Number(val('r-prix')), tva: Number(val('r-tva')), cgv_url: val('r-cgv') || null,
         capacite_jardin: ent('r-cap-jardin'), capacite_boutique: ent('r-cap-boutique'), capacite_foodtruck: ent('r-cap-foodtruck'), capacite_cocon: ent('r-cap-cocon'),
         texte_infos_pratiques: val('r-infos') || null, panneau_inclus: coche('r-panneau') }).eq('id', true).select('id')); }, 'Réglages enregistrés'); return;
     }
@@ -1110,8 +1184,10 @@ window.QG_EXPOSANTS = (function () {
     if (t.dataset && t.dataset.filtre) { etat[t.dataset.filtre] = t.value; if (t.dataset.filtre === 'etape') etat.cpt = ''; vueAccueil(); }
     if (t.id === 'inactifs') { etat.inactifs = t.checked; vueAccueil(); }
     if (t.dataset && t.dataset.ficheSite) {
-      var on = t.checked; rafraichir.espace = true;
-      majStructure(t.dataset.ficheSite, { fiche_site_active: on }, on ? 'Fiche affichée sur le site FLORE' : 'Fiche retirée du site FLORE').then(function (ok) { if (!ok) t.checked = !on; });
+      // Publier prend l'instantané de la fiche (la base vérifie les droits et le nom affiché) ; retirer le garde
+      var on = t.checked, idF = t.dataset.ficheSite; rafraichir.espace = true;
+      ecrire(function () { return api.rpc(on ? 'fiche_publique_publier' : 'fiche_publique_retirer', { p_exposant_id: idF }); },
+        on ? 'Fiche publiée sur le site FLORE' : 'Fiche retirée du site FLORE').then(function (ok) { if (!ok) t.checked = !on; });
     }
   });
   document.addEventListener('keydown', function (ev) {
