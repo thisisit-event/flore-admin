@@ -27,7 +27,9 @@
     { id: 'aujourdhui', titre: 'Aujourd\'hui', onglet: 'tableau', ordre: -1, natif: 'QG_TABLEAU',
       visible: function () { return !!(window.QG_TABLEAU && window.QG_TABLEAU.visible()); } },
     { id: 'fiches', titre: 'Fiches partenaires', onglet: 'partenaires', ordre: -1, natif: 'QG_PARTENAIRES',
-      visible: function () { return !!(window.QG_PARTENAIRES && window.QG_PARTENAIRES.visible()); } }
+      visible: function () { return !!(window.QG_PARTENAIRES && window.QG_PARTENAIRES.visible()); } },
+    { id: 'accueil', titre: 'Mode accueil', onglet: 'invitations', ordre: 90, natif: 'QG_ACCUEIL',
+      visible: function () { return !!(window.QG_ACCUEIL && window.QG_ACCUEIL.visible()); } }
   ];
 
   var liste = [];          // outils lisibles par la personne connectée (la base filtre)
@@ -180,6 +182,8 @@
       '<div class="qg-outil-tete"><h1>' + esc(titre(o, onglet)) + '</h1>' + (archive ? '<span class="tag">Archive</span>' : '') +
       '<span class="qg-outil-etat" id="o-etat" role="status">' + (ecr ? '' : 'Lecture seule') + '</span>' +
       '<div class="qg-outil-actions">' +
+      (onglet === 'invitations' && pour('invitations').some(function (x) { return x.id === 'accueil'; })
+        ? '<a class="btn lime petit" href="#/invitations/accueil">Mode accueil</a>' : '') +
       (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au Dashboard</a>' : '') +
       '<button type="button" class="btn sec petit" data-o="plein" aria-pressed="false">Plein écran</button>' +
       (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +

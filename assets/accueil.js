@@ -1,0 +1,479 @@
+// FLORE 2027 · Dashboard · Invitations, mode accueil (tablette tenue à l'accueil le jour J)
+// Lit la même liste que l'outil Invitations : la table commune « invites » (nom, structure, type, places).
+// La présence et la catégorie (partenaire, proche…) n'ont pas de colonne : elles sont rangées à côté, dans
+// outils_docs (outil « invitations », chemin « accueil », un document par invité : doc_id = id de l'invité),
+// écrites comme le fait la couche de compatibilité des outils (upsert sur outil, chemin, doc_id).
+// Aucune migration, aucune nouvelle table. La base décide des droits (rubrique invitations).
+(function () {
+  'use strict';
+  var api = window.FLORE_API, MD = window.FLORE_MD;
+  var esc = MD.echapper;
+  var OUTIL = 'invitations', CHEMIN = 'accueil';
+  // Heure de clôture de l'accueil : après elle, « pas encore arrivés » devient « no-show ». Aucune fixée pour l'instant.
+  var CLOTURE = null; // ex. '2027-04-17T20:00:00+02:00'
+
+  // Catégories affichées (ordre des onglets). « invitation » : invitation sans catégorie choisie.
+  var CATS = [
+    { id: 'partenaire', titre: 'Partenaire', onglet: 'Partenaires', toujours: true },
+    { id: 'proche', titre: 'Proche', onglet: 'Proches', toujours: true },
+    { id: 'media', titre: 'Média', onglet: 'Médias' },
+    { id: 'invitation', titre: 'Invitation', onglet: 'Invitations' }
+  ];
+  var CAT = {}; CATS.forEach(function (c) { CAT[c.id] = c; });
+
+  var S = null; // état de la vue ouverte
+
+  function moi() { return (window.QG && window.QG.moi) || { admin: false, acces: [] }; }
+  function peut(niveau) {
+    var m = moi();
+    if (m.admin) return true;
+    return (m.acces || []).some(function (a) { return a.rubrique === 'invitations' && !a.cible && (a.niveau === 'ecriture' || niveau !== 'ecriture'); });
+  }
+  function visible() { return !!api && peut('lecture'); }
+  function toast(t) { if (window.QG && window.QG.toast) window.QG.toast(t); }
+
+  // ------------------------------------------------------------------ Outils
+  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae').toLowerCase(); }
+  function places(i) { var n = parseInt(i.places, 10); return n > 0 ? n : 1; }
+  function heure(iso) { var d = new Date(iso); return d.getHours() + 'h' + String(d.getMinutes()).padStart(2, '0'); }
+  function fmt(n) { return new Intl.NumberFormat('fr-FR').format(n); }
+  function accorde(n, un, plusieurs) { return n > 1 ? plusieurs : un; }
+  function doc(id) { return (S && S.docs[id]) || {}; }
+  function present(i) { return !!doc(i.id).present_le; }
+  function categorie(i) {
+    var c = doc(i.id).categorie;
+    if (c && CAT[c]) return c;
+    var t = norm(i.type);
+    if (/^accr/.test(t) || t === 'media') return 'media';
+    if (i.partenaire_id || t === 'partenaire') return 'partenaire';
+    if (t === 'proche') return 'proche';
+    return 'invitation';
+  }
+  function structure(i) {
+    if (i.structure) return i.structure;
+    var p = i.partenaire_id && S.partenaires[i.partenaire_id];
+    return p ? p.nom : '';
+  }
+  function cloture() { return CLOTURE && Date.now() > new Date(CLOTURE).getTime(); }
+
+  // Surligne la recherche dans un texte, sans tenir compte des accents ni des majuscules
+  function surligner(txt, q) {
+    txt = String(txt || '');
+    if (!q) return esc(txt);
+    var n = '', pos = [];
+    for (var i = 0; i < txt.length; i++) { var c = norm(txt[i]); for (var k = 0; k < c.length; k++) { n += c[k]; pos.push(i); } }
+    var p = n.indexOf(q);
+    if (p < 0) return esc(txt);
+    var a = pos[p], b = pos[p + q.length - 1] + 1;
+    return esc(txt.slice(0, a)) + '<mark>' + esc(txt.slice(a, b)) + '</mark>' + esc(txt.slice(b));
+  }
+
+  var ICONES = {
+    loupe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
+    croix: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    moins: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
+    coche: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+  };
+
+  // ------------------------------------------------------------------ Lecture
+  async function lire() {
+    var c = api.client;
+    var r = await Promise.all([
+      c.from('invites').select('id,nom,structure,type,places,confirme,partenaire_id,cree_le').order('nom'),
+      c.from('outils_docs').select('doc_id,donnees,version').eq('outil', OUTIL).eq('chemin', CHEMIN),
+      c.from('partenaires').select('id,nom')
+    ]);
+    if (r[0].error) throw r[0].error;
+    var docs = {};
+    (r[1].data || []).forEach(function (d) { docs[d.doc_id] = d.donnees || {}; });
+    var part = {};
+    (r[2].error ? [] : r[2].data || []).forEach(function (p) { part[p.id] = p; });
+    return { invites: r[0].data || [], docs: docs, partenaires: part };
+  }
+
+  async function actualiser() {
+    if (!S) return;
+    var n = ++S.lecture;
+    try {
+      var D = await lire();
+      if (!S || n !== S.lecture) return;
+      S.invites = D.invites;
+      S.partenaires = D.partenaires;
+      // Les écritures encore en route gardent leur valeur locale
+      Object.keys(S.enCours).forEach(function (id) { D.docs[id] = S.docs[id]; });
+      S.docs = D.docs;
+      S.charge = true; S.erreur = false;
+      rendre();
+    } catch (e) {
+      if (!S || n !== S.lecture) return;
+      S.erreur = true;
+      if (!S.charge) rendre(); else etatDirect();
+    }
+  }
+  function relire() { if (!S) return; clearTimeout(S.minuterie); S.minuterie = setTimeout(actualiser, 300); }
+
+  // ------------------------------------------------------------------ Écriture
+  async function ecrireDoc(id, champs) {
+    var avant = S.docs[id];
+    var d = Object.assign({}, avant || {}, champs, { par: moi().email || null });
+    S.docs[id] = d;
+    S.enCours[id] = (S.enCours[id] || 0) + 1;
+    rendre();
+    try {
+      var r = await api.client.from('outils_docs').upsert({ outil: OUTIL, chemin: CHEMIN, doc_id: id, donnees: d }, { onConflict: 'outil,chemin,doc_id' }).select('version');
+      if (r.error) throw r.error;
+      return true;
+    } catch (e) {
+      if (S) { if (avant) S.docs[id] = avant; else delete S.docs[id]; rendre(); }
+      toast('Enregistrement impossible pour l\'instant. Réessayez.');
+      return false;
+    } finally {
+      if (S && S.enCours[id] && !--S.enCours[id]) delete S.enCours[id];
+    }
+  }
+
+  function marquer(id, oui) {
+    var i = trouver(id);
+    if (!i || !S.ecriture) return;
+    if (oui) { S.juste = id; clearTimeout(S.minJuste); S.minJuste = setTimeout(function () { if (S) S.juste = null; }, 700); }
+    ecrireDoc(id, { present_le: oui ? new Date().toISOString() : null }).then(function (ok) {
+      if (ok && !oui) toast('Arrivée annulée : ' + i.nom);
+    });
+  }
+
+  async function changerCategorie(id, cat) {
+    var i = trouver(id);
+    if (!i || !S.ecriture || !CAT[cat]) return;
+    var ok = await ecrireDoc(id, { categorie: cat });
+    // Média = accréditation dans l'outil Invitations : le type suit, pour que la personne reste dans la bonne colonne
+    var type = cat === 'media' ? 'Accréditation' : 'Invitation';
+    if (ok && /^accr/.test(norm(i.type)) !== (cat === 'media')) {
+      var r = await api.client.from('invites').update({ type: type }).eq('id', id).select('id');
+      if (!r.error && S) { i.type = type; rendre(); }
+    }
+  }
+
+  async function ajouter(v) {
+    var ligne = { nom: v.nom, structure: v.structure || null, type: v.categorie === 'media' ? 'Accréditation' : 'Invitation', places: v.places, confirme: true };
+    var r = await api.client.from('invites').insert(ligne).select('id,nom,structure,type,places,confirme,partenaire_id,cree_le');
+    if (r.error || !r.data || !r.data[0] || !r.data[0].id) throw (r.error || new Error('ajout'));
+    var i = r.data[0];
+    if (S && !trouver(i.id)) S.invites.push(i);
+    await ecrireDoc(i.id, { categorie: v.categorie, present_le: v.arrive ? new Date().toISOString() : null });
+    return i;
+  }
+
+  function trouver(id) { return S && S.invites.find(function (x) { return x.id === id; }); }
+
+  // ------------------------------------------------------------------ Affichage
+  function squelette() {
+    var plein = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+    return '<div class="acc" id="acc">' +
+      '<header class="acc-tete">' +
+        '<img class="acc-logo" src="assets/logo-flore-blanc.png" alt="FLORE" width="74" height="32">' +
+        '<div class="acc-titre"><h1>Accueil des invités</h1><span>Samedi 17 avril 2027 · Ainterexpo</span></div>' +
+        '<span class="acc-direct" id="acc-direct" role="status"></span>' +
+        '<span class="acc-heure" id="acc-heure"></span>' +
+        '<div class="acc-tete-actions">' +
+          (plein ? '<button type="button" class="acc-btn-tete" data-acc="plein">Plein écran</button>' : '') +
+          '<a class="acc-btn-tete" href="#/invitations/invitations">Quitter</a>' +
+        '</div>' +
+      '</header>' +
+      '<section class="acc-chiffres" id="acc-chiffres" aria-live="polite"></section>' +
+      '<div class="acc-barre-outils">' +
+        '<label class="acc-recherche">' + ICONES.loupe +
+          '<span class="sr">Rechercher un invité</span>' +
+          '<input type="search" id="acc-q" placeholder="' + (matchMedia('(max-width: 640px)').matches ? 'Nom ou structure' : 'Rechercher un nom ou une structure') + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
+          '<button type="button" class="acc-effacer" data-acc="effacer" aria-label="Effacer la recherche" hidden>' + ICONES.croix + '</button>' +
+        '</label>' +
+        (S.ecriture ? '<button type="button" class="acc-ajout" data-acc="ajouter">' + ICONES.plus + '<span>Ajouter un invité</span></button>' : '') +
+      '</div>' +
+      '<nav class="acc-onglets" id="acc-onglets" aria-label="Catégories"></nav>' +
+      '<div class="acc-liste" id="acc-liste"><div class="acc-vide">Chargement de la liste…</div></div>' +
+      '</div>' +
+      '<dialog class="acc-feuille" id="acc-feuille"></dialog>';
+  }
+
+  function chiffres() {
+    var tot = 0, pres = 0, fiches = S.invites.length, fichesPres = 0;
+    S.invites.forEach(function (i) { var p = places(i); tot += p; if (present(i)) { pres += p; fichesPres++; } });
+    var reste = tot - pres, clos = cloture();
+    var part = tot ? Math.round(pres / tot * 1000) / 10 : 0;
+    var el = document.getElementById('acc-chiffres');
+    if (!el) return;
+    el.innerHTML =
+      '<div class="acc-cpt"><b>' + fmt(tot) + '</b><span>' + accorde(tot, 'invité attendu', 'invités attendus') + '</span>' +
+        '<small>' + fmt(fiches) + ' ' + accorde(fiches, 'invitation', 'invitations') + '</small></div>' +
+      '<div class="acc-cpt acc-cpt-present"><b>' + fmt(pres) + '</b><span>' + accorde(pres, 'présent', 'présents') + '</span>' +
+        '<div class="acc-jauge" role="img" aria-label="' + fmt(pres) + ' sur ' + fmt(tot) + '"><i style="width:' + part + '%"></i></div></div>' +
+      '<div class="acc-cpt ' + (clos ? 'acc-cpt-noshow' : 'acc-cpt-attente') + '"><b>' + fmt(reste) + '</b><span>' +
+        (clos ? 'no-show' : 'pas encore ' + accorde(reste, 'arrivé', 'arrivés')) + '</span>' +
+        '<small>' + (clos ? 'accueil clos' : fmt(fiches - fichesPres) + ' ' + accorde(fiches - fichesPres, 'invitation', 'invitations') + ' en attente') + '</small></div>';
+  }
+
+  function onglets() {
+    var el = document.getElementById('acc-onglets');
+    if (!el) return;
+    var par = {};
+    S.invites.forEach(function (i) {
+      var c = categorie(i); par[c] = par[c] || { t: 0, p: 0 };
+      par[c].t += places(i); if (present(i)) par[c].p += places(i);
+    });
+    var tous = { t: 0, p: 0 };
+    Object.keys(par).forEach(function (k) { tous.t += par[k].t; tous.p += par[k].p; });
+    var liste = [{ id: 'tous', onglet: 'Tous', n: tous }].concat(CATS.filter(function (c) { return c.toujours || par[c.id]; })
+      .map(function (c) { return { id: c.id, onglet: c.onglet, n: par[c.id] || { t: 0, p: 0 } }; }));
+    if (!liste.some(function (o) { return o.id === S.filtre; })) S.filtre = 'tous';
+    el.innerHTML = liste.map(function (o) {
+      var actif = o.id === S.filtre;
+      return '<button type="button" class="acc-onglet' + (o.id !== 'tous' ? ' cat-' + o.id : '') + '" data-acc="filtre" data-f="' + o.id + '" aria-pressed="' + actif + '">' +
+        '<span>' + esc(o.onglet) + '</span><small class="mono">' + fmt(o.n.p) + '/' + fmt(o.n.t) + '</small></button>';
+    }).join('');
+  }
+
+  function rangLigne(i, q) {
+    var c = '<span class="acc-cat cat-' + categorie(i) + '">' + esc(CAT[categorie(i)].titre) + '</span>';
+    if (S.ecriture) c = '<button type="button" class="acc-cat cat-' + categorie(i) + '" data-acc="categorie" aria-label="Catégorie : ' + esc(CAT[categorie(i)].titre) + '. Modifier">' + esc(CAT[categorie(i)].titre) + '</button>';
+    var st = structure(i), p = places(i), pr = present(i), d = doc(i.id);
+    var action;
+    if (pr) {
+      action = '<span class="acc-present' + (S.juste === i.id ? ' nouveau' : '') + '">' + ICONES.coche + '<span>Présent à ' + esc(heure(d.present_le)) + '</span></span>' +
+        (S.ecriture ? '<button type="button" class="acc-annuler" data-acc="annuler">Annuler</button>' : '');
+    } else {
+      action = S.ecriture ? '<button type="button" class="acc-arrive" data-acc="arrive">Arrivé</button>' : '<span class="acc-attente">Pas encore arrivé</span>';
+    }
+    return '<article class="acc-ligne' + (pr ? ' present' : '') + '" data-id="' + esc(i.id) + '">' +
+      '<div class="acc-qui"><b class="acc-nom">' + surligner(i.nom, q) + '</b>' +
+        '<span class="acc-detail">' + c + (st ? '<span class="acc-struct">' + surligner(st, q) + '</span>' : '') + '</span></div>' +
+      '<span class="acc-places" title="' + p + ' ' + accorde(p, 'place', 'places') + '"><b class="mono">' + p + '</b> ' + accorde(p, 'place', 'places') + '</span>' +
+      '<div class="acc-action">' + action + '</div></article>';
+  }
+
+  function liste() {
+    var el = document.getElementById('acc-liste');
+    if (!el) return;
+    if (!S.charge) {
+      el.innerHTML = '<div class="acc-vide">' + (S.erreur ? 'Lecture impossible pour l\'instant. <button type="button" class="acc-lien" data-acc="relire">Réessayer</button>' : 'Chargement de la liste…') + '</div>';
+      return;
+    }
+    var q = norm(S.q).trim().replace(/\s+/g, ' '), mots = q ? q.split(' ') : [];
+    var rangs = [];
+    S.invites.forEach(function (i) {
+      if (S.filtre !== 'tous' && categorie(i) !== S.filtre) return;
+      var nn = norm(i.nom), ns = norm(structure(i)), tout = nn + ' ' + ns;
+      if (mots.some(function (m) { return tout.indexOf(m) < 0; })) return;
+      var score = !q ? 0 : nn.indexOf(q) === 0 ? 0 : (' ' + tout).indexOf(' ' + mots[0]) >= 0 ? 1 : 2;
+      rangs.push({ i: i, s: score });
+    });
+    rangs.sort(function (a, b) { return (a.s - b.s) || String(a.i.nom || '').localeCompare(String(b.i.nom || ''), 'fr', { sensitivity: 'base' }); });
+    var marque = mots.length === 1 ? q : (mots.slice().sort(function (a, b) { return b.length - a.length; })[0] || '');
+    if (!rangs.length) {
+      var vide = !S.invites.length ? 'Aucun invité pour le moment.' : q ? 'Personne ne correspond à « ' + esc(S.q.trim()) + ' ».' : 'Personne dans cette catégorie.';
+      el.innerHTML = '<div class="acc-vide">' + vide +
+        (S.ecriture && q ? ' <button type="button" class="acc-lien" data-acc="ajouter">Ajouter « ' + esc(S.q.trim()) + ' »</button>' : '') + '</div>';
+      return;
+    }
+    el.innerHTML = rangs.map(function (r) { return rangLigne(r.i, marque); }).join('');
+  }
+
+  function etatDirect() {
+    var el = document.getElementById('acc-direct');
+    if (!el || !S) return;
+    var ok = S.direct && !S.erreur && navigator.onLine !== false;
+    el.className = 'acc-direct ' + (ok ? 'ok' : 'ko');
+    el.innerHTML = '<i></i>' + (ok ? 'En direct' : navigator.onLine === false ? 'Hors ligne' : 'Connexion…');
+  }
+  function horloge() {
+    var el = document.getElementById('acc-heure');
+    if (el) el.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
+  }
+
+  function rendre() {
+    if (!S || !document.getElementById('acc')) return;
+    var y = document.getElementById('acc-liste').scrollTop;
+    chiffres(); onglets(); liste(); etatDirect();
+    document.getElementById('acc-liste').scrollTop = y;
+  }
+
+  // ------------------------------------------------------------------ Feuilles (ajout, catégorie)
+  function feuille(html) {
+    var d = document.getElementById('acc-feuille');
+    d.innerHTML = html;
+    if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
+    return d;
+  }
+  function fermerFeuille() { var d = document.getElementById('acc-feuille'); if (d && d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } }
+
+  function choixCategorie(nom, actif) {
+    return '<div class="acc-choix" role="radiogroup" aria-label="Catégorie">' + CATS.map(function (c) {
+      return '<button type="button" role="radio" class="acc-choix-cat cat-' + c.id + '" data-acc="choisir" data-cat="' + c.id + '" aria-checked="' + (c.id === actif) + '"' +
+        (nom ? ' data-nom="' + nom + '"' : '') + '>' + esc(c.titre) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function feuilleAjout(nomDepart) {
+    var cat = S.filtre !== 'tous' ? S.filtre : 'proche';
+    var d = feuille('<form class="acc-form" id="acc-form" method="dialog" novalidate>' +
+      '<div class="acc-form-tete"><h2>Ajouter un invité</h2><button type="button" class="acc-fermer" data-acc="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
+      '<label class="acc-champ"><span>Nom</span><input id="af-nom" required maxlength="160" autocomplete="off" autocapitalize="words" value="' + esc(nomDepart || '') + '"></label>' +
+      '<label class="acc-champ"><span>Structure <em>facultatif</em></span><input id="af-struct" maxlength="200" autocomplete="off" autocapitalize="words"></label>' +
+      '<div class="acc-champ"><span>Catégorie</span>' + choixCategorie('', cat) + '</div>' +
+      '<div class="acc-form-ligne">' +
+        '<div class="acc-champ"><span>Places</span><div class="acc-pas">' +
+          '<button type="button" data-acc="moins" aria-label="Une place de moins">' + ICONES.moins + '</button>' +
+          '<input id="af-places" type="number" inputmode="numeric" min="1" max="99" value="1" aria-label="Places">' +
+          '<button type="button" data-acc="plus" aria-label="Une place de plus">' + ICONES.plus + '</button></div></div>' +
+        '<label class="acc-bascule"><input type="checkbox" id="af-arrive" checked><span class="acc-bascule-rail"></span><span>Déjà arrivé</span></label>' +
+      '</div>' +
+      '<p class="acc-form-msg" id="af-msg" role="alert"></p>' +
+      '<div class="acc-form-actions"><button type="button" class="acc-sec" data-acc="fermer">Annuler</button>' +
+      '<button type="submit" class="acc-principal" id="af-ok">Ajouter</button></div></form>');
+    d.dataset.cat = cat;
+    var f = document.getElementById('acc-form');
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var nom = document.getElementById('af-nom').value.trim();
+      var msg = document.getElementById('af-msg');
+      if (!nom) { msg.textContent = 'Indiquez un nom.'; document.getElementById('af-nom').focus(); return; }
+      var b = document.getElementById('af-ok'); b.disabled = true; b.textContent = 'Ajout…';
+      try {
+        var arrive = document.getElementById('af-arrive').checked;
+        var i = await ajouter({ nom: nom, structure: document.getElementById('af-struct').value.trim(), categorie: d.dataset.cat,
+          places: Math.min(99, Math.max(1, parseInt(document.getElementById('af-places').value, 10) || 1)), arrive: arrive });
+        fermerFeuille();
+        S.q = ''; var qi = document.getElementById('acc-q'); if (qi) qi.value = ''; majEffacer();
+        rendre();
+        toast(i.nom + (arrive ? ' ajouté et marqué présent' : ' ajouté à la liste'));
+      } catch (e) {
+        b.disabled = false; b.textContent = 'Ajouter';
+        msg.textContent = 'Ajout impossible pour l\'instant. Vérifiez la connexion et réessayez.';
+      }
+    });
+    setTimeout(function () { var n = document.getElementById('af-nom'); if (n && !nomDepart) n.focus(); }, 60);
+  }
+
+  function feuilleCategorie(id) {
+    var i = trouver(id); if (!i) return;
+    var d = feuille('<div class="acc-form"><div class="acc-form-tete"><h2>Catégorie</h2><button type="button" class="acc-fermer" data-acc="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
+      '<p class="acc-form-sous">' + esc(i.nom) + '</p>' + choixCategorie('', categorie(i)) + '</div>');
+    d.dataset.cat = ''; d.dataset.pour = id;
+  }
+
+  function majEffacer() { var b = document.querySelector('[data-acc="effacer"]'); if (b) b.hidden = !S || !S.q; }
+
+  // ------------------------------------------------------------------ Gestes
+  function clic(ev) {
+    if (!S) return;
+    var t = ev.target.closest('[data-acc]');
+    if (!t) return;
+    var a = t.getAttribute('data-acc'), ligne = t.closest('.acc-ligne'), id = ligne && ligne.getAttribute('data-id');
+    if (a === 'arrive') marquer(id, true);
+    else if (a === 'annuler') marquer(id, false);
+    else if (a === 'filtre') { S.filtre = t.getAttribute('data-f'); onglets(); liste(); document.getElementById('acc-liste').scrollTop = 0; }
+    else if (a === 'effacer') { S.q = ''; var q = document.getElementById('acc-q'); q.value = ''; q.focus(); majEffacer(); liste(); }
+    else if (a === 'ajouter') feuilleAjout(t.closest('.acc-vide') ? S.q.trim() : '');
+    else if (a === 'categorie') feuilleCategorie(id);
+    else if (a === 'fermer') fermerFeuille();
+    else if (a === 'relire') { S.erreur = false; liste(); actualiser(); }
+    else if (a === 'plein') pleinEcran();
+    else if (a === 'plus' || a === 'moins') {
+      var p = document.getElementById('af-places');
+      p.value = Math.min(99, Math.max(1, (parseInt(p.value, 10) || 1) + (a === 'plus' ? 1 : -1)));
+    } else if (a === 'choisir') {
+      var d = document.getElementById('acc-feuille'), c = t.getAttribute('data-cat');
+      if (d.dataset.pour) { var pour = d.dataset.pour; d.dataset.pour = ''; fermerFeuille(); changerCategorie(pour, c); return; }
+      d.dataset.cat = c;
+      d.querySelectorAll('[data-acc="choisir"]').forEach(function (b) { b.setAttribute('aria-checked', b === t ? 'true' : 'false'); });
+    }
+  }
+  function saisie(ev) {
+    if (!S || ev.target.id !== 'acc-q') return;
+    S.q = ev.target.value; majEffacer(); liste();
+    document.getElementById('acc-liste').scrollTop = 0;
+  }
+  function clavier(ev) {
+    if (!S) return;
+    if (ev.key === 'Escape' && ev.target.id === 'acc-q' && S.q) { S.q = ''; ev.target.value = ''; majEffacer(); liste(); }
+  }
+
+  function pleinEcran() {
+    var r = document.documentElement;
+    var actif = document.fullscreenElement || document.webkitFullscreenElement;
+    if (actif) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else { var p = (r.requestFullscreen || r.webkitRequestFullscreen).call(r); if (p && p.catch) p.catch(function () {}); }
+  }
+  function majPlein() {
+    var b = document.querySelector('[data-acc="plein"]');
+    if (b) b.textContent = (document.fullscreenElement || document.webkitFullscreenElement) ? 'Quitter le plein écran' : 'Plein écran';
+  }
+
+  // L'écran de la tablette reste allumé pendant l'accueil (si le navigateur le permet)
+  async function garderEveil() {
+    if (!S || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    try { S.eveil = await navigator.wakeLock.request('screen'); } catch (e) { S.eveil = null; }
+  }
+  function visibilite() { if (!S) return; if (document.visibilityState === 'visible') { garderEveil(); actualiser(); } }
+  function reseau() { if (!S) return; etatDirect(); if (navigator.onLine) actualiser(); }
+
+  // ------------------------------------------------------------------ Ouverture et fermeture
+  function ouvrir(conteneur) {
+    if (S) quitter();
+    S = { invites: [], docs: {}, partenaires: {}, enCours: {}, filtre: 'tous', q: '', charge: false, erreur: false,
+      direct: false, lecture: 0, minuterie: null, canaux: [], intervalles: [], eveil: null, ecriture: peut('ecriture') };
+    document.body.classList.add('qg-accueil');
+    conteneur.innerHTML = squelette();
+    var acc = document.getElementById('acc');
+    if (!S.ecriture) acc.classList.add('lecture');
+    acc.addEventListener('click', clic);
+    document.getElementById('acc-feuille').addEventListener('click', function (ev) {
+      if (ev.target === ev.currentTarget) { fermerFeuille(); return; } // appui hors de la feuille
+      clic(ev);
+    });
+    acc.addEventListener('input', saisie);
+    acc.addEventListener('keydown', clavier);
+    document.addEventListener('fullscreenchange', majPlein);
+    document.addEventListener('webkitfullscreenchange', majPlein);
+    document.addEventListener('visibilitychange', visibilite);
+    window.addEventListener('online', reseau);
+    window.addEventListener('offline', reseau);
+    horloge(); etatDirect();
+    S.intervalles.push(setInterval(horloge, 10000));
+    // Filet si le temps réel décroche : relecture toutes les 30 secondes
+    S.intervalles.push(setInterval(function () { if (document.visibilityState === 'visible') actualiser(); }, 30000));
+    actualiser();
+    var c = api.client;
+    [{ table: 'invites' }, { table: 'outils_docs', filter: 'outil=eq.' + OUTIL }].forEach(function (f) {
+      var ch = c.channel('qg-accueil-' + f.table + '-' + Math.random().toString(36).slice(2))
+        .on('postgres_changes', Object.assign({ event: '*', schema: 'public' }, f), relire)
+        .subscribe(function (etat) {
+          if (!S) return;
+          S['direct_' + f.table] = etat === 'SUBSCRIBED';
+          S.direct = S.direct_invites && S.direct_outils_docs;
+          etatDirect();
+          if (etat === 'SUBSCRIBED') relire();
+        });
+      S.canaux.push(ch);
+    });
+    garderEveil();
+    if (matchMedia('(min-width: 900px)').matches) setTimeout(function () { var q = document.getElementById('acc-q'); if (q && S && !S.q) q.focus({ preventScroll: true }); }, 80);
+  }
+
+  function quitter() {
+    if (!S) return;
+    var s = S; S = null;
+    clearTimeout(s.minuterie); clearTimeout(s.minJuste);
+    s.intervalles.forEach(clearInterval);
+    s.canaux.forEach(function (ch) { try { api.client.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
+    if (s.eveil) s.eveil.release().catch(function () {});
+    document.removeEventListener('fullscreenchange', majPlein);
+    document.removeEventListener('webkitfullscreenchange', majPlein);
+    document.removeEventListener('visibilitychange', visibilite);
+    window.removeEventListener('online', reseau);
+    window.removeEventListener('offline', reseau);
+    document.body.classList.remove('qg-accueil');
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+  }
+
+  window.QG_ACCUEIL = { ouvrir: ouvrir, quitter: quitter, visible: visible };
+})();
