@@ -35,7 +35,7 @@
     { id: 'gestion', titre: 'Gestion' },
     { id: 'archives', titre: 'Archives', replie: true }
   ];
-  var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants' };
+  var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
 
   var moi = { email: '', admin: false, acces: [] };
@@ -90,7 +90,7 @@
   // Partagé avec les onglets
   window.QG = {
     moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
-    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'technique', 'equipes', 'invitations', 'compta', 'association'],
+    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association'],
     contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique) }; }
   };
 

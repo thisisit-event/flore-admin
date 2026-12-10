@@ -36,7 +36,11 @@
     { id: 'accueil', titre: 'Mode accueil', onglet: 'invitations', ordre: 90, natif: 'QG_ACCUEIL',
       visible: function () { return !!(window.QG_ACCUEIL && window.QG_ACCUEIL.visible()); } },
     { id: 'notes-de-frais', titre: 'Notes de frais', onglet: 'compta', ordre: 2, natif: 'QG_NDF',
-      visible: function () { return !!(window.QG_NDF && window.QG_NDF.visible()); } }
+      visible: function () { return !!(window.QG_NDF && window.QG_NDF.visible()); } },
+    { id: 'fiche', titre: 'Fiches artistes', onglet: 'artistes', ordre: -1, natif: 'QG_ARTISTES',
+      visible: function () { return !!(window.QG_ARTISTES && window.QG_ARTISTES.visible()); } },
+    { id: 'logistique', titre: 'Mode chargé des artistes', onglet: 'artistes', ordre: 90, natif: 'QG_ARTISTES_LOGISTIQUE',
+      visible: function () { return !!(window.QG_ARTISTES_LOGISTIQUE && window.QG_ARTISTES_LOGISTIQUE.visible()); } }
   ];
 
   var liste = [];          // outils lisibles par la personne connectée (la base filtre)
@@ -192,6 +196,8 @@
       '<div class="qg-outil-actions">' +
       (onglet === 'invitations' && pour('invitations').some(function (x) { return x.id === 'accueil'; })
         ? '<a class="btn lime petit" href="#/invitations/accueil">Mode accueil</a>' : '') +
+      (onglet === 'artistes' && pour('artistes').some(function (x) { return x.id === 'logistique'; })
+        ? '<a class="btn lime petit" href="#/artistes/logistique">Mode chargé des artistes</a>' : '') +
       (seul ? '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '">Retour au Dashboard</a>' : '') +
       '<button type="button" class="btn sec petit" data-o="plein" aria-pressed="false">Plein écran</button>' +
       (seul ? '' : '<a class="btn sec petit" href="#/' + onglet + '/' + o.id + '/seul" target="_blank" rel="opener">Ouvrir dans un nouvel onglet</a>') +
