@@ -199,7 +199,8 @@ window.FLORE_BILAN = (function () {
       req('produits', 'Au moins un produit', prods.length > 0, 'produits');
       prods.forEach(function (p, i) {
         var nom = p.nom || 'produit ' + (i + 1);
-        req('produits', 'Composition de « ' + nom + ' »', plein(p.composition), 'produit:' + (p.id || i) + ':composition');
+        if (p.emballe) req('produits', 'Photo de l\'étiquette de « ' + nom + ' »', (p.etiquettes || []).length > 0, 'produit:' + (p.id || i) + ':etiquettes');
+        else req('produits', 'Composition de « ' + nom + ' »', plein(p.composition), 'produit:' + (p.id || i) + ':composition');
         req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose, 'produit:' + (p.id || i) + ':mention');
       });
       req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false, 'atelier_partage');

@@ -122,7 +122,7 @@ window.QG_EXPOSANTS = (function () {
   async function charger() {
     var r = await Promise.all([
       q(db.from('exposants').select('*')),
-      q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition,ingredients').order('ordre')),
+      q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition,ingredients,emballe,etiquettes').order('ordre')),
       q(db.from('documents').select('*').order('cree_le')),
       q(db.from('exposant_options').select('*')),
       q(db.from('options_catalogue').select('*').order('ordre')),
@@ -757,7 +757,11 @@ window.QG_EXPOSANTS = (function () {
         return '<div><b>' + esc(p.nom) + '</b>' + (p.sans_gluten ? '<span class="tag vert">Sans gluten</span>' : '<span class="tag rouge">Gluten</span>') + (p.sans_lactose ? '<span class="tag vert">Sans lactose</span>' : '<span class="tag manque">Lactose</span>') +
           (p.vegan ? '<span class="tag">Vegan</span>' : '') + (p.frais ? '<span class="tag">Froid</span>' : '') + (p.source ? '<span class="tag type">' + esc(SOURCES[p.source]) + '</span>' : '') +
           ((p.allergenes || []).length ? '<span class="doux">Allergènes : ' + esc(p.allergenes.map(function (c) { return NOMS_ALLERGENES[c] || c; }).join(', ')) + '</span>' : '') +
-          (p.composition ? '<span class="prod-compo">' + esc(p.composition) + '</span>' : '') +
+          (p.emballe ? '<span class="prod-ingr"><span class="tag">Produit emballé</span>' + (p.etiquettes || []).map(function (c, k) {
+            var d = e.docs.find(function (z) { return z.chemin === c; });
+            return '<span class="ingr-qg"><button type="button" class="vg" data-voir="' + esc(c) + '" data-vignette="' + esc(c) + '" data-format="' + esc((d && d.format) || 'image/jpeg') + '" aria-label="Voir l\'étiquette ' + (k + 1) + '"></button></span>';
+          }).join('') + ((p.etiquettes || []).length ? '' : '<small class="doux">aucune photo d\'étiquette</small>') + '</span>' : '') +
+          (!p.emballe && p.composition ? '<span class="prod-compo">' + esc(p.composition) + '</span>' : '') +
           ((p.ingredients || []).length ? '<span class="prod-ingr">' + p.ingredients.map(function (g) {
             var d = g.etiquette ? e.docs.find(function (z) { return z.chemin === g.etiquette; }) : null;
             return '<span class="ingr-qg">' + (g.etiquette
