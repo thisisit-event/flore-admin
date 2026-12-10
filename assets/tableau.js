@@ -10,6 +10,9 @@
   var fmt = function (n) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(n || 0)); };
   var JOUR_J = new Date('2027-04-17T09:00:00+02:00');
 
+  function jourLocal(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function dans30() { var d = new Date(); d.setDate(d.getDate() + 30); return jourLocal(d); }
+  function joursAvant(s) { var p = String(s).split('-'), a = new Date(); a.setHours(0, 0, 0, 0); return Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - a) / 864e5); }
   function moi() { return (window.QG && window.QG.moi) || { admin: false, acces: [] }; }
   function peut(r) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === r; }); }
   function visible() { return peut('tableau') || peut('compta'); }
@@ -22,9 +25,15 @@
       c.from('livrables').select('libelle,statut,mois,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois'),
       c.from('partenaires').select('id,nom,slug,couleur'),
       // Équipes : seulement les postes et les équipes (aucune donnée personnelle des profils)
-      peut('equipes') ? c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'equipes').in('chemin', ['postes', 'equipes']) : Promise.resolve({ data: null })
+      peut('equipes') ? c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'equipes').in('chemin', ['postes', 'equipes']) : Promise.resolve({ data: null }),
+      // Association : démarches ouvertes et documents dont l'échéance tombe dans les 30 jours (ou est dépassée)
+      peut('association') ? c.from('association_demarches').select('titre,organisme,echeance,statut').in('statut', ['a_faire', 'en_cours']).not('echeance', 'is', null).lte('echeance', dans30()) : Promise.resolve({ data: [] }),
+      peut('association') ? c.from('association_docs').select('titre,categorie,echeance,statut').neq('statut', 'archive').not('echeance', 'is', null).lte('echeance', dans30()) : Promise.resolve({ data: [] })
     ]);
-    return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data };
+    var asso = (r[5].error ? [] : r[5].data || []).map(function (x) { return { type: 'Démarche', titre: x.titre, sous: x.organisme, echeance: x.echeance }; })
+      .concat((r[6].error ? [] : r[6].data || []).map(function (x) { return { type: 'Document', titre: x.titre, sous: '', echeance: x.echeance }; }))
+      .sort(function (a, b) { return a.echeance < b.echeance ? -1 : a.echeance > b.echeance ? 1 : 0; });
+    return { reel: r[0].error ? null : r[0].data, expo: r[1].data, liv: r[2].error ? [] : r[2].data, part: r[3].error ? [] : r[3].data, eq: r[4].error ? null : r[4].data, asso: asso };
   }
 
   // ---------------------------------------------------------------- Briques d'affichage
@@ -123,6 +132,19 @@
         }).join('') + '</tbody></table></div>' +
         (reste > 0 ? '<p class="tb-suite">Et ' + fmt(reste) + ' autre' + (reste > 1 ? 's' : '') + ' dans les livrables partenaires.</p>' : ''), 'tb-large');
     }
+    if (D.asso && D.asso.length) {
+      var assoRetard = D.asso.filter(function (x) { return joursAvant(x.echeance) < 0; }).length;
+      h += carte('Échéances association', 'Démarches et documents à moins de 30 jours · ' + fmt(D.asso.length) + (assoRetard ? ' dont ' + fmt(assoRetard) + ' en retard' : ''), '#/association', 'Voir l\'association',
+        '<div class="tb-liv"><table><thead><tr><th>Type</th><th>Intitulé</th><th>Échéance</th><th>État</th></tr></thead><tbody>' +
+        D.asso.slice(0, 10).map(function (x) {
+          var n = joursAvant(x.echeance);
+          return '<tr class="cl" data-tb-lien="#/association"><td class="tb-liv-p">' + esc(x.type) + '</td>' +
+            '<td class="tb-liv-l">' + esc(x.titre) + (x.sous ? ' <small class="doux">' + esc(x.sous) + '</small>' : '') + '</td>' +
+            '<td class="tb-liv-m">' + esc(new Date(x.echeance + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + '</td>' +
+            '<td class="tb-liv-e">' + (n < 0 ? '<span class="tag rouge">En retard</span>' : '<span class="tag manque">' + (n === 0 ? 'Aujourd\'hui' : 'Dans ' + n + ' j') + '</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        (D.asso.length > 10 ? '<p class="tb-suite">Et ' + fmt(D.asso.length - 10) + ' autre' + (D.asso.length > 11 ? 's' : '') + ' dans l\'onglet Association.</p>' : ''), 'tb-large');
+    }
     z.innerHTML = h;
   }
   async function actualiser() { try { var D = await lire(); if (vue.ouverte) rendre(D); } catch (e) { var z = $('#tb-vue'); if (z) z.innerHTML = '<div class="vide">Lecture impossible pour l\'instant.</div>'; } }
@@ -138,7 +160,7 @@
     await actualiser();
     var c = api.client, m = null;
     var relire = function () { clearTimeout(m); m = setTimeout(actualiser, 600); };
-    ['emplacements', 'partenaires', 'livrables', 'artistes_couts', 'exposants', 'outils_docs'].forEach(function (t) {
+    ['emplacements', 'partenaires', 'livrables', 'artistes_couts', 'exposants', 'outils_docs', 'association_demarches', 'association_docs'].forEach(function (t) {
       var f = { event: '*', schema: 'public', table: t }; if (t === 'outils_docs') f.filter = 'outil=eq.equipes';
       var ch = c.channel('qg-tb-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', f, relire).subscribe();
       vue.desabonner.push(function () { try { c.removeChannel(ch); } catch (e) { /* déjà fermé */ } });

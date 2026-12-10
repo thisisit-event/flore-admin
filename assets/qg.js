@@ -22,7 +22,7 @@
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true, groupe: 'gestion' },
-    { id: 'association', titre: 'Association', rubrique: 'association', outils: true, groupe: 'gestion' },
+    { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
     // Outils remplacés, gardés en lecture (assets/outils.js, ARCHIVES) : listés directement dans le groupe, replié par défaut
     { id: 'archives', titre: 'Archives', outils: true, groupe: 'archives', liste: true }
