@@ -13,23 +13,39 @@
   // (assets/outils.js) ; un onglet d'outils encore vide garde « bientôt » et n'est visible que par l'admin.
   var ONGLETS = [
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
-    { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS' },
-    { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true },
-    { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true },
-    { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true },
-    { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true },
-    { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true },
-    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true },
-    { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true },
-    { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
-    { id: 'association', titre: 'Association', rubrique: 'association', outils: true },
-    { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES' }
+    { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
+    { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
+    { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true, groupe: 'festival' },
+    { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true, groupe: 'festival' },
+    { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true, groupe: 'festival' },
+    { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
+    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
+    { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
+    { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true, groupe: 'gestion' },
+    { id: 'association', titre: 'Association', rubrique: 'association', outils: true, groupe: 'gestion' },
+    { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
+    // Outils remplacés, gardés en lecture (assets/outils.js, ARCHIVES) : listés directement dans le groupe, replié par défaut
+    { id: 'archives', titre: 'Archives', outils: true, groupe: 'archives', liste: true }
+  ];
+  // Groupes de la barre latérale, repliables (état gardé sur l'appareil)
+  var GROUPES = [
+    { id: 'festival', titre: 'Festival' },
+    { id: 'organisation', titre: 'Organisation' },
+    { id: 'gestion', titre: 'Gestion' },
+    { id: 'archives', titre: 'Archives', replie: true }
   ];
   var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
 
   var moi = { email: '', admin: false, acces: [] };
-  var courant = null;
+  var courant = null, courantReste = '';
+
+  // Préférences de la barre latérale sur cet appareil : groupes repliés, sous-menus pliés, barre réduite
+  var CLE_NAV = 'flore-qg-nav';
+  var pref = (function () { try { return JSON.parse(localStorage.getItem(CLE_NAV)) || {}; } catch (e) { return {}; } })();
+  pref.groupes = pref.groupes || {}; pref.plies = pref.plies || {};
+  function garderPref() { try { localStorage.setItem(CLE_NAV, JSON.stringify(pref)); } catch (e) { /* stockage indisponible */ } }
+  function groupeReplie(g) { return Object.prototype.hasOwnProperty.call(pref.groupes, g.id) ? pref.groupes[g.id] === true : !!g.replie; }
 
   function toast(t) { var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2400); }
   function lignes(rubrique) { return moi.acces.filter(function (a) { return a.rubrique === rubrique; }); }
@@ -53,17 +69,63 @@
   };
 
   // ================================================================== Menu et onglets
-  function majMenu() {
-    var vis = ONGLETS.filter(visible);
-    $('#onglets').innerHTML = vis.map(function (o) {
-      var actif = courant && courant.id === o.id;
-      var m = module(o);
-      var bientot = o.outils ? nbOutils(o) === 0 : !o.module;
-      return '<a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(o.titre) + '</span>' +
-        (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + '</a>' +
-        (actif && avecSousMenu(o, m) ? '<div class="qg-sous" id="sous-onglets"></div>' : '');
+  var CHEVRON = '<svg class="chevron" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+  function item(o) {
+    var actif = courant && courant.id === o.id;
+    var m = module(o);
+    var bientot = o.outils ? nbOutils(o) === 0 : !o.module;
+    var sous = actif && avecSousMenu(o, m), plie = sous && pref.plies[o.id] === true;
+    return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(o.titre) + '</span>' +
+      (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + '</a>' +
+      (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
+      '</div>' + (sous ? '<div class="qg-sous' + (plie ? ' cache' : '') + '" id="sous-onglets"></div>' : '') + '</div>';
+  }
+  // Onglet « liste » (Archives) : ses outils sont posés directement dans le groupe
+  function itemsListe(o) {
+    var O = window.QG_OUTILS;
+    if (!O) return '';
+    return O.pour(o.id).map(function (t) {
+      var actif = courant && courant.id === o.id && courantReste.split('/')[0] === t.id;
+      return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '/' + t.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(O.titre(t, o.id)) + '</span></a></div></div>';
     }).join('');
   }
+  function majMenu() {
+    var vis = ONGLETS.filter(visible);
+    var rendu = function (o) { return o.liste ? itemsListe(o) : item(o); };
+    var h = vis.filter(function (o) { return !o.groupe; }).map(rendu).join('');
+    GROUPES.forEach(function (g) {
+      var dedans = vis.filter(function (o) { return o.groupe === g.id; }).map(rendu).join('');
+      if (!dedans) return;
+      var r = groupeReplie(g);
+      h += '<div class="lat-groupe' + (r ? ' replie' : '') + '" data-g="' + g.id + '">' +
+        '<button type="button" class="lat-groupe-titre" data-groupe="' + g.id + '" aria-expanded="' + (r ? 'false' : 'true') + '" aria-controls="lg-' + g.id + '">' +
+        '<span>' + esc(g.titre) + '</span>' + CHEVRON + '</button>' +
+        '<div class="lat-groupe-liens" id="lg-' + g.id + '">' + dedans + '</div></div>';
+    });
+    $('#onglets').innerHTML = h;
+  }
+  function basculerGroupe(id) {
+    var g = GROUPES.find(function (x) { return x.id === id; });
+    if (!g) return;
+    pref.groupes[id] = !groupeReplie(g); garderPref();
+    var el = document.querySelector('.lat-groupe[data-g="' + id + '"]'), r = pref.groupes[id];
+    if (el) { el.classList.toggle('replie', r); el.querySelector('[data-groupe]').setAttribute('aria-expanded', r ? 'false' : 'true'); }
+  }
+  function basculerSous(id, b) {
+    pref.plies[id] = !(pref.plies[id] === true); garderPref();
+    var z = $('#sous-onglets'), p = pref.plies[id];
+    if (z) z.classList.toggle('cache', p);
+    var nom = (ONGLETS.find(function (o) { return o.id === id; }) || {}).titre || '';
+    b.setAttribute('aria-expanded', p ? 'false' : 'true');
+    b.title = p ? 'Déplier' : 'Replier'; b.setAttribute('aria-label', (p ? 'Déplier ' : 'Replier ') + nom);
+  }
+  // Barre latérale réduite (ordinateur) : un rail étroit, le contenu prend toute la largeur
+  function majEtroite() {
+    var e = pref.etroite === true, b = $('#replier-lat');
+    document.body.classList.toggle('lat-etroite', e);
+    if (b) { b.setAttribute('aria-expanded', e ? 'false' : 'true'); b.title = e ? 'Déployer le menu' : 'Réduire le menu'; b.setAttribute('aria-label', b.title); }
+  }
+  majEtroite();
 
   function parDefaut() {
     var vis = ONGLETS.filter(visible);
@@ -83,7 +145,7 @@
     var o = ONGLETS.filter(visible).find(function (x) { return x.id === id; });
     if (!o) { var d = parDefaut(); if (d) location.replace('#/' + d.id); return; }
     if (courant && courant !== o && module(courant) && module(courant).quitter) module(courant).quitter();
-    courant = o;
+    courant = o; courantReste = reste;
     document.body.classList.remove('menu-ouvert');
     $('#menu').setAttribute('aria-expanded', 'false');
     majMenu();
@@ -172,6 +234,13 @@
 
   // ================================================================== Actions communes
   document.addEventListener('click', async function (ev) {
+    var g = ev.target.closest('[data-groupe], [data-plier], #replier-lat');
+    if (g) {
+      if (g.id === 'replier-lat') { pref.etroite = !(pref.etroite === true); garderPref(); majEtroite(); }
+      else if (g.hasAttribute('data-groupe')) basculerGroupe(g.getAttribute('data-groupe'));
+      else basculerSous(g.getAttribute('data-plier'), g);
+      return;
+    }
     var t = ev.target.closest('[data-sortie], #menu');
     if (!t) return;
     if (t.id === 'menu') { var ouvert = document.body.classList.toggle('menu-ouvert'); t.setAttribute('aria-expanded', ouvert ? 'true' : 'false'); return; }
