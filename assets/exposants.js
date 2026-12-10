@@ -298,18 +298,24 @@ window.QG_EXPOSANTS = (function () {
       return true;
     });
   }
-  function caseHtml(e) {
-    var x = e.x, tags = [];
+  function ligneHtml(e) {
+    var x = e.x, tags = [], actif = e.exposant && !e.prospect && !e.inactif;
     if (!e.exposant) tags.push('<span class="tag type">' + esc(TYPES[x.type_contact]) + '</span>');
     if (x.acces_ouvert) tags.push('<span class="tag lime">Fiche ouverte</span>');
-    if (e.manq.length) tags.push('<span class="tag manque">' + pluriel(e.manq.length, 'manque') + '</span>');
     if (e.demOuvertes) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'demande') + '</span>');
-    if (e.point === 'rouge' && e.age > SANS_NOUVELLES) tags.push('<span class="tag rouge">' + e.age + ' j sans nouvelles</span>');
-    var sous = [e.esp !== 'nd' ? ESPACES[e.esp] : (e.exposant ? 'Espace à définir' : ''), x.categorie_offre || x.activite || ETAPES[x.etape]].filter(Boolean);
-    return '<button type="button" class="case esp-' + e.esp + '" data-fiche="' + e.id + '" aria-label="' + esc(e.nom + ', ' + POINTS[e.point]) + '">' +
-      '<i class="point p-' + e.point + '" title="' + esc(e.raison) + '"></i>' +
-      '<span class="nom">' + esc(e.nom) + '</span><span class="sous">' + esc(sous.join(' · ')) + '</span>' +
-      '<span class="bas">' + tags.join('') + '</span></button>';
+    if (e.point === 'rouge') tags.push('<span class="tag rouge">' + esc(e.age > SANS_NOUVELLES ? e.age + ' j sans nouvelles' : e.raison) + '</span>');
+    var espace = e.esp !== 'nd' ? ESPACES[e.esp] : (e.exposant ? 'Espace à définir' : '');
+    var bureau = [x.categorie_offre || x.activite, x.ville].filter(Boolean).join(' · ');
+    var tel = [espace, ETAPES[x.etape]].filter(Boolean).join(' · ');
+    return '<tr class="cl esp-' + e.esp + '" data-fiche="' + e.id + '" aria-label="' + esc(e.nom + ', ' + POINTS[e.point]) + '">' +
+      '<td class="qg-pt"><i class="pt p-' + e.point + '" title="' + esc(e.raison) + '"></i></td>' +
+      '<td class="qg-nom"><b>' + esc(e.nom) + '</b><small class="qg-sous-bureau">' + esc(bureau) + '</small><small class="qg-sous-tel">' + esc(tel) + '</small></td>' +
+      '<td class="qg-x">' + (espace ? '<i class="esp-carre"></i>' + esc(espace) : '<span class="qg-zero">·</span>') + '</td>' +
+      '<td class="qg-x">' + esc(ETAPES[x.etape]) + '</td>' +
+      '<td class="qg-x">' + (actif ? esc(FACTURES[x.facture_ticket] || '') : '<span class="qg-zero">·</span>') + '</td>' +
+      '<td class="num qg-m">' + (actif ? (e.manq.length ? '<span title="' + esc(e.manq.map(function (m) { return m.t; }).join(', ')) + '">' + e.manq.length + '</span>' : '<span class="qg-zero">0</span>') : '<span class="qg-zero">·</span>') + '</td>' +
+      '<td class="qg-tags-c"><span class="qg-tags">' + tags.join('') + '</span></td>' +
+      '<td class="qg-x num">' + (e.derniere ? esc(dateC(e.derniere)) + (e.age !== null ? ' <span class="doux">' + e.age + ' j</span>' : '') : '<span class="qg-zero">·</span>') + '</td></tr>';
   }
   function vueAccueil() {
     var actifs = E.filter(function (e) { return !e.inactif; });
@@ -328,7 +334,7 @@ window.QG_EXPOSANTS = (function () {
       var w = function (v) { return c ? Math.min(100, v / c * 100) : 0; };
       return '<div class="cap"><h3><i style="background:var(--' + k + ')"></i>' + esc(ESPACES[k]) + '</h3>' +
         '<div class="barre"><i style="width:' + w(prises) + '%;background:var(--vert)"></i><i style="width:' + w(encours) + '%;background:var(--orange)"></i></div>' +
-        '<p><b>' + prises + '</b> ' + (c ? '/ ' + c + ' places prises' : 'places prises · capacité à définir') + ' · ' + encours + ' en cours</p></div>';
+        '<p><b>' + prises + '</b>' + (c ? ' / ' + c : '') + ' prises · <b>' + encours + '</b> en cours' + (c ? '' : '<span class="cap-def"> · capacité à définir</span>') + '</p></div>';
     }).join('');
     var membres = equipe();
     var F = filtrer();
@@ -351,12 +357,16 @@ window.QG_EXPOSANTS = (function () {
         '<label class="case-cocher"><input type="checkbox" id="inactifs"' + (etat.inactifs ? ' checked' : '') + '> Refusés et désistés</label>' +
         (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
       '</div>' +
-      '<div class="legende"><span><i class="p-rouge"></i>Bloqué ou sans nouvelles depuis plus de ' + SANS_NOUVELLES + ' jours</span><span><i class="p-orange"></i>En cours</span><span><i class="p-vert"></i>Complet ou validé</span><span><i class="p-gris"></i>Prospect</span><span>Le bandeau en haut de chaque case indique l\'espace.</span></div>' +
-      (E.length ? groupes.map(function (g) {
-        var G = F.filter(function (e) { return e.point === g[0]; }).sort(tri);
-        if (!G.length) return '';
-        return '<div class="section"><i class="pt p-' + g[0] + '"></i><h2>' + esc(g[1]) + '</h2><span class="n">' + G.length + (g[2] ? ' · ' + esc(g[2]) : '') + '</span></div><div class="grille">' + G.map(caseHtml).join('') + '</div>';
-      }).join('') || '<div class="vide">Aucune structure ne correspond à ces filtres.</div>'
+      '<div class="legende"><span><i class="p-rouge"></i>Bloqué ou sans nouvelles depuis plus de ' + SANS_NOUVELLES + ' jours</span><span><i class="p-orange"></i>En cours</span><span><i class="p-vert"></i>Complet ou validé</span><span><i class="p-gris"></i>Prospect</span></div>' +
+      (E.length ? (function () {
+        var corps = groupes.map(function (g) {
+          var G = F.filter(function (e) { return e.point === g[0]; }).sort(tri);
+          if (!G.length) return '';
+          return '<tr class="qg-groupe"><td colspan="8"><b>' + esc(g[1]) + '</b><span class="mono">' + G.length + '</span>' + (g[2] ? ' · ' + esc(g[2]) : '') + '</td></tr>' + G.map(ligneHtml).join('');
+        }).join('');
+        return corps ? '<div class="tb"><table class="qg-liste"><thead><tr><th></th><th>Structure</th><th class="qg-x">Espace</th><th class="qg-x">Étape</th><th class="qg-x">Ticket</th><th class="num">Manques</th><th>Signaux</th><th class="qg-x num">Dernière nouvelle</th></tr></thead><tbody>' + corps + '</tbody></table></div>'
+          : '<div class="vide">Aucune structure ne correspond à ces filtres.</div>';
+      })()
       : '<div class="vide">Aucune structure pour le moment.' + (estAdmin() ? ' <a href="' + lien('nouvelle') + '">Créer la première</a>.' : '') + '</div>');
     var r = $('#recherche');
     r.addEventListener('input', function () { etat.recherche = r.value; var pos = r.selectionStart; vueAccueil(); var r2 = $('#recherche'); r2.focus(); try { r2.setSelectionRange(pos, pos); } catch (e) { /* rien */ } });

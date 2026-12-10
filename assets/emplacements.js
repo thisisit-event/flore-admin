@@ -198,7 +198,7 @@
     return (vide ? '<option value="">' + esc(vide) + '</option>' : '') + Object.keys(map).map(function (k) { return '<option value="' + esc(k) + '"' + (k === val ? ' selected' : '') + '>' + esc(map[k]) + '</option>'; }).join('');
   }
   function badge(s) {
-    var cls = { libre: 'vert', option: 'manque', attribue: 'lime', reserve: 'type', retire: 'rouge' }[s] || '';
+    var cls = { libre: '', option: 'manque', attribue: 'vert', reserve: 'type', retire: 'rouge' }[s] || '';
     return '<span class="tag ' + cls + '">' + esc(STATUTS[s] || s) + '</span>';
   }
   function dims(l) { return (l.largeur && l.profondeur ? fmt(l.largeur) + ' × ' + fmt(l.profondeur) + ' m' : '') + (l.surface ? ' · ' + fmt(l.surface) + ' m²' : ''); }
