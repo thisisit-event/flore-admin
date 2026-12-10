@@ -2,6 +2,8 @@
 // Membres (nom, e-mail, fonction, actif) et, pour chacun, une grille : une ligne par rubrique, Lecture et Écriture.
 // Tables membres et acces : lecture et écriture réservées à l'admin complet par la base (RLS).
 // Ajouter une personne n'envoie rien : elle se connecte elle-même avec son adresse.
+// Admins complets (table admins, rôle admin) : ajout et retrait ici ; la base garde toujours au moins un admin complet
+// (trigger admins_garder_un de la migration dossier_sans_envoi) et note chaque changement au journal.
 window.QG_ACCES = (function () {
   'use strict';
 
@@ -11,12 +13,14 @@ window.QG_ACCES = (function () {
   var esc = MD.echapper;
   var dateH = function (iso) { return iso ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).format(new Date(iso)) : ''; };
 
-  var actif = false, D = null, ouverte = null;
+  var actif = false, D = null, ouverte = null, moi = '';
   async function q(p) { var r = await p; if (r.error) throw r.error; return r.data; }
   function toast(t) { window.QG.toast(t); }
   function erreurTexte(e) {
     var m = (e && (e.message || e.details)) || '';
+    if (/admins_pkey/i.test(m)) return 'Cette adresse est déjà admin.';
     if (/duplicate key|membres_pkey/i.test(m)) return 'Cette personne est déjà dans la liste.';
+    if (/admins_email_check/i.test(m)) return 'Adresse e-mail invalide.';
     if (/membres_email_check/i.test(m)) return 'Adresse e-mail invalide.';
     if (/[àâéèêîôûç]/i.test(m)) return m;
     if (/permission|row-level|42501/i.test(m)) return 'Action réservée à l\'admin.';
@@ -72,7 +76,27 @@ window.QG_ACCES = (function () {
               '<td class="qg-resume">' + (m.actif ? (r ? esc(r) : '<span class="histo">Aucun accès</span>') : '<span class="histo">Aucun accès (désactivé)</span>') + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<div class="vide">Personne pour le moment. Ajoutez la première personne ci-dessus.</div>') +
-      '<p class="histo" style="margin-top:14px">Admin complet (voit tout, y compris cet onglet) : ' + esc(D.admins.map(function (a) { return a.nom ? a.nom + ' (' + a.email + ')' : a.email; }).join(', ') || 'aucun') + '.</p>';
+      blocAdmins();
+  }
+
+  // Admins complets : voient et modifient tout, y compris cet onglet et les réglages
+  function blocAdmins() {
+    var seul = D.admins.length <= 1;
+    return '<div class="section" style="margin-top:22px"><h2>Admins complets</h2><span class="n">' + D.admins.length + '</span></div>' +
+      '<p class="histo" style="margin:0 0 10px">Un admin complet voit et modifie tout, y compris cet onglet et les réglages. Il reste toujours au moins un admin complet : la base refuse de retirer le dernier.</p>' +
+      '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th></th></tr></thead><tbody>' +
+        D.admins.map(function (a) {
+          var c = a.email === moi;
+          return '<tr><td><b>' + esc(a.nom || '') + '</b>' + (c ? ' <span class="tag">vous</span>' : '') + '</td><td>' + esc(a.email) + '</td>' +
+            '<td style="text-align:right"><span data-zone-admin="' + esc(a.email) + '">' + (seul ? '<span class="histo">dernier admin</span>'
+              : '<button type="button" class="btn sec petit" data-a-action="admin-retirer" data-admin="' + esc(a.email) + '">Retirer</button>') + '</span></td></tr>';
+        }).join('') + '</tbody></table></div>' +
+      '<section class="bloc" style="margin-top:12px"><h3>Ajouter un admin complet</h3>' +
+        '<form id="a-admin" class="form qg-ajout" novalidate>' +
+          '<div class="champ"><label for="a-ad-email">E-mail</label><input id="a-ad-email" type="email" autocomplete="off" required></div>' +
+          '<div class="champ"><label for="a-ad-nom">Nom</label><input id="a-ad-nom" maxlength="120" required></div>' +
+          '<div class="champ qg-ajout-bouton"><button type="submit" class="btn sec">Ajouter comme admin</button></div>' +
+        '</form><p class="histo" style="margin:8px 0 0">Rien n\'est envoyé : la personne se connecte elle-même avec son adresse.</p></section>';
   }
 
   // ================================================================== Une personne
@@ -143,6 +167,19 @@ window.QG_ACCES = (function () {
 
   // ================================================================== Actions
   document.addEventListener('submit', async function (ev) {
+    if (!actif || ev.target.id !== 'a-admin') return;
+    ev.preventDefault();
+    var email = $('#a-ad-email').value.trim().toLowerCase(), nom = $('#a-ad-nom').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Adresse e-mail invalide.'); return; }
+    if (!nom) { toast('Indiquez le nom.'); return; }
+    if (D.admins.some(function (a) { return a.email === email; })) { toast('Cette adresse est déjà admin.'); return; }
+    var b = ev.target.querySelector('button'); b.disabled = true;
+    // Une ancienne ligne « comite » pour la même adresse passe en admin
+    try { await q(db.from('admins').upsert({ email: email, nom: nom, role: 'admin' }, { onConflict: 'email' }).select('email')); await recharger('Admin complet ajouté'); }
+    catch (e) { toast(erreurTexte(e)); b.disabled = false; }
+  });
+
+  document.addEventListener('submit', async function (ev) {
     if (!actif || ev.target.id !== 'a-ajout') return;
     ev.preventDefault();
     var email = $('#a-email').value.trim().toLowerCase(), nom = $('#a-nom').value.trim(), fonction = $('#a-fonction').value.trim();
@@ -173,6 +210,22 @@ window.QG_ACCES = (function () {
     if (!t) return;
     if (t.dataset.membre) { location.hash = lien(t.dataset.membre); return; }
     var a = t.dataset.aAction, email = ouverte;
+    if (a === 'admin-retirer') {
+      var ad = t.dataset.admin, z = t.closest('[data-zone-admin]');
+      z.innerHTML = '<span class="confirmer"><span>' + esc(ad === moi ? 'Retirer votre propre accès admin ?' : 'Retirer ' + ad + ' des admins ?') + '</span>' +
+        '<button type="button" class="btn rouge petit" data-a-action="admin-retirer-ok" data-admin="' + esc(ad) + '">Confirmer</button><button type="button" class="lien" data-a-action="annuler">Annuler</button></span>';
+      return;
+    }
+    if (a === 'admin-retirer-ok') {
+      t.disabled = true;
+      try {
+        var r = await q(db.from('admins').delete().eq('email', t.dataset.admin).eq('role', 'admin').select('email'));
+        if (!r.length) throw new Error('Retrait refusé par la base.');
+        if (t.dataset.admin === moi) { toast('Accès admin retiré'); location.reload(); return; }
+        await recharger('Admin retiré');
+      } catch (e) { toast(erreurTexte(e)); await rendre(); }
+      return;
+    }
     if (a === 'grille') {
       t.disabled = true;
       try {
@@ -211,7 +264,7 @@ window.QG_ACCES = (function () {
   return {
     ouvrir: async function (reste, ctx) {
       var dejaLa = actif;
-      actif = true;
+      actif = true; moi = String(ctx.email || '').toLowerCase();
       if (!ctx.admin) { $('#vue').innerHTML = '<div class="vide">Onglet réservé à l\'admin.</div>'; return; }
       ouverte = reste ? decodeURIComponent(reste).toLowerCase() : null;
       window.scrollTo(0, 0);

@@ -15,7 +15,7 @@
   var SEUIL = 30;   // jours : échéance proche
 
   var vue = { ouverte: false, ecriture: false, desabonner: [], edition: null, doc: null, ajoutDoc: false, toutes: false, confirmer: null, enAttente: false };
-  var D = { infos: null, docs: [], dem: [], partenaires: [], urls: {} };
+  var D = { infos: null, docs: [], dem: [], partenaires: [], rib: [], urls: {} };
 
   // ================================================================== Outils
   function toast(t) { if (window.QG && window.QG.toast) window.QG.toast(t); }
@@ -49,7 +49,8 @@
       c.from('association_infos').select('*').limit(1),
       c.from('association_demarches').select('*').order('echeance', { ascending: true, nullsFirst: false }).order('ordre'),
       DOCS.lister(),
-      c.from('partenaires').select('id,nom,slug').order('nom')
+      c.from('partenaires').select('id,nom,slug').order('nom'),
+      c.from('association_rib').select('*').eq('actif', true).order('ordre')
     ]);
     if (r[0].error) throw r[0].error;
     if (r[1].error) throw r[1].error;
@@ -57,6 +58,7 @@
     D.dem = r[1].data || [];
     D.docs = r[2];
     D.partenaires = r[3].error ? [] : (r[3].data || []);
+    D.rib = r[4].error ? [] : (r[4].data || []);   // RLS : vide sauf pour un admin complet
     if (vue.doc && !D.docs.some(function (d) { return d.id === vue.doc; })) vue.doc = null;
     var images = D.docs.filter(function (d) { return d.chemin && DOCS.estImage(d); }).map(function (d) { return d.chemin; });
     try { D.urls = images.length ? await DOCS.urlsApercu(images) : {}; } catch (e) { D.urls = {}; }
@@ -121,6 +123,25 @@
   function champ(lib, val, classe) {
     return '<div class="as-champ' + (classe ? ' ' + classe : '') + '"><dt>' + esc(lib) + '</dt><dd>' + (val ? val : '<span class="as-pale">À renseigner</span>') + '</dd></div>';
   }
+  // RIB à copier (admins complets seulement : la base ne renvoie rien aux autres)
+  function ibanLisible(i) { return String(i || '').replace(/(.{4})/g, '$1 ').trim(); }
+  function ribTexte(r) {
+    var adr = (D.infos && D.infos.siege) ? '\nAdresse : ' + D.infos.siege : '';
+    return 'Titulaire : ' + r.titulaire + adr + '\nBanque : ' + r.banque + '\nIBAN : ' + ibanLisible(r.iban) + (r.bic ? '\nBIC : ' + r.bic : '');
+  }
+  function ribs() {
+    if (!D.rib.length) return '';
+    return '<div class="as-rib-liste">' + D.rib.map(function (r, i) {
+      return '<div class="as-rib">' +
+        '<div class="as-rib-tete"><b>' + esc(r.libelle) + '</b><span>' + esc(r.banque) + ' · ' + esc(r.titulaire) + '</span></div>' +
+        '<div class="as-rib-ligne"><span class="as-rib-lib">IBAN</span><span class="chiffre as-rib-val">' + esc(ibanLisible(r.iban)) + '</span>' +
+          '<button type="button" class="btn sec petit" data-as="rib-copier" data-i="' + i + '" data-quoi="iban">Copier</button></div>' +
+        (r.bic ? '<div class="as-rib-ligne"><span class="as-rib-lib">BIC</span><span class="chiffre as-rib-val">' + esc(r.bic) + '</span>' +
+          '<button type="button" class="btn sec petit" data-as="rib-copier" data-i="' + i + '" data-quoi="bic">Copier</button></div>' : '') +
+        '<button type="button" class="btn ' + (r.principal ? 'lime' : 'sec') + ' petit as-rib-tout" data-as="rib-copier" data-i="' + i + '" data-quoi="tout">Copier le RIB complet</button>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
   function identite(I) {
     if (vue.edition === 'identite') return identiteForm(I);
     var lg = logoDoc(), url = lg && D.urls[lg.chemin];
@@ -143,6 +164,7 @@
         champ('Comptes bancaires', comptes.length ? '<ul class="as-comptes">' + comptes.map(function (c) {
           return '<li><b>' + esc(c.libelle || 'Compte') + '</b>' + (c.banque ? ' · ' + esc(c.banque) : '') + (c.fin ? ' <span class="chiffre as-pale">•••• ' + esc(c.fin) + '</span>' : '') + '</li>';
         }).join('') + '</ul>' : '', 'large') +
+        (D.rib.length ? champ('RIB', ribs(), 'large') : '') +
       '</dl>' +
       (I.objet_social ? '<details class="as-objet"><summary>Objet social</summary><p>' + esc(I.objet_social) + '</p></details>' : '') +
       '</section>';
@@ -439,6 +461,12 @@
     else if (a === 'compte-plus') { var fs = b.closest('fieldset'); b.insertAdjacentHTML('beforebegin', ligneCompte({}, fs.querySelectorAll('[data-compte]').length)); }
     else if (a === 'compte-moins') { var l = b.closest('[data-compte]'); if (l) l.remove(); }
     else if (a === 'toutes') { vue.toutes = !vue.toutes; rendre(); }
+    else if (a === 'rib-copier') {
+      var rb = D.rib[+b.getAttribute('data-i')], q = b.getAttribute('data-quoi');
+      if (!rb) return;
+      var txt = q === 'iban' ? ibanLisible(rb.iban) : q === 'bic' ? rb.bic : ribTexte(rb);
+      navigator.clipboard.writeText(txt).then(function () { toast(q === 'iban' ? 'IBAN copié' : q === 'bic' ? 'BIC copié' : 'RIB complet copié'); }, function () { toast('Copie impossible : sélectionnez le texte.'); });
+    }
     else if (a === 'dem-ajouter') { vue.edition = 'dem:nouvelle'; vue.confirmer = null; vue.ajoutDoc = false; rendre(); var fd = $('#as-form-dem'); if (fd) fd.querySelector('input').focus(); }
     else if (a === 'dem-supprimer') { vue.confirmer = 'dem:' + $('#as-form-dem').getAttribute('data-id'); rendre(); }
     else if (a === 'dem-supprimer-oui') {
