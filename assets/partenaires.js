@@ -126,7 +126,7 @@
   }
   async function urlSignee(d) {
     var m = modDocs();
-    if (m && m.urlApercu) { var u = await m.urlApercu(d); return typeof u === 'string' ? u : (u && (u.signedUrl || u.url)) || ''; }
+    if (m && m.urlApercu) { var u = await m.urlApercu(d.chemin); return typeof u === 'string' ? u : (u && (u.signedUrl || u.url)) || ''; }
     var r = await api.client.storage.from(BUCKET).createSignedUrl(d.chemin, 600);
     if (r.error) throw r.error; return r.data.signedUrl;
   }
