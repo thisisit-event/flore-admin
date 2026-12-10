@@ -1,10 +1,13 @@
 // FLORE 2027 · QG · Compta · Notes de frais (vue native, #/compta/notes-de-frais)
-//   Registre       toutes les notes (filtres par étape et par année, corbeille par ligne, export Pennylane groupé)
+//   Registre       toutes les notes (filtres par étape et par année, corbeille sur les brouillons, export Pennylane groupé)
 //   Nouvelle note  numéro suivant (prochain_numero_ndf), pré-remplie avec les réglages, enregistrée en direct
 //   Fiche          dépenses, trajets, justificatifs J1, J2…, « Signer et valider », paiement, documents, aperçu du PDF
 //   Importer       une note déjà signée (PDF) pour classer les anciennes
 //   Réglages       en-tête du PDF, demandeur et validateur par défaut, barème, les deux signatures
-// Tables notes_de_frais et notes_de_frais_reglages, bucket privé « compta » (migration qg_notes_de_frais, dépôt flore-exposants).
+// Tables notes_de_frais et notes_de_frais_reglages, bucket privé « compta » (migrations qg_notes_de_frais et ndf_verrou, dépôt flore-exposants).
+// Verrou (décidé par la base, l'écran ne fait que suivre) : seule une note au brouillon se supprime ; une note validée se
+// corrige en repassant en brouillon ; une note payée, archivée ou exportée vers Pennylane ne revient plus en arrière.
+// Une fois la note signée, les justificatifs ne font que s'ajouter (ni retrait, ni déplacement).
 // Signatures d'office : celles du demandeur et de la validation sont rangées une fois pour toutes dans
 // reglages/signature-demandeur.png et reglages/signature-validation.png ; « Signer et valider » les copie dans le dossier
 // de la note (ndf/<id>/) et date la note du jour. Aucune signature ni aucun nom dans ce dépôt : tout vient de la base.
@@ -84,7 +87,7 @@
     if (/sans_iban|iban/i.test(m)) return 'Un IBAN ne s\'enregistre pas dans la base : il reste sur cet appareil, dans le champ IBAN.';
     if (c === '23505' || /duplicate|unique/i.test(m)) return 'Ce numéro de note existe déjà.';
     if (/notes_de_frais_parts/.test(m)) return 'Part FLORE et part association doivent faire le total.';
-    if (/signée|brouillon|Justificatif|dossier de cette note|admin seulement/.test(m)) return m;
+    if (/signée|brouillon|Justificatif|justificatif|dossier de cette note|payée|exportée|Pennylane/.test(m)) return m;
     if (c === '42501' || /row-level security|permission|Accès refusé/i.test(m)) return 'Modification refusée : accès en lecture seule.';
     if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
     return 'Opération impossible pour l\'instant.';
@@ -206,6 +209,11 @@
     return totaux(n);
   }
   function figee(n) { return n.origine === 'creee' && FIGEES.indexOf(n.statut) >= 0; }
+  // Payée, archivée ou exportée : ni brouillon, ni suppression (trigger droits.ndf_avant, migration ndf_verrou)
+  function verrouillee(n) { return n.statut === 'payee' || n.statut === 'archivee' || !!n.pennylane_exporte_le; }
+  // Signée (ou plus loin) : les justificatifs ne font que s'ajouter
+  function signee(n) { return n.statut !== 'brouillon' && n.statut !== 'a_signer'; }
+  function exportable(n) { return signee(n); }
   function modifiable(n) { return droits().ecriture && !figee(n); }
   function pdfFourni(n) { return !!(n.pdf_chemin && /\/note-signee\.pdf$/.test(n.pdf_chemin)); }
 
@@ -322,7 +330,11 @@
     return n.pdf_chemin === ch ? n : maj(n.id, { pdf_chemin: ch });
   }
 
-  // PDF complet : la note puis chaque justificatif, précédé d'un bandeau « NDF-AAAA-NNN | Justificatif Jn | … »
+  // PDF pour Pennylane (un seul fichier, celui de l'export) : la note signée (IBAN masqué), puis chaque justificatif dans
+  // l'ordre J1, J2…, sous un bandeau « NDF-AAAA-NNN | Justificatif Jn | … » ; un PDF est repris page par page, une photo
+  // est mise à l'échelle d'une page A4. Rien n'est enregistré : le fichier est recomposé à chaque fois, justificatifs
+  // ajoutés après le paiement compris.
+  function nomPennylane(n) { return n.numero + '_pennylane.pdf'; }
   async function pdfComplet(n) {
     await chargerScript(LIBS.pdflib);
     var PL = window.PDFLib, out = await PL.PDFDocument.create();
@@ -350,7 +362,7 @@
       } else {
         var img = j.type_mime === 'image/png' ? await out.embedPng(octets) : await out.embedJpg(octets);
         var p2 = out.addPage([595.28, 841.89]), mx = 28, haut = 841.89 - H - 2 * mx, larg = 595.28 - 2 * mx;
-        var s = Math.min(larg / img.width, haut / img.height, 1);
+        var s = Math.min(larg / img.width, haut / img.height);
         p2.drawImage(img, { x: (595.28 - img.width * s) / 2, y: mx + (haut - img.height * s) / 2, width: img.width * s, height: img.height * s });
         bandeau(p2, titre);
       }
@@ -376,6 +388,7 @@
     return new Blob(['﻿' + [tete].concat(rows).map(function (r) { return r.map(cell).join(';'); }).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
   }
   async function exporterPennylane(notes, b) {
+    notes = notes.filter(exportable);
     if (!notes.length) return;
     if (b) b.disabled = true;
     toast('Préparation de l\'export Pennylane…');
@@ -384,7 +397,7 @@
       var rows = [];
       for (var i = 0; i < notes.length; i++) {
         var n = notes[i];
-        telecharger(await pdfComplet(n), n.numero + '.pdf');
+        telecharger(await pdfComplet(n), nomPennylane(n));
         rows = rows.concat(lignesCsv(n));
         if (i < notes.length - 1) await new Promise(function (ok) { setTimeout(ok, 500); });
       }
@@ -435,7 +448,8 @@
     return Object.keys(a).sort().reverse();
   }
   function anneeDe(n) { return String(n.etablie_le || '').slice(0, 4); }
-  function peutSupprimer(n) { var d = droits(); return d.admin || (d.ecriture && n.statut === 'brouillon'); }
+  // Seul un brouillon se supprime, admin compris (trigger notes_de_frais_suppression)
+  function peutSupprimer(n) { return droits().ecriture && n.statut === 'brouillon' && !n.pennylane_exporte_le; }
   function boutonCorbeille(attr, label) {
     return '<button type="button" class="ndf-corb" ' + attr + ' aria-label="' + esc(label) + '" title="' + esc(label) + '">' + CORBEILLE + '</button>';
   }
@@ -446,7 +460,7 @@
     var somme = function (l, k) { return l.reduce(function (a, n) { return a + centimes(n[k]); }, 0) / 100; };
     var enCours = delAnnee.filter(function (n) { return ['a_signer', 'signee', 'validee'].indexOf(n.statut) >= 0; });
     var liste = delAnnee.filter(function (n) { return vue.filtre === 'tous' || n.statut === vue.filtre; });
-    var nbChoix = Object.keys(vue.choix).filter(function (k) { return vue.choix[k]; }).length;
+    var nbChoix = D.notes.filter(function (n) { return vue.choix[n.id] && exportable(n); }).length;
     var compte = function (s) { return delAnnee.filter(function (n) { return s === 'tous' || n.statut === s; }).length; };
     // Les anciennes étapes n'apparaissent que si une note y est encore
     var puces = ['tous'].concat(ETAPES).concat(ANCIENNES.filter(function (s) { return compte(s) > 0 || vue.filtre === s; }));
@@ -481,7 +495,7 @@
         '</tr></thead><tbody>' + liste.map(function (n) {
           var conf = vue.supprimer === n.id;
           return '<tr class="cl' + (conf ? ' ndf-a-suppr' : '') + '" data-ndf-note="' + esc(n.numero) + '">' +
-            '<td class="ndf-c"><input type="checkbox" data-ndf-choix="' + n.id + '"' + (vue.choix[n.id] ? ' checked' : '') + ' aria-label="Choisir ' + esc(n.numero) + ' pour l\'export"></td>' +
+            '<td class="ndf-c">' + (exportable(n) ? '<input type="checkbox" data-ndf-choix="' + n.id + '"' + (vue.choix[n.id] ? ' checked' : '') + ' aria-label="Choisir ' + esc(n.numero) + ' pour l\'export">' : '') + '</td>' +
             '<td class="ndf-num"><b class="mono">' + esc(n.numero) + '</b>' + (n.origine === 'importee' ? ' <span class="tag">importée</span>' : '') + '<small class="ndf-tel doux">' + esc(n.periode || '') + '</small></td>' +
             '<td class="mono">' + esc(fd(n.etablie_le)) + '</td>' +
             '<td class="ndf-x ndf-periode">' + esc(n.periode || '') + '</td>' +
@@ -489,7 +503,7 @@
             '<td class="num ndf-x">' + esc(eur(n.part_flore)) + '</td>' +
             '<td>' + pastille(n.statut) + '</td>' +
             '<td class="mono ndf-x">' + esc(fd(n.paye_le)) + '</td>' +
-            '<td class="ndf-x">' + (n.pennylane_exporte_le ? '<span class="tag vert">exportée le ' + esc(fd(String(n.pennylane_exporte_le).slice(0, 10))) + '</span>' : '<span class="doux">à exporter</span>') + '</td>' +
+            '<td class="ndf-x">' + (n.pennylane_exporte_le ? '<span class="tag vert">exportée le ' + esc(fd(String(n.pennylane_exporte_le).slice(0, 10))) + '</span>' : exportable(n) ? '<span class="doux">à exporter</span>' : '') + '</td>' +
             (corb ? '<td class="ndf-corb-c">' + (peutSupprimer(n) ? boutonCorbeille('data-ndf-corbeille="' + n.id + '"', 'Supprimer ' + n.numero) : '') + '</td>' : '') +
             '</tr>' +
             (conf ? '<tr class="ndf-conf-ligne"><td colspan="' + nbCol + '"><div class="confirmer" role="alert">Supprimer ' + esc(n.numero) + ' et ses fichiers ?' +
@@ -663,19 +677,19 @@
     document.querySelectorAll('[data-ik]').forEach(function (e) { var tr = n.trajets[Number(e.getAttribute('data-ik'))]; if (tr) e.textContent = eur(ikDe(n, tr)); });
   }
   function blocJustificatifs() {
-    var n = courante, ecr = droits().ecriture, js = n.justificatifs || [];
+    var n = courante, ecr = droits().ecriture, js = n.justificatifs || [], fixes = signee(n);
     var manque = n.lignes.length - js.length;
-    return '<h3>Justificatifs <small>dans l\'ordre des dépenses</small></h3>' +
+    return '<h3>Justificatifs <small>' + (fixes ? 'la note signée ne change pas, on ajoute à la suite' : 'dans l\'ordre des dépenses') + '</small></h3>' +
       (js.length ? '<ol class="ndf-justifs">' + js.map(function (j, k) {
         var arme = vue.justifArme === k;
         return '<li><b class="mono">' + esc(j.code) + '</b><span class="ndf-jt">' + esc(j.titre || '') + ' <small class="doux">' + (j.type_mime === 'application/pdf' ? 'PDF' : 'photo') + (n.lignes[k] ? ' · ' + esc(n.lignes[k].four || n.lignes[k].motif || '') : '') + '</small></span>' +
           '<span class="ndf-ja"><button type="button" class="btn sec petit" data-ndf-voir="' + k + '">Voir</button>' +
-          (ecr ? '<button type="button" class="btn sec petit" data-ndf-monter="' + k + '"' + (k === 0 ? ' disabled' : '') + ' aria-label="Monter ' + esc(j.code) + '" title="Monter">↑</button>' +
+          (ecr && !fixes ? '<button type="button" class="btn sec petit" data-ndf-monter="' + k + '"' + (k === 0 ? ' disabled' : '') + ' aria-label="Monter ' + esc(j.code) + '" title="Monter">↑</button>' +
             (arme ? '<button type="button" class="btn rouge petit" data-ndf-retirer="' + k + '">Supprimer ' + esc(j.code) + '</button>'
               : boutonCorbeille('data-ndf-armer="' + k + '"', 'Supprimer ' + j.code)) : '') + '</span></li>';
       }).join('') + '</ol>' : '<div class="vide ndf-vide">Aucun justificatif.</div>') +
-      (manque > 0 ? '<p class="ndf-alerte">' + manque + ' dépense' + (manque > 1 ? 's' : '') + ' sans justificatif.</p>' : manque < 0 ? '<p class="ndf-alerte">Plus de justificatifs que de dépenses.</p>' : '') +
-      (ecr ? '<div class="actions ndf-sous-actions"><label class="btn sec petit ndf-fichier">Ajouter des justificatifs<input type="file" id="ndf-ajout-justif" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple></label><span class="doux" id="ndf-justif-etat" role="status"></span></div>' : '');
+      (manque > 0 ? '<p class="ndf-alerte">' + manque + ' dépense' + (manque > 1 ? 's' : '') + ' sans justificatif.</p>' : manque < 0 && !fixes ? '<p class="ndf-alerte">Plus de justificatifs que de dépenses.</p>' : '') +
+      (ecr ? '<div class="actions ndf-sous-actions"><label class="btn sec petit ndf-fichier">Ajouter des justificatifs<input type="file" id="ndf-ajout-justif" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.pdf,.jpg,.jpeg,.png,.heic,.heif" multiple></label><span class="doux" id="ndf-justif-etat" role="status"></span></div>' : '');
   }
   // Vignettes des signatures : data-ndf-sig (celles de la note) ou data-ndf-sigreg (celles des réglages)
   function figureSig(attr, qui, legende) {
@@ -718,13 +732,14 @@
     // Documents
     h += '<div class="ndf-etape ndf-docs"><div class="actions">' +
       '<button type="button" class="btn sec petit" data-ndf="pdf-archive">PDF de la note</button>' +
-      '<button type="button" class="btn sec petit" data-ndf="pdf-complet">PDF complet avec justificatifs</button>' +
+      (exportable(n) ? '<button type="button" class="btn sec petit" data-ndf="pdf-complet">PDF pour Pennylane (note + justificatifs)</button>' : '') +
       (ibanDeLaNote(n) ? '<button type="button" class="btn sec petit" data-ndf="pdf-iban">PDF avec IBAN complet (cet appareil)</button>' : '') +
-      '<button type="button" class="btn ' + (limeExport ? 'lime' : 'sec petit') + '" data-ndf="pennylane" title="' + esc(PENNYLANE) + '">Export Pennylane</button>' +
+      (exportable(n) ? '<button type="button" class="btn ' + (limeExport ? 'lime' : 'sec petit') + '" data-ndf="pennylane" title="' + esc(PENNYLANE) + '">Export Pennylane</button>' : '') +
       (n.pennylane_exporte_le ? '<span class="tag vert">exportée le ' + esc(fd(String(n.pennylane_exporte_le).slice(0, 10))) + '</span>' : aExporter ? '<span class="doux">à exporter</span>' : '') +
       '</div></div>';
     // Correction d'une note signée
-    var peutRouvrir = d.ecriture && n.statut !== 'brouillon' && n.statut !== 'a_signer' && n.origine === 'creee' && (d.admin || ['payee', 'archivee'].indexOf(n.statut) < 0);
+    // Validée pas encore payée ni exportée : seul chemin pour la corriger ou la supprimer
+    var peutRouvrir = d.ecriture && n.origine === 'creee' && (n.statut === 'signee' || n.statut === 'validee') && !verrouillee(n);
     if (peutRouvrir) {
       h += '<div class="ndf-etape ndf-rouvrir">' + (vue.confirmer === 'brouillon'
         ? '<div class="confirmer" role="alert">Repasser en brouillon retire les signatures et les dates. <button type="button" class="btn rouge petit" data-ndf="brouillon">Repasser en brouillon</button><button type="button" class="btn sec petit" data-ndf="annuler">Annuler</button></div>'
@@ -899,6 +914,16 @@
   }
 
   // ---------------------------------------------------------------- Justificatifs
+  // Photo HEIC que heic2any n'a pas convertie : le navigateur la lit peut-être lui-même (Safari) ; JPEG par un canevas
+  async function heicParLeNavigateur(blob) {
+    try {
+      var bmp = await createImageBitmap(blob), cote = 2000, r = Math.min(1, cote / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas'); c.width = Math.round(bmp.width * r); c.height = Math.round(bmp.height * r);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      var j = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.88); });
+      return j ? { blob: j, type: 'image/jpeg', ext: 'jpg' } : null;
+    } catch (e) { return null; }
+  }
   async function ajouterJustificatifs(input) {
     var fichiers = Array.from(input.files || []), n = courante, e = $('#ndf-justif-etat');
     input.value = '';
@@ -907,7 +932,8 @@
       if (e) e.textContent = 'Préparation de ' + f.name + '…';
       try {
         var p = await window.FLORE_FICHIERS.preparer(f, 'justificatif');
-        if (['application/pdf', 'image/jpeg', 'image/png'].indexOf(p.type) < 0) throw new Error('Format non accepté. Envoyez un PDF ou une photo (JPG, PNG ou HEIC).');
+        if (p.type === 'image/heic') p = (await heicParLeNavigateur(p.blob)) || p;
+        if (['application/pdf', 'image/jpeg', 'image/png'].indexOf(p.type) < 0) throw new Error(p.type === 'image/heic' ? 'Photo HEIC illisible sur ce navigateur : envoyez-la en JPEG.' : 'Format non accepté. Envoyez un PDF ou une photo (JPG, PNG ou HEIC).');
         var ch = 'ndf/' + n.id + '/' + window.FLORE_FICHIERS.nomFichier(f.name, p.ext);
         if (e) e.textContent = 'Envoi de ' + f.name + '…';
         await envoyerFichier(ch, p.blob, p.type, false);
@@ -1127,22 +1153,22 @@
       return;
     }
     var mo = t.closest('[data-ndf-monter]');
-    if (mo && courante) { var k = Number(mo.getAttribute('data-ndf-monter')), l = courante.justificatifs.slice(); l.splice(k - 1, 0, l.splice(k, 1)[0]); vue.justifArme = null; changerJustifs(l); return; }
+    if (mo && courante && !signee(courante)) { var k = Number(mo.getAttribute('data-ndf-monter')), l = courante.justificatifs.slice(); l.splice(k - 1, 0, l.splice(k, 1)[0]); vue.justifArme = null; changerJustifs(l); return; }
     // Justificatif : la corbeille se change en « Supprimer Jn » (confirmation sur place, 5 secondes)
     var ar = t.closest('[data-ndf-armer]');
-    if (ar && courante) {
+    if (ar && courante && !signee(courante)) {
       vue.justifArme = Number(ar.getAttribute('data-ndf-armer')); majJustifs();
       var c = document.querySelector('[data-ndf-retirer="' + vue.justifArme + '"]'); if (c) c.focus();
       clearTimeout(armeMinuterie); armeMinuterie = setTimeout(function () { if (vue.justifArme !== null && courante) { vue.justifArme = null; majJustifs(); } }, 5000);
       return;
     }
     var re = t.closest('[data-ndf-retirer]');
-    if (re && courante) { var k2 = Number(re.getAttribute('data-ndf-retirer')), l2 = courante.justificatifs.slice(), parti = l2.splice(k2, 1)[0]; vue.justifArme = null; changerJustifs(l2, parti.chemin); return; }
+    if (re && courante && !signee(courante)) { var k2 = Number(re.getAttribute('data-ndf-retirer')), l2 = courante.justificatifs.slice(), parti = l2.splice(k2, 1)[0]; vue.justifArme = null; changerJustifs(l2, parti.chemin); return; }
     var b = t.closest('[data-ndf]');
     if (!b) return;
     var a = b.getAttribute('data-ndf');
     if (a === 'nouvelle') return nouvelle(b);
-    if (a === 'export-choix') return exporterPennylane(D.notes.filter(function (n) { return vue.choix[n.id]; }), b);
+    if (a === 'export-choix') return exporterPennylane(D.notes.filter(function (n) { return vue.choix[n.id] && exportable(n); }), b);
     if (a === 'annuler-suppr') { vue.supprimer = null; rendreRegistre(); return; }
     if (!courante) return;
     if (a === 'ajout-ligne') {
@@ -1175,7 +1201,7 @@
     if (a === 'supprimer') return supprimerNote(courante.id, b);
     if (a === 'pdf-archive') { b.disabled = true; try { await vider(); telecharger(await pdfArchive(courante), courante.numero + '.pdf'); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
     if (a === 'pdf-iban') { b.disabled = true; try { await vider(); telecharger(await pdfNote(courante, true), courante.numero + '_iban-complet.pdf'); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
-    if (a === 'pdf-complet') { b.disabled = true; try { await vider(); telecharger(await pdfComplet(courante), courante.numero + '_complet.pdf'); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
+    if (a === 'pdf-complet') { b.disabled = true; try { await vider(); telecharger(await pdfComplet(courante), nomPennylane(courante)); } catch (x) { toast(x && x.message && !x.code ? x.message : erreurTexte(x)); } b.disabled = false; return; }
     if (a === 'pennylane') return exporterPennylane([D.notes.find(function (n) { return n.id === courante.id; }) || courante], b);
   });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && dansVue(ev)) annulerConfirmations(); });
