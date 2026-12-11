@@ -55,7 +55,7 @@
       if (!L.length) return;
       h += '<section class="eq-bloc"><div class="eq-bloc-t"><h2>' + esc(j[1]) + '</h2><span class="tag">' + esc(j[2]) + '</span></div><ul class="rc-liste">' + L.map(ligne).join('') + '</ul></section>';
     });
-    h += '<p class="eq-note">Le lien des visuels mène à ' + LIEN + ' : la page bénévoles n\'est pas encore en ligne. Ne publiez les visuels qu\'une fois les candidatures ouvertes.</p>';
+    h += '<p class="eq-note">Chaque visuel garde une case vide en bas : posez-y le sticker lien d\'Instagram vers ' + LIEN + '. Cette page n\'est pas encore en ligne : publiez les stories une fois les candidatures ouvertes.</p>';
     z.innerHTML = h;
   }
 
@@ -102,11 +102,9 @@
     y += 30; lignes(x, o.poste, 920).forEach(function (l) { x.fillText(l, W / 2, y); y += 90; });
     x.font = '400 50px Telegraf, Inter, sans-serif'; x.fillStyle = '#FFFFFF';
     y += 30; (o.quand || []).forEach(function (l) { x.fillText(l, W / 2, y); y += 66; });
-    // Bouton d'appel
-    var bw = 880, bh = 170, bx = (W - bw) / 2, by = 1440;
-    x.fillStyle = '#DAEF52'; x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, 85); else x.rect(bx, by, bw, bh); x.fill();
-    x.fillStyle = '#15395B'; x.font = '800 50px Telegraf, Inter, sans-serif'; x.fillText('Je m\'inscris', W / 2, by + 72);
-    x.font = '400 40px Telegraf, Inter, sans-serif'; x.fillText(LIEN, W / 2, by + 126);
+    // Case vide pour le sticker lien d'Instagram
+    var bw = 720, bh = 160, bx = (W - bw) / 2, by = 1450;
+    x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 3; x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, 40); else x.rect(bx, by, bw, bh); x.stroke();
     x.fillStyle = 'rgba(255,255,255,.9)'; x.font = '400 36px Telegraf, Inter, sans-serif';
     x.fillText('Le premier festival sans gluten et sans lactose', W / 2, 1760);
     x.fillText('Ainterexpo, Bourg-en-Bresse', W / 2, 1810);
