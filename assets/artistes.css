@@ -406,3 +406,50 @@ body.qg-charge-artistes { background: var(--bg); overscroll-behavior: none; }
   .rd .rd-grille { grid-template-columns: minmax(0, 1fr); }
   .rd-table.rd-cle tbody th { width: auto; min-width: 96px; }
 }
+
+/* Line-up façon affiche (11/12/2026) : heure, photo, nom ; la ligne se déroule sur les détails et les documents */
+.ar-affiche { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ar-af details { background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; overflow: hidden; }
+.ar-af details[open] { border-color: var(--marine); box-shadow: 0 4px 16px rgba(14, 30, 61, .08); }
+.ar-af summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 78px 72px minmax(0, 1fr) auto 28px; align-items: center; gap: 18px; padding: 10px 16px 10px 12px; }
+.ar-af summary::-webkit-details-marker { display: none; }
+.ar-af summary:hover { background: var(--zone); }
+.ar-af summary:focus-visible { outline: 2px solid var(--marine); outline-offset: -2px; }
+.ar-af-h { display: flex; flex-direction: column; align-items: flex-end; padding-right: 14px; border-right: 2px solid var(--trait); }
+.ar-af-h b { font-size: 22px; font-weight: 700; color: var(--marine); letter-spacing: -.02em; }
+.ar-af-h small { font-size: 13px; color: var(--doux); }
+.ar-af-photo { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; background: #E8EBEF; display: block; }
+.ar-sans-photo { display: grid; place-items: center; font-size: 20px; font-weight: 700; color: #8A96A3; background: repeating-linear-gradient(135deg, #EEF0F3 0 8px, #E6E9EE 8px 16px); }
+.ar-af-nom { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ar-af-nom b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; color: var(--texte, #14181D); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-af-nom small { font-size: 13px; color: var(--doux); }
+.ar-af-etat { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ar-af-fl { width: 10px; height: 10px; border-right: 2px solid #8A96A3; border-bottom: 2px solid #8A96A3; transform: rotate(45deg); margin: -4px auto 0; transition: transform .2s ease; }
+.ar-af details[open] .ar-af-fl { transform: rotate(-135deg); margin-top: 4px; }
+.ar-af-option .ar-af-nom b { color: #4A5562; }
+.ar-af.annule { opacity: .5; }
+.ar-af-corps { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px 24px; padding: 16px 20px 18px 112px; border-top: 1px solid var(--trait); background: #FAFBFC; }
+.ar-af-faits { margin: 0; display: flex; flex-direction: column; }
+.ar-af-faits > div { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--trait); font-size: 14px; }
+.ar-af-faits dt { color: var(--doux); }
+.ar-af-faits dd { margin: 0; font-weight: 500; }
+.ar-af-docs b { font-size: 13px; color: #4A5562; }
+.ar-af-docs ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ar-af-docs a { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--marine); text-decoration: none; }
+.ar-af-docs a:hover { text-decoration: underline; }
+.ar-af-docs p { margin: 8px 0 0; font-size: 13px; }
+.ar-af-act { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.ar-tete-photo { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; flex: none; }
+.ar-tete > div:first-of-type { flex: 1 1 auto; }
+@media (max-width: 760px) {
+  .ar-af summary { grid-template-columns: 56px 56px minmax(0, 1fr) 20px; gap: 10px; padding: 8px 10px; }
+  .ar-af-h { padding-right: 8px; }
+  .ar-af-h b { font-size: 17px; }
+  .ar-af-photo { width: 56px; height: 56px; }
+  .ar-af-nom b { font-size: 18px; white-space: normal; }
+  .ar-af-etat { grid-column: 2 / -1; justify-content: flex-start; }
+  .ar-af-fl { grid-row: 1; grid-column: 4; }
+  .ar-af-corps { grid-template-columns: 1fr; padding: 14px; }
+  .ar-af-faits > div { grid-template-columns: 100px 1fr; }
+}
+.ar-af-h b.ar-pale { font-size: 13px; font-weight: 500; color: var(--doux); letter-spacing: 0; }

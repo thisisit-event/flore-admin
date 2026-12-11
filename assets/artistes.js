@@ -75,6 +75,14 @@
     D.coutsLisibles = bud.lecture && !r[3].error;
     D.couts = r[3].error ? [] : (r[3].data || []);
     D.docs = r[4].error ? [] : (r[4].data || []);
+    // Photo de chaque artiste : le dernier document « photo » (ou « visuel »), en lien signé d'une heure (stockage privé)
+    var ph = {}; D.docs.forEach(function (d) { if ((d.categorie === 'photo' || (d.categorie === 'visuel' && !ph[d.artiste_id])) && d.chemin && /^image\//.test(d.type_mime || '')) ph[d.artiste_id] = d.chemin; });
+    var chemins = Object.keys(ph).map(function (k) { return ph[k]; }), urls = {};
+    if (chemins.length) {
+      var su = await c.storage.from(BUCKET).createSignedUrls(chemins, 3600).catch(function () { return { data: [] }; });
+      (su.data || []).forEach(function (x) { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+    }
+    D.photos = {}; Object.keys(ph).forEach(function (k) { if (urls[ph[k]]) D.photos[k] = urls[ph[k]]; });
     sousMenu();
   }
   function ecouter() {
@@ -174,8 +182,7 @@
         kpi('Points en retard', String(retards), retards ? 'artistes confirmés, échéance passée' : 'aucun retard', retards > 0) +
       '</div>' +
       (!D.artistes.length ? '<div class="vide">Aucun artiste pour le moment.</div>' :
-      '<div class="ar-table ar-lineup"><table><thead><tr><th>Artiste</th><th>Passage</th><th>Balances</th><th>Arrivée</th><th>Contrat</th><th>Ce qui manque</th></tr></thead><tbody>' +
-        parPassage().map(ligneLineup).join('') + '</tbody></table></div>') +
+      '<ol class="ar-affiche">' + parPassage().map(ligneAffiche).join('') + '</ol>') +
       '<p class="ar-note">Échéances proposées : bio et photo au 1er février, rider au 15 février, contrat signé au 1er mars, hébergement et transport au 15 mars, facture ou GUSO le jour J. Un point marqué « sans objet » sur la fiche ne compte plus.</p>';
   }
   // Documents PDF du line-up (assets/artistes-pdf.js) : synthèse globale (avec le budget pour artistes_contrats), rider global
@@ -191,17 +198,37 @@
     D.artistes.forEach(function (a) { r[a.id] = points(a).filter(function (p) { return p.etat === 'retard'; }).map(function (p) { return p.lib; }); });
     return r;
   }
-  function ligneLineup(a) {
-    var l = L(a), g = D.log[a.id] || {}, m = a.statut === 'annule' ? [] : manques(a);
-    var arr = g.arrive_le ? '<span class="tag vert">Arrivé à ' + esc(A().heureDe(g.arrive_le)) + '</span>' : (A().arrivee(g) ? esc(A().arrivee(g)) : '<span class="ar-pale">à caler</span>');
-    return '<tr class="ar-ligne' + (a.statut === 'annule' ? ' annule' : '') + '" data-ar-lien="' + esc(lien(a.slug, 'resume')) + '">' +
-      '<th scope="row"><a href="' + esc(lien(a.slug, 'resume')) + '">' + esc(a.nom) + '</a><small><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' + (a.scene ? ' ' + esc(a.scene) : '') + '</small></th>' +
-      '<td>' + (l.passage_debut ? '<b class="chiffre">' + esc(A().passage(l)) + '</b>' + (l.passage_duree ? '<small>' + esc(l.passage_duree) + '</small>' : '') : '<span class="ar-pale">à définir</span>') + '</td>' +
-      '<td>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' + (A().horsCreneau(l) ? '<small class="ar-alerte">hors 8 h à 11 h</small>' : '') : '<span class="ar-pale">à définir</span>') +
-        (l.line_check ? '<small>Line check <span class="chiffre">' + esc(A().hm(l.line_check)) + '</span></small>' : '') + '</td>' +
-      '<td>' + arr + '</td>' +
-      '<td><span class="tag ' + (TAG_CONTRAT[a.contrat_etat] || '') + '">' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</span></td>' +
-      '<td class="ar-manque">' + (a.statut === 'annule' ? '' : m.length ? m.map(pilule).join('') : '<span class="tag vert">Complet</span>') + '</td></tr>';
+  // Line-up façon affiche (demande de Morgan du 11/12/2026) : heure, photo, nom ; un clic déroule les détails et les documents
+  function photo(a, classe) {
+    var u = (D.photos || {})[a.id];
+    var ini = String(a.nom || '?').replace(/[^A-Za-zÀ-ÿ0-9]/g, '').slice(0, 2);
+    return u ? '<img class="' + classe + '" src="' + esc(u) + '" alt="" loading="lazy">' : '<span class="' + classe + ' ar-sans-photo" aria-hidden="true">' + esc(ini) + '</span>';
+  }
+  function ligneAffiche(a) {
+    var l = L(a), g = D.log[a.id] || {}, m = a.statut === 'annule' ? [] : manques(a), conf = confirme(a);
+    var docs = docsDe(a).filter(function (d) { return d.categorie !== 'photo'; });
+    var arr = g.arrive_le ? 'Arrivé à ' + A().heureDe(g.arrive_le) : (A().arrivee(g) || 'à caler');
+    return '<li class="ar-af' + (a.statut === 'annule' ? ' annule' : '') + (conf ? '' : ' ar-af-option') + '"><details>' +
+      '<summary><span class="ar-af-h">' + (l.passage_debut ? '<b class="chiffre">' + esc(A().hm(l.passage_debut)) + '</b><small class="chiffre">' + esc(l.passage_fin ? A().hm(l.passage_fin) : '') + '</small>' : '<b class="ar-pale">à définir</b>') + '</span>' +
+        photo(a, 'ar-af-photo') +
+        '<span class="ar-af-nom"><b>' + esc(a.nom) + '</b><small>' + (l.passage_duree ? esc(l.passage_duree) : '') + (a.scene ? (l.passage_duree ? ' · ' : '') + esc(a.scene) : '') + '</small></span>' +
+        '<span class="ar-af-etat"><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
+          '<span class="tag ' + (TAG_CONTRAT[a.contrat_etat] || '') + '">Contrat : ' + esc((CONTRAT[a.contrat_etat] || 'À envoyer').toLowerCase()) + '</span>' +
+          (a.annonce_publique ? '<span class="tag type">Annoncé</span>' : '') + '</span>' +
+        '<span class="ar-af-fl" aria-hidden="true"></span></summary>' +
+      '<div class="ar-af-corps"><dl class="ar-af-faits">' +
+          '<div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
+          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' : 'à définir') + (l.line_check ? ' · line check <span class="chiffre">' + esc(A().hm(l.line_check)) + '</span>' : '') + '</dd></div>' +
+          '<div><dt>Arrivée</dt><dd>' + esc(arr) + '</dd></div>' +
+          '<div><dt>Ce qui manque</dt><dd class="ar-manque">' + (a.statut === 'annule' ? '' : m.length ? m.map(pilule).join('') : '<span class="tag vert">Complet</span>') + '</dd></div>' +
+        '</dl>' +
+        '<div class="ar-af-docs"><b>Documents</b>' + (docs.length ? '<ul>' + docs.map(function (d) {
+            return '<li><a href="' + esc(lien(a.slug, CONFIDENTIELS.indexOf(d.categorie) >= 0 ? 'argent' : 'documents')) + '"><span class="tag">' + esc(CAT_DOC[d.categorie] || d.categorie) + '</span>' + esc(d.titre) + '</a></li>'; }).join('') + '</ul>'
+          : '<p class="ar-pale">Aucun document pour l\'instant.</p>') + '</div>' +
+        '<div class="ar-af-act"><a class="btn" href="' + esc(lien(a.slug, 'resume')) + '">Ouvrir la fiche de ' + esc(a.nom) + '</a>' +
+          (droitsBudget().lecture ? '<a class="btn sec" href="' + esc(lien(a.slug, 'argent')) + '">Contrat et argent</a>' : '') +
+          '<a class="btn sec" href="' + esc(lien(a.slug, 'documents')) + '">Tous les documents</a></div>' +
+      '</div></details></li>';
   }
 
   // ---------------------------------------------------------------- Fiche
@@ -211,7 +238,7 @@
     var corps = vue.onglet === 'planning' ? ongletPlanning(a, l) : vue.onglet === 'technique' ? ongletTechnique(a)
       : vue.onglet === 'argent' ? ongletArgent(a) : vue.onglet === 'documents' ? ongletDocuments(a) : ongletResume(a, l);
     return '<p class="ar-fil"><a href="' + lien() + '">Tous les artistes</a></p>' +
-      '<header class="ar-tete"><div><h1>' + esc(a.nom) + '</h1><p><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
+      '<header class="ar-tete">' + photo(a, 'ar-tete-photo') + '<div><h1>' + esc(a.nom) + '</h1><p><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
           (a.annonce_publique ? ' <span class="tag type">Annoncé</span>' : ' <span class="tag">Pas encore annoncé</span>') + (a.scene ? ' · ' + esc(a.scene) : '') + '</p></div>' +
         '<dl class="ar-horaires"><div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
           '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' : 'à définir') + '</dd></div>' +
