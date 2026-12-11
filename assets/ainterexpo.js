@@ -384,6 +384,8 @@
     var v = $('#ax-vue');
     if (!lieOptions) { lieOptions = true; document.addEventListener('click', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) clicOptions(ev); });
       document.addEventListener('submit', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) soumettreOptions(ev); });
+      // Photo en hauteur : montrée en entier plutôt que recadrée.
+      document.addEventListener('load', function (ev) { var i = ev.target; if (i.tagName === 'IMG' && i.closest('.ax-photo') && i.naturalHeight > i.naturalWidth) i.classList.add('haute'); }, true);
       document.addEventListener('change', function (ev) {
         var inp = O.ouverte && ev.target.closest('#ax-vue .ax-photo-ajout input'); if (!inp || !inp.files[0]) return;
         var a = article(inp.closest('[data-code]').dataset.code); if (a) envoyerPhoto(a, inp.files[0], inp.closest('label'), true);
