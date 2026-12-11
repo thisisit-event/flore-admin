@@ -407,7 +407,7 @@
       '<form id="f-connexion" novalidate>' +
       '<label class="sr" for="c-email">Adresse e-mail</label><input id="c-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">' +
       '<label class="sr" for="c-code">Code reçu par e-mail</label><input id="c-code" class="code cache" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code">' +
-      '<label class="case-cocher"><input type="checkbox" id="c-rester" checked> Rester connecté 30 jours sur cet appareil</label>' +
+      '<label class="case-cocher"><input type="checkbox" id="c-rester" checked> Rester connecté sur cet appareil</label>' +
       '<button class="btn lime" type="submit" id="c-bouton">Recevoir mon code</button>' +
       '<div class="qg-connexion-liens cache" id="c-liens"><button type="button" class="lien" id="c-changer">Changer d\'adresse</button><button type="button" class="lien" id="c-renvoyer" disabled>Renvoyer le code</button></div>' +
       '<div id="c-msg" aria-live="polite">' + (message ? '<div class="msg erreur">' + esc(message) + '</div>' : '') + '</div></form></div>';
@@ -556,6 +556,7 @@
       return;
     }
     moiPret = true;
+    if (api.dureeSession) api.dureeSession(comptableSeul() ? 365 : 30);
     if (!ONGLETS.some(visible)) return sansAcces();
     document.body.classList.remove('qg-sans-acces'); document.body.classList.add('connecte');
     $('#barre').classList.remove('cache');

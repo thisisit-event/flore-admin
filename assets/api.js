@@ -16,6 +16,10 @@
   var SCOPE = 'admin';
   var CLE_RESTER = 'flore-rester-' + SCOPE, CLE_DEPUIS = 'flore-connecte-le-' + SCOPE;
   var TRENTE_JOURS = 30 * 864e5;
+  // Durée sans visite avant de redemander un code : 30 jours, un an pour un compte qui n'a que l'espace comptable
+  // (posée par qg.js une fois les accès connus). Le délai repart à chaque visite.
+  var CLE_DUREE = 'flore-duree-' + SCOPE;
+  function duree() { var d = Number(lireLocal(CLE_DUREE) || 0); return d > 0 ? Math.min(d, 365 * 864e5) : TRENTE_JOURS; }
   // Se déconnecter ne ferme que la session de cet appareil (scope « local »). Par défaut, supabase-js
   // ferme TOUTES les sessions de l'adresse (« global ») : une déconnexion sur le téléphone, sur
   // exposants.flore-festival.fr ou dans une copie de test supprimait la session des autres appareils,
@@ -57,7 +61,8 @@
       if (s) {
         var depuis = Number(lireLocal(CLE_DEPUIS) || 0);
         if (!depuis) ecrireLocal(CLE_DEPUIS, String(Date.now()));
-        else if (Date.now() - depuis > TRENTE_JOURS) { await fermerCetteSession(); ecrireLocal(CLE_DEPUIS, null); return null; }
+        else if (Date.now() - depuis > duree()) { await fermerCetteSession(); ecrireLocal(CLE_DEPUIS, null); return null; }
+        else ecrireLocal(CLE_DEPUIS, String(Date.now()));
       }
       return s;
     },
@@ -75,7 +80,8 @@
       ecrireLocal(CLE_DEPUIS, String(Date.now()));
       return r.data.session;
     },
-    deconnexion: async function () { await fermerCetteSession(); ecrireLocal(CLE_DEPUIS, null); },
+    deconnexion: async function () { await fermerCetteSession(); ecrireLocal(CLE_DEPUIS, null); ecrireLocal(CLE_DUREE, null); },
+    dureeSession: function (jours) { ecrireLocal(CLE_DUREE, String(Math.max(1, Math.min(365, Number(jours) || 30)) * 864e5)); },
     rpc: rpc,
 
     // Ce que la personne connectée peut voir (la sécurité reste faite par la base)
