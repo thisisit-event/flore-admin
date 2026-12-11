@@ -153,6 +153,17 @@ window.QG_EXPOSANTS = (function () {
     calculer();
     publier(D.demandes.filter(nonTraite).length);
   }
+  // Demande de changement d'espace : FLORE accepte (l'espace change) ou refuse
+  function blocEspaceDemande(x, lecture) {
+    var st = x.espace_demande_statut;
+    if (!st) return '';
+    var vers = ESPACES[x.espace_demande] || x.espace_demande;
+    if (st !== 'en_attente') return '<p class="histo" style="margin:0 0 8px">Demande d\'espace (' + esc(vers) + ') ' + (st === 'accorde' ? 'acceptée' : 'refusée') + (x.espace_demande_reponse ? ' : ' + esc(x.espace_demande_reponse) : '') + '.</p>';
+    return '<div class="renfort attente" style="margin-bottom:10px"><div class="renfort-tete"><b>Demande à passer : ' + esc(ESPACES[x.espace] || 'sans espace') + ' → ' + esc(vers) + '</b><span class="histo">' + esc(String(x.espace_demande_le || '').slice(0, 10).split('-').reverse().join('/')) + '</span></div>' +
+      (x.espace_demande_motif ? '<p class="renfort-motif">« ' + esc(x.espace_demande_motif) + ' »</p>' : '') +
+      (lecture ? '' : '<label class="histo" for="esp-rep">Réponse visible par l\'exposant (facultatif)</label><input class="edit" id="esp-rep" maxlength="500">' +
+        '<div class="actions"><button type="button" class="btn petit" data-espace-ok="1">Accepter : ' + esc(vers) + '</button><button type="button" class="btn sec petit" data-espace-ok="0">Refuser</button></div>') + '</div>';
+  }
   // Demandes d'une personne ou d'un véhicule de plus : FLORE accorde (le plafond monte) ou refuse
   function blocRenforts(x) {
     var L = (D.renforts || []).filter(function (r) { return r.exposant_id === x.id; });
@@ -203,6 +214,8 @@ window.QG_EXPOSANTS = (function () {
   // Une seule prochaine action FLORE par exposant, dans l'ordre où le comité doit les faire
   function prochaineAction(x, nMes, nDocs, nProds, pubModifiee, bloquants) {
     if (nMes) return { t: 'Répondre à ' + pluriel(nMes, 'message'), ancre: 'echanges' };
+    if (x.espace_demande_statut === 'en_attente') return { t: 'Répondre à la demande d\'espace', ancre: 'bloc-stand' };
+    if ((D.renforts || []).some(function (r) { return r.exposant_id === x.id && r.statut === 'en_attente'; })) return { t: 'Répondre à la demande de renfort', ancre: 'bloc-logistique' };
     if (!x.acces_ouvert) return { t: 'Ouvrir l\'accès à l\'espace exposant', ancre: 'bloc-suivi', k: 'acces' };
     if (x.facture_ticket !== 'payee' && auj() >= DEBUT_FACTURES) return x.facture_ticket === 'envoyee' ? { t: 'Pointer le paiement de l\'emplacement', ancre: 'bloc-suivi' } : { t: 'Envoyer la facture de l\'emplacement', ancre: 'bloc-suivi' };
     if (nDocs) return { t: 'Vérifier ' + pluriel(nDocs, 'document'), ancre: 'bloc-documents' };
@@ -232,6 +245,9 @@ window.QG_EXPOSANTS = (function () {
     var aVerifier = g.documents.filter(function (d) { return d.etat === 'recu'; });
     var manqFlore = [];
     if (demOuvertes.length) manqFlore.push({ k: 'messages', t: pluriel(demOuvertes.length, 'message') + ' à traiter' });
+    if (x.espace_demande_statut === 'en_attente') manqFlore.push({ k: 'espace', t: 'Demande d\'espace à traiter : ' + (ESPACES[x.espace_demande] || 'autre espace') });
+    var renfAtt = (D.renforts || []).filter(function (r) { return r.exposant_id === x.id && r.statut === 'en_attente'; }).length;
+    if (renfAtt) manqFlore.push({ k: 'renfort', t: pluriel(renfAtt, 'demande', 'demandes') + ' de personne ou de véhicule en plus à traiter' });
     if (engage) {
       if (x.facture_ticket !== 'payee') manqFlore.push({ k: 'paiement', t: x.facture_ticket === 'envoyee' ? 'Emplacement : facture envoyée, pas encore payée' : 'Emplacement à facturer' + (auj() < DEBUT_FACTURES ? ' (à partir du 1er janvier)' : '') });
       if (!x.acces_ouvert) manqFlore.push({ k: 'acces', t: 'Accès fermé : l\'exposant ne peut pas remplir son dossier' });
@@ -750,6 +766,8 @@ window.QG_EXPOSANTS = (function () {
       if (m.k === 'acces') return (x.emails_acces || []).length ? '<button type="button" class="lien" data-acces="ouvrir">Ouvrir l\'accès</button>' : '<a class="lien" href="#bloc-coordonnees" data-ancre="bloc-coordonnees">Ajouter une adresse de connexion</a>';
       if (m.k === 'site') return '<button type="button" class="lien" data-action="fiche-maj">Mettre à jour</button>';
       if (m.k === 'messages') return '<a class="lien" href="#echanges" data-ancre="echanges">Répondre</a>';
+      if (m.k === 'espace') return '<a class="lien" href="#bloc-stand" data-ancre="bloc-stand">Répondre</a>';
+      if (m.k === 'renfort') return '<a class="lien" href="#bloc-logistique" data-ancre="bloc-logistique">Répondre</a>';
       if (m.k === 'promo') return '<a class="lien" href="#bloc-communication" data-ancre="bloc-communication">Saisir le code</a>';
       if (m.k === 'numero') return '<a class="lien" href="#bloc-stand" data-ancre="bloc-stand">Choisir</a>';
       if (m.k === 'docs') return '<a class="lien" href="#bloc-documents" data-ancre="bloc-documents">Voir</a>';
@@ -816,7 +834,7 @@ window.QG_EXPOSANTS = (function () {
           '<button type="button" class="btn sec petit" data-acces="' + (x.acces_ouvert ? 'fermer' : 'ouvrir') + '">' + (x.acces_ouvert ? 'Fermer l\'accès' : 'Ouvrir l\'accès') + '</button></span>') + '</div>' +
       '<div class="form" style="margin-top:10px">' + [0, 1, 2].map(function (i) { return champ('emails_acces', 'Adresse ' + (i + 1), (x.emails_acces || [])[i], { type: 'email', i: i }); }).join('') + '</div></section>';
 
-    var stand = '<section class="bloc" id="bloc-stand">' + tete('stand') +
+    var stand = '<section class="bloc" id="bloc-stand">' + tete('stand') + blocEspaceDemande(x, lecture) +
       '<div class="form"><div class="champ"><label for="f-espace">Espace</label><select id="f-espace" data-f="espace"' + dis + '>' + options(ESPACES_CHOIX, x.espace || '', 'Non défini') + '</select></div>' +
         '<div class="champ"><label>N° d\'emplacement</label><input value="' + esc(x.numero_emplacement || '') + '" readonly placeholder="à attribuer ci-dessous"></div></div>' +
       (window.FLORE_EMPL ? '<h4 class="sous-titre">Votre emplacement <small class="doux">plan en vigueur, mis à jour en direct</small></h4><div id="empl-fiche"></div>' : '') +
@@ -1342,6 +1360,13 @@ window.QG_EXPOSANTS = (function () {
       var dm = D.demandes.find(function (x) { return x.id === ds.traite; });
       if (!dm || !String(dm.reponse || '').trim()) { toast('Écrivez une réponse avant de clore ce message.'); return; }
       majMessage(ds.traite, { statut: 'repondue' }, 'Message clos'); return;
+    }
+    if (ds.espaceOk) {
+      var okE = ds.espaceOk === '1', repE = val('esp-rep') || null, fE2 = PAR_ID[etat.fiche];
+      if (!fE2) return;
+      t.disabled = true;
+      if (!(await ecrire(function () { return api.rpc('espace_demande_traiter', { p_exposant_id: fE2.id, p_accorde: okE, p_reponse: repE }); }, okE ? 'Espace changé, visible dans son espace' : 'Refusé, réponse visible dans son espace'))) t.disabled = false;
+      return;
     }
     if (ds.renfort) {
       var okR = ds.renfortOk === '1', repR = val('rf-rep-' + ds.renfort) || null;
