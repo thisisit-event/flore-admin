@@ -42,11 +42,11 @@
     // Opérations jour J (assets/operations.js) : missions par espace et lieu précis, qui est où, pointage des arrivées
     { id: 'operations', titre: 'Opérations jour J', rubrique: 'equipes', module: 'QG_OPERATIONS', groupe: 'organisation', horsMenu: 'organigramme' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
-    // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan d'exploitation (rubrique « ainterexpo »)
+    // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan de masse (rubrique « ainterexpo »)
     // « Options » et jamais « Boutique » (Morgan, 11/12) : on veut les prix de tout ce qu'Ainterexpo propose.
     { id: 'options', titre: 'Options', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_OPTIONS', groupe: 'ainterexpo' },
     { id: 'questions', titre: 'Questions', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_QUESTIONS', groupe: 'ainterexpo' },
-    { id: 'exploitation', titre: 'Plan exploitation', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_PLAN', groupe: 'ainterexpo' },
+    { id: 'exploitation', titre: 'Plan de masse', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_PLAN', groupe: 'ainterexpo' },
     { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
     // Hors menu (admin) : la page des composants communs, ouverte par la recherche ou le bloc utilisateur

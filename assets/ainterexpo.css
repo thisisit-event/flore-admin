@@ -171,3 +171,17 @@
   .ax-corps { grid-column: 2; padding: 10px 12px 12px 10px; min-width: 0; }
   .ax-prix b { font-size: 17px; }
 }
+
+/* Plan de masse zoomable */
+.ax-masse-intro { margin: -4px 0 12px; max-width: 760px; }
+.ax-masse-cadre { position: relative; margin: 0 0 8px; }
+.ax-masse { position: relative; height: calc(100vh - 230px); min-height: 380px; overflow: hidden; background: #fff; border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; touch-action: none; cursor: grab; outline: none; }
+.ax-masse.tire { cursor: grabbing; }
+.ax-masse img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; opacity: 0; transition: opacity .2s; }
+.ax-masse.pret img { opacity: 1; }
+.ax-masse-outils { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; }
+.ax-masse-outils .ui-btn { background: #fff; min-width: 32px; justify-content: center; text-decoration: none; }
+.ax-masse-valid { margin: 20px 0 0; border-top: 1px solid var(--ui-trait, #E4E4DE); padding-top: 12px; }
+.ax-masse-valid > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 6px 0; }
+.ax-masse-valid > summary span { color: var(--ui-t2, #555); font-weight: 400; margin-left: 6px; }
+@media (max-width: 720px) { .ax-masse { height: 62vh; min-height: 300px; } .ax-masse-outils { top: 8px; right: 8px; } }

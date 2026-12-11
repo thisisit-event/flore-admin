@@ -1,4 +1,4 @@
-// FLORE QG · Espace Ainterexpo : Options (façon magasin), Questions, Plan exploitation.
+// FLORE QG · Espace Ainterexpo : Options (façon magasin), Questions, Plan de masse.
 // Côté site (compte qui n'a que la rubrique ainterexpo) : tutoiement, prix « Ainterexpo pour FLORE (HT) », aucun prix exposant.
 // Côté admin complet : en plus, ancien prix barré, « Vu », marge réglable, « Je valide » et « Proposer aux exposants ».
 // Le site écrit seulement par les fonctions ainterexpo_* (journalisées) ; options_catalogue ne change qu'au clic « Je valide ».
@@ -560,13 +560,49 @@
     if (Q.ouverte) rendreQuestions();
   }
 
-  // ================================================================== Plan exploitation
-  var P = { ouverte: false, ctx: null, plan: [], zones: [], valid: {}, signaler: null, hall: '' };
+  // ================================================================== Plan de masse (rendu d'ImplantCAD, image privée) + validations
+  var P = { ouverte: false, ctx: null, plan: [], zones: [], valid: {}, signaler: null, hall: '', url: '', hd: '', maj: '' };
+  var M = { s: 1, x: 0, y: 0, nw: 0, nh: 0, min: 0.05, pts: {}, d0: 0, s0: 1 };
   async function lirePlan() {
-    var res = await Promise.all([api.client.rpc('ainterexpo_plan'), api.client.rpc('ainterexpo_zones'), api.client.from('validations_exploitation').select('*')]);
-    if (res[0].error) throw res[0].error;
-    P.plan = res[0].data || []; P.zones = res[1].data || [];
+    var c = api.client;
+    var res = await Promise.all([c.rpc('ainterexpo_plan'), c.rpc('ainterexpo_zones'), c.from('validations_exploitation').select('*'),
+      c.storage.from('ainterexpo').createSignedUrls(['plan/plan-de-masse.webp', 'plan/plan-de-masse-hd.webp'], 3600),
+      c.storage.from('ainterexpo').list('plan', { limit: 10 })]);
+    P.plan = res[0].error ? [] : (res[0].data || []); P.zones = res[1].error ? [] : (res[1].data || []);
     P.valid = {}; (res[2].data || []).forEach(function (v) { P.valid[v.cible_type + ':' + v.cible] = v; });
+    var u = (res[3].data || []); if (!P.url) { P.url = u[0] && u[0].signedUrl || ''; P.hd = u[1] && u[1].signedUrl || ''; }
+    var f = (res[4].data || []).filter(function (o) { return o.name === 'plan-de-masse.webp'; })[0]; P.maj = f ? (f.updated_at || f.created_at || '') : '';
+  }
+  function masseAppliquer() { var im = $('.ax-masse img'); if (im) im.style.transform = 'translate(' + M.x + 'px,' + M.y + 'px) scale(' + M.s + ')'; }
+  function masseToutVoir() {
+    var z = $('.ax-masse'); if (!z || !M.nw) return;
+    var W = z.clientWidth, H = z.clientHeight; M.s = Math.min(W / M.nw, H / M.nh); M.min = M.s * 0.8;
+    M.x = (W - M.nw * M.s) / 2; M.y = (H - M.nh * M.s) / 2; masseAppliquer();
+  }
+  function masseZoom(f, cx, cy) {
+    var z = $('.ax-masse'); if (!z) return;
+    if (cx == null) { cx = z.clientWidth / 2; cy = z.clientHeight / 2; }
+    var ns = Math.max(M.min, Math.min(2, M.s * f)); f = ns / M.s;
+    M.x = cx - (cx - M.x) * f; M.y = cy - (cy - M.y) * f; M.s = ns; masseAppliquer();
+  }
+  function lierMasse() {
+    var z = $('.ax-masse'), im = z && z.querySelector('img'); if (!im) return;
+    im.onload = function () { M.nw = im.naturalWidth; M.nh = im.naturalHeight; z.classList.add('pret'); masseToutVoir(); };
+    if (im.complete && im.naturalWidth) im.onload();
+    z.addEventListener('wheel', function (ev) { ev.preventDefault(); var r = z.getBoundingClientRect(); masseZoom(Math.exp(-ev.deltaY * 0.0015), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+    z.addEventListener('dblclick', function (ev) { var r = z.getBoundingClientRect(); masseZoom(2, ev.clientX - r.left, ev.clientY - r.top); });
+    z.addEventListener('pointerdown', function (ev) { z.setPointerCapture(ev.pointerId); M.pts[ev.pointerId] = { x: ev.clientX, y: ev.clientY }; z.classList.add('tire');
+      var k = Object.keys(M.pts); if (k.length === 2) { var a = M.pts[k[0]], b = M.pts[k[1]]; M.d0 = Math.hypot(a.x - b.x, a.y - b.y); M.s0 = M.s; } });
+    z.addEventListener('pointermove', function (ev) {
+      var p = M.pts[ev.pointerId]; if (!p) return;
+      var k = Object.keys(M.pts);
+      if (k.length === 1) { M.x += ev.clientX - p.x; M.y += ev.clientY - p.y; p.x = ev.clientX; p.y = ev.clientY; return masseAppliquer(); }
+      p.x = ev.clientX; p.y = ev.clientY;
+      var a = M.pts[k[0]], b = M.pts[k[1]], d = Math.hypot(a.x - b.x, a.y - b.y), r = z.getBoundingClientRect();
+      if (M.d0) masseZoom(M.s0 * d / M.d0 / M.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+    });
+    function fin(ev) { delete M.pts[ev.pointerId]; M.d0 = 0; if (!Object.keys(M.pts).length) z.classList.remove('tire'); }
+    z.addEventListener('pointerup', fin); z.addEventListener('pointercancel', fin);
   }
   function ligneCible(type, cible, titre, detail, w, adm) {
     var v = P.valid[type + ':' + cible], k = type + ':' + cible;
@@ -583,11 +619,17 @@
     var adm = !!(P.ctx && P.ctx.admin), w = !!(P.ctx && P.ctx.ecriture) && !P.ctx.apercu;
     var halls = []; P.plan.forEach(function (e) { if (halls.indexOf(e.hall) < 0) halls.push(e.hall); });
     var cibles = P.plan.length + halls.length + P.zones.length, faites = Object.keys(P.valid).filter(function (k) { return P.valid[k].statut === 'ok'; }).length;
-    var h = '<div class="titre-vue"><h1>Plan exploitation</h1></div><div class="ax-tete"><div class="ax-progres"><div class="ax-progres-txt"><b>' + faites + ' / ' + cibles + '</b> éléments validés</div>' +
-      '<div class="ax-barre"><span style="width:' + (cibles ? Math.round(faites / cibles * 100) : 0) + '%"></span></div>' +
-      '<p class="ax-aide">' + (adm ? 'Ce qu\'Ainterexpo valide ou signale sur le plan.' : 'Pour chaque hall, zone et emplacement : « C\'est bon », ou « Signaler » avec ce qui ne va pas.') + '</p></div></div>';
-    if (halls.length > 1) h += '<div class="ax-puces">' + ['', ].concat(halls).map(function (x) { return '<button class="ax-puce' + (P.hall === x ? ' actif' : '') + '" data-hall="' + esc(x) + '">' + (x ? 'Hall ' + esc(x) : 'Tout') + '</button>'; }).join('') + '</div>';
-    if (!P.plan.length) h += '<div class="ax-vide">Le plan n\'est pas encore publié.</div>';
+    var h = '<div class="titre-vue"><h1>Plan de masse</h1></div>' +
+      '<p class="ax-aide ax-masse-intro">Vue d\'ensemble de ce que FLORE prévoit dans le parc : halls, stands, scènes, bars et circulations. Plan de travail' + (P.maj ? ', mis à jour le ' + date(P.maj) : '') + '. Molette ou pincement pour zoomer, glisser pour se déplacer.</p>';
+    if (P.url) h += '<div class="ax-masse-cadre"><div class="ax-masse" tabindex="0" aria-label="Plan de masse, zoomable"><img src="' + esc(P.url) + '" alt="Plan de masse du festival FLORE à Ainterexpo" draggable="false"></div>' +
+      '<div class="ax-masse-outils"><button class="ui-btn ui-btn-petit" data-m="moins" aria-label="Dézoomer">−</button><button class="ui-btn ui-btn-petit" data-m="plus" aria-label="Zoomer">+</button><button class="ui-btn ui-btn-petit" data-m="tout">Tout voir</button>' +
+      (P.hd ? '<a class="ui-btn ui-btn-petit" href="' + esc(P.hd) + '" target="_blank" rel="noopener" download="plan-de-masse-flore.webp">Haute définition</a>' : '') + '</div></div>' +
+      '<p class="ax-aide">Une remarque sur le plan ? Posez-la dans l\'onglet Questions.</p>';
+    else h += '<div class="ax-vide">Le plan de masse n\'est pas encore disponible.</div>';
+    if (P.plan.length) {
+      h += '<details class="ax-masse-valid"><summary>Validation emplacement par emplacement <span>' + faites + ' / ' + cibles + '</span></summary>';
+      if (halls.length > 1) h += '<div class="ax-puces">' + [''].concat(halls).map(function (x) { return '<button class="ax-puce' + (P.hall === x ? ' actif' : '') + '" data-hall="' + esc(x) + '">' + (x ? 'Hall ' + esc(x) : 'Tout') + '</button>'; }).join('') + '</div>';
+    }
     halls.filter(function (x) { return !P.hall || x === P.hall; }).forEach(function (x) {
       var l = P.plan.filter(function (e) { return e.hall === x; });
       h += '<section class="ax-rayon"><h2>Hall ' + esc(x) + ' <span>' + l.length + '</span></h2>' + ligneCible('hall', x, 'Hall ' + x, 'ensemble du hall', w, adm);
@@ -597,8 +639,11 @@
       });
       h += '</section>';
     });
-    if (P.zones.length && !P.hall) h += '<section class="ax-rayon"><h2>Zones <span>' + P.zones.length + '</span></h2>' + P.zones.map(function (zn) { return ligneCible('zone', zn.code, zn.libelle || zn.code, '', w, adm); }).join('') + '</section>';
-    z.innerHTML = h;
+    if (P.plan.length && P.zones.length && !P.hall) h += '<section class="ax-rayon"><h2>Zones <span>' + P.zones.length + '</span></h2>' + P.zones.map(function (zn) { return ligneCible('zone', zn.code, zn.libelle || zn.code, '', w, adm); }).join('') + '</section>';
+    if (P.plan.length) h += '</details>';
+    var ouv = $('.ax-masse-valid'), etaitOuvert = ouv && ouv.open;
+    z.innerHTML = h; lierMasse();
+    if (etaitOuvert) { var d2 = $('.ax-masse-valid'); if (d2) d2.open = true; }
   }
   var liePlan = false;
   async function ouvrirPlan(reste, ctx) {
@@ -608,6 +653,8 @@
       liePlan = true;
       document.addEventListener('click', async function (ev) {
         if (!P.ouverte) return;
+        var mb = ev.target.closest('.ax-vue-p [data-m]');
+        if (mb) { if (mb.dataset.m === 'tout') masseToutVoir(); else masseZoom(mb.dataset.m === 'plus' ? 1.5 : 1 / 1.5); return; }
         var hb = ev.target.closest('.ax-vue-p [data-hall]'); if (hb) { P.hall = hb.dataset.hall; return rendrePlan(); }
         var b = ev.target.closest('.ax-vue-p [data-p]'); if (!b) return;
         var c = b.closest('[data-cible]'), type = c.dataset.type, cible = c.dataset.cible;
@@ -635,5 +682,5 @@
 
   window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; } };
   window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: function () { Q.ouverte = false; Q.ouverteNum = null; }, reinitialiser: function () { Q.ouverte = false; Q.liste = []; } };
-  window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; }, reinitialiser: function () { P.ouverte = false; P.plan = []; } };
+  window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; }, reinitialiser: function () { P.ouverte = false; P.plan = []; P.url = ''; P.hd = ''; } };
 })();
