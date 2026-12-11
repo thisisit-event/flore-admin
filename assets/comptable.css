@@ -11,6 +11,8 @@ body.qg-espace-compta {
 .qg-cabinet span { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-nuit-doux); }
 .qg-cabinet img { display: block; width: 104px; height: auto; }
 body.lat-etroite .qg-cabinet { display: none; }
+.cpt-sous-n:empty { display: none; }
+.cpt-sous-n { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font-size: 11px; font-weight: 700; text-align: center; }
 .cpt-vue { --cpt-sapin: #0D4A42; --cpt-vert: #138A6E; --cpt-menthe: #DDF6F1; --cpt-trait: #D9DEE3; --cpt-texte: #0E1A22; --cpt-t2: #34414C; --cpt-t3: #5E6B76; max-width: 1120px; color: var(--cpt-texte); }
 
 /* Bandeau d'accueil */

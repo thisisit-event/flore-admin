@@ -24,6 +24,7 @@
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
     // Espace comptable (assets/comptable.js) : nos questions à l'expert-comptable, ses réponses en direct (rubrique « comptable »)
+    // Rangé dans Compta (lien du sous-menu) ; seul onglet du menu pour un compte qui n'a que l'espace comptable
     { id: 'comptable', titre: 'Espace comptable', rubrique: 'comptable', module: 'QG_COMPTABLE' },
     { id: 'marketing', titre: 'Marketing', admin: true, outils: true },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
@@ -59,6 +60,7 @@
   ];
   var LIBELLES = { presse: 'Relations presse', artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
+  Object.defineProperty(ONGLETS.find(function (o) { return o.id === 'comptable'; }), 'horsMenu', { get: function () { return comptableSeul() ? undefined : 'compta'; } });
   LIBELLES.ainterexpo = 'Espace Ainterexpo (options, questions, plan)';
   LIBELLES.comptable = 'Espace comptable (nos questions, ses réponses)';
 
