@@ -682,6 +682,7 @@ window.QG_EXPOSANTS = (function () {
     if (etat.mode === 'exposant') {
       $('#vue').innerHTML = '<div class="structure">' + teteFiche(e, 'exposant') +
         '<p class="histo st-note">Son espace, exactement comme l\'exposant le voit, en lecture seule. Au téléphone, guidez-le avec les mêmes intitulés.' + (x.acces_ouvert ? '' : ' Son accès est fermé : il ne peut pas encore s\'y connecter.') + '</p>' +
+        '<p class="st-grand"><a class="btn sec petit" href="apercu/?apercu=' + id + '#/accueil" target="_blank" rel="noopener">Ouvrir en grand, dans un nouvel onglet</a></p>' +
         '<iframe class="vue-exposant" id="vue-exposant" src="apercu/?apercu=' + id + '&v=' + Date.now().toString(36) + '#/accueil" title="Espace de ' + esc(e.nom) + ', vu comme l\'exposant"></iframe></div>';
       return;
     }
@@ -720,22 +721,30 @@ window.QG_EXPOSANTS = (function () {
     var exp;
     if (!x.acces_ouvert) exp = '<p class="manque-rien">Son accès est fermé : il ne peut pas encore remplir son dossier.</p>';
     else if (!nE) exp = '<p class="manque-rien ok">Rien ne manque.</p>';
-    else exp = '<ol class="manque-liste">' + ORDRE_PAGES.map(function (pg) {
+    else exp = '<div class="manque-tuiles">' + ORDRE_PAGES.map(function (pg) {
       var L = e.manqExp.filter(function (m) { return m.page === pg; });
-      if (!L.length) return '';
-      // Les engagements à cocher (longues phrases) : une ligne qui se déplie, le compte reste le même que dans l'espace
+      var et = e.bilan ? e.bilan.etapes.find(function (t) { return t.id === pg; }) : null;
+      var num = (BILAN.ETAPES.find(function (p) { return p.id === pg; }) || {}).num || '';
+      if (!L.length) return '<a class="manque-tuile ok" href="#bloc-' + pg + '" data-ancre="bloc-' + pg + '"><span class="manque-num">' + num + '</span><b>' + esc(TITRES_PAGE[pg]) + '</b>' +
+        '<span class="manque-etat">' + (et && et.sans ? 'sans objet' : 'complet') + '</span></a>';
+      var pc = et && et.total ? Math.round(100 * et.ok / et.total) : 0;
+      // Les engagements à cocher (longues phrases) : une pastille qui se déplie, le compte reste le même que dans l'espace
       var cases = pg === 'engagements' ? L.filter(function (m) { return TYPE_Q[m.champ] === 'case'; }) : [];
-      var groupe = cases.length > 1 ? '<li class="manque-li"><details class="manque-cases"><summary><span class="manque-t">' + esc(pluriel(cases.length, 'engagement à cocher', 'engagements à cocher')) + '</span></summary><ul>' +
+      var groupe = cases.length > 1 ? '<li class="manque-li manque-groupe"><details class="manque-cases"><summary>' + esc(pluriel(cases.length, 'engagement à cocher', 'engagements à cocher')) + '</summary><ul>' +
         cases.map(function (m) { return '<li>' + esc(m.texte) + '</li>'; }).join('') + '</ul></details>' +
-        (lecture ? '' : '<button type="button" class="lien manque-q" data-question="' + e.manqExp.indexOf(cases[0]) + '" data-groupe-eng="' + cases.length + '">Poser une question</button>') + '</li>' : '';
+        (lecture ? '' : '<button type="button" class="manque-q" data-question="' + e.manqExp.indexOf(cases[0]) + '" data-groupe-eng="' + cases.length + '" title="Poser une question" aria-label="Poser une question sur les engagements à cocher">?</button>') + '</li>' : '';
       if (groupe) L = L.filter(function (m) { return cases.indexOf(m) < 0; });
-      return '<li class="manque-page"><span class="manque-etape">' + esc(TITRES_PAGE[pg]) + '</span><ul>' + groupe + L.map(function (m) {
-        var i = e.manqExp.indexOf(m), qo = questionOuverte(e, m.champ);
-        return '<li class="manque-li" id="manque-' + i + '"><span class="manque-t">' + esc(m.texte) + '</span>' +
-          (qo ? '<span class="tag manque" title="' + esc(qo.message) + '">Question posée le ' + esc(dateC(qo.le)) + '</span>'
-            : lecture ? '' : '<button type="button" class="lien manque-q" data-question="' + i + '">Poser une question</button>') + '</li>';
-      }).join('') + '</ul></li>';
-    }).join('') + '</ol>';
+      var n = e.manqExp.filter(function (m) { return m.page === pg; }).length;
+      return '<div class="manque-tuile"><div class="manque-tuile-tete"><span class="manque-num">' + num + '</span>' +
+        '<a href="#bloc-' + pg + '" data-ancre="bloc-' + pg + '"><b>' + esc(TITRES_PAGE[pg]) + '</b></a><span class="manque-nb">' + n + '</span></div>' +
+        '<div class="manque-jauge" aria-hidden="true"><span style="width:' + pc + '%"></span></div>' +
+        '<ul class="manque-puces">' + groupe + L.map(function (m) {
+          var i = e.manqExp.indexOf(m), qo = questionOuverte(e, m.champ);
+          return '<li class="manque-li' + (qo ? ' questionne' : '') + '" id="manque-' + i + '"><span class="manque-t">' + esc(m.texte) + '</span>' +
+            (qo ? '<span class="manque-posee" title="' + esc(qo.message) + '">question du ' + esc(dateC(qo.le)) + '</span>'
+              : lecture ? '' : '<button type="button" class="manque-q" data-question="' + i + '" title="Poser une question" aria-label="Poser une question sur ' + esc(m.texte) + '">?</button>') + '</li>';
+        }).join('') + '</ul></div>';
+    }).join('') + '</div>';
     var actionFlore = function (m) {
       if (lecture) return '';
       if (m.k === 'acces') return (x.emails_acces || []).length ? '<button type="button" class="lien" data-acces="ouvrir">Ouvrir l\'accès</button>' : '<a class="lien" href="#bloc-coordonnees" data-ancre="bloc-coordonnees">Ajouter une adresse de connexion</a>';
@@ -748,21 +757,22 @@ window.QG_EXPOSANTS = (function () {
       if (m.k === 'paiement') return '<a class="lien" href="#bloc-suivi" data-ancre="bloc-suivi">Mettre à jour</a>';
       return '';
     };
-    var flore = nF ? '<ul class="manque-liste manque-flore">' + e.manqFlore.map(function (m) { return '<li class="manque-li"><span class="manque-t">' + esc(m.t) + '</span>' + actionFlore(m) + '</li>'; }).join('') + '</ul>'
-      : '<p class="manque-rien ok">Rien à faire.</p>';
+    var flore = nF ? '<ul class="manque-flore">' + e.manqFlore.map(function (m) { return '<li><span class="manque-t">' + esc(m.t) + '</span>' + actionFlore(m) + '</li>'; }).join('') + '</ul>'
+      : '<p class="manque-rien ok">Rien à faire côté FLORE.</p>';
     return '<section class="bloc manque-bloc" id="ce-qui-manque"><h3>Ce qui manque <small>' + esc(nE + nF ? pluriel(nE + nF, 'point') + ' : ' + nE + ' côté exposant, ' + nF + ' côté FLORE' : 'rien, tout est à jour') + '</small>' +
         (e.bilan ? '<span class="manque-av">' + avancement(e) + '</span>' : '') + '</h3>' +
-      '<div class="manque-cols"><div><h4>L\'exposant <span class="mono">' + nE + '</span></h4>' + exp + '</div>' +
-      '<div><h4>FLORE <span class="mono">' + nF + '</span></h4>' + flore + '</div></div>' +
+      '<div class="manque-zone-flore"><h4>À faire par FLORE <span class="mono">' + nF + '</span></h4>' + flore + '</div>' +
+      '<div class="manque-zone-expo"><h4>À compléter par l\'exposant <span class="mono">' + nE + '</span></h4>' + exp + '</div>' +
       (verrouille() ? '<p class="histo" style="margin:10px 0 0">Fiche figée depuis le ' + esc(dateFiche()) + ' : vous complétez à sa place.</p>' : '') + '</section>';
   }
   function formQuestion(i, groupe) {
     var e = PAR_ID[etat.fiche], m = e && e.manqExp[+i], li = groupe ? document.querySelector('[data-groupe-eng]').closest('li') : document.getElementById('manque-' + i);
     if (m && groupe) m = { texte: 'vos engagements à cocher', page: 'engagements', champ: null };
     if (!m || !li) return;
-    var deja = li.querySelector('.q-form'); if (deja) { deja.remove(); return; }
+    var hote = li.closest('.manque-tuile') || li;
+    var deja = hote.querySelector('.q-form'); if (deja && deja.dataset.pour === String(i)) { deja.remove(); return; }
     document.querySelectorAll('.q-form').forEach(function (z) { z.remove(); });
-    li.insertAdjacentHTML('beforeend', '<div class="q-form"><label class="sr" for="q-texte">Votre question, visible par l\'exposant</label>' +
+    hote.insertAdjacentHTML('beforeend', '<div class="q-form" data-pour="' + i + '"><label class="sr" for="q-texte">Votre question, visible par l\'exposant</label>' +
       '<textarea id="q-texte" class="edit" maxlength="2000" rows="2">' + esc('Pouvez-vous compléter : ' + m.texte.replace(/^Signer /, 'la signature de ') + ' ?') + '</textarea>' +
       '<div class="actions"><button type="button" class="btn petit" data-question-envoyer="' + i + '"' + (groupe ? ' data-groupe="1"' : '') + '>Envoyer la question</button><button type="button" class="lien" data-question-annuler>Annuler</button>' +
       '<span class="histo">Affichée à côté de « ' + esc(m.texte) + ' » dans son espace (' + esc(TITRES_PAGE[m.page]) + ') et dans Mes messages.' + avisTexte() + '</span></div></div>');
