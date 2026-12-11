@@ -588,3 +588,11 @@ a.tb-ch:hover .tb-ch-l svg { color: var(--ui-marine); }
 @media (max-width: 640px) { .pr-carte-medias { grid-template-columns: 1fr; } }
 .tb-auto .tb-a-fin::after { content: ""; width: 28px; }
 @media (max-width: 760px) { .tb-auto .tb-a-fin::after { display: none; } }
+/* Sous-onglet ajouté en fin de sous-menu (Espace comptable dans Compta) : même allure que les autres, sans séparation */
+.qg-sous-plus.qg-sous-fin { padding: 0; margin: 0; border: 0; }
+/* Onglet fermé qui contient des sous-onglets : petite flèche vers la droite */
+.lat-fleche { margin-left: auto; display: inline-flex; color: var(--ui-nuit-sous); opacity: .75; }
+.lat-fleche .chevron { transform: rotate(-90deg); }
+.lat-nav a:hover .lat-fleche { opacity: 1; }
+body.lat-etroite .lat-fleche { display: none; }
+.lat-nav a .lat-pastille + .lat-fleche { margin-left: 6px; }

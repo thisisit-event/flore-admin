@@ -193,7 +193,7 @@
     if (S.ctx.admin && QG.complementSous) QG.complementSous('compta', function () {
       var n = S.liste.filter(nouveau).length;
       return '<a href="#/comptable"><span>Espace comptable</span><small class="cpt-sous-n">' + (n || '') + '</small></a>';
-    });
+    }, { fin: true });
     try { await lire(); majPastille(); } catch (e) { /* la pastille attendra l'ouverture */ }
   }
 

@@ -133,12 +133,13 @@
     var z = $('#sous-onglets');
     if (!z) { majMenu(); z = $('#sous-onglets'); if (!z) return; }
     var v = z.querySelector('.qg-sous-plus'); if (v) v.remove();
-    var h = ''; try { h = complements[courant.id](courantReste) || ''; } catch (e) { h = ''; }
+    var C = complements[courant.id], h = ''; try { h = C.f(courantReste) || ''; } catch (e) { h = ''; }
     if (!h) return;
-    z.insertAdjacentHTML('afterbegin', '<div class="qg-sous-plus">' + h + '</div>');
+    // fin : le complément se range après les sous-onglets, comme un sous-onglet de plus (Espace comptable dans Compta)
+    z.insertAdjacentHTML(C.fin ? 'beforeend' : 'afterbegin', '<div class="qg-sous-plus' + (C.fin ? ' qg-sous-fin' : '') + '">' + h + '</div>');
     z.querySelectorAll(':scope > a').forEach(function (a) { if (z.querySelector('.qg-sous-plus a[href="' + a.getAttribute('href') + '"]')) a.remove(); });
   }
-  function complementSous(id, f) { complements[id] = f; if (courant && courant.id === id) majComplement(); }
+  function complementSous(id, f, opts) { complements[id] = { f: f, fin: !!(opts && opts.fin) }; if (courant && courant.id === id) majComplement(); }
 
   // Partagé avec les onglets
   window.QG = {
@@ -185,9 +186,9 @@
     var ici = courant && courant.id === o.id, actif = ici || (courant && courant.horsMenu === o.id);
     var m = module(o);
     var bientot = o.outils ? nbOutils(o) === 0 : !(o.module && window[o.module]);
-    var sous = ici && (avecSousMenu(o, m) || !!complements[o.id]), plie = sous && pref.plies[o.id] === true;
+    var aSous = avecSousMenu(o, m) || !!complements[o.id], sous = ici && aSous, plie = sous && pref.plies[o.id] === true;
     return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + ' title="' + esc(o.titre) + '">' + icone(o.id) + '<span class="lat-t">' + esc(o.titre) + '</span>' +
-      (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + '</a>' +
+      (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + (aSous && !sous ? '<span class="lat-fleche" title="Contient des sous-onglets">' + CHEVRON + '</span>' : '') + '</a>' +
       (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
       '</div>' + (sous ? '<div class="qg-sous' + (plie ? ' cache' : '') + '" id="sous-onglets"></div>' : '') + '</div>';
   }
