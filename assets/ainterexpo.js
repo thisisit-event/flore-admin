@@ -19,8 +19,8 @@
   function toast(m, type) { if (UI && UI.toast) UI.toast(m, { type: type }); }
 
   var UNITES = { piece: 'pièce', ml: 'mètre linéaire', m2: 'm²', forfait: 'forfait', jour: 'jour', heure: 'heure', quart_heure: 'quart d\'heure' };
-  var CATS = [['electricite', 'Électricité'], ['eau', 'Eau'], ['froid', 'Froid'], ['structure', 'Structure et cloisons'], ['sol_lumiere', 'Sol et lumière'],
-              ['mobilier', 'Mobilier'], ['cuisson', 'Cuisson'], ['manutention', 'Manutention'], ['personnel', 'Personnel'], ['services', 'Services']];
+  var CATS = [['espaces', 'Halls et espaces'], ['scene', 'Scène et gradin'], ['electricite', 'Électricité'], ['eau', 'Eau'], ['froid', 'Froid'], ['structure', 'Structure et cloisons'], ['sol_lumiere', 'Sol et lumière'],
+              ['mobilier', 'Mobilier'], ['cuisson', 'Cuisson'], ['manutention', 'Manutention'], ['personnel', 'Personnel et sécurité'], ['services', 'Services']];
   var CAT = {}; CATS.forEach(function (c) { CAT[c[0]] = c[1]; });
   // Pictogrammes sobres (trait fin) quand l'option n'a pas de photo
   var ICO = {
@@ -29,6 +29,7 @@
     sol_lumiere: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v2h6v-2a6 6 0 0 0-3-11z"/>', mobilier: '<path d="M6 11V5h12v6M4 11h16v4H4zM6 15v5M18 15v5"/>',
     cuisson: '<path d="M4 10h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 6c0-1 1-1 1-2M12 6c0-1 1-1 1-2M16 6c0-1 1-1 1-2"/>',
     manutention: '<path d="M3 18h11V8H8l-3 5v5M14 12h3l3 4v2h-6M6 20a1.5 1.5 0 1 0 0-.1M17 20a1.5 1.5 0 1 0 0-.1"/>',
+    espaces: '<path d="M3 20V9l9-5 9 5v11zM9 20v-6h6v6"/>', scene: '<path d="M3 13h18v3H3zM5 16v4M19 16v4M3 13l3-4h12l3 4"/>',
     personnel: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6"/>', services: '<path d="M4 7h16v12H4zM9 7V4h6v3"/>'
   };
   function illu(a) { return window.FLORE_AX_ILLU ? window.FLORE_AX_ILLU(a) : ''; }

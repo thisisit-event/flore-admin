@@ -36,7 +36,18 @@
     chariot: '<path d="M36 8v54M36 58H16M36 50H16"/><rect class="f" x="44" y="34" width="40" height="22" rx="2"/><path d="M52 34V16h24v18"/><circle class="f" cx="54" cy="62" r="6"/><circle class="f" cx="76" cy="62" r="6"/>',
     nacelle: '<rect class="f" x="32" y="12" width="56" height="12" rx="1.5"/><path d="M38 12V6M82 12V6M38 6h44"/><path d="M42 54l36-14M78 54L42 40M42 40l36-14M78 40L42 26"/><rect class="f" x="30" y="54" width="60" height="8" rx="2"/><circle cx="40" cy="66" r="4"/><circle cx="80" cy="66" r="4"/>',
     nettoyage: '<path class="f" d="M28 44h30l-4 24H32z"/><path d="M30 44c2-10 24-10 26 0M86 8l-10 50"/><path class="f" d="M64 58h24l2 10H62z"/>',
-    personne: '<circle class="f" cx="60" cy="24" r="9"/><path class="f" d="M42 68c0-20 36-20 36 0z"/>'
+    personne: '<circle class="f" cx="60" cy="24" r="9"/><path class="f" d="M42 68c0-20 36-20 36 0z"/>',
+    hall: '<path class="f" d="M12 68V30l48-18 48 18v38z"/><path d="M12 30h96M48 68V48h24v20M24 40h12M84 40h12M24 50h12M84 50h12"/>',
+    montage: '<path class="g" d="M12 68V30l48-18 48 18v38z"/><path d="M30 68V40h22v28M30 50h22M30 59h22M41 40v28"/><path d="M70 68l12-30 12 30M74 58h16"/>',
+    wifi: '<path d="M30 36a42 42 0 0 1 60 0M39 45a29 29 0 0 1 42 0M48 54a16 16 0 0 1 24 0"/><circle class="p" cx="60" cy="63" r="4"/>',
+    scene: '<rect class="f" x="14" y="40" width="92" height="12" rx="1"/><path d="M18 52v16M102 52v16M60 52v16M14 40l10-10h72l10 10"/><path d="M40 22v8M80 22v8M36 22h8M76 22h8"/>',
+    praticable: '<path class="f" d="M22 44l20-12h56L78 44z"/><path class="f" d="M22 44h56v20H22z"/><path d="M78 44l20-12v20L78 64M30 64v4M70 64v4M92 56v4"/>',
+    gradin: '<path class="f" d="M14 68h92V56H86V44H66V32H46V20H34v48"/><path d="M14 68V56h20M34 44h12M46 32h20M34 56h52"/>',
+    poubelle: '<path class="f" d="M38 26h44l-5 42H43z"/><rect x="34" y="18" width="52" height="8" rx="2"/><path d="M52 36v24M60 36v24M68 36v24M54 18v-4h12v4"/><circle cx="46" cy="70" r="2.5"/><circle cx="74" cy="70" r="2.5"/>',
+    benne: '<path class="f" d="M16 30h88l-10 32H26z"/><path d="M16 30l6-8h76l6 8M30 40h60M34 50h52"/><circle cx="34" cy="66" r="3"/><circle cx="86" cy="66" r="3"/>',
+    canape: '<path class="f" d="M24 36h72v16H24z"/><path class="f" d="M14 40h12v22H14zM94 40h12v22H94z"/><path class="f" d="M26 52h68v10H26z"/><path d="M18 62v6M102 62v6M60 36v16"/>',
+    bar: '<rect class="g" x="18" y="30" width="84" height="36" rx="2"/><rect class="f" x="14" y="22" width="92" height="8" rx="1.5"/><path d="M26 42h68M26 54h68" stroke-dasharray="3 4"/>',
+    proscenium: '<rect class="f" x="30" y="30" width="60" height="12" rx="1"/><path class="f" d="M20 42h80l-6 14H26z"/><path d="M26 56v12M94 56v12M30 30V14M90 30V14M26 14h68"/>'
   };
   var CODES = {
     mob_table: 'table', mob_chaise: 'chaise', mob_mange_debout: 'mange', mob_tabouret: 'tabouret', mob_comptoir: 'comptoir',
@@ -47,10 +58,17 @@
     elec_bloc_4kva: 'bloc', elec_4kw: 'coffret', elec_8kw: 'coffret', elec_12kw: 'coffret', elec_15kw: 'coffret', elec_20kw: 'coffret', elec_foodtruck: 'prise',
     eau_evier_froid: 'evier', eau_evier_chaud: 'evier_chaud', eau_bac_froid: 'bac', eau_bac_chaud: 'bac_chaud', eau_plonge: 'plonge',
     froid_vitrine: 'vitrine', froid_armoire: 'armoire', froid_banque: 'banque', froid_partage: 'chambre',
-    cuis_coffrage_gaz: 'gaz', serv_gardien: 'gardien', serv_chariot: 'chariot', serv_nacelle: 'nacelle', serv_nettoyage: 'nettoyage'
+    cuis_coffrage_gaz: 'gaz', serv_gardien: 'gardien', serv_chariot: 'chariot', serv_nacelle: 'nacelle', serv_nettoyage: 'nettoyage',
+    esp_hall_a: 'hall', esp_hall_b: 'hall', esp_montage: 'montage', esp_wifi: 'wifi',
+    scene_samia: 'scene', scene_carree: 'scene', scene_prat_samia: 'praticable', scene_prat_staco: 'praticable', scene_bloc_32a: 'coffret', scene_63a: 'coffret',
+    scene_gradin_696: 'gradin', scene_gradin_1500: 'gradin', scene_regie_gradin: 'gradin', scene_proscenium: 'proscenium',
+    pers_referent: 'personne', pers_permanence: 'personne', pers_majo_dimanche: 'personne', pers_remise_etat: 'nettoyage',
+    pers_charge_secu: 'gardien', pers_ssiap: 'gardien', pers_vigipirate: 'gardien', serv_ordures: 'poubelle', serv_benne: 'benne',
+    manu_nacelle_deportee: 'nacelle', manu_nacelle_chariot: 'nacelle', mob_canape: 'canape', mob_bar_lumineux: 'bar', mob_terrasse: 'table_ronde'
   };
   // Une option ajoutée par le site : on devine d'après son nom
-  var MOTS = [[/chariot|élévateur|elevateur|transpalette/, 'chariot'], [/nacelle/, 'nacelle'], [/nettoy|ménage|menage/, 'nettoyage'],
+  var MOTS = [[/hall|salle/, 'hall'], [/wifi|internet/, 'wifi'], [/gradin|tribune/, 'gradin'], [/praticable|pratos/, 'praticable'], [/proscénium|proscenium/, 'proscenium'],
+    [/scène|scene|estrade/, 'scene'], [/benne/, 'benne'], [/poubelle|container|ordure|déchet|dechet/, 'poubelle'], [/canapé|canape/, 'canape'], [/bar/, 'bar'], [/chariot|élévateur|elevateur|transpalette/, 'chariot'], [/nacelle/, 'nacelle'], [/nettoy|ménage|menage/, 'nettoyage'],
     [/gardien|sécurité|securite|agent|ssiap|vigile/, 'gardien'], [/mange.?debout/, 'mange'], [/tabouret/, 'tabouret'], [/chaise|fauteuil/, 'chaise'],
     [/table/, 'table'], [/comptoir|banque d'accueil/, 'comptoir'], [/étagère|etagere|présentoir|presentoir/, 'etagere'], [/paravent/, 'paravent'],
     [/cloison/, 'cloison'], [/enseigne|bandeau/, 'enseigne'], [/réserve|reserve/, 'reserve'], [/moquette|sol/, 'moquette'], [/led|rampe/, 'rampe'],
@@ -58,7 +76,8 @@
     [/évier|evier/, 'evier'], [/plonge/, 'plonge'], [/bac/, 'bac'], [/gaz/, 'gaz'], [/kw|kva|électri|electri|prise|branchement/, 'coffret'],
     [/personnel|hôte|hote|serveur/, 'personne']];
   var TEINTE = { electricite: '#E3B500', eau: '#2E8BC0', froid: '#5AB4D6', structure: '#8A8F98', sol_lumiere: '#E0A82E', mobilier: '#B08968',
-    cuisson: '#E8590C', manutention: '#163657', personnel: '#163657', services: '#163657' };
+    cuisson: '#E8590C', manutention: '#163657', personnel: '#163657', services: '#163657',
+    espaces: '#5C7A3A', scene: '#7B4FA0' };
   function etiquette(a) {
     var m = /(\d+(?:[.,]\d+)?)\s*(kw|kva)\b/i.exec(a.libelle || '');
     if (m && a.categorie === 'electricite') return m[1].replace('.', ',') + ' ' + (m[2].toLowerCase() === 'kva' ? 'kVA' : 'kW');
