@@ -200,6 +200,7 @@ window.FLORE_BILAN = (function () {
         if (p.emballe) req('produits', 'Photo de l\'étiquette de « ' + nom + ' »', (p.etiquettes || []).length > 0, 'produit:' + (p.id || i) + ':etiquettes');
         else req('produits', 'Composition de « ' + nom + ' »', plein(p.composition), 'produit:' + (p.id || i) + ':composition');
         req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose, 'produit:' + (p.id || i) + ':mention');
+        if (p.a_confirmer) req('produits', 'Confirmer « ' + nom + ' », modifié par FLORE', false, 'produit:' + (p.id || i) + ':confirmer');
       });
       req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false, 'atelier_partage');
       parQuestions('produits');

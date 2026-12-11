@@ -128,7 +128,7 @@ window.QG_EXPOSANTS = (function () {
   async function charger() {
     var r = await Promise.all([
       q(db.from('exposants').select('*')),
-      q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition,ingredients,emballe,etiquettes').order('ordre')),
+      q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition,ingredients,emballe,etiquettes,fabrication,conservation,format_mini,prix_public,a_confirmer,modifie_flore_le,modifie_flore_par').order('ordre')),
       q(db.from('documents').select('*').order('cree_le')),
       q(db.from('exposant_options').select('*')),
       q(db.from('options_catalogue').select('*').order('ordre')),
@@ -832,7 +832,11 @@ window.QG_EXPOSANTS = (function () {
         ['Déclaration sur l\'honneur', x.declaration_honneur ? 'Oui, le ' + dateC(x.declaration_le) : '']]) +
       (e.prods.length ? '<div class="prod">' + e.prods.map(function (p) {
         return '<div><b>' + esc(p.nom) + '</b>' + (p.sans_gluten ? '<span class="tag vert">Sans gluten</span>' : '<span class="tag rouge">Gluten</span>') + (p.sans_lactose ? '<span class="tag vert">Sans lactose</span>' : '<span class="tag manque">Lactose</span>') +
-          (p.vegan ? '<span class="tag">Vegan</span>' : '') + (p.frais ? '<span class="tag">Froid</span>' : '') + (p.source ? '<span class="tag type">' + esc(SOURCES[p.source]) + '</span>' : '') +
+          (p.vegan ? '<span class="tag">Vegan</span>' : '') + (p.format_mini ? '<span class="tag">Format mini' + (p.prix_public !== null && p.prix_public !== undefined ? ' · ' + esc(String(p.prix_public).replace('.', ',')) + ' €' : '') + '</span>' : '') +
+          (p.conservation ? '<span class="tag">' + ({ ambiant: 'Ambiant', frais: 'Frais', surgele: 'Surgelé' })[p.conservation] + '</span>' : p.frais ? '<span class="tag">Froid</span>' : '') +
+          (p.fabrication ? '<span class="tag type">' + ({ atelier: 'Fait à l\'atelier', laboratoire: 'Laboratoire', sur_place: 'Fait sur le stand', fournisseur: 'Fabricant' })[p.fabrication] + '</span>' : '') +
+          (p.source ? '<span class="tag type">' + esc(SOURCES[p.source]) + '</span>' : '') +
+          (p.a_confirmer ? '<span class="tag manque" title="Modifié par ' + esc(p.modifie_flore_par || 'FLORE') + '">Modifié par FLORE, à confirmer par l\'exposant</span>' : '') +
           ((p.allergenes || []).length ? '<span class="doux">Allergènes : ' + esc(p.allergenes.map(function (c) { return NOMS_ALLERGENES[c] || c; }).join(', ')) + '</span>' : '') +
           (p.emballe ? '<span class="prod-ingr"><span class="tag">Produit emballé</span>' + (p.etiquettes || []).map(function (c, k) {
             var d = e.docs.find(function (z) { return z.chemin === c; });
