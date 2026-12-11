@@ -334,3 +334,16 @@ a.tb-cle:hover .tb-cle-lib { color: var(--ui-marine); }
   .tb-suite { padding: 9px 13px; }
   .tb-voir { min-height: 44px; }
 }
+
+/* Raccourcis vers les outils extérieurs, en haut de l'écran (table raccourcis) */
+.qg-raccourcis { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px var(--qg-marge, 32px) 0; font-size: 12px; }
+.qg-raccourcis[hidden] { display: none; }
+.qg-raccourcis-titre { color: var(--ui-t3, #6B6B66); margin-right: 2px; }
+.qg-raccourcis a { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 4px; background: var(--ui-carte, #fff); color: var(--ui-marine, #163657); text-decoration: none; min-height: 28px; }
+.qg-raccourcis a:hover { border-color: var(--ui-marine, #163657); }
+.qg-raccourcis a:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
+.qg-raccourcis svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 640px) {
+  .qg-raccourcis { padding: 8px 16px 0; flex-wrap: nowrap; overflow-x: auto; }
+  .qg-raccourcis a { min-height: 36px; white-space: nowrap; }
+}

@@ -245,6 +245,32 @@
     window.scrollTo(0, 0);
   }
 
+  // Raccourcis vers les outils extérieurs (messagerie, compta, statistiques…), rangés en base (table raccourcis) :
+  // le dépôt est public et ces adresses portent les identifiants des comptes. La base décide qui les voit.
+  var RAC = null, racEnCours = false;
+  var ICO_EXT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5"/></svg>';
+  function majRaccourcis(o) {
+    var nav = document.getElementById('raccourcis');
+    if (!nav) return;
+    if (RAC === null) {
+      nav.hidden = true;
+      if (!racEnCours) {
+        racEnCours = true;
+        api.client.from('raccourcis').select('onglet,cible,libelle,url,admin_seul,ordre').order('ordre').then(function (r) {
+          racEnCours = false; RAC = r.error ? [] : (r.data || []);
+          if (courant) majRaccourcis(courant);
+        }, function () { racEnCours = false; RAC = []; });
+      }
+      return;
+    }
+    var segs = String(courantReste || '').split('/');
+    var l = RAC.filter(function (x) { return o && x.onglet === o.id && (!x.cible || segs.indexOf(x.cible) >= 0) && !(moi.apercu && x.admin_seul); });
+    nav.hidden = !l.length;
+    nav.innerHTML = l.length ? '<span class="qg-raccourcis-titre">Raccourcis</span>' + l.map(function (x) {
+      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.libelle) + ICO_EXT + '</a>';
+    }).join('') : '';
+  }
+
   function router() {
     if (!moi.email || !moiPret) return;
     var h = location.hash || '';
@@ -262,7 +288,7 @@
     if (courant && courant !== o && module(courant) && module(courant).quitter) module(courant).quitter();
     courant = o; courantReste = reste;
     fermerTiroir(false);
-    majMenu(); majBienvenue();
+    majMenu(); majBienvenue(); majRaccourcis(o);
     var mod = module(o);
     if (mod) mod.ouvrir(reste, window.QG.contexte(o.rubrique), o);
     else { window.scrollTo(0, 0); enConstruction(o); }
@@ -296,7 +322,7 @@
     profil = { nom: '', fonction: '', prenom: '' };
     majBandeau(); majBienvenue();
     if (UI) { UI.palette.retirer('coque'); UI.palette.retirer('coque-apercu'); }
-    ONGLETS.forEach(function (o) { var m = module(o); if (m && m.reinitialiser) m.reinitialiser(); });
+    RAC = null; ONGLETS.forEach(function (o) { var m = module(o); if (m && m.reinitialiser) m.reinitialiser(); });
     document.body.classList.remove('connecte', 'menu-ouvert', 'qg-sans-acces');
     $('#onglets').innerHTML = ''; $('#barre').classList.add('cache');
     var etape = 1, attente = null;

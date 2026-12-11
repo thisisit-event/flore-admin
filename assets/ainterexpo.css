@@ -1,0 +1,84 @@
+/* FLORE QG · Espace Ainterexpo (Options façon magasin, Questions, Plan exploitation). Préfixe ax-. */
+.ax-vue { --ax-rouge: var(--ui-rouge, #B42318); --ax-orange: var(--ui-orange, #B54708); --ax-vert: var(--ui-vert, #067647); --ax-gris: var(--ui-gris, #667085); }
+.ax-tete { display: grid; grid-template-columns: 1fr auto; gap: 12px 24px; align-items: end; margin: 0 0 16px; }
+.ax-progres-txt { font-size: 14px; }
+.ax-progres-txt b { font-variant-numeric: tabular-nums; }
+.ax-a-faire { color: var(--ax-orange); }
+.ax-a-voir { color: var(--ui-marine, #163657); font-weight: 600; }
+.ax-barre { height: 6px; background: var(--ui-trait, #E4E4DE); border-radius: 3px; margin: 8px 0; overflow: hidden; max-width: 480px; }
+.ax-barre span { display: block; height: 100%; background: var(--ax-vert); transition: width .3s; }
+.ax-aide { color: var(--ui-t2, #555); font-size: 12px; margin: 4px 0 0; }
+.ax-marge { font-size: 13px; padding: 8px 12px; border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; background: var(--ui-carte, #fff); }
+.ax-filtres { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; }
+.ax-puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.ax-rayons { margin-bottom: 16px; }
+.ax-puce { border: 1px solid var(--ui-trait-fort, #C9C9C2); background: var(--ui-carte, #fff); color: var(--ui-texte, #14181D); border-radius: 4px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; gap: 6px; }
+.ax-puce.actif, .ax-puce:has(input:checked) { background: var(--ui-marine, #163657); border-color: var(--ui-marine, #163657); color: #fff; }
+.ax-puce input { margin: 0; }
+.ax-recherche { flex: 1 1 220px; max-width: 320px; min-height: 34px; padding: 6px 10px; border: 1px solid var(--ui-trait-champ, #C9C9C2); border-radius: 4px; font: inherit; }
+.ax-filtres .ui-btn-principal { margin-left: auto; }
+.ax-rayon { margin: 0 0 24px; }
+.ax-rayon h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+.ax-rayon h2 span { color: var(--ui-t3, #777); font-weight: 400; font-variant-numeric: tabular-nums; }
+.ax-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.ax-carte { background: var(--ui-carte, #fff); border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; border-top: 3px solid var(--ax-c, var(--ax-gris)); }
+.ax-rouge { --ax-c: var(--ax-rouge); } .ax-orange { --ax-c: var(--ax-orange); } .ax-vert { --ax-c: var(--ax-vert); } .ax-gris { --ax-c: var(--ax-gris); }
+.ax-carte.ax-gris { opacity: .75; }
+.ax-carte.ax-nouveau, .ax-question.ax-nouveau { box-shadow: inset 0 0 0 2px var(--ui-lime, #D9ED4D); }
+.ax-photo { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center; height: 132px; background: var(--ui-fond, #F4F4F1); }
+.ax-photo:focus-visible, .ax-lien:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
+.ax-photo img { width: 100%; height: 100%; object-fit: cover; }
+.ax-photo svg, .ax-fiche-picto svg { width: 40px; height: 40px; }
+.ax-photo svg path, .ax-fiche-picto svg path { fill: none !important; stroke: #8A8A84 !important; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.ax-corps { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.ax-etat { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ax-c, var(--ax-gris)); flex-wrap: wrap; }
+.ax-pastille { width: 8px; height: 8px; border-radius: 50%; background: var(--ax-c, var(--ax-gris)); }
+.ax-tag { font-weight: 500; color: var(--ui-marine, #163657); border: 1px solid var(--ui-marine-voile, #C8D3E0); border-radius: 4px; padding: 0 6px; }
+.ax-carte h3 { font-size: 14px; font-weight: 600; margin: 0; line-height: 1.3; }
+.ax-lien { all: unset; cursor: pointer; }
+.ax-lien:hover { text-decoration: underline; }
+.ax-prix { font-size: 13px; color: var(--ui-t2, #555); font-variant-numeric: tabular-nums; }
+.ax-prix b { font-size: 20px; color: var(--ui-texte, #14181D); font-weight: 600; }
+.ax-prix s { color: var(--ui-t3, #8A8A84); margin-right: 4px; }
+.ax-sans-prix { color: var(--ax-rouge); font-weight: 600; }
+.ax-modif, .ax-source { font-size: 12px; color: var(--ui-t2, #555); }
+.ax-expo { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; border-top: 1px solid var(--ui-trait, #E4E4DE); padding-top: 8px; margin-top: auto; font-variant-numeric: tabular-nums; }
+.ax-part, .ax-muet { color: var(--ui-t3, #8A8A84); }
+.ax-ok { color: var(--ax-vert); font-weight: 600; white-space: nowrap; }
+.ax-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ax-edit, .ax-ajout, .ax-form-panneau { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.ax-edit label, .ax-ajout label, .ax-form-panneau label, .ax-question form label, .ax-signal-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ui-t2, #555); }
+.ax-edit input { width: 90px; }
+.ax-vue input:not([type=radio]):not([type=file]), .ax-vue select, .ax-vue textarea, .ax-fiche input, .ax-fiche textarea, .ax-fiche select, .ax-form-panneau input, .ax-form-panneau select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--ui-trait-champ, #C9C9C2); border-radius: 4px; min-height: 34px; background: #fff; color: var(--ui-texte, #14181D); }
+.ax-ajout { background: var(--ui-carte, #fff); border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; padding: 12px; margin: 0 0 16px; }
+.ax-ajout h2 { width: 100%; font-size: 14px; margin: 0; }
+.ax-ajout .ax-large, .ax-form-panneau label { flex: 1 1 100%; }
+.ax-ajout label:first-of-type { flex: 1 1 260px; }
+.ax-fiche { display: flex; flex-direction: column; gap: 12px; }
+.ax-fiche-photo img { width: 100%; border-radius: 6px; border: 1px solid var(--ui-trait, #E4E4DE); }
+.ax-fiche-picto { display: flex; justify-content: center; padding: 32px; background: var(--ui-fond, #F4F4F1); border-radius: 6px; }
+.ax-depot { display: block; text-align: center; padding: 16px; border: 1px dashed var(--ui-trait-fort, #C9C9C2); border-radius: 6px; font-size: 13px; color: var(--ui-t2, #555); cursor: pointer; }
+.ax-depot.survol { border-color: var(--ui-marine, #163657); background: var(--ui-marine-voile, #EEF2F7); }
+.ax-vide { padding: 24px; text-align: center; color: var(--ui-t2, #555); background: var(--ui-carte, #fff); border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; }
+.ax-questions { display: flex; flex-direction: column; gap: 8px; }
+.ax-question, .ax-cible { background: var(--ui-carte, #fff); border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ax-question.repondu { border-left: 3px solid var(--ax-vert); }
+.ax-q { margin: 0; font-weight: 600; font-size: 14px; }
+.ax-reponse { margin: 0; font-size: 13px; }
+.ax-reponse span, .ax-signal span { color: var(--ui-t3, #8A8A84); }
+.ax-question form { display: flex; flex-direction: column; gap: 8px; }
+.ax-cible { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px 12px; margin-bottom: 6px; }
+.ax-cible-txt { display: flex; flex-direction: column; font-size: 13px; }
+.ax-cible-txt span { color: var(--ui-t2, #555); font-size: 12px; }
+.ax-signal, .ax-signal-form { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+.ax-signal-form { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 640px) {
+  .ax-photo { height: 96px; }
+  .ax-tete { grid-template-columns: 1fr; }
+  .ax-grille { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .ax-prix b { font-size: 18px; }
+  .ax-recherche { max-width: none; }
+  .ax-filtres .ui-btn-principal { margin-left: 0; width: 100%; }
+  .ax-cible { grid-template-columns: 1fr; }
+  .ax-puce, .ax-vue .ui-btn { min-height: 44px; }
+}
