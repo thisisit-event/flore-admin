@@ -192,12 +192,8 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="bp2027"] :is(.tag.todo, .qurg, .badge.mid) { background: var(--fl-orange-bg); }
 [data-flore-outil="bp2027"] .badge.ok { background: var(--fl-vert-bg); }
 [data-flore-outil="bp2027"] .badge.ko { background: var(--fl-rouge-bg); }
-[data-flore-outil="bp2027"] .tabs button { border-color: var(--fl-trait-fort); border-radius: 4px; padding: 6px 12px; }
+[data-flore-outil="bp2027"] .tabs button { border-color: var(--fl-trait-fort); border-radius: 4px; padding: 0 10px; height: 34px; font-size: 13.5px; }
 [data-flore-outil="bp2027"] .tabs button[aria-selected="true"] { background: var(--fl-encre); border-color: var(--fl-encre); }
-[data-flore-outil="bp2027"] #tb-recettes { background: var(--fl-vert-bg); border-color: var(--fl-vert-trait); }
-[data-flore-outil="bp2027"] #tb-recettes[aria-selected="true"] { background: var(--fl-vert); border-color: var(--fl-vert); }
-[data-flore-outil="bp2027"] #tb-depenses { background: var(--fl-rouge-bg); border-color: var(--fl-rouge-trait); }
-[data-flore-outil="bp2027"] #tb-depenses[aria-selected="true"] { background: var(--fl-rouge); border-color: var(--fl-rouge); }
 [data-flore-outil="bp2027"] #t-rec th { background: var(--fl-vert-bg); }
 [data-flore-outil="bp2027"] #t-dep th { background: var(--fl-rouge-bg); }
 [data-flore-outil="bp2027"] .mcard.now, [data-flore-outil="bp2027"] .ladder li.next { border: 1px solid var(--fl-ciel); box-shadow: inset 0 0 0 1px var(--fl-ciel); }

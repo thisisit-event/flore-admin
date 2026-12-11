@@ -9,7 +9,7 @@
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
   var VERSION_COMPAT = '20261214p';
-  var VERSION_THEME = '20261218ds';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
+  var VERSION_THEME = '20261219br';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
   // Outils laissés sans thème commun : la note de frais est refaite en écran natif (assets/ndf.js), on n'y touche plus
   var SANS_THEME = ['note-de-frais'];
 
