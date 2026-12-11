@@ -17,7 +17,7 @@
   var AUSSI = {
     'scene@technique': { ordre: 2 },
     // Marketing : le même BP 2027 que Compta, ouvert sur son onglet « Budget Meta » (une seule source, donc synchronisé)
-    'bp2027@marketing': { titre: 'Budget et campagnes Meta', ordre: 1, sousOnglet: 'meta' },
+    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta', bande: 'marketing' },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
       lien: { href: '#/compta/bp2027', texte: 'Ouvrir le BP 2027' } },
     'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
@@ -29,20 +29,20 @@
     'artistes@archives': { titre: 'Artistes Flore 2027 (ancien outil)', archive: 'Ancien outil des artistes (feuilles de route, budget), remplacé par l\'onglet Artistes : line-up, fiche de chaque artiste, Jour J et mode chargé des artistes (mêmes artistes, tables communes). Gardé en lecture pour mémoire.',
       lien: { href: '#/artistes/lineup', texte: 'Ouvrir le line-up' } },
     'invitations@archives': { titre: 'Invitations et accréditations (ancien outil)', archive: 'Ancien outil des invitations, remplacé par Invitations (grand public, partenaire avec quota, média) et Accréditations (zones d\'accès). Mêmes invitations, table commune. Gardé en lecture pour mémoire.',
-      lien: { href: '#/invitations/liste', texte: 'Ouvrir les invitations' } }
+      lien: { href: '#/invitations/liste', texte: 'Ouvrir les invitations' } },
+    'open-space@archives': { titre: 'Open space (réunion du 11/11)', archive: 'Photo figée de la réunion n° 1 du 11 novembre 2026 (7 bureaux simulés, actions jusqu\'au 15/02). Ne lit pas la base : les sujets vivants sont dans Artistes, Technique, le BP 2027 et les Livrables. Gardé en lecture pour mémoire.',
+      lien: { href: '#/tableau/aujourdhui', texte: 'Ouvrir Aujourd\'hui' } }
   };
   // Outils remplacés : rangés dans l'onglet « Archives » (groupe replié en bas du menu) au lieu de leur onglet d'origine.
   // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
   // Outils montrés aussi dans un onglet du QG absent de la colonne « aussi » de la base (Marketing, onglet admin)
   var EN_PLUS = { bp2027: ['marketing'] };
-  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes', 'invitations'];
+  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes', 'invitations', 'open-space'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
     { id: 'emplacements', titre: 'Emplacements', onglet: 'plan', ordre: 4, natif: 'QG_EMPLACEMENTS',
       visible: function () { return !!(window.FLORE_EMPL && window.FLORE_EMPL.droits().lecture && peut('plan', 'lecture', null)); } },
-    { id: 'budget', titre: 'Budget communication', onglet: 'marketing', ordre: -1, natif: 'QG_MARKETING',
-      visible: function () { return !!window.QG_MARKETING && moi().admin; } },
     { id: 'aujourdhui', titre: 'Aujourd\'hui', onglet: 'tableau', ordre: -1, natif: 'QG_TABLEAU',
       visible: function () { return !!(window.QG_TABLEAU && window.QG_TABLEAU.visible()); } },
     { id: 'fiches', titre: 'Fiches partenaires', onglet: 'partenaires', ordre: -1, natif: 'QG_PARTENAIRES',
@@ -326,8 +326,10 @@
         (regle(o, onglet).lien ? ' <a href="' + esc(regle(o, onglet).lien.href) + '">' + esc(regle(o, onglet).lien.texte) + '</a>'
           : peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
       (onglet === 'plan' && window.FLORE_PLAN ? '<div class="plan-bande" id="o-plan-bande"></div>' : '') +
+      (regle(o, onglet).bande === 'marketing' && window.QG_MARKETING ? '<div class="mk-bande" id="o-mk-bande"></div>' : '') +
       '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
     if (onglet === 'plan' && window.FLORE_PLAN) window.FLORE_PLAN.bande($('#o-plan-bande'), o.id);   // même implantation dans les 4 vues (assets/plan.js)
+    if ($('#o-mk-bande')) window.QG_MARKETING.bande($('#o-mk-bande'));   // résumé du budget communication (assets/marketing.js)
     var cle = o.id + '@' + onglet + (seul ? '|seul' : '');
     if (cadres[cle]) {
       $('#o-cadre').innerHTML = '';

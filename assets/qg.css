@@ -335,22 +335,49 @@ a.tb-cle:hover .tb-cle-lib { color: var(--ui-marine); }
   .tb-voir { min-height: 44px; }
 }
 
-/* Raccourcis vers les outils extérieurs, en haut de l'écran (table raccourcis) : logo de chaque outil.
-   Aligné sur la zone de contenu (#vue : 20 px, 12 px au téléphone), séparé du titre par un vrai espace. */
-.qg-raccourcis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1480px; box-sizing: border-box; padding: 16px 20px 4px; }
+/* Lanceur d'applications (table raccourcis) : un bouton par onglet, puis une grille d'icônes à la manière d'Odoo.
+   Aligné sur la zone de contenu (#vue : 20 px, 12 px au téléphone). */
+.qg-raccourcis { position: relative; display: flex; justify-content: flex-end; max-width: 1480px; box-sizing: border-box; padding: 14px 20px 0; }
 .qg-raccourcis[hidden] { display: none; }
-.qg-raccourcis-titre { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-t3, #6B6B66); margin-right: 8px; }
-.qg-raccourcis a { --rac-c: var(--ui-marine, #163657); display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; min-height: 40px; box-sizing: border-box;
-  border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; background: var(--ui-carte, #fff);
-  color: var(--ui-texte, #14181D); font-size: 13px; font-weight: 500; text-decoration: none; transition: border-color .15s, background .15s; }
-.qg-raccourcis a:hover { border-color: var(--rac-c); background: color-mix(in srgb, var(--rac-c) 6%, #fff); }
-.qg-raccourcis a:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
-.qg-raccourcis img { width: 20px; height: 20px; border-radius: 4px; object-fit: contain; flex: none; }
-.qg-raccourcis svg { width: 12px; height: 12px; margin-left: 2px; fill: none; stroke: var(--ui-t3, #8A8A84); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.qg-apps-btn { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px 6px 8px;
+  border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; background: var(--ui-carte, #fff); font-size: 13px; font-weight: 500; color: var(--ui-texte, #14181D); }
+.qg-apps-btn:hover, .qg-apps-btn[aria-expanded="true"] { border-color: var(--ui-marine, #163657); }
+.qg-apps-btn:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
+.qg-apps-btn b { font-size: 12px; font-weight: 600; color: var(--ui-t3, #6B6B66); font-variant-numeric: tabular-nums; }
+.qg-apps-btn svg { width: 14px; height: 14px; fill: none; stroke: var(--ui-t3, #8A8A84); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.qg-apps-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.qg-apps-logos { display: inline-flex; }
+.qg-apps-logos .mini { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; background: #fff; border: 1px solid var(--ui-trait, #E4E4DE); margin-left: -6px; box-sizing: border-box; }
+.qg-apps-logos .mini:first-child { margin-left: 0; }
+.qg-apps-logos i.mini { display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 600; }
+.qg-apps { position: absolute; z-index: 60; top: calc(100% + 6px); right: 20px; width: min(720px, calc(100vw - 40px)); max-height: min(70vh, 640px); overflow: auto; box-sizing: border-box;
+  background: #fff; border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 8px; box-shadow: 0 12px 32px rgba(20, 24, 29, .14); padding: 12px 16px 18px; }
+.qg-apps[hidden] { display: none; }
+.qg-apps-tete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.qg-apps-choix { display: inline-flex; border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; overflow: hidden; }
+.qg-apps-choix button { all: unset; cursor: pointer; padding: 6px 12px; font-size: 13px; font-weight: 500; color: var(--ui-t2, #555); }
+.qg-apps-choix button + button { border-left: 1px solid var(--ui-trait, #E4E4DE); }
+.qg-apps-choix button span { color: var(--ui-t3, #8A8A84); font-variant-numeric: tabular-nums; margin-left: 2px; }
+.qg-apps-choix button[aria-selected="true"] { background: var(--ui-marine, #163657); color: #fff; }
+.qg-apps-choix button[aria-selected="true"] span { color: #C9D3E0; }
+.qg-apps-choix button:focus-visible, .qg-apps-fermer:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: -2px; }
+.qg-apps-fermer { all: unset; cursor: pointer; width: 32px; height: 32px; text-align: center; line-height: 30px; font-size: 22px; color: var(--ui-t3, #6B6B66); border-radius: 6px; }
+.qg-apps-fermer:hover { background: var(--ui-fond, #F7F7F4); }
+.qg-apps section h3 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-t3, #6B6B66); margin: 14px 0 6px; }
+.qg-apps-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; }
+.qg-app { --rac-c: var(--ui-marine, #163657); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 6px; border-radius: 8px; text-decoration: none; color: var(--ui-texte, #14181D); }
+.qg-app:hover { background: color-mix(in srgb, var(--rac-c) 7%, #fff); }
+.qg-app:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 0; }
+.qg-app-icone { width: 52px; height: 52px; border-radius: 12px; background: #fff; border: 1px solid var(--ui-trait, #E4E4DE); display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.qg-app:hover .qg-app-icone { border-color: var(--rac-c); }
+.qg-app-icone img { width: 32px; height: 32px; object-fit: contain; border-radius: 6px; }
+.qg-apps-lettre { font-style: normal; font-size: 20px; font-weight: 600; color: var(--ui-marine, #163657); }
+.qg-app-nom { font-size: 12px; line-height: 1.3; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 640px) {
-  .qg-raccourcis { padding: 12px 12px 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .qg-raccourcis-titre { display: none; }
-  .qg-raccourcis a { min-height: 44px; white-space: nowrap; }
+  .qg-raccourcis { padding: 12px 12px 0; }
+  .qg-apps { position: fixed; top: 64px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 88px); }
+  .qg-apps-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .qg-apps-btn { min-height: 44px; }
 }
 
 /* Marketing */
@@ -485,3 +512,15 @@ a.tb-cle:hover .tb-cle-lib { color: var(--ui-marine); }
   .op-ligne-p.pr-entete { display: none; }
   .op-pointe { flex-wrap: wrap; }
 }
+
+/* ---------- Marketing : bandeau du budget communication au-dessus du plan Meta ---------- */
+.mk-bande { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--ui-bord, #E3E3DE); font-size: 13px; }
+.mk-b-total { display: flex; flex-direction: column; gap: 1px; padding-right: 14px; border-right: 1px solid var(--ui-bord, #E3E3DE); }
+.mk-b-total span, .mk-b-doux { font-size: 12px; color: var(--ui-doux, #6B6B66); }
+.mk-b-total b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ui-marine, #163657); }
+.mk-b-total small, .mk-b-ligne small { font-size: 12px; color: var(--ui-doux, #6B6B66); font-variant-numeric: tabular-nums; }
+.mk-b-ligne { display: flex; flex-direction: column; gap: 4px; justify-content: center; min-width: 130px; flex: 1 1 130px; }
+.mk-b-ligne span { font-weight: 500; }
+.mk-b-ligne i { display: block; height: 4px; background: #EEEEEA; border-radius: 2px; overflow: hidden; }
+.mk-b-ligne em { display: block; height: 100%; background: var(--ui-marine, #163657); }
+.mk-b-lien { align-self: center; font-size: 12px; color: var(--ui-marine, #163657); }

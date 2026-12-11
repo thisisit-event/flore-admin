@@ -263,14 +263,13 @@
     ['notion.com', 'notion.png', '#1E1E1E'], ['notion.so', 'notion.png', '#1E1E1E'], ['ainterexpo.com', 'ainterexpo.png', '#E3B500'],
     ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E'],
     ['weezevent.com', 'weezevent.png', '#2B44F0'], ['inpi.fr', 'inpi.png', '#0E2A47'], ['rydge.fr', 'rydge.png', '#1A3A34'],
-    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['instagram.com', 'instagram.png', '#D62976'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300'], ['calendly.com', 'calendly.png', '#006BFF'], ['pinterest.com', 'pinterest.png', '#E60023'], ['vectorization.org', 'vectorization.png', '#1E1E1E'], ['bonnespattesdelain.fr', 'bonnespattes.png', '#3A7D44'], ['dropbox.com', 'dropbox.png', '#0061FE'], ['aoecs.org', 'aoecs.png', '#1E4F9C'], ['thetrainline.com', 'trainline.png', '#00A88F'], ['booking.com', 'booking.png', '#003B95']
+    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['instagram.com', 'instagram.png', '#D62976'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300'], ['calendly.com', 'calendly.png', '#006BFF'], ['pinterest.com', 'pinterest.png', '#E60023'], ['vectorization.org', 'vectorization.png', '#1E1E1E'], ['bonnespattesdelain.fr', 'bonnespattes.png', '#3A7D44'], ['dropbox.com', 'dropbox.png', '#0061FE'], ['aoecs.org', 'aoecs.png', '#1E4F9C'], ['thetrainline.com', 'trainline.png', '#00A88F'], ['booking.com', 'booking.png', '#003B95'], ['canva.com', 'canva.png', '#7D2AE8']
   ];
   function marque(url) {
     var h = ''; try { h = new URL(url).hostname; } catch (e) { return null; }
     for (var i = 0; i < MARQUES.length; i++) { var m = MARQUES[i]; if (h === m[0] || h.slice(-(m[0].length + 1)) === '.' + m[0]) return m; }
     return null;
   }
-  var ICO_EXT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5"/></svg>';
   function majRaccourcis(o) {
     var nav = document.getElementById('raccourcis');
     if (!nav) return;
@@ -286,15 +285,58 @@
       return;
     }
     var segs = String(courantReste || '').split('/');
-    var l = RAC.filter(function (x) { return o && x.onglet === o.id && (!x.cible || segs.indexOf(x.cible) >= 0) && !(moi.apercu && x.admin_seul); });
+    var tous = RAC.filter(function (x) { return !(moi.apercu && x.admin_seul); });
+    var l = tous.filter(function (x) { return o && x.onglet === o.id && (!x.cible || segs.indexOf(x.cible) >= 0); });
     nav.hidden = !l.length;
-    nav.innerHTML = l.length ? '<span class="qg-raccourcis-titre">Raccourcis</span>' + l.map(function (x) {
-      var m = marque(x.url);
-      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer"' + (m ? ' style="--rac-c:' + m[2] + '"' : '') + '>' +
-        (m ? '<img src="outils-assets/raccourcis/' + m[1] + '" alt="" width="20" height="20" loading="lazy">' : '') +
-        '<span>' + esc(x.libelle) + '</span>' + ICO_EXT + '</a>';
-    }).join('') : '';
+    APPS = { ici: l, tous: tous, vue: 'ici', titre: o ? o.titre : '' };
+    nav.innerHTML = l.length ? '<button type="button" class="qg-apps-btn" aria-expanded="false" aria-controls="qg-apps">' +
+      '<span class="qg-apps-logos" aria-hidden="true">' + logosUniques(l).slice(0, 5).map(function (x) { return tuileLogo(x, 'mini'); }).join('') + '</span>' +
+      '<span>Applications</span><b>' + l.length + '</b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>' +
+      '<div class="qg-apps" id="qg-apps" hidden></div>' : '';
   }
+  // Lanceur d'applications (à la manière d'Odoo) : une grille d'icônes, celles de l'onglet ou toutes, rangées par onglet
+  var APPS = null;
+  function logosUniques(l) {   // une marque une seule fois dans l'aperçu du bouton
+    var vus = {}; return l.filter(function (x) { var m = marque(x.url), k = m ? m[1] : x.libelle.charAt(0); if (vus[k]) return false; vus[k] = 1; return true; });
+  }
+  function tuileLogo(x, cls) {
+    var m = marque(x.url);
+    return m ? '<img class="' + cls + '" src="outils-assets/raccourcis/' + m[1] + '" alt="" width="40" height="40" loading="lazy">'
+      : '<i class="' + cls + ' qg-apps-lettre">' + esc(String(x.libelle).trim().charAt(0).toUpperCase()) + '</i>';
+  }
+  function tuile(x) {
+    var m = marque(x.url);
+    return '<a class="qg-app" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(x.libelle) + '"' + (m ? ' style="--rac-c:' + m[2] + '"' : '') + '>' +
+      '<span class="qg-app-icone">' + tuileLogo(x, '') + '</span><span class="qg-app-nom">' + esc(x.libelle) + '</span></a>';
+  }
+  function rendreApps() {
+    var z = document.getElementById('qg-apps'); if (!z || !APPS) return;
+    var h = '<div class="qg-apps-tete"><div class="qg-apps-choix" role="tablist">' +
+      '<button role="tab" data-apps="ici" aria-selected="' + (APPS.vue === 'ici') + '">' + esc(APPS.titre) + ' <span>' + APPS.ici.length + '</span></button>' +
+      '<button role="tab" data-apps="tous" aria-selected="' + (APPS.vue === 'tous') + '">Toutes <span>' + APPS.tous.length + '</span></button></div>' +
+      '<button type="button" class="qg-apps-fermer" data-apps="fermer" aria-label="Fermer">×</button></div>';
+    if (APPS.vue === 'ici') h += '<div class="qg-apps-grille">' + APPS.ici.map(tuile).join('') + '</div>';
+    else ONGLETS.forEach(function (og) {
+      var L = APPS.tous.filter(function (x) { return x.onglet === og.id; }); if (!L.length) return;
+      h += '<section><h3>' + esc(og.titre) + '</h3><div class="qg-apps-grille">' + L.map(tuile).join('') + '</div></section>';
+    });
+    z.innerHTML = h;
+  }
+  function basculerApps(ouvrir) {
+    var z = document.getElementById('qg-apps'), b = document.querySelector('.qg-apps-btn'); if (!z || !b) return;
+    if (ouvrir === undefined) ouvrir = z.hidden;
+    if (ouvrir) { APPS.vue = 'ici'; rendreApps(); }
+    z.hidden = !ouvrir; b.setAttribute('aria-expanded', String(ouvrir));
+    if (ouvrir) { var f = z.querySelector('.qg-app'); if (f) f.focus(); } else if (document.activeElement && z.contains(document.activeElement)) b.focus();
+  }
+  document.addEventListener('click', function (ev) {
+    if (ev.target.closest('.qg-apps-btn')) return basculerApps();
+    var a = ev.target.closest('[data-apps]');
+    if (a) { if (a.dataset.apps === 'fermer') return basculerApps(false); APPS.vue = a.dataset.apps; return rendreApps(); }
+    if (ev.target.closest('.qg-app')) return basculerApps(false);
+    var z = document.getElementById('qg-apps'); if (z && !z.hidden && !ev.target.closest('#qg-apps')) basculerApps(false);
+  });
+  document.addEventListener('keydown', function (ev) { var z = document.getElementById('qg-apps'); if (ev.key === 'Escape' && z && !z.hidden) basculerApps(false); });
 
   function router() {
     if (!moi.email || !moiPret) return;
