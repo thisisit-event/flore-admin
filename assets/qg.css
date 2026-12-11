@@ -335,19 +335,21 @@ a.tb-cle:hover .tb-cle-lib { color: var(--ui-marine); }
   .tb-voir { min-height: 44px; }
 }
 
-/* Raccourcis vers les outils extérieurs, en haut de l'écran (table raccourcis) : logo et couleur de chaque outil */
-.qg-raccourcis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px var(--qg-marge, 32px) 0; }
+/* Raccourcis vers les outils extérieurs, en haut de l'écran (table raccourcis) : logo de chaque outil.
+   Aligné sur la zone de contenu (#vue : 20 px, 12 px au téléphone), séparé du titre par un vrai espace. */
+.qg-raccourcis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1480px; box-sizing: border-box; padding: 16px 20px 4px; }
 .qg-raccourcis[hidden] { display: none; }
-.qg-raccourcis-titre { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-t3, #6B6B66); margin-right: 4px; }
-.qg-raccourcis a { --rac-c: var(--ui-marine, #163657); display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 9px; min-height: 40px;
-  border: 1px solid var(--ui-trait, #E4E4DE); border-bottom: 2px solid var(--rac-c); border-radius: 6px; background: var(--ui-carte, #fff);
-  color: var(--ui-texte, #14181D); font-size: 13px; font-weight: 600; text-decoration: none; transition: border-color .15s, background .15s; }
-.qg-raccourcis a:hover { border-color: var(--rac-c); background: color-mix(in srgb, var(--rac-c) 7%, #fff); }
+.qg-raccourcis-titre { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-t3, #6B6B66); margin-right: 8px; }
+.qg-raccourcis a { --rac-c: var(--ui-marine, #163657); display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; min-height: 40px; box-sizing: border-box;
+  border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; background: var(--ui-carte, #fff);
+  color: var(--ui-texte, #14181D); font-size: 13px; font-weight: 500; text-decoration: none; transition: border-color .15s, background .15s; }
+.qg-raccourcis a:hover { border-color: var(--rac-c); background: color-mix(in srgb, var(--rac-c) 6%, #fff); }
 .qg-raccourcis a:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
 .qg-raccourcis img { width: 20px; height: 20px; border-radius: 4px; object-fit: contain; flex: none; }
-.qg-raccourcis svg { width: 12px; height: 12px; fill: none; stroke: var(--ui-t3, #8A8A84); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.qg-raccourcis svg { width: 12px; height: 12px; margin-left: 2px; fill: none; stroke: var(--ui-t3, #8A8A84); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 640px) {
-  .qg-raccourcis { padding: 10px 16px 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .qg-raccourcis { padding: 12px 12px 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .qg-raccourcis-titre { display: none; }
   .qg-raccourcis a { min-height: 44px; white-space: nowrap; }
 }
 
