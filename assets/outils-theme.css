@@ -10,14 +10,15 @@
 @font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Inter'; src: url('fonts/InterVariable-Italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; }
 
-/* ================================================================== Jetons FLORE (mêmes valeurs que admin.css) */
+/* ================================================================== Jetons (mêmes valeurs que les jetons --ui-* de assets/ui.css, palette « régie »)
+   Le cadre d'un outil ne charge pas ui.css : ces valeurs sont recopiées ici. Si ui.css change, changer aussi ce bloc. */
 html[data-flore-outil] {
-  --fl-nuit: #0E1E3D; --fl-encre: #15395B; --fl-texte: #12263D; --fl-doux: #4E5F72; --fl-pale: #7D8B99;
-  --fl-fond: #F5F1E8; --fl-zone: #FAF7F1; --fl-carte: #FFFFFF; --fl-trait: #E3DDD0; --fl-trait-fort: #C9C1B1;
-  --fl-marine-voile: #E4EFF8; --fl-ciel: #2E7FB8; --fl-ciel-voile: #E3F1FA;
-  --fl-soleil: #DAEF52; --fl-soleil-bord: #B9CE33; --fl-soleil-voile: #F5FAD6; --fl-soleil-texte: #4F5A0C;
-  --fl-vert: #23793F; --fl-vert-bg: #E6F3E6; --fl-orange: #B4531C; --fl-orange-bg: #FFEFE4;
-  --fl-rouge: #C0392E; --fl-rouge-bg: #FCE8E5; --fl-bleu: #1F6A9C; --fl-bleu-bg: #E3F1FA;
+  --fl-nuit: #0E1E3D; --fl-encre: #163657; --fl-texte: #14181D; --fl-doux: #4A525C; --fl-pale: #5E6670;
+  --fl-fond: #F4F4F1; --fl-zone: #F8F8F6; --fl-carte: #FFFFFF; --fl-trait: #E2E2DC; --fl-trait-fort: #C8C8C0; --fl-trait-champ: #858A91;
+  --fl-marine-voile: #E6EDF4; --fl-ciel: #2A72A6; --fl-ciel-voile: #E6F1F8; --fl-ciel-trait: #C8DDEC;
+  --fl-soleil: #D9ED4D; --fl-soleil-bord: #B4C92B; --fl-soleil-voile: #F6FAD9; --fl-soleil-texte: #4F5A0C;
+  --fl-vert: #23793F; --fl-vert-bg: #E6F3E6; --fl-vert-trait: #AFD6B6; --fl-orange: #A34A17; --fl-orange-bg: #FFEFE4; --fl-orange-trait: #F2C2A4;
+  --fl-rouge: #B53328; --fl-rouge-bg: #FCE8E5; --fl-rouge-trait: #EFB7AF; --fl-bleu: #1F6A9C; --fl-bleu-bg: #E3F1FA; --fl-gris-bg: #EDEDE8;
   /* Catégories (espaces du festival), pour les légendes et graphiques */
   --fl-cat-1: #3E9A4D; --fl-cat-2: #C24D8E; --fl-cat-3: #E07A1F; --fl-cat-4: #7D57C1; --fl-cat-5: #2E7FB8; --fl-cat-6: #A8861B;
   --fl-ombre: 0 8px 28px rgba(14, 36, 64, .16);
@@ -46,7 +47,7 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="open-space"] .top { background: var(--fl-nuit); border-radius: 6px; }
 [data-flore-outil="open-space"] .top h1 { font-weight: 700; }
 [data-flore-outil="open-space"] .meet { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .4); }
-[data-flore-outil="open-space"] .prio li { border: 1px solid #EDBAB5; border-radius: 6px; }
+[data-flore-outil="open-space"] .prio li { border: 1px solid var(--fl-rouge-trait); border-radius: 6px; }
 [data-flore-outil="open-space"] .floor { border: 1px solid var(--fl-trait); border-radius: 6px; }
 [data-flore-outil="open-space"] .desk { border-width: 1px; border-color: var(--fl-trait); border-radius: 6px; }
 [data-flore-outil="open-space"] .desk:hover { border-color: var(--fl-trait-fort); }
@@ -57,8 +58,8 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="open-space"] .dot { background: var(--fl-soleil); }
 [data-flore-outil="open-space"] .stand { background: var(--fl-trait-fort); }
 [data-flore-outil="open-space"] .chip, [data-flore-outil="open-space"] .lvl { border: 1px solid transparent; }
-[data-flore-outil="open-space"] :is(.chip, .lvl).r { border-color: #EDBAB5; }
-[data-flore-outil="open-space"] :is(.chip, .lvl).o { border-color: #E9C9A6; }
+[data-flore-outil="open-space"] :is(.chip, .lvl).r { border-color: var(--fl-rouge-trait); }
+[data-flore-outil="open-space"] :is(.chip, .lvl).o { border-color: var(--fl-orange-trait); }
 [data-flore-outil="open-space"] :is(.chip, .lvl).y { border-color: var(--fl-soleil-bord); }
 [data-flore-outil="open-space"] .file { border-color: var(--fl-trait); border-radius: 6px; }
 [data-flore-outil="open-space"] .file .who h3 { font-weight: 700; }
@@ -170,8 +171,10 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="bp2027"] h2 { font-size: clamp(19px, 2.2vw, 23px); }
 [data-flore-outil="bp2027"] .track .fill { background: var(--fl-ciel); }
 [data-flore-outil="bp2027"] :is(.verdict, .mhero) { border-width: 1px; border-radius: 6px; }
-[data-flore-outil="bp2027"] .verdict.ko { background: var(--fl-rouge-bg); border-color: #EDBAB5; }
-[data-flore-outil="bp2027"] .mhero { border-color: #C3DCEE; }
+[data-flore-outil="bp2027"] .verdict.ko { background: var(--fl-rouge-bg); border-color: var(--fl-rouge-trait); }
+/* Lime réservé aux actions et alertes, jamais en aplat : le verdict favorable passe en carte blanche, liseré soleil */
+[data-flore-outil="bp2027"] .verdict.ok { background: var(--fl-carte); border-color: var(--fl-soleil-bord); box-shadow: inset 4px 0 0 var(--fl-soleil); }
+[data-flore-outil="bp2027"] .mhero { border-color: var(--fl-ciel-trait); }
 [data-flore-outil="bp2027"] .group { border-radius: 6px; border: 1px solid var(--fl-trait); }
 [data-flore-outil="bp2027"] .meter { background: linear-gradient(90deg, #F2C6C1 0%, #F6DCC4 45%, #E6EFB5 55%, #BFDCC4 100%); }
 [data-flore-outil="bp2027"] .btn { border-radius: 4px; background: var(--fl-encre); border: 1px solid var(--fl-encre); padding: 8px 14px; }
@@ -191,17 +194,17 @@ html[data-flore-outil] ::selection { background: var(--fl-soleil); color: var(--
 [data-flore-outil="bp2027"] .badge.ko { background: var(--fl-rouge-bg); }
 [data-flore-outil="bp2027"] .tabs button { border-color: var(--fl-trait-fort); border-radius: 4px; padding: 6px 12px; }
 [data-flore-outil="bp2027"] .tabs button[aria-selected="true"] { background: var(--fl-encre); border-color: var(--fl-encre); }
-[data-flore-outil="bp2027"] #tb-recettes { background: var(--fl-vert-bg); border-color: #B9DCC7; }
+[data-flore-outil="bp2027"] #tb-recettes { background: var(--fl-vert-bg); border-color: var(--fl-vert-trait); }
 [data-flore-outil="bp2027"] #tb-recettes[aria-selected="true"] { background: var(--fl-vert); border-color: var(--fl-vert); }
-[data-flore-outil="bp2027"] #tb-depenses { background: var(--fl-rouge-bg); border-color: #EDBAB5; }
+[data-flore-outil="bp2027"] #tb-depenses { background: var(--fl-rouge-bg); border-color: var(--fl-rouge-trait); }
 [data-flore-outil="bp2027"] #tb-depenses[aria-selected="true"] { background: var(--fl-rouge); border-color: var(--fl-rouge); }
 [data-flore-outil="bp2027"] #t-rec th { background: var(--fl-vert-bg); }
 [data-flore-outil="bp2027"] #t-dep th { background: var(--fl-rouge-bg); }
 [data-flore-outil="bp2027"] .mcard.now, [data-flore-outil="bp2027"] .ladder li.next { border: 1px solid var(--fl-ciel); box-shadow: inset 0 0 0 1px var(--fl-ciel); }
-[data-flore-outil="bp2027"] .mbar { border-color: #C3DCEE; }
+[data-flore-outil="bp2027"] .mbar { border-color: var(--fl-ciel-trait); }
 [data-flore-outil="bp2027"] .mcamp div { border-radius: 4px; }
 [data-flore-outil="bp2027"] .mhist div i { background: var(--fl-trait-fort); }
-[data-flore-outil="bp2027"] .ladder li.on { background: var(--fl-vert-bg); border-color: #B9DCC7; }
+[data-flore-outil="bp2027"] .ladder li.on { background: var(--fl-vert-bg); border-color: var(--fl-vert-trait); }
 [data-flore-outil="bp2027"] .plan.on { border: 1px solid var(--fl-encre); box-shadow: inset 0 0 0 1px var(--fl-encre); }
 [data-flore-outil="bp2027"] .pl-B { border-left-color: var(--fl-cat-6); }
 
@@ -268,7 +271,7 @@ html[data-flore-outil="livrables"], [data-flore-outil="livrables"] body { backgr
   --bg: var(--fl-fond); --panel: var(--fl-carte); --ink: var(--fl-texte); --ink2: var(--fl-doux); --line: var(--fl-trait);
   --navy: var(--fl-encre); --sky: var(--fl-ciel); --lime: var(--fl-soleil); --limeInk: var(--fl-texte);
   --ok: var(--fl-vert); --okBg: var(--fl-vert-bg); --warn: var(--fl-orange); --warnBg: var(--fl-orange-bg); --bad: var(--fl-rouge); --badBg: var(--fl-rouge-bg);
-  --mute: var(--fl-pale); --muteBg: #EEEBE4;
+  --mute: var(--fl-pale); --muteBg: var(--fl-gris-bg);
   --display: var(--fl-titre); --body: var(--fl-police); --mono: var(--fl-police); color-scheme: light;
   /* Catégories de dépenses : douze teintes distinctes, prises dans la palette FLORE */
   --c-salle: var(--fl-cat-4); --c-stands: var(--fl-cat-1); --c-bar: var(--fl-cat-3); --c-mob: var(--fl-cat-6); --c-art: var(--fl-cat-2); --c-tech: var(--fl-ciel);

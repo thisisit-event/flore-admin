@@ -1,16 +1,25 @@
-// FLORE 2027 · QG · Connexion, menu et onglets (CONSIGNES_SOCLE_ADMIN.md, sections 2 et 4)
+// FLORE 2027 · QG · Coque : connexion, droits, menu, routeur, point d'entrée par rôle, aperçu « Voir comme », palette
 // Après connexion, la base dit ce que la personne peut voir (mes_acces, est_admin_complet) ;
 // seuls ces onglets apparaissent. L'écran ne protège rien : chaque table est protégée par la base (RLS).
+// Composants communs (toasts, confirmation, panneau, palette…) : window.FLORE_UI (assets/ui.js).
 (function () {
   'use strict';
 
-  var api = window.FLORE_API, MD = window.FLORE_MD;
+  var api = window.FLORE_API, MD = window.FLORE_MD, UI = window.FLORE_UI;
   var $ = function (s) { return document.querySelector(s); };
   var esc = MD.echapper;
   var CONTACT = (window.FLORE_CONFIG && window.FLORE_CONFIG.contact) || 'contact@flore-festival.fr';
 
+  // Les onglets sont chargés après la coque (index.html) : on attend la fin du chargement de la page avant d'en ouvrir un.
+  // L'écran de connexion, lui, s'affiche sans les attendre.
+  var pret = new Promise(function (ok) {
+    if (document.readyState === 'complete') ok();
+    else document.addEventListener('DOMContentLoaded', function () { ok(); }, { once: true });
+  });
+
   // Ordre du menu. module : onglet construit ; outils : onglet rempli par les outils que la base renvoie
   // (assets/outils.js) ; un onglet d'outils encore vide garde « bientôt » et n'est visible que par l'admin.
+  // Onglet à module : tant que son module (window[module]) n'est pas livré, l'admin voit « En construction » et un membre ne le voit pas.
   var ONGLETS = [
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
@@ -23,8 +32,14 @@
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
+    // Espace Ainterexpo (gestionnaire du site) : boutique d'options, questions, plan d'exploitation (rubrique « ainterexpo »)
+    { id: 'boutique', titre: 'Boutique', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_BOUTIQUE', groupe: 'ainterexpo' },
+    { id: 'questions', titre: 'Questions', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_QUESTIONS', groupe: 'ainterexpo' },
+    { id: 'exploitation', titre: 'Plan exploitation', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_PLAN', groupe: 'ainterexpo' },
     { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
+    // Hors menu (admin) : la page des composants communs, ouverte par la recherche ou le bloc utilisateur
+    { id: 'composants', titre: 'Composants', admin: true, module: 'QG_COMPOSANTS', horsMenu: 'acces' },
     // Outils remplacés (assets/outils.js, ARCHIVES) : hors du menu, leurs anciennes adresses renvoient vers l'écran qui les remplace
     { id: 'archives', titre: 'Archives', outils: true, horsMenu: 'tableau' }
   ];
@@ -32,12 +47,16 @@
   var GROUPES = [
     { id: 'festival', titre: 'Festival' },
     { id: 'organisation', titre: 'Organisation' },
+    { id: 'ainterexpo', titre: 'Ainterexpo' },
     { id: 'gestion', titre: 'Gestion' }
   ];
   var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
+  LIBELLES.ainterexpo = 'Espace Ainterexpo (boutique, questions, plan)';
 
-  var moi = { email: '', admin: false, acces: [] };
+  var moi = { email: '', admin: false, acces: [], apercu: null };
+  var profil = { nom: '', fonction: '', prenom: '' };
+  var reel = null;            // pendant un aperçu « Voir comme » : { admin, acces, profil, retour }
   var courant = null, courantReste = '';
 
   // Préférences de la barre latérale sur cet appareil : groupes repliés, sous-menus pliés, barre réduite
@@ -47,19 +66,39 @@
   function garderPref() { try { localStorage.setItem(CLE_NAV, JSON.stringify(pref)); } catch (e) { /* stockage indisponible */ } }
   function groupeReplie(g) { return Object.prototype.hasOwnProperty.call(pref.groupes, g.id) ? pref.groupes[g.id] === true : !!g.replie; }
 
-  function toast(t) { var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2400); }
+  // QG.toast(texte, options) : passe par FLORE_UI.toast (empilés, Annuler possible). Un message d'échec reste affiché.
+  var ECHEC = /^(impossible|erreur|échec|echec|enregistrement impossible|lecture impossible|refus|accès refusé|connexion impossible)|permission denied|violates|not allowed|refusé par la base/i;
+  function toast(t, o) {
+    if (UI) return ECHEC.test(String(t || '')) && !(o && o.type) ? UI.erreur(t) : UI.toast(t, o);
+    var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 3200);
+  }
   function lignes(rubrique) { return moi.acces.filter(function (a) { return a.rubrique === rubrique; }); }
-  // Écriture sur toute la rubrique (l'admin complet a tout)
-  function ecriture(rubrique) { return moi.admin || lignes(rubrique).some(function (a) { return a.niveau === 'ecriture' && !a.cible; }); }
+  // Écriture sur toute la rubrique (l'admin complet a tout ; un aperçu « Voir comme » est toujours en lecture seule)
+  function ecriture(rubrique) { if (moi.apercu) return false; return moi.admin || lignes(rubrique).some(function (a) { return a.niveau === 'ecriture' && !a.cible; }); }
   function nbOutils(o) { return o.outils && window.QG_OUTILS ? window.QG_OUTILS.pour(o.id).length : 0; }
   function visible(o) {
     if (o.admin) return moi.admin;
     if (moi.admin) return true;
     if (o.outils) return nbOutils(o) > 0;
-    return !!o.module && lignes(o.rubrique).length > 0;
+    return !!o.module && !!window[o.module] && lignes(o.rubrique).length > 0;
   }
   function module(o) { return o && o.outils ? window.QG_OUTILS : o && o.module ? window[o.module] : null; }
   function avecSousMenu(o, m) { return m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id))); }
+  // Membre qui n'a que l'espace Ainterexpo : menu réduit à ses trois onglets, accueil en tutoiement
+  function ainterexpoSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'ainterexpo'; }); }
+
+  // Point d'entrée par rôle : l'admin sur Aujourd'hui ; la technique pour qui a la technique ; les exposants pour le comité ;
+  // la boutique pour l'espace Ainterexpo ; sinon la première rubrique visible.
+  function accueil() {
+    var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
+    var par = function (id) { return vis.find(function (o) { return o.id === id; }); };
+    if (moi.admin) return par('tableau') || vis[0];
+    if (lignes('technique').length && par('technique')) return par('technique');
+    if (lignes('exposants').length && par('exposants')) return par('exposants');
+    if (ainterexpoSeul()) return vis.find(function (o) { return o.groupe === 'ainterexpo'; }) || vis[0];
+    return vis[0];
+  }
+  function lienAccueil() { var a = accueil(); return a ? '#/' + a.id : '#/'; }
 
   // Pastilles de la barre latérale (nombre à traiter), posées par les onglets : QG.pastille('exposants', 3, 'titre')
   var pastilles = {};
@@ -89,8 +128,16 @@
   // Partagé avec les onglets
   window.QG = {
     moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
-    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association'],
-    contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique) }; }
+    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo'],
+    contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique), apercu: !!moi.apercu }; },
+    // Profil de la personne connectée (ou de la personne vue en aperçu) : { nom, fonction, prenom }
+    profil: function () { return { nom: profil.nom, fonction: profil.fonction, prenom: profil.prenom }; },
+    tutoiement: function () { return ainterexpoSeul(); },
+    accueil: function () { return lienAccueil(); },
+    voirComme: function (email) { return voirComme(email); },
+    quitterApercu: function () { return quitterApercu(); },
+    apercu: function () { return moi.apercu ? { email: moi.apercu.email, nom: moi.apercu.nom } : null; },
+    palette: UI ? UI.palette : null
   };
 
   // ================================================================== Menu et onglets
@@ -105,6 +152,9 @@
     technique: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     equipes: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.9c1.8.7 3 2.3 3.5 5.1"/>',
     invitations: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+    boutique: '<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+    questions: '<path d="M4 5h16v11H9l-4 4v-4H4z"/><path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.4M12 14h0"/>',
+    exploitation: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h7v10M10 14h11M15 4v6"/>',
     association: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
     acces: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/>',
     archives: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>'
@@ -114,29 +164,21 @@
   function item(o) {
     var ici = courant && courant.id === o.id, actif = ici || (courant && courant.horsMenu === o.id);
     var m = module(o);
-    var bientot = o.outils ? nbOutils(o) === 0 : !o.module;
+    var bientot = o.outils ? nbOutils(o) === 0 : !(o.module && window[o.module]);
     var sous = ici && (avecSousMenu(o, m) || !!complements[o.id]), plie = sous && pref.plies[o.id] === true;
     return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + ' title="' + esc(o.titre) + '">' + icone(o.id) + '<span class="lat-t">' + esc(o.titre) + '</span>' +
       (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + '</a>' +
       (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
       '</div>' + (sous ? '<div class="qg-sous' + (plie ? ' cache' : '') + '" id="sous-onglets"></div>' : '') + '</div>';
   }
-  // Onglet « liste » (Archives) : ses outils sont posés directement dans le groupe
-  function itemsListe(o) {
-    var O = window.QG_OUTILS;
-    if (!O) return '';
-    return O.pour(o.id).map(function (t) {
-      var actif = courant && courant.id === o.id && courantReste.split('/')[0] === t.id;
-      return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '/' + t.id + '"' + (actif ? ' aria-current="page"' : '') + '><span>' + esc(O.titre(t, o.id)) + '</span></a></div></div>';
-    }).join('');
-  }
   function majMenu() {
     var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
-    var rendu = function (o) { return o.liste ? itemsListe(o) : item(o); };
-    var h = vis.filter(function (o) { return !o.groupe; }).map(rendu).join('');
-    GROUPES.forEach(function (g) {
-      var dedans = vis.filter(function (o) { return o.groupe === g.id; }).map(rendu).join('');
-      if (!dedans) return;
+    var h = vis.filter(function (o) { return !o.groupe; }).map(item).join('');
+    // Un seul groupe (membre de l'espace Ainterexpo) : pas de titre de groupe repliable
+    var groupes = GROUPES.filter(function (g) { return vis.some(function (o) { return o.groupe === g.id; }); });
+    groupes.forEach(function (g) {
+      var dedans = vis.filter(function (o) { return o.groupe === g.id; }).map(item).join('');
+      if (groupes.length === 1 && !h) { h += '<div class="lat-groupe" data-g="' + g.id + '"><div class="lat-groupe-liens">' + dedans + '</div></div>'; return; }
       var r = groupeReplie(g);
       h += '<div class="lat-groupe' + (r ? ' replie' : '') + '" data-g="' + g.id + '">' +
         '<button type="button" class="lat-groupe-titre" data-groupe="' + g.id + '" aria-expanded="' + (r ? 'false' : 'true') + '" aria-controls="lg-' + g.id + '">' +
@@ -144,6 +186,7 @@
         '<div class="lat-groupe-liens" id="lg-' + g.id + '">' + dedans + '</div></div>';
     });
     $('#onglets').innerHTML = h;
+    var marque = $('#qg-marque'); if (marque) marque.setAttribute('href', lienAccueil());
   }
   function basculerGroupe(id) {
     var g = GROUPES.find(function (x) { return x.id === id; });
@@ -168,71 +211,151 @@
   }
   majEtroite();
 
-  function parDefaut() {
-    var vis = ONGLETS.filter(visible);
-    return vis.find(function (o) { return o.id === 'exposants'; }) || vis.find(function (o) { return o.module || nbOutils(o) > 0; }) || vis[0];
+  // ================================================================== Titre de l'écran (onglet du navigateur, en-tête téléphone)
+  var titreEnAttente = 0;
+  function majTitre() {
+    titreEnAttente = 0;
+    if (!document.body.classList.contains('connecte')) { document.title = ($('#f-connexion') ? 'Connexion · ' : '') + 'Dashboard FLORE'; return; }
+    var h = null;
+    document.querySelectorAll('#vue h1').forEach(function (x) { if (!h && x.offsetParent !== null) h = x; });
+    var t = (h && h.textContent.trim()) || (courant ? courant.titre : '') || 'Dashboard';
+    var doc = t + ' · Dashboard FLORE';
+    if (document.title !== doc) document.title = doc;
+    var mt = $('#mt-titre'); if (mt && mt.textContent !== t) mt.textContent = t;
   }
+  new MutationObserver(function () { if (!titreEnAttente) titreEnAttente = requestAnimationFrame(majTitre); }).observe($('#vue'), { childList: true, subtree: true });
 
+  // ================================================================== Écrans de la coque
   function enConstruction(o) {
     $('#vue').innerHTML = '<div class="titre-vue"><h1>' + esc(o.titre) + '</h1></div>' +
       '<section class="qg-construction"><b>En construction</b>' +
       '<p>Cet onglet arrive bientôt. Pour l\'instant, seul l\'admin le voit.</p></section>';
   }
+  // Adresse refusée ou inconnue : on le dit, avec un bouton vers l'accueil (plus de renvoi muet)
+  function ecranRefus(titre, texte) {
+    if (courant && module(courant) && module(courant).quitter) module(courant).quitter();
+    courant = null; courantReste = '';
+    document.body.classList.remove('qg-mode-outil', 'qg-seul');
+    majMenu(); majBienvenue();
+    var a = accueil();
+    $('#vue').innerHTML = '<div class="titre-vue"><h1>' + esc(titre) + '</h1></div>' +
+      '<div class="ui-etat qg-refus"><p>' + esc(texte) + '</p>' +
+      (a ? '<a class="ui-btn ui-btn-principal" href="#/' + a.id + '">Revenir à l\'accueil (' + esc(a.titre) + ')</a>' : '') + '</div>';
+    window.scrollTo(0, 0);
+  }
 
   function router() {
-    if (!moi.email) return;
-    var m = location.hash.match(/^#\/?([a-z]+)?(?:\/(.*))?$/);
-    var id = m && m[1], reste = (m && m[2]) || '';
-    var o = ONGLETS.filter(visible).find(function (x) { return x.id === id; });
-    if (!o) { var d = parDefaut(); if (d) location.replace('#/' + d.id); return; }
+    if (!moi.email || !moiPret) return;
+    var h = location.hash || '';
+    // Une ancre interne d'un écran (#bloc-…) n'est pas une adresse du Dashboard
+    if (h && h !== '#' && !/^#\//.test(h)) return;
+    var m = (h || '#').match(/^#\/?([a-z]+)?(?:\/(.*))?$/);
+    if (!m) return ecranRefus('Cet écran n\'existe pas', 'L\'adresse demandée ne correspond à aucun écran du Dashboard.');
+    var id = m[1], reste = m[2] || '';
+    if (!id) { var d = accueil(); if (d) location.replace('#/' + d.id); return; }
+    var o = ONGLETS.find(function (x) { return x.id === id; });
+    if (!o) return ecranRefus('Cet écran n\'existe pas', 'L\'adresse demandée ne correspond à aucun écran du Dashboard. Le lien est peut-être ancien ou incomplet.');
+    if (!visible(o)) return ecranRefus('Vous n\'avez pas accès à cet écran', moi.apercu
+      ? 'La personne vue en aperçu n\'a pas accès à cet écran.'
+      : 'Votre compte n\'a pas accès à cet écran. Pour l\'obtenir, écrivez à ' + CONTACT + '.');
     if (courant && courant !== o && module(courant) && module(courant).quitter) module(courant).quitter();
     courant = o; courantReste = reste;
-    document.body.classList.remove('menu-ouvert');
-    $('#menu').setAttribute('aria-expanded', 'false');
-    majMenu();
+    fermerTiroir(false);
+    majMenu(); majBienvenue();
     var mod = module(o);
     if (mod) mod.ouvrir(reste, window.QG.contexte(o.rubrique), o);
     else { window.scrollTo(0, 0); enConstruction(o); }
     majComplement();
+    majTitre();
   }
   window.addEventListener('hashchange', router);
 
+  // ================================================================== Téléphone : tiroir de menu
+  function ouvrirTiroir() {
+    document.body.classList.add('menu-ouvert');
+    $('#menu').setAttribute('aria-expanded', 'true');
+    var p = $('.principal'); if (p) p.inert = true;
+    var cible = $('#onglets a[aria-current="page"]') || $('#fermer-menu');
+    setTimeout(function () { if (cible) cible.focus(); }, 30);
+  }
+  function fermerTiroir(rendreFocus) {
+    if (!document.body.classList.contains('menu-ouvert')) return;
+    var dedans = $('#laterale').contains(document.activeElement);
+    document.body.classList.remove('menu-ouvert');
+    $('#menu').setAttribute('aria-expanded', 'false');
+    var p = $('.principal'); if (p) p.inert = false;
+    if (rendreFocus) $('#menu').focus();
+    else if (dedans) $('#vue').focus({ preventScroll: true });
+  }
+  window.addEventListener('resize', function () { if (window.innerWidth >= 900) fermerTiroir(false); });
+
   // ================================================================== Connexion
   function ecranConnexion(message) {
-    moi.email = ''; moi.admin = false; moi.acces = []; courant = null;
+    moi.email = ''; moi.admin = false; moi.acces = []; moi.apercu = null; reel = null; moiPret = false; courant = null;
+    profil = { nom: '', fonction: '', prenom: '' };
+    majBandeau(); majBienvenue();
+    if (UI) { UI.palette.retirer('coque'); UI.palette.retirer('coque-apercu'); }
     ONGLETS.forEach(function (o) { var m = module(o); if (m && m.reinitialiser) m.reinitialiser(); });
     document.body.classList.remove('connecte', 'menu-ouvert', 'qg-sans-acces');
     $('#onglets').innerHTML = ''; $('#barre').classList.add('cache');
-    var etape = 1;
+    var etape = 1, attente = null;
     $('#vue').innerHTML = '<div class="connexion"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
       '<h1>Dashboard FLORE</h1><p>Réservé à l\'équipe FLORE. Connexion par code reçu par e-mail.</p>' +
-      '<form id="f-connexion" class="actions" style="flex-direction:column;align-items:stretch;gap:10px" novalidate>' +
+      '<form id="f-connexion" novalidate>' +
       '<label class="sr" for="c-email">Adresse e-mail</label><input id="c-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">' +
       '<label class="sr" for="c-code">Code reçu par e-mail</label><input id="c-code" class="code cache" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code">' +
       '<label class="case-cocher"><input type="checkbox" id="c-rester" checked> Rester connecté 30 jours sur cet appareil</label>' +
-      '<button class="btn lime" type="submit" id="c-bouton" style="justify-content:center;padding:12px">Recevoir mon code</button>' +
-      '<div id="c-msg">' + (message ? '<div class="msg erreur">' + esc(message) + '</div>' : '') + '</div></form></div>';
+      '<button class="btn lime" type="submit" id="c-bouton">Recevoir mon code</button>' +
+      '<div class="qg-connexion-liens cache" id="c-liens"><button type="button" class="lien" id="c-changer">Changer d\'adresse</button><button type="button" class="lien" id="c-renvoyer" disabled>Renvoyer le code</button></div>' +
+      '<div id="c-msg" aria-live="polite">' + (message ? '<div class="msg erreur">' + esc(message) + '</div>' : '') + '</div></form></div>';
     var form = $('#f-connexion'), em = $('#c-email'), code = $('#c-code'), b = $('#c-bouton'), msg = $('#c-msg');
+    var renvoyer = $('#c-renvoyer');
+    function compteRebours() {
+      clearInterval(attente);
+      var s = 60;
+      renvoyer.disabled = true; renvoyer.textContent = 'Renvoyer le code (' + s + ' s)';
+      attente = setInterval(function () {
+        s--; if (!renvoyer.isConnected) { clearInterval(attente); return; }
+        if (s <= 0) { clearInterval(attente); renvoyer.disabled = false; renvoyer.textContent = 'Renvoyer le code'; }
+        else renvoyer.textContent = 'Renvoyer le code (' + s + ' s)';
+      }, 1000);
+    }
+    function texteErreur(e) {
+      var t = (e && (e.message || e.code)) || '';
+      if (e && e.message === 'adresse') return 'Adresse e-mail incomplète. Vérifiez-la.';
+      if (/fetch|network|load failed|connexion impossible/i.test(t) || !navigator.onLine) return 'Pas de réseau pour l\'instant. Vérifiez votre connexion et réessayez.';
+      if (/rate|too many|security purposes/i.test(t)) return 'Patientez une minute avant de redemander un code.';
+      return etape === 1 ? 'Cette adresse n\'est pas reconnue.' : 'Ce code est incorrect ou a expiré.';
+    }
+    async function demanderCode() {
+      var adresse = em.value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresse)) throw new Error('adresse');
+      await api.envoyerCode(adresse);
+      etape = 2; code.classList.remove('cache'); em.disabled = true; b.textContent = 'Se connecter'; code.focus();
+      $('#c-liens').classList.remove('cache'); compteRebours();
+      msg.innerHTML = '<div class="msg info">Code envoyé à ' + esc(adresse) + '. Pensez aux courriers indésirables.</div>';
+    }
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault(); msg.innerHTML = ''; b.disabled = true;
       try {
-        if (etape === 1) {
-          var adresse = em.value.trim().toLowerCase();
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresse)) throw new Error('adresse');
-          await api.envoyerCode(adresse);
-          etape = 2; code.classList.remove('cache'); em.disabled = true; b.textContent = 'Se connecter'; code.focus();
-          msg.innerHTML = '<div class="msg info">Code envoyé. Pensez aux courriers indésirables.</div>';
-        } else {
+        if (etape === 1) await demanderCode();
+        else {
           await api.verifierCode(em.value.trim().toLowerCase(), code.value.replace(/\D/g, ''), $('#c-rester').checked);
+          clearInterval(attente);
           await demarrerSession();
         }
       } catch (e) {
-        var t = etape === 1
-          ? (/rate|too many|security purposes/i.test(e.message || '') ? 'Patientez une minute avant de redemander un code.' : 'Cette adresse n\'est pas reconnue.')
-          : 'Ce code est incorrect ou a expiré.';
-        msg.innerHTML = '<div class="msg erreur">' + esc(t) + '</div>';
+        msg.innerHTML = '<div class="msg erreur">' + esc(texteErreur(e)) + '</div>';
       }
       b.disabled = false;
+    });
+    $('#c-changer').addEventListener('click', function () {
+      etape = 1; clearInterval(attente); em.disabled = false; code.value = ''; code.classList.add('cache');
+      $('#c-liens').classList.add('cache'); b.textContent = 'Recevoir mon code'; msg.innerHTML = ''; em.focus();
+    });
+    renvoyer.addEventListener('click', async function () {
+      renvoyer.disabled = true; msg.innerHTML = '';
+      try { etape = 1; await demanderCode(); } catch (e) { etape = 2; msg.innerHTML = '<div class="msg erreur">' + esc(texteErreur(e)) + '</div>'; renvoyer.disabled = false; }
     });
     setTimeout(function () { em.focus(); }, 50);
   }
@@ -240,47 +363,243 @@
   function sansAcces() {
     document.body.classList.remove('connecte'); document.body.classList.add('qg-sans-acces');
     var prevus = Array.from(new Set(moi.acces.map(function (a) { return LIBELLES[a.rubrique] || a.rubrique; })));
+    var tu = ainterexpoSeul(), prenom = profil.prenom;
     $('#vue').innerHTML = '<div class="connexion"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
-      '<h1>Dashboard FLORE</h1>' +
-      (prevus.length
-        ? '<p>Vos accès (' + esc(prevus.join(', ')) + ') apparaîtront ici dès que ces onglets seront prêts. Une question : écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
-        : '<p class="qg-sans-acces-texte">Votre compte n\'a pas encore d\'accès. Écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>') +
+      '<h1>' + (tu && prenom ? 'Salut ' + esc(prenom) + '.' : 'Dashboard FLORE') + '</h1>' +
+      (tu
+        ? '<p>Ton espace Ainterexpo arrive très vite : notre boutique d\'options, nos questions et le plan. Une question : écris à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
+        : prevus.length
+          ? '<p>Vos accès (' + esc(prevus.join(', ')) + ') apparaîtront ici dès que ces onglets seront prêts. Une question : écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
+          : '<p class="qg-sans-acces-texte">Votre compte n\'a pas encore d\'accès. Écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>') +
       '<p class="moi">Connecté avec ' + esc(moi.email) + '</p>' +
-      '<button type="button" class="btn sec" data-sortie style="justify-content:center">Se déconnecter</button></div>';
+      '<button type="button" class="btn sec" data-sortie>Se déconnecter</button></div>';
   }
 
+  // ================================================================== Profil (nom, fonction) : mon_profil() si la base l'a, sinon membres, sinon l'adresse
+  function prenomDe(nom, email) {
+    var n = String(nom || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim();
+    var p = n.split(/\s+/)[0] || '';
+    if (!p) { p = String(email || '').split('@')[0].split(/[._+-]+/)[0] || ''; p = p.charAt(0).toUpperCase() + p.slice(1); }
+    return p;
+  }
+  async function lireProfil() {
+    var p = null;
+    // mon_profil() (migration du lot exposants) : tant qu'elle n'est pas en base, la réponse 404 est mémorisée
+    // pour la session, la lecture passe par membres puis par l'e-mail
+    var CLE_SANS = 'flore-qg-sans-mon-profil';
+    var sans = false; try { sans = sessionStorage.getItem(CLE_SANS) === '1'; } catch (e) { /* stockage indisponible */ }
+    if (!sans) {
+      try {
+        var r = await api.client.rpc('mon_profil');
+        if (!r.error && r.data) p = Array.isArray(r.data) ? r.data[0] : r.data;
+        else if (r.error && (r.status === 404 || r.error.code === 'PGRST202')) { try { sessionStorage.setItem(CLE_SANS, '1'); } catch (e) { /* idem */ } }
+      } catch (e) { p = null; }
+    }
+    if (!p) {
+      try {
+        var m = await api.client.from('membres').select('nom,fonction').eq('email', moi.email).maybeSingle();
+        if (!m.error && m.data) p = m.data;
+      } catch (e) { p = null; }
+    }
+    p = p || {};
+    return { nom: (p.nom || '').trim(), fonction: (p.fonction || '').trim(), prenom: prenomDe(p.nom, moi.email) };
+  }
+  function majMoi() {
+    var ident = profil.nom ? profil.nom.replace(/^\s*\[[^\]]*\]\s*/, '') : moi.email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+    var init = ident.split(' ').filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
+    var tu = ainterexpoSeul();
+    var nom = tu && profil.prenom ? 'Salut ' + profil.prenom : ident;
+    var role = moi.apercu ? 'Lecture seule' : tu ? 'Espace Ainterexpo' : profil.fonction || (moi.admin ? 'Admin complet' : 'Membre');
+    var b = $('#moi');
+    b.innerHTML = '<span class="moi-av" aria-hidden="true">' + esc(init) + '</span><span class="moi-t"><b>' + esc(nom) + '</b><small>' + esc(role) + '</small></span>';
+    b.title = (moi.apercu ? 'Aperçu comme ' + moi.apercu.email : moi.email) + ' : options du compte';
+    b.setAttribute('aria-label', nom + ', ' + role + '. Options du compte');
+    b.setAttribute('aria-haspopup', 'menu');
+  }
+  // Accueil de l'espace Ainterexpo (tutoiement), en tête de l'écran d'arrivée
+  function majBienvenue() {
+    var z = $('#qg-bienvenue');
+    if (!z) return;
+    var a = accueil();
+    var montrer = !!(moi.email && ainterexpoSeul() && courant && a && courant.id === a.id);
+    z.hidden = !montrer;
+    z.innerHTML = montrer ? '<p><b>Salut ' + esc(profil.prenom || '') + '.</b> Ici tu vois notre boutique d\'options, nos questions et le plan. Tu corriges, on reçoit en direct.</p>' : '';
+  }
+
+  var moiPret = false;
   async function demarrerSession() {
     var s = await api.session();
     if (!s) return ecranConnexion();
-    moi.email = ((s.user && s.user.email) || '').toLowerCase();
     $('#vue').innerHTML = '<div class="chargement">Chargement…</div>';
+    await pret;
+    UI = window.FLORE_UI || UI;
+    moi.email = ((s.user && s.user.email) || '').toLowerCase();
     try {
-      var r = await Promise.all([api.estAdminComplet(), api.mesAcces()]);
+      var r = await Promise.all([api.estAdminComplet(), api.mesAcces(), lireProfil()]);
       moi.admin = r[0] === true;
       moi.acces = Array.isArray(r[1]) ? r[1] : [];
+      profil = r[2];
       if (window.QG_OUTILS) await window.QG_OUTILS.charger();
     } catch (e) {
       var pasPrete = /mes_acces|PGRST202|could not find the function/i.test((e && (e.message || e.code)) || '');
-      $('#vue').innerHTML = '<div class="vide">' + (pasPrete
-        ? 'La base du Dashboard n\'est pas encore prête (migration « qg_acces » à appliquer).'
-        : 'Impossible de lire vos accès. Vérifiez votre connexion.') +
-        ' <button type="button" class="btn" onclick="location.reload()">Réessayer</button> <button type="button" class="btn sec" data-sortie>Se déconnecter</button></div>';
+      document.body.classList.remove('connecte');
+      $('#vue').innerHTML = '<div class="connexion" role="alert"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
+        '<h1>Dashboard FLORE</h1><p>' + (pasPrete
+          ? 'La base du Dashboard n\'est pas encore prête (migration « qg_acces » à appliquer).'
+          : 'Impossible de lire vos accès. Vérifiez votre connexion et réessayez.') + '</p>' +
+        '<div class="actions"><button type="button" class="btn lime" data-recharger>Réessayer</button><button type="button" class="btn sec" data-sortie>Se déconnecter</button></div></div>';
       return;
     }
+    moiPret = true;
     if (!ONGLETS.some(visible)) return sansAcces();
     document.body.classList.remove('qg-sans-acces'); document.body.classList.add('connecte');
     $('#barre').classList.remove('cache');
-    // Bloc utilisateur : initiales, identifiant, rôle
-    var ident = moi.email.split('@')[0].replace(/[._-]+/g, ' ').trim();
-    var init = ident.split(' ').filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
-    $('#moi').innerHTML = '<span class="moi-av" aria-hidden="true">' + esc(init) + '</span><span class="moi-t"><b>' + esc(ident) + '</b><small>' + esc(moi.admin ? 'Admin complet' : 'Comité') + '</small></span>';
-    $('#moi').title = moi.email;
+    majMoi();
+    paletteDeBase();
     router();
-    // Onglets qui veillent en arrière-plan (pastille), même fermés
-    ONGLETS.forEach(function (o) { var m = module(o); if (o.module && m && m.demarrer && visible(o)) m.demarrer(); });
+    demarrerVeilles();
+  }
+  // Onglets qui veillent en arrière-plan (pastille), même fermés
+  function demarrerVeilles() {
+    var vus = [];
+    ONGLETS.forEach(function (o) { var m = module(o); if (o.module && m && m.demarrer && visible(o) && vus.indexOf(m) < 0) { vus.push(m); m.demarrer(); } });
+  }
+
+  // ================================================================== Aperçu « Voir comme » (admin complet)
+  // Recalcule le menu et l'accueil avec les accès d'un membre (lus dans la table acces) et force la lecture seule.
+  // Rien ne change en base ; les données restent celles de l'admin (la base lit avec la session de l'admin).
+  function admReel() { return reel ? reel.admin : moi.admin; }
+  async function rebatir() {
+    if (courant && module(courant) && module(courant).quitter) module(courant).quitter();
+    courant = null; courantReste = '';
+    var vus = [];
+    ONGLETS.forEach(function (o) { var m = module(o); if (m && m.reinitialiser && vus.indexOf(m) < 0) { vus.push(m); m.reinitialiser(); } });
+    if (window.QG_OUTILS) await window.QG_OUTILS.charger();
+    majBandeau(); majMoi();
+    if (!ONGLETS.some(visible)) {
+      majMenu(); majBienvenue();
+      $('#vue').innerHTML = '<div class="titre-vue"><h1>Aucun écran</h1></div><div class="ui-etat"><p>Cette personne n\'a encore accès à aucun écran prêt. Elle verrait seulement le message « Votre compte n\'a pas encore d\'accès ».</p></div>';
+      majTitre();
+      return;
+    }
+    demarrerVeilles();
+  }
+  async function voirComme(email) {
+    if (!admReel()) throw new Error('Réservé à l\'admin complet.');
+    email = String(email || '').trim().toLowerCase();
+    var c = api.client;
+    var r = await Promise.all([
+      c.from('membres').select('email,nom,fonction,actif').eq('email', email).maybeSingle(),
+      c.from('acces').select('rubrique,cible,niveau').eq('email', email)
+    ]);
+    if (r[0].error) throw r[0].error;
+    if (r[1].error) throw r[1].error;
+    if (!r[0].data) throw new Error('Cette adresse n\'est pas dans les membres.');
+    if (!reel) reel = { admin: moi.admin, acces: moi.acces, profil: profil, retour: location.hash || lienAccueil() };
+    var mb = r[0].data, actif = mb.actif !== false;
+    moi.admin = false;
+    // Lecture seule : chaque accès est ramené à la lecture, la cible est gardée
+    moi.acces = actif ? (r[1].data || []).map(function (a) { return { rubrique: a.rubrique, cible: a.cible, niveau: 'lecture' }; }) : [];
+    moi.apercu = { email: email, nom: mb.nom || email, fonction: mb.fonction || '', actif: actif };
+    profil = { nom: mb.nom || '', fonction: mb.fonction || '', prenom: prenomDe(mb.nom, email) };
+    await rebatir();
+    var dest = lienAccueil();
+    if (location.hash === dest) router(); else location.hash = dest;
+  }
+  async function quitterApercu() {
+    if (!reel) return;
+    var retour = reel.retour;
+    moi.admin = reel.admin; moi.acces = reel.acces; profil = reel.profil; moi.apercu = null; reel = null;
+    await rebatir();
+    if (location.hash === retour) router(); else location.hash = retour;
+  }
+  function majBandeau() {
+    var z = $('#qg-apercu');
+    if (!z) return;
+    var a = moi.apercu;
+    document.body.classList.toggle('qg-en-apercu', !!a);
+    z.hidden = !a;
+    z.innerHTML = a ? '<span>Aperçu comme <b>' + esc(a.nom) + '</b> (lecture seule)' + (a.actif ? '' : ', compte désactivé') + '. <small>Les données restent celles de l\'admin.</small></span><button type="button" data-quitter-apercu>Quitter l\'aperçu</button>' : '';
+  }
+
+  // Membres actifs (pour « Voir comme »), lus à la demande et gardés une minute
+  var membres = { liste: null, lu: 0 };
+  async function lireMembres() {
+    if (membres.liste && Date.now() - membres.lu < 60000) return membres.liste;
+    var r = await api.client.from('membres').select('email,nom,fonction,actif').eq('actif', true).order('nom');
+    membres.liste = r.error ? [] : (r.data || []).filter(function (x) { return x.email !== (reel ? '' : moi.email); });
+    membres.lu = Date.now();
+    return membres.liste;
+  }
+  function erreurApercu(e) { toast('Aperçu impossible : ' + ((e && e.message) || 'erreur inconnue'), { type: 'erreur' }); }
+
+  // ================================================================== Bloc utilisateur : options du compte
+  async function menuCompte(b) {
+    var items = [
+      { libelle: 'Rechercher', sous: /Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Cmd K' : 'Ctrl K', fn: function () { UI.palette.ouvrir(''); } },
+      { libelle: 'Raccourcis clavier', sous: '?', fn: function () { UI.raccourcis.ouvrir(); } }
+    ];
+    if (admReel()) {
+      var liste = [];
+      try { liste = await lireMembres(); } catch (e) { liste = []; }
+      items.push('-', { titre: 'Voir comme (lecture seule)' });
+      if (moi.apercu) items.push({ libelle: 'Quitter l\'aperçu', fn: function () { quitterApercu().catch(erreurApercu); } });
+      liste.forEach(function (x) {
+        if (moi.apercu && moi.apercu.email === x.email) return;
+        items.push({ libelle: (x.nom || x.email).replace(/^\s*\[[^\]]*\]\s*/, ''), sous: x.fonction || '', fn: function () { voirComme(x.email).catch(erreurApercu); } });
+      });
+      if (!liste.length) items.push({ libelle: 'Aucun membre actif', desactive: true });
+      items.push('-', { libelle: 'Composants du Dashboard', fn: function () { location.hash = '#/composants'; } });
+    }
+    items.push('-', { libelle: 'Se déconnecter', fn: sortir });
+    UI.menuActions(b, items);
+  }
+
+  // ================================================================== Palette : source de base (écrans visibles, actions de la coque)
+  function paletteDeBase() {
+    if (!UI) return;
+    UI.palette.source('coque', function (q) {
+      var r = [];
+      ONGLETS.filter(visible).forEach(function (o) {
+        if (o.id === 'archives' || o.id === 'activations') return;
+        var groupe = o.groupe ? (GROUPES.find(function (g) { return g.id === o.groupe; }) || {}).titre : '';
+        r.push({ titre: o.titre, sous: groupe || (o.horsMenu ? 'Gestion' : ''), groupe: 'Écrans', aller: '#/' + o.id });
+        if (o.outils && window.QG_OUTILS) {
+          var outils = window.QG_OUTILS.pour(o.id);
+          if (outils.length > 1) outils.forEach(function (t) { r.push({ titre: window.QG_OUTILS.titre(t, o.id), sous: o.titre, groupe: 'Écrans', aller: '#/' + o.id + '/' + t.id }); });
+        }
+      });
+      // Sous-vues que l'onglet ouvert affiche dans son sous-menu (Exposants : Suivi, Argent, Réglages…)
+      document.querySelectorAll('#sous-onglets a[href^="#/"]').forEach(function (a) {
+        var t = a.textContent.trim(), href = a.getAttribute('href');
+        if (t && !r.some(function (x) { return x.aller === href; })) r.push({ titre: t, sous: courant ? courant.titre : '', groupe: 'Écrans', aller: href });
+      });
+      var actions = [];
+      if (moi.apercu) actions.push({ titre: 'Quitter l\'aperçu', groupe: 'Actions', action: function () { quitterApercu().catch(erreurApercu); } });
+      actions.push({ titre: 'Accueil', sous: (accueil() || {}).titre || '', groupe: 'Actions', aller: lienAccueil() });
+      actions.push({ titre: 'Raccourcis clavier', groupe: 'Actions', action: function () { UI.raccourcis.ouvrir(); } });
+      if (window.innerWidth >= 900) actions.push({ titre: pref.etroite ? 'Déployer le menu' : 'Réduire le menu', groupe: 'Actions', action: function () { pref.etroite = !(pref.etroite === true); garderPref(); majEtroite(); } });
+      actions.push({ titre: 'Se déconnecter', groupe: 'Actions', action: sortir });
+      return r.concat(actions);
+    });
+    // Voir comme : seulement pour l'admin complet et quand on tape (la liste des membres est lue à la demande,
+    // dans une source à part : les écrans s'affichent sans l'attendre)
+    UI.palette.source('coque-apercu', function (q) {
+      if (!admReel() || !q) return [];
+      return lireMembres().then(function (l) {
+        return l.map(function (x) {
+          return { titre: 'Voir comme ' + (x.nom || x.email).replace(/^\s*\[[^\]]*\]\s*/, ''), sous: x.fonction || x.email, groupe: 'Aperçu (lecture seule)', mots: 'apercu voir comme ' + x.email, action: function () { voirComme(x.email).catch(erreurApercu); } };
+        });
+      }, function () { return []; });
+    });
   }
 
   // ================================================================== Actions communes
+  async function sortir() {
+    try { await api.deconnexion(); } catch (e) { /* session déjà fermée */ }
+    history.replaceState(null, '', location.pathname);
+    ecranConnexion();
+  }
   document.addEventListener('click', async function (ev) {
     var g = ev.target.closest('[data-groupe], [data-plier], #replier-lat');
     if (g) {
@@ -289,20 +608,29 @@
       else basculerSous(g.getAttribute('data-plier'), g);
       return;
     }
+    if (ev.target.closest('[data-evitement]')) { ev.preventDefault(); $('#vue').focus(); return; }
+    if (ev.target.closest('[data-quitter-apercu]')) { quitterApercu().catch(erreurApercu); return; }
+    if (ev.target.closest('[data-recharger]')) { location.reload(); return; }
+    if (ev.target.closest('#chercher')) { if (UI) UI.palette.ouvrir(''); return; }
+    if (ev.target.closest('#fermer-menu')) { fermerTiroir(true); return; }
+    var mb = ev.target.closest('#moi');
+    if (mb) { if (UI) menuCompte(mb); return; }
     var t = ev.target.closest('[data-sortie], #menu');
     if (!t) return;
-    if (t.id === 'menu') { var ouvert = document.body.classList.toggle('menu-ouvert'); t.setAttribute('aria-expanded', ouvert ? 'true' : 'false'); return; }
+    if (t.id === 'menu') { if (document.body.classList.contains('menu-ouvert')) fermerTiroir(true); else ouvrirTiroir(); return; }
     t.disabled = true;
-    try { await api.deconnexion(); } catch (e) { /* session déjà fermée */ }
+    await sortir();
     t.disabled = false;
-    history.replaceState(null, '', location.pathname);
-    ecranConnexion();
   });
-  document.getElementById('voile-menu').addEventListener('click', function () { document.body.classList.remove('menu-ouvert'); });
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && document.body.classList.contains('menu-ouvert')) { document.body.classList.remove('menu-ouvert'); ev.stopImmediatePropagation(); } }, true);
+  document.getElementById('voile-menu').addEventListener('click', function () { fermerTiroir(true); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && document.body.classList.contains('menu-ouvert')) { fermerTiroir(true); ev.stopImmediatePropagation(); }
+  }, true);
 
+  // Même calcul que l'écran Aujourd'hui (tableau.js) : jours restants jusqu'à l'ouverture, arrondis au-dessus
   var j = Math.ceil((new Date('2027-04-17T11:00:00+02:00') - Date.now()) / 864e5);
   $('#jm').innerHTML = j > 0 ? '<b>J-' + j + '</b><span>Samedi 17 avril 2027<br>Ainterexpo</span>' : '<b>Festival passé</b>';
+  $('#jm').setAttribute('aria-label', j > 0 ? 'Festival dans ' + j + ' jours, samedi 17 avril 2027 à Ainterexpo' : 'Festival');
 
   if (!api) {
     $('#vue').innerHTML = '<div class="vide">Le Dashboard ne peut pas joindre la base (configuration manquante).</div>';

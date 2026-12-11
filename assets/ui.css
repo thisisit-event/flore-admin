@@ -1,0 +1,310 @@
+/* FLORE 2027 · QG · Système de design « régie » : jetons uniques et composants communs (préfixe ui-)
+   Chargé après admin.css et qg.css, avant les feuilles des onglets. Les comportements sont dans assets/ui.js
+   (window.FLORE_UI) ; chaque composant a un exemple vivant sur la page interne #/composants (assets/composants.js).
+
+   Règles « régie » (décision de Morgan du 10/12/2026) :
+   - fond #F4F4F1, cartes blanches, texte #14181D ; marine #163657 pour la structure ;
+   - lime #D9ED4D seulement pour les actions principales et les alertes, jamais en aplat ;
+   - bordures de 1 px, coins de 4 à 6 px, pas d'ombre sauf pour ce qui se superpose (panneau, menu, palette, toasts) ;
+   - Inter partout ; 3 tailles : 20 px (titre de page), 14 px (texte), 12 px (étiquettes) ; chiffres en tabular-nums, à droite ;
+   - espacements en multiples de 4 px ; cibles de 32 px sur ordinateur, 44 px au téléphone ;
+   - contrastes AA : texte 4,5:1 au moins (y compris --ui-pale sur le fond), contour de champ 3:1.
+   Les anciens noms (--bg, --texte, --doux, --pale, --marine…) restent des alias, définis dans admin.css. */
+
+/* ================================================================== 0. Jetons */
+:root {
+  /* Surfaces */
+  --ui-fond: #F4F4F1;          /* fond de page */
+  --ui-carte: #FFFFFF;         /* cartes, tableaux, champs */
+  --ui-zone: #F8F8F6;          /* survol, champ en lecture seule, ligne de groupe */
+  /* Texte (contraste sur blanc / sur le fond) */
+  --ui-texte: #14181D;         /* 18,4:1 / 16,2:1 */
+  --ui-doux: #4A525C;          /* 7,9:1 / 7,2:1 : texte secondaire */
+  --ui-pale: #5E6670;          /* 5,8:1 / 5,3:1 : indications, jamais plus pâle */
+  /* Traits */
+  --ui-trait: #E2E2DC;         /* séparateurs, bords de carte (décoratifs) */
+  --ui-trait-fort: #C8C8C0;    /* bords de bouton secondaire, d'étiquette */
+  --ui-trait-champ: #858A91;   /* contour d'un champ : 3,5:1 sur blanc (WCAG 1.4.11) */
+  /* Structure */
+  --ui-marine: #163657; --ui-marine-fonce: #0F2742; --ui-marine-voile: #E6EDF4; --ui-marine-doux: #3F5A73;
+  --ui-entete-fond: #EEF3F8; --ui-entete-texte: #34506B;   /* en-têtes de tableau et lignes de groupe : 7,5:1 */
+  --ui-nuit: #0E1E3D; --ui-nuit-bas: #0E1B33;   /* barre latérale, en-tête téléphone, connexion */
+  --ui-ciel: #2A72A6; --ui-ciel-voile: #E6F1F8; --ui-ciel-trait: #C8DDEC;   /* blanc sur ciel : 5,2:1 */
+  /* Signal : actions principales et alertes, jamais en aplat */
+  --ui-lime: #D9ED4D; --ui-lime-fonce: #B4C92B; --ui-lime-voile: #F6FAD9; --ui-lime-texte: #4F5A0C;
+  /* États (texte AA sur leur fond) */
+  --ui-vert: #23793F; --ui-vert-bg: #E6F3E6; --ui-vert-trait: #AFD6B6;
+  --ui-orange: #A34A17; --ui-orange-bg: #FFEFE4; --ui-orange-trait: #F2C2A4; --ui-orange-fonce: #8F3E10;
+  --ui-rouge: #B53328; --ui-rouge-bg: #FCE8E5; --ui-rouge-trait: #EFB7AF; --ui-rouge-fonce: #A12F25;
+  --ui-bleu: #1F6A9C; --ui-bleu-bg: #E3F1FA; --ui-bleu-trait: #B5D6EC;
+  --ui-gris: #7D8B99; --ui-gris-bg: #EDEDE8;     /* --ui-gris : points et barres, jamais du texte */
+  /* Barre latérale (fond nuit) : textes clairs */
+  --ui-nuit-texte: #FFFFFF; --ui-nuit-clair: #E8EEF5; --ui-nuit-lien: #C9D6E3; --ui-nuit-sous: #B9C8D8;
+  --ui-nuit-doux: #8FA3B8; --ui-nuit-icone: #7F93A8; --ui-nuit-avatar: #23395C;   /* sur la nuit : 6,4:1 à 11:1 */
+  --ui-nuit-trait: rgba(255, 255, 255, .12); --ui-nuit-survol: rgba(255, 255, 255, .07); --ui-nuit-actif: rgba(255, 255, 255, .09);
+  /* Typographie : trois tailles */
+  --ui-police: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ui-t1: 20px; --ui-t2: 14px; --ui-t3: 12px;
+  /* Espacements : multiples de 4 px */
+  --ui-e1: 4px; --ui-e2: 8px; --ui-e3: 12px; --ui-e4: 16px; --ui-e5: 20px; --ui-e6: 24px; --ui-e8: 32px;
+  /* Formes */
+  --ui-r: 6px; --ui-r-p: 4px;
+  --ui-haut: 32px; --ui-haut-petit: 28px; --ui-cible: 44px;
+  --ui-ombre: 0 8px 28px rgba(14, 36, 64, .16);   /* superpositions seulement */
+  --ui-focus: 0 0 0 2px var(--ui-carte), 0 0 0 4px var(--ui-marine);
+  /* Superpositions (de bas en haut) */
+  --ui-z-panneau: 900; --ui-z-menu: 1000; --ui-z-palette: 1100; --ui-z-toast: 1200;
+}
+
+/* ================================================================== 1. Base : focus visible partout, texte masqué, lien d'évitement */
+:focus-visible { outline: 2px solid var(--ui-marine); outline-offset: 2px; }
+/* Surfaces de nuit (barre latérale, en-tête téléphone, bandeaux) : contour lime, lisible sur la nuit */
+.laterale :focus-visible, .mobile-tete :focus-visible, .ui-sur-nuit :focus-visible, .qg-apercu :focus-visible { outline-color: var(--ui-lime); }
+/* Texte réservé aux lecteurs d'écran : ne prend jamais de place (même dans .filtres en grille au téléphone) */
+.sr, .ui-sr { position: absolute !important; width: 1px !important; height: 1px !important; min-width: 0 !important; margin: -1px !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
+.ui-evitement { position: fixed; top: 8px; left: 8px; z-index: var(--ui-z-toast); padding: 8px 12px; border-radius: var(--ui-r-p); background: var(--ui-carte); color: var(--ui-marine); font-weight: 600; transform: translateY(-200%); }
+.ui-evitement:focus { transform: none; }
+.ui-num { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ================================================================== 2. Boutons
+   .ui-btn = secondaire (bord gris) ; .ui-btn-principal = l'action de l'écran (lime) ; .ui-btn-marine = action forte non principale ;
+   .ui-btn-danger = irréversible ; .ui-btn-lien = action discrète dans un texte ; .ui-btn-petit ; .ui-btn-icone (carré). */
+.ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-e2); min-height: var(--ui-haut); padding: 0 var(--ui-e3); border: 1px solid var(--ui-trait-fort); border-radius: var(--ui-r-p); background: var(--ui-carte); color: var(--ui-texte); font: 600 var(--ui-t2)/1.2 var(--ui-police); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ui-btn:hover { border-color: var(--ui-texte); }
+.ui-btn-principal { background: var(--ui-lime); border-color: var(--ui-lime-fonce); color: var(--ui-texte); }
+.ui-btn-principal:hover { background: var(--ui-lime-fonce); border-color: var(--ui-lime-fonce); }
+.ui-btn-marine { background: var(--ui-marine); border-color: var(--ui-marine); color: #FFFFFF; }
+.ui-btn-marine:hover { background: var(--ui-marine-fonce); border-color: var(--ui-marine-fonce); }
+.ui-btn-danger { background: var(--ui-carte); border-color: var(--ui-rouge); color: var(--ui-rouge); }
+.ui-btn-danger:hover { background: var(--ui-rouge-bg); border-color: var(--ui-rouge); }
+.ui-btn-danger.ui-btn-plein { background: var(--ui-rouge); color: #FFFFFF; }
+.ui-btn-lien { min-height: 0; padding: 0; border: 0; background: none; color: var(--ui-marine); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.ui-btn-lien:hover { color: var(--ui-marine-fonce); }
+.ui-btn-petit { min-height: var(--ui-haut-petit); padding: 0 var(--ui-e2); font-size: var(--ui-t3); }
+.ui-btn-icone { width: var(--ui-haut); padding: 0; }
+.ui-btn-icone.ui-btn-petit { width: var(--ui-haut-petit); }
+.ui-btn svg { flex: none; }
+.ui-btn:disabled, .ui-btn[aria-disabled="true"] { opacity: .45; cursor: default; pointer-events: none; }
+.ui-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-e2); }
+
+/* ================================================================== 3. Badges d'état : toujours un libellé texte, la couleur ne fait que doubler
+   a-faire (rien n'est commencé), en-cours, en-attente (on attend quelqu'un), valide, refuse, en-retard (alerte), neutre, info */
+.ui-badge { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 var(--ui-e2) 0 6px; border: 1px solid var(--ui-trait-fort); border-radius: 3px; background: var(--ui-carte); color: var(--ui-doux); font: 500 var(--ui-t3)/18px var(--ui-police); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ui-badge::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ui-badge-a-faire::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ui-doux); }
+.ui-badge-en-cours { border-color: var(--ui-bleu-trait); background: var(--ui-bleu-bg); color: var(--ui-bleu); }
+.ui-badge-en-attente { border-color: var(--ui-orange-trait); background: var(--ui-orange-bg); color: var(--ui-orange); }
+.ui-badge-valide { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); color: var(--ui-vert); }
+.ui-badge-refuse { border-color: var(--ui-rouge-trait); background: var(--ui-rouge-bg); color: var(--ui-rouge); }
+.ui-badge-refuse::before { border-radius: 1px; width: 7px; height: 2px; }
+.ui-badge-en-retard { border-color: var(--ui-rouge); background: var(--ui-carte); color: var(--ui-rouge); font-weight: 600; box-shadow: inset 3px 0 0 var(--ui-lime); }
+.ui-badge-info { border-color: var(--ui-ciel-trait); background: var(--ui-ciel-voile); color: var(--ui-marine); }
+.ui-badge-neutre::before { display: none; }
+.ui-badge-neutre { padding-left: var(--ui-e2); }
+/* Pastille de nombre à traiter (lime : une alerte) */
+.ui-pastille { display: inline-block; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font: 600 11px/18px var(--ui-police); font-variant-numeric: tabular-nums; text-align: center; }
+
+/* ================================================================== 4. Champs */
+.ui-champ { display: flex; flex-direction: column; gap: var(--ui-e1); min-width: 0; }
+.ui-champ > label, .ui-champ > .ui-champ-libelle { font-size: var(--ui-t3); font-weight: 500; color: var(--ui-doux); }
+.ui-champ :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea), .ui-saisie {
+  width: 100%; min-height: var(--ui-haut); padding: 5px 9px; border: 1px solid var(--ui-trait-champ); border-radius: var(--ui-r-p); background: var(--ui-carte); color: var(--ui-texte); font: 400 var(--ui-t2)/1.4 var(--ui-police); }
+.ui-champ :is(input, select, textarea):focus, .ui-saisie:focus { outline: none; border-color: var(--ui-marine); box-shadow: 0 0 0 1px var(--ui-marine); }
+.ui-champ .ui-aide { font-size: var(--ui-t3); color: var(--ui-pale); }
+.ui-champ.ui-erreur :is(input, select, textarea) { border-color: var(--ui-rouge); }
+.ui-champ.ui-erreur .ui-aide { color: var(--ui-rouge); }
+
+/* ================================================================== 5. Tableau dense
+   <div class="ui-table-cadre"><table class="ui-table" data-cartes> … en-tête collant, td.ui-num à droite,
+   tr[data-ui-lien="#/…"] cliquable et atteignable au clavier (FLORE_UI.lignes), tr.ui-groupe pour les intertitres.
+   data-cartes : sous 640 px, chaque ligne devient une carte ; chaque td porte data-label="Nom de la colonne". */
+.ui-table-cadre { overflow-x: auto; background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); }
+.ui-table { width: 100%; border-collapse: collapse; font-size: var(--ui-t2); }
+.ui-table th, .ui-table td { padding: 6px 10px; border-bottom: 1px solid var(--ui-trait); text-align: left; vertical-align: middle; }
+.ui-table th { position: sticky; top: 0; z-index: 1; background: var(--ui-entete-fond); color: var(--ui-entete-texte); font-size: var(--ui-t3); font-weight: 500; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.ui-table tbody tr:last-child td { border-bottom: 0; }
+.ui-table :is(td, th).ui-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ui-table td.ui-nom { font-weight: 600; }
+.ui-table td.ui-doux { color: var(--ui-doux); }
+.ui-table tr.ui-groupe td { background: var(--ui-entete-fond); color: var(--ui-entete-texte); font-size: var(--ui-t3); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding-top: 5px; padding-bottom: 5px; }
+.ui-table tr[data-ui-lien] { cursor: pointer; }
+.ui-table tr[data-ui-lien]:hover td { background: var(--ui-zone); }
+.ui-table tr[data-ui-lien]:focus-visible { outline: 2px solid var(--ui-marine); outline-offset: -2px; }
+.ui-table tr[data-ui-lien]:focus-visible td { background: var(--ui-marine-voile); }
+@media (max-width: 640px) {
+  .ui-table[data-cartes] thead { display: none; }
+  .ui-table[data-cartes], .ui-table[data-cartes] tbody, .ui-table[data-cartes] tr, .ui-table[data-cartes] td { display: block; width: 100%; }
+  .ui-table[data-cartes] tr { padding: var(--ui-e2) var(--ui-e3); border-bottom: 1px solid var(--ui-trait); }
+  .ui-table[data-cartes] tr:last-child { border-bottom: 0; }
+  .ui-table[data-cartes] td { display: flex; justify-content: space-between; gap: var(--ui-e3); padding: 3px 0; border: 0; text-align: right; }
+  .ui-table[data-cartes] td::before { content: attr(data-label); flex: none; color: var(--ui-doux); font-size: var(--ui-t3); text-align: left; }
+  .ui-table[data-cartes] td.ui-nom { display: block; text-align: left; font-size: var(--ui-t2); padding-bottom: var(--ui-e1); }
+  .ui-table[data-cartes] td.ui-nom::before, .ui-table[data-cartes] td:not([data-label])::before { display: none; }
+  .ui-table[data-cartes] tr.ui-groupe { padding: 0; }
+  .ui-table[data-cartes] tr.ui-groupe td { display: block; padding: 6px var(--ui-e3); text-align: left; }
+}
+
+/* ================================================================== 6. Chiffres clés : une bande de cellules, chacune peut mener à sa liste */
+.ui-cles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--ui-trait); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); overflow: hidden; }
+.ui-cle { display: flex; flex-direction: column; gap: var(--ui-e1); min-width: 0; padding: var(--ui-e3) var(--ui-e4); background: var(--ui-carte); color: var(--ui-texte); text-decoration: none; }
+a.ui-cle:hover { background: var(--ui-zone); }
+.ui-cle-lib { font-size: var(--ui-t3); color: var(--ui-doux); line-height: 1.3; }
+.ui-cle-val { font: 600 var(--ui-t1)/1.15 var(--ui-police); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--ui-marine); overflow-wrap: anywhere; }
+.ui-cle-sous { font-size: var(--ui-t3); color: var(--ui-doux); }
+.ui-cle.ui-alerte { box-shadow: inset 0 3px 0 var(--ui-lime); }
+.ui-cle.ui-alerte .ui-cle-sous { color: var(--ui-texte); font-weight: 600; }
+
+/* ================================================================== 7. Onglets internes (sous-vues d'une fiche ou d'un écran) */
+.ui-onglets { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--ui-trait); scrollbar-width: none; }
+.ui-onglets::-webkit-scrollbar { display: none; }
+.ui-onglets > :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 var(--ui-e3); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ui-doux); font: 500 var(--ui-t2)/1 var(--ui-police); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ui-onglets > :is(a, button):hover { color: var(--ui-texte); }
+.ui-onglets > :is([aria-current="page"], [aria-selected="true"]) { border-bottom-color: var(--ui-marine); color: var(--ui-marine); font-weight: 600; }
+.ui-onglets .ui-pastille { margin-left: 2px; }
+
+/* ================================================================== 8. Fil d'Ariane */
+.ui-ariane { font-size: var(--ui-t3); color: var(--ui-doux); }
+.ui-ariane ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-e1); margin: 0; padding: 0; list-style: none; }
+.ui-ariane li + li::before { content: '/'; margin-right: var(--ui-e1); color: var(--ui-pale); }
+.ui-ariane a { color: var(--ui-doux); text-decoration: none; }
+.ui-ariane a:hover { color: var(--ui-marine); text-decoration: underline; }
+.ui-ariane [aria-current="page"] { color: var(--ui-texte); font-weight: 500; }
+
+/* ================================================================== 9. Compte à rebours */
+.ui-rebours { display: inline-flex; align-items: baseline; gap: var(--ui-e2); font-variant-numeric: tabular-nums; }
+.ui-rebours b { font: 600 var(--ui-t1)/1 var(--ui-police); letter-spacing: -.01em; color: var(--ui-marine); }
+.ui-rebours span { font-size: var(--ui-t3); color: var(--ui-doux); }
+.ui-rebours.ui-proche b { color: var(--ui-rouge); }
+.ui-sur-nuit .ui-rebours b { color: var(--ui-lime); }
+.ui-sur-nuit .ui-rebours span { color: var(--ui-nuit-doux); }
+
+/* ================================================================== 10. Panneau latéral de fiche (tiroir), FLORE_UI.panneau */
+.ui-voile { position: fixed; inset: 0; z-index: var(--ui-z-panneau); background: rgba(14, 30, 61, .28); }
+.ui-panneau { position: fixed; top: 0; right: 0; bottom: 0; z-index: var(--ui-z-panneau); display: flex; flex-direction: column; width: min(640px, 100vw); background: var(--ui-fond); border-left: 1px solid var(--ui-trait); box-shadow: var(--ui-ombre); }
+.ui-panneau[hidden], .ui-voile[hidden] { display: none; }
+.ui-panneau-tete { display: flex; align-items: center; gap: var(--ui-e2); min-height: 56px; padding: var(--ui-e2) var(--ui-e3) var(--ui-e2) var(--ui-e4); background: var(--ui-carte); border-bottom: 1px solid var(--ui-trait); }
+.ui-panneau-tete h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--ui-t1); overflow-wrap: anywhere; }
+.ui-panneau-tete h2:focus { outline: none; }
+.ui-panneau-nav { display: flex; gap: var(--ui-e1); }
+.ui-panneau-corps { flex: 1; min-height: 0; overflow-y: auto; padding: var(--ui-e4); display: flex; flex-direction: column; gap: var(--ui-e3); padding-bottom: calc(var(--ui-e8) + env(safe-area-inset-bottom)); }
+.ui-panneau-pied { display: flex; flex-wrap: wrap; gap: var(--ui-e2); justify-content: flex-end; padding: var(--ui-e3) var(--ui-e4); background: var(--ui-carte); border-top: 1px solid var(--ui-trait); }
+body.ui-panneau-ouvert { overflow: hidden; }
+
+/* ================================================================== 11. Toasts : empilés en bas, au-dessus de tout (outil en plein écran compris) */
+.ui-toasts { position: fixed; left: 50%; bottom: calc(var(--ui-e5) + env(safe-area-inset-bottom)); z-index: var(--ui-z-toast); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-e2); width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
+.ui-toast { display: flex; align-items: center; gap: var(--ui-e3); max-width: 560px; min-height: 40px; padding: var(--ui-e2) var(--ui-e2) var(--ui-e2) var(--ui-e4); border-radius: var(--ui-r-p); background: var(--ui-marine); color: #FFFFFF; font-weight: 500; box-shadow: var(--ui-ombre); pointer-events: auto; animation: ui-entree .16s ease-out; }
+.ui-toast:not(:has(button)) { padding-right: var(--ui-e4); }
+.ui-toast-texte { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ui-toast-btn { flex: none; min-height: 28px; padding: 0 var(--ui-e2); border: 1px solid rgba(255, 255, 255, .45); border-radius: var(--ui-r-p); background: transparent; color: #FFFFFF; font: 600 var(--ui-t3)/1 var(--ui-police); cursor: pointer; }
+.ui-toast-btn:hover { border-color: #FFFFFF; background: rgba(255, 255, 255, .08); }
+.ui-toast-btn.ui-annuler { border-color: var(--ui-lime); color: var(--ui-lime); }
+.ui-toast-fermer { width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; }
+.ui-toast :focus-visible { outline-color: var(--ui-lime); }
+.ui-toast-ok { background: var(--ui-marine); }
+.ui-toast-erreur { background: var(--ui-carte); color: var(--ui-rouge); border: 1px solid var(--ui-rouge); box-shadow: var(--ui-ombre), inset 3px 0 0 var(--ui-rouge); }
+.ui-toast-erreur .ui-toast-btn { border-color: var(--ui-rouge-trait); color: var(--ui-rouge); }
+.ui-toast-erreur .ui-toast-btn:hover { background: var(--ui-rouge-bg); border-color: var(--ui-rouge); }
+.ui-toast-erreur :focus-visible { outline-color: var(--ui-marine); }
+.ui-toast.ui-sortie { opacity: 0; transition: opacity .15s ease; }
+@keyframes ui-entree { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ================================================================== 12. Confirmation dans la page (FLORE_UI.confirmer) : remplace le bouton, dit la conséquence */
+.ui-confirmer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-e2) var(--ui-e3); padding: var(--ui-e2) var(--ui-e3); border: 1px solid var(--ui-marine); border-radius: var(--ui-r-p); background: var(--ui-marine-voile); color: var(--ui-texte); }
+.ui-confirmer-texte { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.ui-confirmer-texte b { font-weight: 600; }
+.ui-confirmer-texte span { font-size: var(--ui-t3); color: var(--ui-doux); }
+.ui-confirmer-danger { border-color: var(--ui-rouge-trait); background: var(--ui-rouge-bg); box-shadow: inset 3px 0 0 var(--ui-rouge); }
+.ui-confirmer-danger .ui-confirmer-texte b { color: var(--ui-rouge); }
+.ui-confirmer-danger .ui-confirmer-texte span { color: var(--ui-texte); }
+.ui-dialogue-voile { position: fixed; inset: 0; z-index: var(--ui-z-palette); display: flex; align-items: flex-start; justify-content: center; padding: 12vh var(--ui-e4) var(--ui-e4); background: rgba(14, 30, 61, .28); }
+.ui-dialogue { width: min(520px, 100%); max-height: 76vh; overflow: auto; background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); box-shadow: var(--ui-ombre); }
+.ui-dialogue > .ui-confirmer { border: 0; border-radius: var(--ui-r); }
+
+/* ================================================================== 13. États : vide, erreur, chargement (squelette) */
+.ui-etat { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-e2); padding: var(--ui-e5); background: var(--ui-carte); border: 1px dashed var(--ui-trait-fort); border-radius: var(--ui-r); }
+.ui-etat b { font-size: var(--ui-t2); font-weight: 600; }
+.ui-etat p { margin: 0; color: var(--ui-doux); max-width: 60ch; }
+.ui-etat .ui-btn { margin-top: var(--ui-e1); }
+.ui-etat-erreur { border-style: solid; border-color: var(--ui-rouge-trait); box-shadow: inset 3px 0 0 var(--ui-rouge); }
+.ui-etat-erreur b { color: var(--ui-rouge); }
+.ui-squelette { display: flex; flex-direction: column; gap: 10px; padding: var(--ui-e4); background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); }
+.ui-squelette i { display: block; height: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--ui-gris-bg) 0%, var(--ui-zone) 50%, var(--ui-gris-bg) 100%); background-size: 200% 100%; animation: ui-reflet 1.2s linear infinite; }
+.ui-squelette i:nth-child(3n + 1) { width: 72%; } .ui-squelette i:nth-child(3n + 2) { width: 94%; } .ui-squelette i:nth-child(3n) { width: 56%; }
+@keyframes ui-reflet { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ================================================================== 14. Menu d'actions (FLORE_UI.menuActions) */
+.ui-menu { position: fixed; z-index: var(--ui-z-menu); min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; padding: var(--ui-e1); background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); box-shadow: var(--ui-ombre); }
+.ui-menu-item { display: flex; align-items: center; gap: var(--ui-e2); width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--ui-r-p); background: none; color: var(--ui-texte); font: 400 var(--ui-t2)/1.3 var(--ui-police); text-align: left; cursor: pointer; }
+.ui-menu-item small { margin-left: auto; color: var(--ui-pale); font-size: var(--ui-t3); }
+.ui-menu-item:hover, .ui-menu-item:focus-visible { background: var(--ui-zone); outline: none; box-shadow: inset 0 0 0 1px var(--ui-marine); }
+.ui-menu-item.ui-danger { color: var(--ui-rouge); }
+.ui-menu-sep { height: 1px; margin: var(--ui-e1) 0; background: var(--ui-trait); }
+.ui-menu-titre { padding: 6px 10px 2px; color: var(--ui-doux); font-size: var(--ui-t3); font-weight: 600; }
+
+/* ================================================================== 15. Journal (qui, quoi, quand) */
+.ui-journal { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.ui-journal li { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: var(--ui-e3); padding: 6px 0; border-bottom: 1px solid var(--ui-trait); font-size: var(--ui-t2); }
+.ui-journal li:last-child { border-bottom: 0; }
+.ui-journal time { color: var(--ui-doux); font-size: var(--ui-t3); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.ui-journal b { font-weight: 600; }
+.ui-journal-vide { color: var(--ui-doux); font-size: var(--ui-t3); }
+
+/* ================================================================== 16. Palette Cmd+K et liste des raccourcis */
+.ui-palette { width: min(640px, 100%); background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); box-shadow: var(--ui-ombre); overflow: hidden; display: flex; flex-direction: column; max-height: 72vh; }
+.ui-palette-champ { display: flex; align-items: center; gap: var(--ui-e2); padding: 0 var(--ui-e4); border-bottom: 1px solid var(--ui-trait); color: var(--ui-doux); }
+.ui-palette-champ input { flex: 1; min-width: 0; height: 52px; border: 0; outline: none; background: none; color: var(--ui-texte); font: 400 16px/1 var(--ui-police); }
+.ui-palette-champ kbd, .ui-raccourcis kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--ui-trait-fort); border-bottom-width: 2px; border-radius: 4px; background: var(--ui-zone); color: var(--ui-doux); font: 500 var(--ui-t3)/18px var(--ui-police); text-align: center; }
+.ui-palette-liste { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: var(--ui-e1) 0 var(--ui-e2); list-style: none; }
+.ui-palette-groupe { padding: 10px var(--ui-e4) 4px; color: var(--ui-doux); font-size: var(--ui-t3); font-weight: 600; }
+.ui-palette-option { display: flex; align-items: center; gap: var(--ui-e3); min-height: 40px; margin: 0 var(--ui-e1); padding: 6px var(--ui-e3); border-radius: var(--ui-r-p); cursor: pointer; }
+.ui-palette-option span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-palette-option small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-doux); font-size: var(--ui-t3); }
+.ui-palette-option mark { background: none; color: inherit; font-weight: 700; }
+.ui-palette-option[aria-selected="true"] { background: var(--ui-marine-voile); box-shadow: inset 2px 0 0 var(--ui-marine); }
+.ui-palette-vide { padding: var(--ui-e5) var(--ui-e4); color: var(--ui-doux); }
+.ui-palette-pied { display: flex; flex-wrap: wrap; gap: var(--ui-e4); padding: var(--ui-e2) var(--ui-e4); border-top: 1px solid var(--ui-trait); background: var(--ui-zone); color: var(--ui-doux); font-size: var(--ui-t3); }
+.ui-raccourcis { padding: var(--ui-e4); }
+.ui-dialogue-tete { display: flex; align-items: center; gap: var(--ui-e2); }
+.ui-dialogue-tete h2 { flex: 1; margin: 0; }
+.ui-raccourcis h2 { margin: 0 0 var(--ui-e3); font-size: var(--ui-t1); }
+.ui-raccourcis h3 { margin: var(--ui-e4) 0 var(--ui-e1); color: var(--ui-doux); font-size: var(--ui-t3); font-weight: 600; }
+.ui-raccourcis dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--ui-e4); margin: 0; }
+.ui-raccourcis dt { white-space: nowrap; }
+.ui-raccourcis dd { margin: 0; color: var(--ui-texte); }
+
+/* ================================================================== 17. Téléphone : cibles de 44 px, champs de 16 px (pas de zoom sur iPhone)
+   Sur ordinateur, la densité « régie » reste (32 px, 28 px pour les petits boutons). */
+@media (max-width: 760px) {
+  .ui-btn, .ui-btn-petit, .btn, .btn.petit, td .btn.petit, .puce, .cbtn, .fermer, .ui-onglets > :is(a, button), .bascule a { min-height: var(--ui-cible); }
+  .ui-btn-icone, .ui-btn-icone.ui-btn-petit, .fermer { min-width: var(--ui-cible); }
+  .ui-menu-item, .ui-palette-option { min-height: var(--ui-cible); }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+  .filtres input[type="search"], .filtres select, .champ input, .champ select, .ui-champ :is(input, select) { min-height: var(--ui-cible); }
+  .ui-panneau { width: 100vw; border-left: 0; }
+  .ui-panneau-tete { padding-left: var(--ui-e3); }
+  .ui-panneau-corps { padding: var(--ui-e3); }
+  .ui-journal li { grid-template-columns: 1fr; gap: 2px; }
+  .ui-dialogue-voile { padding: 0; align-items: stretch; }
+  .ui-dialogue-voile > .ui-palette, .ui-dialogue-voile > .ui-dialogue { width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; }
+  .ui-toasts { bottom: calc(var(--ui-e3) + env(safe-area-inset-bottom)); }
+}
+
+/* ================================================================== 18. Page interne « Composants » (assets/composants.js) */
+.ui-cz-sommaire { position: sticky; top: var(--qg-apercu-h, 0px); z-index: 2; margin-bottom: var(--ui-e4); background: var(--ui-fond); }
+.ui-cz { display: flex; flex-direction: column; gap: var(--ui-e4); }
+.ui-cz-section { scroll-margin-top: 56px; }
+.ui-cz-texte { margin: 0 0 var(--ui-e3); color: var(--ui-doux); max-width: 80ch; }
+.ui-cz-rendu { padding: var(--ui-e4); border: 1px dashed var(--ui-trait-fort); border-radius: var(--ui-r-p); background: var(--ui-fond); }
+.ui-cz-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--ui-e3); align-items: start; }
+.ui-cz-espace { margin-top: var(--ui-e3); }
+.ui-cz-sortie { margin: var(--ui-e2) 0 0; min-height: 18px; color: var(--ui-doux); font-size: var(--ui-t3); }
+.ui-cz-code { margin-top: var(--ui-e3); }
+.ui-cz-code summary { cursor: pointer; color: var(--ui-marine); font-size: var(--ui-t3); font-weight: 600; }
+.ui-cz-code pre { margin: var(--ui-e2) 0 0; padding: var(--ui-e3); overflow-x: auto; border-radius: var(--ui-r-p); background: var(--ui-nuit); color: var(--ui-nuit-clair); font: 400 var(--ui-t3)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-toast, .ui-squelette i { animation: none; }
+}
+@media print {
+  .ui-toasts, .ui-menu, .ui-voile, .ui-dialogue-voile { display: none !important; }
+}

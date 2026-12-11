@@ -9,11 +9,12 @@
 <title>Dashboard · FLORE 2027</title>
 <link rel="icon" type="image/png" href="assets/favicon-32x32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" href="assets/fonts/plex-sans-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/plex-sans-semibold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/fonts/telegraf-ultrabold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/admin.css?v=20261213t">
-<link rel="stylesheet" href="assets/qg.css?v=20261217c">
+<!-- Une seule police dans le Dashboard : Inter (Telegraf reste au site public) -->
+<link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://pgynroiarvigymgteoch.supabase.co" crossorigin>
+<link rel="stylesheet" href="assets/admin.css?v=20261218ds">
+<link rel="stylesheet" href="assets/qg.css?v=20261218ds">
+<link rel="stylesheet" href="assets/ui.css?v=20261218ds">
 <link rel="stylesheet" href="assets/accueil.css?v=20261213t">
 <link rel="stylesheet" href="assets/exposants.css?v=20261217a">
 <link rel="stylesheet" href="assets/invitations.css?v=20261217a">
@@ -23,57 +24,66 @@
 <link rel="stylesheet" href="assets/ndf.css?v=20261212c">
 <link rel="stylesheet" href="assets/artistes.css?v=20261215r">
 <link rel="stylesheet" href="assets/plan.css?v=20261217a">
+<!-- Scripts en defer, exécutés dans cet ordre après la lecture de la page.
+     La coque (qg.js) passe avant les onglets : l'écran de connexion s'affiche sans attendre leur code ;
+     après connexion, qg.js attend la fin du chargement de la page avant d'ouvrir un onglet. -->
+<script defer src="assets/config.js?v=20261210"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
+<script defer src="assets/api.js?v=20261211s"></script>
+<script defer src="assets/markdown.js?v=20261210a"></script>
+<script defer src="assets/ui.js?v=20261218ds"></script>
+<script defer src="assets/qg.js?v=20261218ds"></script>
+<script defer src="assets/fichiers.js?v=20261210a"></script>
+<script defer src="assets/bilan-dossier.js?v=20261216p"></script>
+<script defer src="assets/signature-pdf.js?v=20261213sig"></script>
+<script defer src="assets/signatures.js?v=20261216d"></script>
+<script defer src="assets/exposants.js?v=20261217a"></script>
+<script defer src="assets/acces.js?v=20261217a"></script>
+<script defer src="assets/emplacements.js?v=20261214p"></script>
+<script defer src="assets/plan.js?v=20261214r"></script>
+<script defer src="assets/partenaires.js?v=20261216a"></script>
+<script defer src="assets/tableau.js?v=20261213f"></script>
+<script defer src="assets/invitations.js?v=20261215i"></script>
+<script defer src="assets/accueil.js?v=20261215i"></script>
+<script defer src="assets/ndf.js?v=20261215a"></script>
+<script defer src="assets/artistes-logistique.js?v=20261217a"></script>
+<script defer src="assets/artistes-pdf.js?v=20261215r"></script>
+<script defer src="assets/artistes.js?v=20261217a"></script>
+<script defer src="assets/artistes-rider.js?v=20261215r"></script>
+<script defer src="assets/outils.js?v=20261218ds"></script>
+<script defer src="assets/documents.js?v=20261212a"></script>
+<script defer src="assets/association.js?v=20261213g"></script>
+<script defer src="assets/composants.js?v=20261218ds"></script>
 </head>
 <body>
+<a class="ui-evitement" href="#vue" data-evitement>Aller au contenu</a>
+<div class="qg-apercu" id="qg-apercu" role="status" hidden></div>
 <div class="cadre">
   <aside class="laterale" id="laterale" aria-label="Menu du Dashboard">
     <div class="lat-tete">
       <div class="lat-haut">
-        <a href="#/" class="qg-marque"><img class="logo" src="assets/logo-flore-blanc.png" alt="FLORE" width="74" height="32"><span>Dashboard</span></a>
+        <a href="#/" class="qg-marque" id="qg-marque" title="Accueil du Dashboard"><img class="logo" src="assets/logo-flore-blanc.png" alt="FLORE" width="74" height="32"><span>Dashboard</span></a>
         <button type="button" class="lat-replier" id="replier-lat" aria-controls="onglets" aria-expanded="true" title="Réduire le menu" aria-label="Réduire le menu"><svg viewBox="0 0 12 10" width="12" height="10" aria-hidden="true"><path d="M6 1L2 5l4 4M10 1L6 5l4 4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <button type="button" class="lat-fermer" id="fermer-menu" aria-label="Fermer le menu" title="Fermer le menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       </div>
       <span class="jm" id="jm"></span>
     </div>
     <nav class="lat-nav" id="onglets" aria-label="Onglets du Dashboard"></nav>
     <div class="lat-pied cache" id="barre">
-      <span class="moi" id="moi"></span>
+      <button type="button" class="moi" id="moi"></button>
       <button type="button" class="lat-sortie" data-sortie title="Se déconnecter" aria-label="Se déconnecter"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg></button>
     </div>
   </aside>
   <div class="principal">
     <header class="mobile-tete">
-      <button type="button" class="btn sec petit" id="menu" aria-controls="laterale" aria-expanded="false">Menu</button>
-      <img src="assets/logo-flore-blanc.png" alt="FLORE" width="60" height="26">
-      <button type="button" class="btn sec petit qg-sortie-mobile" data-sortie>Se déconnecter</button>
+      <button type="button" class="mt-btn" id="menu" aria-controls="laterale" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
+      <span class="mt-titre" id="mt-titre">FLORE</span>
+      <button type="button" class="mt-btn mt-chercher" id="chercher" aria-label="Rechercher" title="Rechercher"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>
     </header>
-    <main id="vue"><div class="chargement">Chargement…</div></main>
+    <div class="qg-bienvenue" id="qg-bienvenue" hidden></div>
+    <main id="vue" tabindex="-1"><div class="chargement">Chargement…</div></main>
   </div>
 </div>
 <div class="voile-menu" id="voile-menu"></div>
-<script src="assets/config.js?v=20261210"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
-<script src="assets/api.js?v=20261211s"></script>
-<script src="assets/fichiers.js?v=20261210a"></script>
-<script src="assets/markdown.js?v=20261210a"></script>
-<script src="assets/bilan-dossier.js?v=20261216p"></script>
-<script src="assets/signature-pdf.js?v=20261213sig"></script>
-<script src="assets/signatures.js?v=20261216d"></script>
-<script src="assets/exposants.js?v=20261217a"></script>
-<script src="assets/acces.js?v=20261217a"></script>
-<script src="assets/emplacements.js?v=20261214p"></script>
-<script src="assets/plan.js?v=20261214r"></script>
-<script src="assets/partenaires.js?v=20261216a"></script>
-<script src="assets/tableau.js?v=20261213f"></script>
-<script src="assets/invitations.js?v=20261215i"></script>
-<script src="assets/accueil.js?v=20261215i"></script>
-<script src="assets/ndf.js?v=20261215a"></script>
-<script src="assets/artistes-logistique.js?v=20261217a"></script>
-<script src="assets/artistes-pdf.js?v=20261215r"></script>
-<script src="assets/artistes.js?v=20261217a"></script>
-<script src="assets/artistes-rider.js?v=20261215r"></script>
-<script src="assets/outils.js?v=20261216d"></script>
-<script src="assets/documents.js?v=20261212a"></script>
-<script src="assets/association.js?v=20261213g"></script>
-<script src="assets/qg.js?v=20261217c"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
   var VERSION_COMPAT = '20261214p';
-  var VERSION_THEME = '20261213t';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
+  var VERSION_THEME = '20261218ds';   // assets/outils-theme.css : thème FLORE commun injecté dans chaque outil
   // Outils laissés sans thème commun : la note de frais est refaite en écran natif (assets/ndf.js), on n'y touche plus
   var SANS_THEME = ['note-de-frais'];
 
@@ -64,6 +64,27 @@
 
   var liste = [];          // outils lisibles par la personne connectée (la base filtre)
   var cacheHtml = {};      // id -> { maj: maj_le, html }
+
+  // Tests en local (127.0.0.1 ou localhost) : si outils-locaux/<id>.html existe dans le dossier servi, il remplace le HTML
+  // rangé en base, avec un bandeau « Version locale ». Ce dossier est dans .gitignore : ce HTML n'entre jamais dans le dépôt.
+  // La présence des fichiers est lue une fois dans la liste du dossier (python3 -m http.server la fournit).
+  var LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  var locaux = null;       // null : pas encore lu ; sinon { id: true }
+  function lireLocaux() {
+    if (!LOCAL) return Promise.resolve({});
+    if (locaux) return Promise.resolve(locaux);
+    return fetch('outils-locaux/', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; }).then(function (t) {
+      locaux = {};
+      (t.match(/href="[^"]+\.html"/g) || []).forEach(function (h) { locaux[decodeURIComponent(h.slice(6, -6)).split('/').pop()] = true; });
+      return locaux;
+    });
+  }
+  async function htmlLocal(id) {
+    var l = await lireLocaux();
+    if (!l[id]) return null;
+    var r = await fetch('outils-locaux/' + encodeURIComponent(id) + '.html', { cache: 'no-store' });
+    return r.ok ? r.text() : null;
+  }
   var ouvert = null;       // { id, onglet, seul, cadre, dernierGeste }
   var jeton = 0;           // ouverture en cours (une ouverture plus récente annule la précédente)
 
@@ -106,6 +127,7 @@
 
   // Fluidité (10/12) : un outil déjà lu s'ouvre tout de suite depuis le cache ; sa version est contrôlée ensuite (verifierVersion).
   async function lireHtml(id) {
+    if (LOCAL) { var loc = await htmlLocal(id); if (loc != null) return loc; }
     var c = cacheHtml[id];
     if (c) return c.html;
     var t = await api.client.from('outils').select('maj_le').eq('id', id).maybeSingle();
@@ -121,7 +143,7 @@
 
   async function verifierVersion(id) {
     var c = cacheHtml[id];
-    if (!c) return false;
+    if (!c || (locaux && locaux[id])) return false;
     var t = await api.client.from('outils').select('html,maj_le').eq('id', id).neq('maj_le', c.maj).maybeSingle();
     if (t.error || !t.data) return false;
     cacheHtml[id] = { maj: t.data.maj_le, html: t.data.html };
@@ -284,6 +306,7 @@
     document.body.classList.toggle('qg-seul', !!seul);
     $('#vue').innerHTML = '<div class="qg-outil" id="o-zone">' +
       '<div class="qg-outil-tete"><h1>' + esc(titre(o, onglet)) + '</h1>' + (archive ? '<span class="tag">Archive</span>' : '') +
+      (LOCAL ? '<span class="qg-outil-local cache" id="o-local" title="Fichier outils-locaux/' + esc(o.id) + '.html, à la place du HTML rangé en base">Version locale</span>' : '') +
       '<span class="qg-outil-etat" id="o-etat" role="status">' + (ecr ? '' : 'Lecture seule') + '</span>' +
       '<div class="qg-outil-actions">' +
       (onglet === 'invitations' && pour('invitations').some(function (x) { return x.id === 'accueil'; })
@@ -303,6 +326,7 @@
       $('#o-cadre').innerHTML = '';
       ouvert = { id: o.id, onglet: onglet, seul: !!seul, cadre: cadres[cle], outil: o, dernierGeste: 0, cle: cle };
       montrer(cle);
+      marquerLocal(o.id);
       verifierVersion(o.id).then(function (neuf) { if (neuf && ouvert && ouvert.cle === cle) signal(o.id, 'maj-distante'); });
       return;
     }
@@ -316,7 +340,6 @@
       f.className = 'qg-outil-iframe';
       f.title = titre(o, onglet);
       f.setAttribute('allow', 'fullscreen; clipboard-read; clipboard-write');
-      f.setAttribute('allowfullscreen', '');
       f.addEventListener('load', function () {
         try {
           var d = f.contentDocument, marquer = function () { if (ouvert) ouvert.dernierGeste = Date.now(); };
@@ -330,11 +353,14 @@
       $('#o-cadre').innerHTML = '';
       ouvert = { id: o.id, onglet: onglet, seul: !!seul, cadre: f, outil: o, dernierGeste: 0, cle: cle };
       montrer(cle);
+      marquerLocal(o.id);
     } catch (e) {
       if (n !== jeton) return;
       $('#o-cadre').innerHTML = '<div class="vide">Impossible d\'ouvrir cet outil. Vérifiez votre connexion. <button type="button" class="btn" data-o="recharger">Réessayer</button></div>';
     }
   }
+
+  function marquerLocal(id) { var b = $('#o-local'); if (b) b.classList.toggle('cache', !(locaux && locaux[id])); }
 
   // Signaux envoyés par la couche de compatibilité depuis l'outil
   function signal(id, type, detail) {
@@ -435,7 +461,7 @@
     },
     quitter: fermer,
     reinitialiser: function () {
-      fermer(); toutJeter(); liste = []; cacheHtml = {};
+      fermer(); toutJeter(); liste = []; cacheHtml = {}; locaux = null;
       NATIVES.forEach(function (n) { var m = window[n.natif]; if (m && m.reinitialiser) m.reinitialiser(); });
     }
   };
