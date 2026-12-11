@@ -13,7 +13,7 @@
 <link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://pgynroiarvigymgteoch.supabase.co" crossorigin>
 <link rel="stylesheet" href="assets/admin.css?v=20261218ds">
-<link rel="stylesheet" href="assets/qg.css?v=20261218ds">
+<link rel="stylesheet" href="assets/qg.css?v=20261219rac">
 <link rel="stylesheet" href="assets/ui.css?v=20261218ds">
 <link rel="stylesheet" href="assets/accueil.css?v=20261213t">
 <link rel="stylesheet" href="assets/exposants.css?v=20261217a">
@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="assets/ndf.css?v=20261212c">
 <link rel="stylesheet" href="assets/artistes.css?v=20261215r">
 <link rel="stylesheet" href="assets/plan.css?v=20261217a">
+<link rel="stylesheet" href="assets/ainterexpo.css?v=20261219ax2">
 <!-- Scripts en defer, exécutés dans cet ordre après la lecture de la page.
      La coque (qg.js) passe avant les onglets : l'écran de connexion s'affiche sans attendre leur code ;
      après connexion, qg.js attend la fin du chargement de la page avant d'ouvrir un onglet. -->
@@ -32,7 +33,7 @@
 <script defer src="assets/api.js?v=20261211s"></script>
 <script defer src="assets/markdown.js?v=20261210a"></script>
 <script defer src="assets/ui.js?v=20261218ds"></script>
-<script defer src="assets/qg.js?v=20261218ds2"></script>
+<script defer src="assets/qg.js?v=20261219rac"></script>
 <script defer src="assets/fichiers.js?v=20261210a"></script>
 <script defer src="assets/bilan-dossier.js?v=20261216p"></script>
 <script defer src="assets/signature-pdf.js?v=20261213sig"></script>
@@ -50,6 +51,7 @@
 <script defer src="assets/artistes-pdf.js?v=20261215r"></script>
 <script defer src="assets/artistes.js?v=20261217a"></script>
 <script defer src="assets/artistes-rider.js?v=20261215r"></script>
+<script defer src="assets/ainterexpo.js?v=20261219ax2"></script>
 <script defer src="assets/outils.js?v=20261218ds"></script>
 <script defer src="assets/documents.js?v=20261212a"></script>
 <script defer src="assets/association.js?v=20261213g"></script>
@@ -81,6 +83,7 @@
       <button type="button" class="mt-btn mt-chercher" id="chercher" aria-label="Rechercher" title="Rechercher"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg></button>
     </header>
     <div class="qg-bienvenue" id="qg-bienvenue" hidden></div>
+    <nav id="raccourcis" class="qg-raccourcis" aria-label="Raccourcis" hidden></nav>
     <main id="vue" tabindex="-1"><div class="chargement">Chargement…</div></main>
   </div>
 </div>

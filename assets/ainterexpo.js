@@ -1,0 +1,537 @@
+// FLORE QG · Espace Ainterexpo : Options (façon magasin), Questions, Plan exploitation.
+// Côté site (compte qui n'a que la rubrique ainterexpo) : tutoiement, prix « Ainterexpo pour FLORE (HT) », aucun prix exposant.
+// Côté admin complet : en plus, ancien prix barré, « Vu », marge réglable, « Je valide » et « Proposer aux exposants ».
+// Le site écrit seulement par les fonctions ainterexpo_* (journalisées) ; options_catalogue ne change qu'au clic « Je valide ».
+(function () {
+  'use strict';
+  var api = window.FLORE_API, UI = window.FLORE_UI;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var EUR = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function eur(n) { return n == null || n === '' ? '' : EUR.format(Number(n)).replace(',00 €', ' €'); }
+  function date(d) { return d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : ''; }
+  function erreurTexte(e) {
+    var m = (e && (e.message || e.error_description)) || '';
+    if (/permission|42501|refus/i.test(m)) return 'Action non autorisée.';
+    if (/fetch|network|Failed/i.test(m)) return 'Connexion impossible. Réessaie dans un instant.';
+    return m && m.length < 160 && !/[{}_]{2}|violates|constraint|syntax/.test(m) ? m : 'L\'enregistrement n\'a pas abouti.';
+  }
+  function toast(m, type) { if (UI && UI.toast) UI.toast(m, { type: type }); }
+
+  var UNITES = { piece: 'pièce', ml: 'mètre linéaire', m2: 'm²', forfait: 'forfait', jour: 'jour', heure: 'heure', quart_heure: 'quart d\'heure' };
+  var CATS = [['electricite', 'Électricité'], ['eau', 'Eau'], ['froid', 'Froid'], ['structure', 'Structure et cloisons'], ['sol_lumiere', 'Sol et lumière'],
+              ['mobilier', 'Mobilier'], ['cuisson', 'Cuisson'], ['manutention', 'Manutention'], ['personnel', 'Personnel'], ['services', 'Services']];
+  var CAT = {}; CATS.forEach(function (c) { CAT[c[0]] = c[1]; });
+  // Pictogrammes sobres (trait fin) quand l'option n'a pas de photo
+  var ICO = {
+    electricite: '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>', eau: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+    froid: '<path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/>', structure: '<path d="M4 20V5h16v15M4 12h16M12 5v15"/>',
+    sol_lumiere: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v2h6v-2a6 6 0 0 0-3-11z"/>', mobilier: '<path d="M6 11V5h12v6M4 11h16v4H4zM6 15v5M18 15v5"/>',
+    cuisson: '<path d="M4 10h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 6c0-1 1-1 1-2M12 6c0-1 1-1 1-2M16 6c0-1 1-1 1-2"/>',
+    manutention: '<path d="M3 18h11V8H8l-3 5v5M14 12h3l3 4v2h-6M6 20a1.5 1.5 0 1 0 0-.1M17 20a1.5 1.5 0 1 0 0-.1"/>',
+    personnel: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6"/>', services: '<path d="M4 7h16v12H4zM9 7V4h6v3"/>'
+  };
+  function picto(cat) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICO[cat] || ICO.services) + '</svg>'; }
+
+  // État d'une option : couleur ET libellé (jamais la couleur seule)
+  function etat(a) {
+    if (a.statut === 'pas_propose') return { cle: 'gris', lib: 'Pas proposé' };
+    if (a.statut === 'confirme') return { cle: 'vert', lib: 'Confirmé' };
+    if (a.statut === 'propose_ainterexpo') return a.cout_ht != null ? { cle: 'vert', lib: 'Confirmé' } : { cle: 'rouge', lib: 'À chiffrer' };
+    if (a.cout_ht == null || a.statut === 'a_chiffrer') return { cle: 'rouge', lib: 'À chiffrer' };
+    return { cle: 'orange', lib: 'À confirmer' };
+  }
+
+  // ================================================================== Options
+  var O = { ouverte: false, ctx: null, articles: [], catalogue: {}, reglages: null, journal: {}, urls: {}, filtre: 'tous', cat: '', q: '', edition: null, ajout: false, canal: null, charge: false };
+
+  function admin() { return !!(O.ctx && O.ctx.admin); }
+  function ecriture() { return !!(O.ctx && O.ctx.ecriture) && !(O.ctx && O.ctx.apercu); }
+  function site() { return !admin(); }
+  function aVoir(a) { return !!(a.maj_par && a.maj_par.indexOf('@') > 0 && a.maj_par !== (O.ctx && O.ctx.email) && (!a.vu_par_morgan_le || a.vu_par_morgan_le < a.maj_le)); }
+
+  async function lireOptions() {
+    var c = api.client;
+    var r = await c.from('ainterexpo_articles').select('*').order('ordre').order('code');
+    if (r.error) throw r.error;
+    O.articles = r.data || [];
+    if (admin()) {
+      var res = await Promise.all([
+        c.from('options_catalogue').select('code,libelle,categorie,unite,prix_ht,cout_ht,actif'),
+        c.from('ainterexpo_reglages').select('marge_pct,arrondi').maybeSingle(),
+        c.from('ainterexpo_journal').select('ligne,champ,avant,apres,par,le').eq('table_nom', 'ainterexpo_articles').eq('champ', 'cout_ht').order('le', { ascending: false }).limit(500)
+      ]);
+      O.catalogue = {}; (res[0].data || []).forEach(function (x) { O.catalogue[x.code] = x; });
+      O.reglages = res[1].error ? null : (res[1].data || { marge_pct: 15, arrondi: 'euro_superieur' });
+      O.journal = {}; (res[2].data || []).forEach(function (j) { if (!O.journal[j.ligne]) O.journal[j.ligne] = j; });
+    }
+    var chemins = O.articles.map(function (a) { return a.photo_path; }).filter(function (p) { return p && !O.urls[p]; });
+    if (chemins.length) {
+      var s = await c.storage.from('ainterexpo').createSignedUrls(chemins, 3600);
+      (s.data || []).forEach(function (x) { if (x.signedUrl) O.urls[x.path] = x.signedUrl; });
+    }
+    O.charge = true;
+  }
+
+  function prixPropose(a) {
+    var g = O.reglages || { marge_pct: 15, arrondi: 'euro_superieur' };
+    var cout = Number(a.cout_ht) * Number(a.option_part || 1);
+    var p = cout * (1 + Number(g.marge_pct) / 100);
+    return { cout: Math.round(cout * 100) / 100, prix: g.arrondi === 'centime' ? Math.round(p * 100) / 100 : Math.ceil(p - 1e-9) };
+  }
+
+  function filtrer() {
+    var q = UI && UI.normaliser ? UI.normaliser(O.q) : O.q.toLowerCase();
+    return O.articles.filter(function (a) {
+      var e = etat(a);
+      if (O.cat && a.categorie !== O.cat) return false;
+      if (O.filtre === 'a_confirmer' && !(e.cle === 'rouge' || e.cle === 'orange')) return false;
+      if (O.filtre === 'confirmes' && e.cle !== 'vert') return false;
+      if (O.filtre === 'modifies' && !(admin() ? aVoir(a) : a.maj_par === (O.ctx && O.ctx.email))) return false;
+      if (q) { var t = UI && UI.normaliser ? UI.normaliser(a.libelle + ' ' + (a.description || '')) : (a.libelle + ' ' + (a.description || '')).toLowerCase(); if (t.indexOf(q) < 0) return false; }
+      return true;
+    });
+  }
+
+  function rendreOptions() {
+    var z = $('#ax-vue'); if (!z) return;
+    var tous = O.articles.filter(function (a) { return a.statut !== 'pas_propose'; });
+    var verts = tous.filter(function (a) { return etat(a).cle === 'vert'; }).length;
+    var aConf = tous.length - verts;
+    var nonVus = admin() ? O.articles.filter(aVoir).length : 0;
+    var h = '<div class="titre-vue"><h1>Options</h1></div>';
+    h += '<div class="ax-tete">';
+    h += '<div class="ax-progres"><div class="ax-progres-txt"><b>' + verts + ' / ' + tous.length + '</b> prix confirmés' +
+         (aConf ? ' · <span class="ax-a-faire">' + aConf + ' à confirmer</span>' : '') + (nonVus ? ' · <span class="ax-a-voir">' + nonVus + ' modification' + (nonVus > 1 ? 's' : '') + ' à voir</span>' : '') + '</div>' +
+         '<div class="ax-barre" role="progressbar" aria-valuemin="0" aria-valuemax="' + tous.length + '" aria-valuenow="' + verts + '"><span style="width:' + (tous.length ? Math.round(verts / tous.length * 100) : 0) + '%"></span></div>' +
+         '<p class="ax-aide">' + (site() ? 'Les prix sont ceux qu\'Ainterexpo facture à FLORE, hors taxes. Tu confirmes en un clic, ou tu modifies.' : 'Prix Ainterexpo pour FLORE (HT). Le prix exposant ne change qu\'au clic « Je valide ».') + '</p></div>';
+    if (admin()) {
+      var g = O.reglages;
+      h += '<div class="ax-marge">' + (g ? 'Marge proposée sur les options exposants : <b>' + String(g.marge_pct).replace('.', ',') + ' %</b>, ' + (g.arrondi === 'centime' ? 'au centime' : 'arrondi à l\'euro supérieur') +
+           ' <button class="ui-btn ui-btn-lien" data-ax="marge">Modifier</button>' : 'Réglage de la marge indisponible pour l\'instant (15 % par défaut).') + '</div>';
+    }
+    h += '</div>';
+    // Filtres
+    var F = [['tous', 'Toutes'], ['a_confirmer', 'À confirmer'], ['confirmes', 'Confirmées'], ['modifies', admin() ? 'Modifiées par le site' : 'Modifiées par toi']];
+    h += '<div class="ax-filtres"><div class="ax-puces" role="group" aria-label="Filtrer">' + F.map(function (f) {
+      return '<button class="ax-puce' + (O.filtre === f[0] ? ' actif' : '') + '" aria-pressed="' + (O.filtre === f[0]) + '" data-filtre="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
+    h += '<input class="ax-recherche" type="search" placeholder="Rechercher une option" aria-label="Rechercher une option" value="' + esc(O.q) + '">';
+    if (ecriture()) h += '<button class="ui-btn ui-btn-principal" data-ax="ajouter">Ajouter une option</button>';
+    h += '</div>';
+    h += '<div class="ax-puces ax-rayons" role="group" aria-label="Rayons"><button class="ax-puce' + (!O.cat ? ' actif' : '') + '" data-cat="">Tous les rayons</button>' +
+         CATS.filter(function (c) { return O.articles.some(function (a) { return a.categorie === c[0]; }); }).map(function (c) {
+           return '<button class="ax-puce' + (O.cat === c[0] ? ' actif' : '') + '" data-cat="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+    if (O.ajout) h += formAjout();
+    var liste = filtrer();
+    if (!liste.length) h += '<div class="ax-vide">' + (O.articles.length ? 'Aucune option ne correspond à ce filtre.' : 'Aucune option pour l\'instant.') + '</div>';
+    CATS.forEach(function (c) {
+      var l = liste.filter(function (a) { return a.categorie === c[0]; });
+      if (!l.length) return;
+      h += '<section class="ax-rayon"><h2>' + c[1] + ' <span>' + l.length + '</span></h2><div class="ax-grille">' + l.map(carte).join('') + '</div></section>';
+    });
+    z.innerHTML = h;
+  }
+
+  function carte(a) {
+    var e = etat(a), u = UNITES[a.unite] || a.unite, ed = O.edition === a.code;
+    var img = a.photo_path && O.urls[a.photo_path] ? '<img src="' + esc(O.urls[a.photo_path]) + '" alt="' + esc(a.libelle) + '" loading="lazy">' : picto(a.categorie);
+    var h = '<article class="ax-carte ax-' + e.cle + (admin() && aVoir(a) ? ' ax-nouveau' : '') + '" data-code="' + esc(a.code) + '">';
+    h += '<button class="ax-photo" data-ax="fiche" aria-label="Ouvrir la fiche de ' + esc(a.libelle) + '">' + img + '</button>';
+    h += '<div class="ax-corps"><div class="ax-etat"><span class="ax-pastille"></span>' + e.lib + (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') + '</div>';
+    h += '<h3><button class="ax-lien" data-ax="fiche">' + esc(a.libelle) + '</button></h3>';
+    if (ed) {
+      h += '<form class="ax-edit" data-ax-form="prix"><label>Prix HT<input name="prix" inputmode="decimal" required value="' + (a.cout_ht != null ? String(a.cout_ht).replace('.', ',') : '') + '" aria-label="Prix HT en euros"></label>' +
+           '<label>par<select name="unite">' + Object.keys(UNITES).map(function (k) { return '<option value="' + k + '"' + (k === a.unite ? ' selected' : '') + '>' + UNITES[k] + '</option>'; }).join('') + '</select></label>' +
+           '<div class="ax-actions"><button class="ui-btn ui-btn-principal ui-btn-petit">Enregistrer</button><button type="button" class="ui-btn ui-btn-petit" data-ax="annuler">Annuler</button></div></form>';
+    } else {
+      var ancien = admin() && O.journal[a.code] && O.journal[a.code].avant && aVoir(a) && O.journal[a.code].avant !== String(a.cout_ht) ? '<s>' + eur(O.journal[a.code].avant) + '</s> ' : '';
+      h += '<div class="ax-prix">' + (a.cout_ht != null ? ancien + '<b>' + eur(a.cout_ht) + '</b> HT <span>/ ' + esc(u) + '</span>' : '<span class="ax-sans-prix">Prix à indiquer</span>') + '</div>';
+      if (admin() && aVoir(a)) h += '<div class="ax-modif">Modifié par Ainterexpo le ' + date(a.maj_le) + '</div>';
+      if (a.statut === 'a_confirmer' && a.source && admin()) h += '<div class="ax-source">Estimation : ' + esc(a.source) + '</div>';
+      if (admin()) h += lienExposant(a);
+      if (ecriture()) {
+        h += '<div class="ax-actions">';
+        if (a.cout_ht != null && e.cle !== 'vert' && a.statut !== 'pas_propose') h += '<button class="ui-btn ui-btn-principal ui-btn-petit" data-ax="confirmer">Je confirme</button>';
+        h += '<button class="ui-btn ui-btn-petit" data-ax="modifier">' + (a.cout_ht == null ? 'Indiquer le prix' : 'Modifier') + '</button>';
+        if (admin() && aVoir(a)) h += '<button class="ui-btn ui-btn-petit" data-ax="vu">Vu</button>';
+        h += '</div>';
+      }
+    }
+    return h + '</div></article>';
+  }
+
+  // Côté admin : lien avec l'option vue par les exposants
+  function lienExposant(a) {
+    if (a.cout_ht == null || a.statut === 'pas_propose') return '';
+    var p = prixPropose(a);
+    if (a.option_code && O.catalogue[a.option_code]) {
+      var o = O.catalogue[a.option_code], identique = Number(o.prix_ht) === p.prix;
+      return '<div class="ax-expo"><div>Exposants (« ' + esc(o.libelle) + ' ») : ' + (o.prix_ht != null ? eur(o.prix_ht) : 'sans prix') +
+             (identique ? '' : ' → <b>' + eur(p.prix) + '</b>' + (Number(a.option_part) !== 1 ? ' <span class="ax-part">(coût x ' + String(a.option_part).replace('.', ',') + ')</span>' : '')) + '</div>' +
+             (identique ? '<span class="ax-ok">À jour</span>' : '<button class="ui-btn ui-btn-marine ui-btn-petit" data-ax="valider">Je valide</button>') + '</div>';
+    }
+    var compat = catExpo(a.categorie) && ['forfait', 'jour', 'piece'].indexOf(a.unite) >= 0;
+    return '<div class="ax-expo"><div>Non proposée aux exposants</div>' + (compat
+      ? '<button class="ui-btn ui-btn-petit" data-ax="proposer">Proposer aux exposants</button>'
+      : '<span class="ax-muet" title="L\'espace exposant propose seulement des options à la pièce, au jour ou au forfait, dans ses rayons actuels.">Réservée à FLORE</span>') + '</div>';
+  }
+  function catExpo(c) { return { electricite: 'electricite', eau: 'eau', froid: 'froid', mobilier: 'mobilier', structure: 'separation' }[c] || null; }
+
+  function formAjout() {
+    return '<form class="ax-ajout" data-ax-form="ajout"><h2>Nouvelle option</h2>' +
+      '<label>Nom<input name="libelle" required maxlength="200" placeholder="Ex. chariot élévateur avec cariste"></label>' +
+      '<label>Rayon<select name="categorie">' + CATS.map(function (c) { return '<option value="' + c[0] + '">' + c[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label>Prix HT<input name="prix" inputmode="decimal" placeholder="Ex. 45"></label>' +
+      '<label>par<select name="unite">' + Object.keys(UNITES).map(function (k) { return '<option value="' + k + '">' + UNITES[k] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="ax-large">Description<textarea name="description" maxlength="2000" rows="2"></textarea></label>' +
+      '<div class="ax-actions"><button class="ui-btn ui-btn-principal">Ajouter</button><button type="button" class="ui-btn" data-ax="annuler-ajout">Annuler</button></div></form>';
+  }
+
+  function nombre(v) { var s = String(v || '').replace(/\s|€/g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN; }
+  function article(code) { return O.articles.filter(function (a) { return a.code === code; })[0]; }
+
+  async function rpc(nom, args) { var r = await api.client.rpc(nom, args); if (r.error) throw r.error; return r.data; }
+  async function majPrix(a, prix, unite, statut) {
+    return rpc('ainterexpo_article_maj', { p_code: a.code, p_cout_ht: prix, p_unite: unite, p_stock: a.stock, p_dimensions: a.dimensions,
+      p_commentaire: a.commentaire_ainterexpo, p_statut: statut || 'confirme', p_photo_path: null });
+  }
+  async function recharger() { try { await lireOptions(); } catch (e) { toast(erreurTexte(e), 'erreur'); } if (O.ouverte) rendreOptions(); }
+
+  async function clicOptions(ev) {
+    var b = ev.target.closest('[data-filtre],[data-cat],[data-ax]'); if (!b) return;
+    if (b.dataset.filtre) { O.filtre = b.dataset.filtre; return rendreOptions(); }
+    if (b.dataset.cat != null && !b.dataset.ax) { O.cat = b.dataset.cat; return rendreOptions(); }
+    var act = b.dataset.ax, carteEl = b.closest('[data-code]'), a = carteEl && article(carteEl.dataset.code);
+    try {
+      if (act === 'ajouter') { O.ajout = true; rendreOptions(); var i = $('.ax-ajout input'); if (i) i.focus(); return; }
+      if (act === 'annuler-ajout') { O.ajout = false; return rendreOptions(); }
+      if (act === 'modifier') { O.edition = a.code; rendreOptions(); var p = $('[data-code="' + a.code + '"] input[name=prix]'); if (p) p.focus(); return; }
+      if (act === 'annuler') { O.edition = null; return rendreOptions(); }
+      if (act === 'fiche') return fiche(a);
+      if (act === 'marge') return reglerMarge(b);
+      if (act === 'confirmer') { b.disabled = true; await majPrix(a, a.cout_ht, a.unite, 'confirme'); toast('Prix confirmé : ' + eur(a.cout_ht) + ' HT / ' + UNITES[a.unite] + '.'); return recharger(); }
+      if (act === 'vu') { var r = await api.client.from('ainterexpo_articles').update({ vu_par_morgan_le: new Date().toISOString() }).eq('code', a.code); if (r.error) throw r.error; return recharger(); }
+      if (act === 'valider') return valider(a, b);
+      if (act === 'proposer') return proposer(a, b);
+    } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
+  }
+
+  async function soumettreOptions(ev) {
+    var f = ev.target.closest('form[data-ax-form]'); if (!f) return;
+    ev.preventDefault();
+    var d = new FormData(f), prix = nombre(d.get('prix'));
+    if (isNaN(prix)) return toast('Indique un prix valide, par exemple 45 ou 12,50.', 'erreur');
+    var bouton = f.querySelector('button:not([type=button])'); if (bouton) bouton.disabled = true;
+    try {
+      if (f.dataset.axForm === 'prix') {
+        var a = article(f.closest('[data-code]').dataset.code);
+        if (prix == null) throw new Error('Indique le prix HT.');
+        await majPrix(a, prix, d.get('unite'), 'confirme');
+        O.edition = null; toast('Prix enregistré : ' + eur(prix) + ' HT / ' + UNITES[d.get('unite')] + '.');
+      } else {
+        await rpc('ainterexpo_article_ajouter', { p_categorie: d.get('categorie'), p_libelle: String(d.get('libelle') || '').trim(), p_cout_ht: prix, p_unite: d.get('unite'),
+          p_stock: null, p_dimensions: null, p_commentaire: null, p_description: String(d.get('description') || '').trim() || null });
+        O.ajout = false; toast('Option ajoutée.');
+      }
+      await recharger();
+    } catch (e) { if (bouton) bouton.disabled = false; toast(erreurTexte(e), 'erreur'); }
+  }
+
+  async function valider(a, b) {
+    var o = O.catalogue[a.option_code], p = prixPropose(a);
+    var ok = await UI.confirmer(b, { texte: 'Passer « ' + o.libelle + ' » à ' + eur(p.prix) + ' HT pour les exposants ?',
+      consequence: 'L\'espace exposant affichera ce prix tout de suite (coût ' + eur(p.cout) + ' HT). Les options déjà figées ne changent pas.', ok: 'Je valide' });
+    if (!ok) return;
+    var r = await api.client.from('options_catalogue').update({ cout_ht: p.cout, prix_ht: p.prix }).eq('code', a.option_code).select('code');
+    if (r.error) throw r.error;
+    if (!r.data || !r.data.length) throw new Error('Option exposant introuvable.');
+    toast('Prix exposant mis à jour : ' + eur(p.prix) + ' HT.');
+    return recharger();
+  }
+
+  async function proposer(a, b) {
+    var p = prixPropose(a);
+    var ok = await UI.confirmer(b, { texte: 'Proposer « ' + a.libelle + ' » aux exposants à ' + eur(p.prix) + ' HT ?',
+      consequence: 'L\'option apparaîtra dans l\'espace exposant avec ce prix (coût ' + eur(p.cout) + ' HT).', ok: 'Je valide' });
+    if (!ok) return;
+    var code = ('ax_' + a.code).slice(0, 60);
+    var ordre = Object.keys(O.catalogue).length * 10 + 10;
+    var r = await api.client.from('options_catalogue').insert({ code: code, libelle: a.libelle.slice(0, 200), categorie: catExpo(a.categorie), unite: a.unite,
+      cout_ht: p.cout, prix_ht: p.prix, quantite_max: 10, actif: true, ordre: ordre });
+    if (r.error) throw r.error;
+    var l = await api.client.from('ainterexpo_articles').update({ option_code: code }).eq('code', a.code);
+    if (l.error) throw l.error;
+    toast('Option proposée aux exposants.');
+    return recharger();
+  }
+
+  async function reglerMarge(b) {
+    var g = O.reglages || { marge_pct: 15, arrondi: 'euro_superieur' };
+    var corps = document.createElement('form');
+    corps.className = 'ax-form-panneau';
+    corps.innerHTML = '<label>Marge (%)<input name="marge" inputmode="decimal" value="' + String(g.marge_pct).replace('.', ',') + '"></label>' +
+      '<label>Arrondi<select name="arrondi"><option value="euro_superieur"' + (g.arrondi !== 'centime' ? ' selected' : '') + '>À l\'euro supérieur</option><option value="centime"' + (g.arrondi === 'centime' ? ' selected' : '') + '>Au centime</option></select></label>' +
+      '<p class="ax-aide">Sert seulement à proposer un prix exposant. Rien ne change pour les exposants sans « Je valide ».</p>' +
+      '<button class="ui-btn ui-btn-principal">Enregistrer</button>';
+    corps.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var m = nombre(corps.marge.value);
+      if (m == null || isNaN(m) || m > 500) return toast('Indique une marge entre 0 et 500 %.', 'erreur');
+      var r = await api.client.from('ainterexpo_reglages').update({ marge_pct: m, arrondi: corps.arrondi.value }).eq('id', true).select('marge_pct');
+      if (r.error || !r.data || !r.data.length) return toast(r.error ? erreurTexte(r.error) : 'Réglage indisponible pour l\'instant.', 'erreur');
+      UI.panneau.fermer(); toast('Marge enregistrée.'); recharger();
+    });
+    UI.panneau.ouvrir({ titre: 'Marge des options exposants', contenu: corps });
+  }
+
+  // Fiche d'une option (panneau) : détails, photo, retrait d'une option ajoutée par le site
+  function fiche(a) {
+    var e = etat(a), w = ecriture();
+    var el = document.createElement('div');
+    el.className = 'ax-fiche';
+    var photo = a.photo_path && O.urls[a.photo_path] ? '<img src="' + esc(O.urls[a.photo_path]) + '" alt="' + esc(a.libelle) + '">' : '<div class="ax-fiche-picto">' + picto(a.categorie) + '</div>';
+    el.innerHTML = '<div class="ax-fiche-photo">' + photo + '</div>' +
+      (w ? '<label class="ax-depot" tabindex="0">Glisse une photo ici, ou <u>choisis un fichier</u><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden></label>' : '') +
+      '<p><span class="ax-etat ax-' + e.cle + '"><span class="ax-pastille"></span>' + e.lib + '</span> · ' + esc(CAT[a.categorie] || a.categorie) + '</p>' +
+      '<p class="ax-prix">' + (a.cout_ht != null ? '<b>' + eur(a.cout_ht) + '</b> HT / ' + esc(UNITES[a.unite] || a.unite) : 'Prix à indiquer') + '</p>' +
+      (a.description ? '<p>' + esc(a.description) + '</p>' : '') +
+      (admin() && a.ce_qu_on_sait ? '<p class="ax-aide">Ce qu\'on sait : ' + esc(a.ce_qu_on_sait) + '</p>' : '') +
+      '<form class="ax-form-panneau" data-fiche="infos">' +
+      '<label>Dimensions<input name="dimensions" maxlength="200" value="' + esc(a.dimensions || '') + '"' + (w ? '' : ' disabled') + '></label>' +
+      '<label>Stock disponible<input name="stock" inputmode="numeric" value="' + (a.stock == null ? '' : a.stock) + '"' + (w ? '' : ' disabled') + '></label>' +
+      '<label>Commentaire d\'Ainterexpo<textarea name="commentaire" rows="3" maxlength="2000"' + (w ? '' : ' disabled') + '>' + esc(a.commentaire_ainterexpo || '') + '</textarea></label>' +
+      (w ? '<button class="ui-btn ui-btn-principal">Enregistrer</button>' : '') + '</form>' +
+      (w && a.statut !== 'pas_propose' ? '<p><button class="ui-btn ui-btn-lien" data-fiche="pas-propose">Ainterexpo ne propose pas cette option</button></p>' : '') +
+      (w && a.statut === 'propose_ainterexpo' && !a.option_code ? '<p><button class="ui-btn ui-btn-danger ui-btn-petit" data-fiche="retirer">Supprimer cette option</button></p>' : '');
+    UI.panneau.ouvrir({ titre: a.libelle, contenu: el });
+    var form = el.querySelector('form');
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var s = String(form.stock.value || '').trim(), stock = s === '' ? null : parseInt(s, 10);
+      if (s !== '' && (isNaN(stock) || stock < 0)) return toast('Stock : un nombre entier.', 'erreur');
+      try {
+        await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: stock, p_dimensions: form.dimensions.value.trim() || null, p_commentaire: form.commentaire.value.trim() || null, p_photo_path: null });
+        toast('Fiche enregistrée.'); await recharger(); var n = article(a.code); if (n) fiche(n);
+      } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    });
+    el.addEventListener('click', async function (ev) {
+      var b = ev.target.closest('[data-fiche]'); if (!b || b.tagName === 'FORM') return;
+      try {
+        if (b.dataset.fiche === 'pas-propose') {
+          if (!(await UI.confirmer(b, { texte: 'Marquer « ' + a.libelle + ' » comme non proposée ?', consequence: 'Elle passe en gris et sort du compte des prix à confirmer.', ok: 'Confirmer' }))) return;
+          await majPrix(a, a.cout_ht, a.unite, 'pas_propose');
+        } else if (b.dataset.fiche === 'retirer') {
+          if (!(await UI.confirmer(b, { texte: 'Supprimer « ' + a.libelle + ' » ?', consequence: 'L\'option disparaît de la liste.', ok: 'Supprimer', danger: true }))) return;
+          await rpc('ainterexpo_article_retirer', { p_code: a.code });
+        }
+        UI.panneau.fermer(); toast('Enregistré.'); recharger();
+      } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    });
+    var depot = el.querySelector('.ax-depot');
+    if (depot) {
+      var input = depot.querySelector('input');
+      depot.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); input.click(); } });
+      input.addEventListener('change', function () { if (input.files[0]) envoyerPhoto(a, input.files[0], depot); });
+      ['dragover', 'dragenter'].forEach(function (t) { depot.addEventListener(t, function (ev) { ev.preventDefault(); depot.classList.add('survol'); }); });
+      depot.addEventListener('dragleave', function () { depot.classList.remove('survol'); });
+      depot.addEventListener('drop', function (ev) { ev.preventDefault(); depot.classList.remove('survol'); var f = ev.dataTransfer.files[0]; if (f) envoyerPhoto(a, f, depot); });
+    }
+  }
+
+  // Photo : réduite dans le navigateur (1600 px, JPEG), rangée sous articles/<code>/ dans le stockage privé
+  function reduire(fichier) {
+    return new Promise(function (ok, ko) {
+      var img = new Image(), url = URL.createObjectURL(fichier);
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? ok(b) : ko(new Error('Image illisible.')); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); ko(new Error('Image illisible.')); };
+      img.src = url;
+    });
+  }
+  async function envoyerPhoto(a, f, depot) {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Photo au format JPEG, PNG ou WebP.', 'erreur');
+    if (f.size > 20 * 1024 * 1024) return toast('Photo trop lourde (20 Mo au plus).', 'erreur');
+    depot.textContent = 'Envoi de la photo…';
+    try {
+      var b = await reduire(f), chemin = 'articles/' + a.code + '/' + Date.now() + '.jpg';
+      var u = await api.client.storage.from('ainterexpo').upload(chemin, b, { contentType: 'image/jpeg', upsert: false });
+      if (u.error) throw u.error;
+      await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: chemin });
+      toast('Photo ajoutée.'); await recharger(); var n = article(a.code); if (n) fiche(n);
+    } catch (e) { depot.textContent = 'L\'envoi n\'a pas abouti.'; toast(erreurTexte(e), 'erreur'); }
+  }
+
+  function ecouterOptions() {
+    if (O.canal || !api.client.channel) return;
+    O.canal = api.client.channel('ax-options').on('postgres_changes', { event: '*', schema: 'public', table: 'ainterexpo_articles' }, function () {
+      clearTimeout(O.t); O.t = setTimeout(function () { if (O.ouverte && !O.edition && !O.ajout) recharger(); }, 400);
+    }).subscribe();
+  }
+
+  var lieOptions = false;
+  async function ouvrirOptions(reste, ctx) {
+    O.ctx = ctx || {}; O.ouverte = true; window.scrollTo(0, 0);
+    var z = $('#vue');
+    z.innerHTML = '<div id="ax-vue" class="ax-vue"></div>';
+    var v = $('#ax-vue');
+    if (!lieOptions) { lieOptions = true; document.addEventListener('click', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) clicOptions(ev); });
+      document.addEventListener('submit', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) soumettreOptions(ev); });
+      document.addEventListener('input', function (ev) { if (O.ouverte && ev.target.classList.contains('ax-recherche')) { O.q = ev.target.value; clearTimeout(O.tq); O.tq = setTimeout(function () { var pos = ev.target.selectionStart; rendreOptions(); var r = $('.ax-recherche'); if (r) { r.focus(); r.setSelectionRange(pos, pos); } }, 150); } }); }
+    if (O.charge) { rendreOptions(); recharger(); ecouterOptions(); return; }
+    if (UI && UI.squelette) UI.squelette(v, 6); else v.textContent = 'Chargement…';
+    try { await lireOptions(); }
+    catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les options. ' + erreurTexte(e), reessayer: function () { ouvrirOptions(reste, ctx); } }); return; }
+    if (!O.ouverte) return;
+    rendreOptions(); ecouterOptions();
+  }
+  function quitterOptions() { O.ouverte = false; O.edition = null; O.ajout = false; if (O.canal) { api.client.removeChannel(O.canal); O.canal = null; } }
+
+  // ================================================================== Questions
+  var Q = { ouverte: false, ctx: null, liste: [], ouverteNum: null };
+  var REP = [['ok', 'C\'est juste'], ['corrige', 'Je corrige'], ['repond', 'Je réponds'], ['pas_propose', 'Pas proposé'], ['ne_sait_pas', 'Je ne sais pas']];
+  var REPL = {}; REP.forEach(function (r) { REPL[r[0]] = r[1]; });
+  async function lireQuestions() { var r = await api.client.from('questions_site').select('*').order('ordre').order('num'); if (r.error) throw r.error; Q.liste = r.data || []; }
+  function rendreQuestions() {
+    var z = $('#ax-vue'); if (!z) return;
+    var adm = !!(Q.ctx && Q.ctx.admin), w = !!(Q.ctx && Q.ctx.ecriture) && !Q.ctx.apercu;
+    var faites = Q.liste.filter(function (x) { return x.reponse; }).length;
+    var h = '<div class="titre-vue"><h1>Questions</h1></div><div class="ax-tete"><div class="ax-progres"><div class="ax-progres-txt"><b>' + faites + ' / ' + Q.liste.length + '</b> réponses</div>' +
+      '<div class="ax-barre"><span style="width:' + (Q.liste.length ? Math.round(faites / Q.liste.length * 100) : 0) + '%"></span></div>' +
+      '<p class="ax-aide">' + (adm ? 'Les réponses d\'Ainterexpo arrivent ici en direct.' : 'Nos questions sur le site. Si ce qu\'on sait est juste, un clic suffit ; sinon tu corriges.') + '</p></div></div>';
+    if (!Q.liste.length) h += '<div class="ax-vide">Aucune question pour l\'instant.</div>';
+    var themes = []; Q.liste.forEach(function (x) { if (themes.indexOf(x.theme) < 0) themes.push(x.theme); });
+    themes.forEach(function (t) {
+      h += '<section class="ax-rayon"><h2>' + esc(t) + '</h2><div class="ax-questions">';
+      Q.liste.filter(function (x) { return x.theme === t; }).forEach(function (x) {
+        var nouveau = adm && x.reponse && (!x.vu_par_morgan_le || x.vu_par_morgan_le < x.repondu_le);
+        h += '<article class="ax-question' + (x.reponse ? ' repondu' : '') + (nouveau ? ' ax-nouveau' : '') + '" data-num="' + x.num + '"><p class="ax-q">' + esc(x.question) + '</p>' +
+          (x.ce_qu_on_sait ? '<p class="ax-aide">Ce qu\'on sait : ' + esc(x.ce_qu_on_sait) + '</p>' : '') +
+          (x.reponse ? '<p class="ax-reponse"><b>' + esc(REPL[x.reponse] || x.reponse) + '</b>' + (x['precision'] ? ' : ' + esc(x['precision']) : '') + ' <span>(' + date(x.repondu_le) + ')</span></p>' : '');
+        if (w && Q.ouverteNum === x.num) {
+          h += '<form data-ax-form="question"><div class="ax-puces">' + REP.map(function (r) { return '<label class="ax-puce"><input type="radio" name="reponse" value="' + r[0] + '"' + (x.reponse === r[0] ? ' checked' : '') + '> ' + r[1] + '</label>'; }).join('') + '</div>' +
+            '<label>Précision<textarea name="precision" rows="2" maxlength="4000">' + esc(x['precision'] || '') + '</textarea></label>' +
+            '<div class="ax-actions"><button class="ui-btn ui-btn-principal ui-btn-petit">Enregistrer</button><button type="button" class="ui-btn ui-btn-petit" data-q="annuler">Annuler</button></div></form>';
+        } else {
+          h += '<div class="ax-actions">' + (w && !x.reponse && x.ce_qu_on_sait ? '<button class="ui-btn ui-btn-principal ui-btn-petit" data-q="ok">C\'est juste</button>' : '') +
+            (w ? '<button class="ui-btn ui-btn-petit" data-q="repondre">' + (x.reponse ? 'Modifier ma réponse' : 'Répondre') + '</button>' : '') +
+            (nouveau ? '<button class="ui-btn ui-btn-petit" data-q="vu">Vu</button>' : '') + '</div>';
+        }
+        h += '</article>';
+      });
+      h += '</div></section>';
+    });
+    z.innerHTML = h;
+  }
+  var lieQuestions = false;
+  async function ouvrirQuestions(reste, ctx) {
+    Q.ctx = ctx || {}; Q.ouverte = true; window.scrollTo(0, 0);
+    $('#vue').innerHTML = '<div id="ax-vue" class="ax-vue ax-vue-q"></div>';
+    if (!lieQuestions) {
+      lieQuestions = true;
+      document.addEventListener('click', async function (ev) {
+        var b = Q.ouverte && ev.target.closest('.ax-vue-q [data-q]'); if (!b) return;
+        var num = Number(b.closest('[data-num]').dataset.num);
+        try {
+          if (b.dataset.q === 'repondre') { Q.ouverteNum = num; return rendreQuestions(); }
+          if (b.dataset.q === 'annuler') { Q.ouverteNum = null; return rendreQuestions(); }
+          if (b.dataset.q === 'ok') { b.disabled = true; await rpc('ainterexpo_question_repondre', { p_num: num, p_reponse: 'ok', p_precision: null }); toast('Réponse enregistrée.'); }
+          if (b.dataset.q === 'vu') { var r = await api.client.from('questions_site').update({ vu_par_morgan_le: new Date().toISOString() }).eq('num', num); if (r.error) throw r.error; }
+          await lireQuestions(); rendreQuestions();
+        } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
+      });
+      document.addEventListener('submit', async function (ev) {
+        var f = Q.ouverte && ev.target.closest('.ax-vue-q form[data-ax-form=question]'); if (!f) return;
+        ev.preventDefault();
+        var d = new FormData(f), rep = d.get('reponse'), pr = String(d.get('precision') || '').trim();
+        if (!rep) return toast('Choisis une réponse.', 'erreur');
+        if ((rep === 'corrige' || rep === 'repond') && !pr) return toast('Ajoute ta réponse dans « Précision ».', 'erreur');
+        try { await rpc('ainterexpo_question_repondre', { p_num: Number(f.closest('[data-num]').dataset.num), p_reponse: rep, p_precision: pr || null }); Q.ouverteNum = null; toast('Réponse enregistrée.'); await lireQuestions(); rendreQuestions(); }
+        catch (e) { toast(erreurTexte(e), 'erreur'); }
+      });
+    }
+    var v = $('#ax-vue'); if (UI && UI.squelette) UI.squelette(v, 5);
+    try { await lireQuestions(); } catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les questions. ' + erreurTexte(e), reessayer: function () { ouvrirQuestions(reste, ctx); } }); return; }
+    if (Q.ouverte) rendreQuestions();
+  }
+
+  // ================================================================== Plan exploitation
+  var P = { ouverte: false, ctx: null, plan: [], zones: [], valid: {}, signaler: null, hall: '' };
+  async function lirePlan() {
+    var res = await Promise.all([api.client.rpc('ainterexpo_plan'), api.client.rpc('ainterexpo_zones'), api.client.from('validations_exploitation').select('*')]);
+    if (res[0].error) throw res[0].error;
+    P.plan = res[0].data || []; P.zones = res[1].data || [];
+    P.valid = {}; (res[2].data || []).forEach(function (v) { P.valid[v.cible_type + ':' + v.cible] = v; });
+  }
+  function ligneCible(type, cible, titre, detail, w, adm) {
+    var v = P.valid[type + ':' + cible], k = type + ':' + cible;
+    var h = '<div class="ax-cible" data-type="' + type + '" data-cible="' + esc(cible) + '"><div class="ax-cible-txt"><b>' + esc(titre) + '</b>' + (detail ? '<span>' + detail + '</span>' : '') + '</div>';
+    h += '<div class="ax-cible-etat">' + (v ? (v.statut === 'ok' ? '<span class="ax-etat ax-vert"><span class="ax-pastille"></span>Validé</span>' : '<span class="ax-etat ax-rouge"><span class="ax-pastille"></span>Signalé</span>') : '<span class="ax-etat ax-orange"><span class="ax-pastille"></span>À vérifier</span>') + '</div>';
+    if (v && v.statut === 'probleme') h += '<p class="ax-signal">' + esc(v.commentaire) + (v.traite_le ? ' <span>(traité le ' + date(v.traite_le) + ')</span>' : '') + '</p>';
+    if (P.signaler === k) h += '<form data-ax-form="signal" class="ax-signal-form"><label>Ce qui ne va pas<textarea name="commentaire" rows="2" maxlength="2000" required></textarea></label><div class="ax-actions"><button class="ui-btn ui-btn-principal ui-btn-petit">Envoyer</button><button type="button" class="ui-btn ui-btn-petit" data-p="annuler">Annuler</button></div></form>';
+    else h += '<div class="ax-actions">' + (w && (!v || v.statut !== 'ok') ? '<button class="ui-btn ui-btn-petit ui-btn-principal" data-p="ok">C\'est bon</button>' : '') +
+      (w ? '<button class="ui-btn ui-btn-petit" data-p="signaler">Signaler</button>' : '') + (adm && v && v.statut === 'probleme' && !v.traite_le ? '<button class="ui-btn ui-btn-petit" data-p="traite">Traité</button>' : '') + '</div>';
+    return h + '</div>';
+  }
+  function rendrePlan() {
+    var z = $('#ax-vue'); if (!z) return;
+    var adm = !!(P.ctx && P.ctx.admin), w = !!(P.ctx && P.ctx.ecriture) && !P.ctx.apercu;
+    var halls = []; P.plan.forEach(function (e) { if (halls.indexOf(e.hall) < 0) halls.push(e.hall); });
+    var cibles = P.plan.length + halls.length + P.zones.length, faites = Object.keys(P.valid).filter(function (k) { return P.valid[k].statut === 'ok'; }).length;
+    var h = '<div class="titre-vue"><h1>Plan exploitation</h1></div><div class="ax-tete"><div class="ax-progres"><div class="ax-progres-txt"><b>' + faites + ' / ' + cibles + '</b> éléments validés</div>' +
+      '<div class="ax-barre"><span style="width:' + (cibles ? Math.round(faites / cibles * 100) : 0) + '%"></span></div>' +
+      '<p class="ax-aide">' + (adm ? 'Ce qu\'Ainterexpo valide ou signale sur le plan.' : 'Pour chaque hall, zone et emplacement : « C\'est bon », ou « Signaler » avec ce qui ne va pas.') + '</p></div></div>';
+    if (halls.length > 1) h += '<div class="ax-puces">' + ['', ].concat(halls).map(function (x) { return '<button class="ax-puce' + (P.hall === x ? ' actif' : '') + '" data-hall="' + esc(x) + '">' + (x ? 'Hall ' + esc(x) : 'Tout') + '</button>'; }).join('') + '</div>';
+    if (!P.plan.length) h += '<div class="ax-vide">Le plan n\'est pas encore publié.</div>';
+    halls.filter(function (x) { return !P.hall || x === P.hall; }).forEach(function (x) {
+      var l = P.plan.filter(function (e) { return e.hall === x; });
+      h += '<section class="ax-rayon"><h2>Hall ' + esc(x) + ' <span>' + l.length + '</span></h2>' + ligneCible('hall', x, 'Hall ' + x, 'ensemble du hall', w, adm);
+      l.forEach(function (e) {
+        var d = [e.type, e.largeur && e.profondeur ? String(e.largeur).replace('.', ',') + ' x ' + String(e.profondeur).replace('.', ',') + ' m' : '', e.kw ? String(e.kw).replace('.', ',') + ' kW' : '', e.eau ? 'eau' : ''].filter(Boolean).join(' · ');
+        h += ligneCible('emplacement', e.num, e.num + (e.libelle ? ' · ' + e.libelle : '') + (e.enseigne ? ' · ' + e.enseigne : ''), esc(d), w, adm);
+      });
+      h += '</section>';
+    });
+    if (P.zones.length && !P.hall) h += '<section class="ax-rayon"><h2>Zones <span>' + P.zones.length + '</span></h2>' + P.zones.map(function (zn) { return ligneCible('zone', zn.code, zn.libelle || zn.code, '', w, adm); }).join('') + '</section>';
+    z.innerHTML = h;
+  }
+  var liePlan = false;
+  async function ouvrirPlan(reste, ctx) {
+    P.ctx = ctx || {}; P.ouverte = true; window.scrollTo(0, 0);
+    $('#vue').innerHTML = '<div id="ax-vue" class="ax-vue ax-vue-p"></div>';
+    if (!liePlan) {
+      liePlan = true;
+      document.addEventListener('click', async function (ev) {
+        if (!P.ouverte) return;
+        var hb = ev.target.closest('.ax-vue-p [data-hall]'); if (hb) { P.hall = hb.dataset.hall; return rendrePlan(); }
+        var b = ev.target.closest('.ax-vue-p [data-p]'); if (!b) return;
+        var c = b.closest('[data-cible]'), type = c.dataset.type, cible = c.dataset.cible;
+        try {
+          if (b.dataset.p === 'signaler') { P.signaler = type + ':' + cible; rendrePlan(); var t = $('.ax-signal-form textarea'); if (t) t.focus(); return; }
+          if (b.dataset.p === 'annuler') { P.signaler = null; return rendrePlan(); }
+          if (b.dataset.p === 'ok') { b.disabled = true; await rpc('ainterexpo_valider', { p_cible_type: type, p_cible: cible, p_statut: 'ok', p_commentaire: null }); }
+          if (b.dataset.p === 'traite') { var r = await api.client.from('validations_exploitation').update({ traite_le: new Date().toISOString(), traite_par: P.ctx.email }).eq('cible_type', type).eq('cible', cible); if (r.error) throw r.error; }
+          await lirePlan(); rendrePlan();
+        } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
+      });
+      document.addEventListener('submit', async function (ev) {
+        var f = P.ouverte && ev.target.closest('.ax-vue-p form[data-ax-form=signal]'); if (!f) return;
+        ev.preventDefault();
+        var c = f.closest('[data-cible]'), txt = f.commentaire.value.trim();
+        if (!txt) return toast('Dis ce qui ne va pas.', 'erreur');
+        try { await rpc('ainterexpo_valider', { p_cible_type: c.dataset.type, p_cible: c.dataset.cible, p_statut: 'probleme', p_commentaire: txt }); P.signaler = null; toast('Signalement envoyé.'); await lirePlan(); rendrePlan(); }
+        catch (e) { toast(erreurTexte(e), 'erreur'); }
+      });
+    }
+    var v = $('#ax-vue'); if (UI && UI.squelette) UI.squelette(v, 6);
+    try { await lirePlan(); } catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire le plan. ' + erreurTexte(e), reessayer: function () { ouvrirPlan(reste, ctx); } }); return; }
+    if (P.ouverte) rendrePlan();
+  }
+
+  window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; } };
+  window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: function () { Q.ouverte = false; Q.ouverteNum = null; }, reinitialiser: function () { Q.ouverte = false; Q.liste = []; } };
+  window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; }, reinitialiser: function () { P.ouverte = false; P.plan = []; } };
+})();
