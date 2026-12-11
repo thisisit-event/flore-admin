@@ -256,7 +256,8 @@
     ['analytics.google.com', 'analytics.svg', '#E37400'], ['search.google.com', 'search-console.png', '#4285F4'], ['bunny.net', 'bunny.png', '#FF7854'],
     ['qonto.com', 'qonto.png', '#1D1D1B'], ['facebook.com', 'meta.png', '#0866FF'], ['hellosign.com', 'hellosign.png', '#1E1E1E'],
     ['notion.com', 'notion.png', '#1E1E1E'], ['notion.so', 'notion.png', '#1E1E1E'], ['ainterexpo.com', 'ainterexpo.png', '#E3B500'],
-    ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E']
+    ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E'],
+    ['weezevent.com', 'weezevent.png', '#2B44F0'], ['inpi.fr', 'inpi.png', '#0E2A47']
   ];
   function marque(url) {
     var h = ''; try { h = new URL(url).hostname; } catch (e) { return null; }

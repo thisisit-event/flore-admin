@@ -151,6 +151,7 @@
     } else {
       var ancien = admin() && O.journal[a.code] && O.journal[a.code].avant && aVoir(a) && O.journal[a.code].avant !== String(a.cout_ht) ? '<s>' + eur(O.journal[a.code].avant) + '</s> ' : '';
       h += '<div class="ax-prix">' + (a.cout_ht != null ? ancien + '<b>' + eur(a.cout_ht) + '</b> HT <span>/ ' + esc(u) + '</span>' : '<span class="ax-sans-prix">Prix à indiquer</span>') + '</div>';
+      if (STOCK[a.categorie]) h += blocStock(a);
       if (admin() && aVoir(a)) h += '<div class="ax-modif">Modifié par Ainterexpo le ' + date(a.maj_le) + '</div>';
       if (a.statut === 'a_confirmer' && a.source && admin()) h += '<div class="ax-source">Estimation : ' + esc(a.source) + '</div>';
       if (admin()) h += lienExposant(a);
@@ -163,6 +164,29 @@
       }
     }
     return h + '</div></article>';
+  }
+
+  // Quantité disponible : seulement pour le matériel (pas les halls, le personnel ni les services)
+  var STOCK = { eau: 1, froid: 1, structure: 1, sol_lumiere: 1, mobilier: 1, cuisson: 1, scene: 1, electricite: 1 };
+  function blocStock(a) {
+    var n = a.stock == null ? '' : String(a.stock);
+    if (!ecriture()) return '<div class="ax-stock"><span>Quantité dispo</span><b>' + (n || 'à indiquer') + '</b></div>';
+    return '<div class="ax-stock"><span>Quantité dispo</span><div class="ax-qte">' +
+      '<button type="button" data-ax="qte-moins" aria-label="Une de moins"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8"/></svg></button>' +
+      '<input data-ax-qte inputmode="numeric" placeholder="?" value="' + n + '" aria-label="Quantité disponible de ' + esc(a.libelle) + '">' +
+      '<button type="button" data-ax="qte-plus" aria-label="Une de plus"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8M8 4v8"/></svg></button></div></div>';
+  }
+  var qteMinuteurs = {};
+  function changerStock(a, n, champ) {
+    if (n != null && (isNaN(n) || n < 0 || n > 100000)) { toast('Quantité : un nombre entre 0 et 100 000.', 'erreur'); if (champ) champ.value = a.stock == null ? '' : a.stock; return; }
+    a.stock = n; if (champ) champ.value = n == null ? '' : n;
+    clearTimeout(qteMinuteurs[a.code]);
+    qteMinuteurs[a.code] = setTimeout(async function () {
+      try {
+        await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: null });
+        toast(a.libelle + ' : ' + (a.stock == null ? 'quantité effacée.' : a.stock + ' disponible' + (a.stock > 1 ? 's' : '') + '.'));
+      } catch (e) { toast(erreurTexte(e), 'erreur'); recharger(); }
+    }, 600);
   }
 
   // Côté admin : lien avec l'option vue par les exposants
@@ -212,6 +236,7 @@
       if (act === 'annuler-ajout') { O.ajout = false; return rendreOptions(); }
       if (act === 'modifier') { O.edition = a.code; rendreOptions(); var p = $('[data-code="' + a.code + '"] input[name=prix]'); if (p) p.focus(); return; }
       if (act === 'annuler') { O.edition = null; return rendreOptions(); }
+      if (act === 'qte-plus' || act === 'qte-moins') { var champ = carteEl.querySelector('[data-ax-qte]'); return changerStock(a, Math.max(0, (a.stock || 0) + (act === 'qte-plus' ? 1 : -1)), champ); }
       if (act === 'fiche') return fiche(a);
       if (act === 'marge') return reglerMarge(b);
       if (act === 'confirmer') { b.disabled = true; await majPrix(a, a.cout_ht, a.unite, 'confirme'); toast('Prix confirmé : ' + eur(a.cout_ht) + ' HT / ' + UNITES[a.unite] + '.'); return recharger(); }
@@ -387,6 +412,11 @@
       document.addEventListener('submit', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) soumettreOptions(ev); });
       // Photo en hauteur : montrée en entier plutôt que recadrée.
       document.addEventListener('load', function (ev) { var i = ev.target; if (i.tagName === 'IMG' && i.closest('.ax-photo') && i.naturalHeight > i.naturalWidth) i.classList.add('haute'); }, true);
+      document.addEventListener('change', function (ev) {
+        var q = O.ouverte && ev.target.closest('#ax-vue [data-ax-qte]'); if (!q) return;
+        var aq = article(q.closest('[data-code]').dataset.code), v = q.value.trim();
+        if (aq) changerStock(aq, v === '' ? null : Number(v.replace(',', '.')), q);
+      });
       document.addEventListener('change', function (ev) {
         var inp = O.ouverte && ev.target.closest('#ax-vue .ax-photo-ajout input'); if (!inp || !inp.files[0]) return;
         var a = article(inp.closest('[data-code]').dataset.code); if (a) envoyerPhoto(a, inp.files[0], inp.closest('label'), true);
