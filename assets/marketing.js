@@ -21,7 +21,7 @@
     var h = '<div class="titre-vue"><h1>Marketing</h1></div>' +
       '<div class="mk-chiffres"><div><span>Budget communication HT</span><b>' + EUR.format(tot) + '</b></div>' +
       '<div><span>Déjà dépensé</span><b>' + EUR.format(dep) + '</b></div><div><span>Reste</span><b>' + EUR.format(tot - dep) + '</b></div></div>' +
-      '<p class="mk-aide">Chiffres lus dans le BP 2027, qui fait foi. Le détail mois par mois de la publicité Meta est dans le BP, onglet Meta.</p>' +
+      '<p class="mk-aide">Chiffres lus dans le BP 2027, qui fait foi. Le plan mois par mois de la publicité Meta : <a href="#/marketing/bp2027">Budget et campagnes Meta</a> (le même que dans Compta, BP 2027).</p>' +
       '<div class="mk-liste">';
     L.forEach(function (l) {
       var b = Number(l.pu_ht || 0) * Number(l.q_objectif || 0), d = Number(l.deja || 0), pct = b ? Math.min(100, Math.round(d / b * 100)) : 0;
@@ -43,5 +43,5 @@
     }
     if (V.ouverte) rendre();
   }
-  window.QG_MARKETING = { ouvrir: ouvrir, quitter: function () { V.ouverte = false; }, reinitialiser: function () { V.ouverte = false; V.lignes = null; } };
+  window.QG_MARKETING = { visible: function () { return true; }, ouvrir: ouvrir, quitter: function () { V.ouverte = false; }, reinitialiser: function () { V.ouverte = false; V.lignes = null; } };
 })();

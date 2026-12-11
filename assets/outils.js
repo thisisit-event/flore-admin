@@ -16,6 +16,8 @@
   // Libellé et place d'un outil quand il s'ouvre depuis un autre onglet (colonne « aussi »)
   var AUSSI = {
     'scene@technique': { ordre: 2 },
+    // Marketing : le même BP 2027 que Compta, ouvert sur son onglet « Budget Meta » (une seule source, donc synchronisé)
+    'bp2027@marketing': { titre: 'Budget et campagnes Meta', ordre: 1, sousOnglet: 'meta' },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
       lien: { href: '#/compta/bp2027', texte: 'Ouvrir le BP 2027' } },
     'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
@@ -31,12 +33,16 @@
   };
   // Outils remplacés : rangés dans l'onglet « Archives » (groupe replié en bas du menu) au lieu de leur onglet d'origine.
   // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
+  // Outils montrés aussi dans un onglet du QG absent de la colonne « aussi » de la base (Marketing, onglet admin)
+  var EN_PLUS = { bp2027: ['marketing'] };
   var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes', 'invitations'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
     { id: 'emplacements', titre: 'Emplacements', onglet: 'plan', ordre: 4, natif: 'QG_EMPLACEMENTS',
       visible: function () { return !!(window.FLORE_EMPL && window.FLORE_EMPL.droits().lecture && peut('plan', 'lecture', null)); } },
+    { id: 'budget', titre: 'Budget communication', onglet: 'marketing', ordre: -1, natif: 'QG_MARKETING',
+      visible: function () { return !!window.QG_MARKETING && moi().admin; } },
     { id: 'aujourdhui', titre: 'Aujourd\'hui', onglet: 'tableau', ordre: -1, natif: 'QG_TABLEAU',
       visible: function () { return !!(window.QG_TABLEAU && window.QG_TABLEAU.visible()); } },
     { id: 'fiches', titre: 'Fiches partenaires', onglet: 'partenaires', ordre: -1, natif: 'QG_PARTENAIRES',
@@ -106,6 +112,7 @@
     if (ARCHIVES.indexOf(o.id) >= 0 && !regle(o, onglet).garde) return onglet === 'archives' && peut(o.rubrique, 'lecture', o.cible);
     if (onglet === 'archives') return false;
     if (o.onglet === onglet && peut(o.rubrique, 'lecture', o.cible)) return true;
+    if ((EN_PLUS[o.id] || []).indexOf(onglet) >= 0) return peut(o.rubrique, 'lecture', o.cible);
     return (o.aussi || []).indexOf(onglet) >= 0 && peut(onglet, 'lecture', null);
   }
   function pour(onglet) {
@@ -344,6 +351,15 @@
         try {
           var d = f.contentDocument, marquer = function () { if (ouvert) ouvert.dernierGeste = Date.now(); };
           ['input', 'keydown', 'pointerdown', 'change'].forEach(function (t) { d.addEventListener(t, marquer, true); });
+          var so = regle(o, onglet).sousOnglet;
+          if (so) {
+            // Ouvre l'outil sur un de ses onglets internes et n'affiche que celui-là ; l'onglet retenu par Compta reste inchangé
+            var w = f.contentWindow, avant = null;
+            try { avant = w.localStorage.getItem('flore-tab'); } catch (e) { /* stockage indisponible */ }
+            d.head.insertAdjacentHTML('beforeend', '<style>[role=tablist] [role=tab]:not(#tb-' + so + '){display:none}</style>');
+            var b = d.getElementById('tb-' + so); if (b) b.click();
+            try { if (avant != null) w.localStorage.setItem('flore-tab', avant); else w.localStorage.removeItem('flore-tab'); } catch (e) { /* rien */ }
+          }
         } catch (e) { /* cadre fermé */ }
       });
       f.style.display = 'none';
