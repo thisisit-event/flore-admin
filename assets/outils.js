@@ -17,7 +17,7 @@
   var AUSSI = {
     'scene@technique': { ordre: 2 },
     // Marketing : le même BP 2027 que Compta, ouvert sur son onglet « Budget Meta » (une seule source, donc synchronisé)
-    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta', bande: 'marketing' },
+    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta' },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
       lien: { href: '#/compta/bp2027', texte: 'Ouvrir le BP 2027' } },
     'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
@@ -358,7 +358,8 @@
             // Ouvre l'outil sur un de ses onglets internes et n'affiche que celui-là ; l'onglet retenu par Compta reste inchangé
             var w = f.contentWindow, avant = null;
             try { avant = w.localStorage.getItem('flore-tab'); } catch (e) { /* stockage indisponible */ }
-            d.head.insertAdjacentHTML('beforeend', '<style>[role=tablist] [role=tab]:not(#tb-' + so + '){display:none}</style>');
+            // Un seul onglet : ni le titre de l'outil ni sa barre d'onglets (l'en-tête du QG nomme déjà l'écran)
+            d.head.insertAdjacentHTML('beforeend', '<style>[role=tablist] [role=tab]:not(#tb-' + so + '){display:none}.wrap>header,.tabbar{display:none!important}</style>');
             var b = d.getElementById('tb-' + so); if (b) b.click();
             try { if (avant != null) w.localStorage.setItem('flore-tab', avant); else w.localStorage.removeItem('flore-tab'); } catch (e) { /* rien */ }
           }
