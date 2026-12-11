@@ -1,0 +1,127 @@
+/* FLORE QG · Organigramme : arbre clair (direction en haut, équipes ou zones dessous), annuaire triable, profils. */
+.org-vue { --org-trait: #C9CED6; --org-gap: 16px; }
+.org-intro { margin: 4px 0 0; color: var(--ui-doux, #6B6B66); font-size: 14px; }
+.org-chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0 18px; }
+.org-chiffres > div { background: #fff; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.org-chiffres span { font-size: 12px; color: var(--ui-doux, #6B6B66); }
+.org-chiffres b { font-size: 26px; font-weight: 700; color: var(--ui-texte, #14181D); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.org-chiffres small { font-size: 12px; color: var(--ui-doux, #6B6B66); overflow: hidden; text-overflow: ellipsis; }
+.org-chiffres .org-a-voir { border-color: #E9C9A6; background: #FFF8F1; }
+
+.org-barre { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 20px; }
+.org-seg { display: inline-flex; background: #EEF0F3; border-radius: 6px; padding: 3px; }
+.org-seg button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 4px; font-size: 14px; font-weight: 500; color: #4A5562; }
+.org-seg button[aria-selected="true"] { background: #fff; color: var(--ui-marine, #163657); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 24, 29, .12); }
+.org-seg button:focus-visible, .org-puces button:focus-visible { outline: 2px solid var(--ui-marine, #163657); outline-offset: 2px; }
+.org-q { flex: 1 1 220px; max-width: 320px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 6px; font: inherit; font-size: 14px; background: #fff; }
+.org-puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.org-puces button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 999px; font-size: 13px; background: #fff; color: #333A44; }
+.org-puces button span { color: var(--ui-doux, #6B6B66); font-variant-numeric: tabular-nums; }
+.org-puces button[aria-pressed="true"] { border-color: var(--ui-marine, #163657); background: var(--ui-marine, #163657); color: #fff; }
+.org-puces button[aria-pressed="true"] span { color: #C9D6E4; }
+.org-tri { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ui-doux, #6B6B66); margin-left: auto; }
+.org-tri select { min-height: 32px; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 6px; font: inherit; font-size: 13px; background: #fff; padding: 0 8px; }
+.org-note { font-size: 13px; color: var(--ui-doux, #6B6B66); margin: -6px 0 16px; }
+
+/* Avatars : couleur selon le profil */
+.org-av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.org-av-grand { width: 52px; height: 52px; font-size: 18px; }
+.org-av-bureau { background: #163657; color: #fff; }
+.org-av-comite { background: #D7EEE8; color: #0D4A42; }
+.org-av-benevole { background: #F1F7CF; color: #4E5A0E; }
+.org-av-pro { background: #ECEAE4; color: #4A5562; }
+.org-pt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.org-pt.org-av-bureau, .org-pt.org-av-comite, .org-pt.org-av-benevole, .org-pt.org-av-pro { width: 10px; height: 10px; margin-right: 0; border: 1px solid rgba(20, 24, 29, .15); }
+
+/* Une personne dans une carte */
+.org-p { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; }
+.org-p:hover { background: #F3F5F8; }
+.org-p:focus-visible { outline: 2px solid var(--ui-marine, #163657); outline-offset: 0; }
+.org-p-t { display: flex; flex-direction: column; min-width: 0; }
+.org-p-t b { font-size: 14px; font-weight: 600; color: var(--ui-texte, #14181D); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-p-t small { font-size: 12px; color: #5B6673; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-p-resp { background: #F7F8FA; }
+.org-p-resp .org-p-t b { font-weight: 700; }
+.org-p-resp .org-p-t small { color: #333A44; font-weight: 500; }
+.org-p mark, .org-l mark { background: #E8F7A8; color: inherit; border-radius: 2px; }
+.org-pale { opacity: .35; }
+
+/* L'arbre */
+.org-arbre { position: relative; }
+.org-tete { display: flex; justify-content: center; position: relative; z-index: 1; }
+.org-tronc { width: 1px; height: 24px; background: var(--org-trait); margin: 0 auto; }
+.org-rang { position: relative; display: flex; justify-content: center; gap: var(--org-gap); padding-top: 24px; }
+.org-rang::before { content: ""; position: absolute; top: 0; height: 1px; background: var(--org-trait);
+  left: calc(50% - (var(--k) - 1) * (100% + var(--org-gap)) / var(--cols) / 2); right: calc(50% - (var(--k) - 1) * (100% + var(--org-gap)) / var(--cols) / 2); }
+.org-rang:not(.org-dernier)::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--org-trait); z-index: 0; }
+.org-rang > .org-carte { width: calc((100% - (var(--cols) - 1) * var(--org-gap)) / var(--cols)); margin-bottom: var(--org-gap); }
+.org-rang > .org-carte::before { content: ""; position: absolute; left: 50%; top: -25px; width: 1px; height: 24px; background: var(--org-trait); }
+
+.org-carte { position: relative; z-index: 1; box-sizing: border-box; background: #fff; border: 1px solid var(--ui-bord, #E3E3DE); border-top: 3px solid var(--c, #8A96A3); border-radius: 6px; padding: 4px 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.org-carte-dir { width: min(560px, 100%); }
+.org-carte-t { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 6px; border-radius: 4px; }
+.org-carte-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.org-carte-t:focus-visible { outline: 2px solid var(--ui-marine, #163657); }
+.org-carte-t-fixe { cursor: default; }
+.org-carte-t-fixe:hover b { text-decoration: none; }
+.org-carte-t b { font-size: 15px; font-weight: 700; color: var(--ui-texte, #14181D); }
+.org-canal { flex: none; font-size: 11px; font-weight: 600; color: #4A5562; background: #EEF0F3; border-radius: 4px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+.org-dir-gens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; padding-bottom: 8px; }
+.org-membres { display: flex; flex-direction: column; border-top: 1px solid #EEF0F3; padding-top: 4px; margin-top: 2px; }
+.org-vide-resp { margin: 2px 8px 4px; padding: 8px 10px; font-size: 13px; color: #8E4A0B; background: #FFF8F1; border: 1px dashed #E9C9A6; border-radius: 6px; }
+.org-plus { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ui-marine, #163657); padding: 4px 8px; }
+.org-carte footer { margin-top: auto; border-top: 1px solid #EEF0F3; padding: 8px; font-size: 12px; color: var(--ui-doux, #6B6B66); }
+
+/* Zones */
+.org-zone { border-top-color: var(--ui-marine, #163657); }
+.org-zone-eq { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
+.org-zone-l { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; }
+.org-zone-l:hover { background: #F3F5F8; }
+.org-zone-l i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.org-zone-l span { display: flex; flex-direction: column; min-width: 0; }
+.org-zone-l b { font-size: 14px; font-weight: 600; }
+.org-zone-l small { font-size: 12px; color: #5B6673; }
+.org-zone-vide { margin: 0; padding: 6px 8px 8px; font-size: 12px; color: var(--ui-doux, #6B6B66); border-top: 1px solid #EEF0F3; }
+
+/* Personnes sans équipe */
+.org-banc { margin-top: 12px; background: #FAFAF8; border: 1px dashed var(--org-trait); border-radius: 6px; padding: 14px 16px; }
+.org-banc h2 { font-size: 15px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.org-banc h2 span { font-size: 12px; font-weight: 600; background: #EEF0F3; border-radius: 10px; padding: 0 8px; }
+.org-banc p { margin: 4px 0 10px; font-size: 13px; color: var(--ui-doux, #6B6B66); }
+.org-banc-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 8px; }
+
+/* Annuaire */
+.org-liste { background: #fff; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 6px; overflow: hidden; }
+.org-l { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 1.4fr 1.4fr .8fr 1.2fr 1.4fr; gap: 12px; align-items: center; width: 100%; padding: 8px 14px; border-top: 1px solid #EEF0F3; font-size: 14px; cursor: pointer; }
+.org-l:hover { background: #F7F8FA; }
+.org-l:focus-visible { outline: 2px solid var(--ui-marine, #163657); outline-offset: -2px; }
+.org-l-tete { cursor: default; border-top: 0; background: #F7F8FA; padding-top: 6px; padding-bottom: 6px; }
+.org-l-tete:hover { background: #F7F8FA; }
+.org-l-tete button { all: unset; cursor: pointer; font-size: 12px; font-weight: 600; color: #4A5562; }
+.org-l-tete button[aria-sort="ascending"], .org-l-tete button[aria-sort="descending"] { color: var(--ui-marine, #163657); }
+.org-l-nom { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.org-l-nom b { font-weight: 600; }
+.org-l small { color: var(--ui-doux, #6B6B66); font-size: 12px; }
+
+/* Profil et fiche équipe (panneau) */
+.org-profil-t { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.org-profil-t b { display: block; font-size: 20px; font-weight: 700; color: var(--ui-texte, #14181D); }
+.org-profil-t > div > span { font-size: 14px; color: #4A5562; font-weight: 500; }
+.org-faits { margin: 0 0 6px; display: flex; flex-direction: column; border: 1px solid #EEF0F3; border-radius: 6px; }
+.org-faits > div { display: grid; grid-template-columns: 130px 1fr; gap: 10px; padding: 9px 12px; border-top: 1px solid #EEF0F3; font-size: 14px; }
+.org-faits > div:first-child { border-top: 0; }
+.org-faits > div[hidden] { display: none; }
+.org-faits dt { color: var(--ui-doux, #6B6B66); }
+.org-faits dd { margin: 0; font-weight: 500; }
+.org-comp { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.org-comp span { font-size: 13px; background: #F3F5F8; border-radius: 999px; padding: 3px 10px; }
+.org-mission { margin: 0 0 12px; font-size: 14px; color: #333A44; }
+.org-jour { font-size: 13px; margin: 10px 0 4px; color: #4A5562; }
+.org-lien { margin-top: 16px; font-size: 13px; }
+
+@media (max-width: 900px) { .org-chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); } .org-tri { margin-left: 0; } }
+@media (max-width: 720px) {
+  .org-dir-gens { grid-template-columns: 1fr; }
+  .org-l { grid-template-columns: 1fr 1fr; }
+  .org-l > span:nth-child(3), .org-l > span:nth-child(5), .org-l-tete > button:nth-child(3), .org-l-tete > button:nth-child(5) { display: none; }
+}
