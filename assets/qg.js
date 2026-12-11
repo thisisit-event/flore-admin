@@ -32,8 +32,9 @@
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
-    // Espace Ainterexpo (gestionnaire du site) : boutique d'options, questions, plan d'exploitation (rubrique « ainterexpo »)
-    { id: 'boutique', titre: 'Boutique', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_BOUTIQUE', groupe: 'ainterexpo' },
+    // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan d'exploitation (rubrique « ainterexpo »)
+    // « Options » et jamais « Boutique » (Morgan, 11/12) : on veut les prix de tout ce qu'Ainterexpo propose.
+    { id: 'options', titre: 'Options', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_OPTIONS', groupe: 'ainterexpo' },
     { id: 'questions', titre: 'Questions', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_QUESTIONS', groupe: 'ainterexpo' },
     { id: 'exploitation', titre: 'Plan exploitation', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_PLAN', groupe: 'ainterexpo' },
     { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
@@ -52,7 +53,7 @@
   ];
   var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
-  LIBELLES.ainterexpo = 'Espace Ainterexpo (boutique, questions, plan)';
+  LIBELLES.ainterexpo = 'Espace Ainterexpo (options, questions, plan)';
 
   var moi = { email: '', admin: false, acces: [], apercu: null };
   var profil = { nom: '', fonction: '', prenom: '' };
@@ -88,7 +89,7 @@
   function ainterexpoSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'ainterexpo'; }); }
 
   // Point d'entrée par rôle : l'admin sur Aujourd'hui ; la technique pour qui a la technique ; les exposants pour le comité ;
-  // la boutique pour l'espace Ainterexpo ; sinon la première rubrique visible.
+  // les options pour l'espace Ainterexpo ; sinon la première rubrique visible.
   function accueil() {
     var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
     var par = function (id) { return vis.find(function (o) { return o.id === id; }); };
@@ -152,7 +153,7 @@
     technique: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     equipes: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.9c1.8.7 3 2.3 3.5 5.1"/>',
     invitations: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
-    boutique: '<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+    options: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
     questions: '<path d="M4 5h16v11H9l-4 4v-4H4z"/><path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.4M12 14h0"/>',
     exploitation: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h7v10M10 14h11M15 4v6"/>',
     association: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
@@ -367,7 +368,7 @@
     $('#vue').innerHTML = '<div class="connexion"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
       '<h1>' + (tu && prenom ? 'Salut ' + esc(prenom) + '.' : 'Dashboard FLORE') + '</h1>' +
       (tu
-        ? '<p>Ton espace Ainterexpo arrive très vite : notre boutique d\'options, nos questions et le plan. Une question : écris à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
+        ? '<p>Ton espace Ainterexpo arrive très vite : nos options et leurs prix, nos questions et le plan. Une question : écris à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
         : prevus.length
           ? '<p>Vos accès (' + esc(prevus.join(', ')) + ') apparaîtront ici dès que ces onglets seront prêts. Une question : écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>'
           : '<p class="qg-sans-acces-texte">Votre compte n\'a pas encore d\'accès. Écrivez à <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p>') +
@@ -423,7 +424,7 @@
     var a = accueil();
     var montrer = !!(moi.email && ainterexpoSeul() && courant && a && courant.id === a.id);
     z.hidden = !montrer;
-    z.innerHTML = montrer ? '<p><b>Salut ' + esc(profil.prenom || '') + '.</b> Ici tu vois notre boutique d\'options, nos questions et le plan. Tu corriges, on reçoit en direct.</p>' : '';
+    z.innerHTML = montrer ? '<p><b>Salut ' + esc(profil.prenom || '') + '.</b> Ici tu vois nos options et leurs prix, nos questions et le plan. Tu confirmes ou tu corriges, on reçoit en direct.</p>' : '';
   }
 
   var moiPret = false;
