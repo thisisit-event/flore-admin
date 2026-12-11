@@ -23,6 +23,8 @@
   var ONGLETS = [
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
+    // Espace comptable (assets/comptable.js) : nos questions à l'expert-comptable, ses réponses en direct (rubrique « comptable »)
+    { id: 'comptable', titre: 'Espace comptable', rubrique: 'comptable', module: 'QG_COMPTABLE' },
     { id: 'marketing', titre: 'Marketing', admin: true, outils: true },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
     { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
@@ -58,6 +60,7 @@
   var LIBELLES = { presse: 'Relations presse', artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
   LIBELLES.ainterexpo = 'Espace Ainterexpo (options, questions, plan)';
+  LIBELLES.comptable = 'Espace comptable (nos questions, ses réponses)';
 
   var moi = { email: '', admin: false, acces: [], apercu: null };
   var profil = { nom: '', fonction: '', prenom: '' };
@@ -91,6 +94,8 @@
   function avecSousMenu(o, m) { return m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id))); }
   // Membre qui n'a que l'espace Ainterexpo : menu réduit à ses trois onglets, accueil en tutoiement
   function ainterexpoSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'ainterexpo'; }); }
+  // Membre qui n'a que l'espace comptable (l'expert-comptable) : vouvoiement, barre latérale aux couleurs de l'espace
+  function comptableSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'comptable'; }); }
 
   // Point d'entrée par rôle : l'admin sur Aujourd'hui ; la technique pour qui a la technique ; les exposants pour le comité ;
   // les options pour l'espace Ainterexpo ; sinon la première rubrique visible.
@@ -101,6 +106,7 @@
     if (lignes('technique').length && par('technique')) return par('technique');
     if (lignes('exposants').length && par('exposants')) return par('exposants');
     if (ainterexpoSeul()) return vis.find(function (o) { return o.groupe === 'ainterexpo'; }) || vis[0];
+    if (comptableSeul()) return par('comptable') || vis[0];
     return vis[0];
   }
   function lienAccueil() { var a = accueil(); return a ? '#/' + a.id : '#/'; }
@@ -133,7 +139,7 @@
   // Partagé avec les onglets
   window.QG = {
     moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
-    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo', 'presse'],
+    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo', 'presse', 'comptable'],
     contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique), apercu: !!moi.apercu }; },
     // Profil de la personne connectée (ou de la personne vue en aperçu) : { nom, fonction, prenom }
     profil: function () { return { nom: profil.nom, fonction: profil.fonction, prenom: profil.prenom }; },
@@ -152,6 +158,7 @@
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
     presse: '<path d="M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M16 8h3a1 1 0 0 1 1 1v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
     compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    comptable: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 14h2M12 14h2M8 17h2M12 17h4"/>',
     exposants: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v1.5a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 10.5z"/><path d="M5.5 13v8h13v-8M10 21v-5h4v5"/>',
     plan: '<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
     partenaires: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
@@ -390,7 +397,7 @@
     majBandeau(); majBienvenue();
     if (UI) { UI.palette.retirer('coque'); UI.palette.retirer('coque-apercu'); }
     RAC = null; ONGLETS.forEach(function (o) { var m = module(o); if (m && m.reinitialiser) m.reinitialiser(); });
-    document.body.classList.remove('connecte', 'menu-ouvert', 'qg-sans-acces');
+    document.body.classList.remove('connecte', 'menu-ouvert', 'qg-sans-acces', 'qg-espace-compta');
     $('#onglets').innerHTML = ''; $('#barre').classList.add('cache');
     var etape = 1, attente = null;
     $('#vue').innerHTML = '<div class="connexion"><img class="qg-logo-connexion" src="assets/logo-flore-noir.png" alt="FLORE" width="92" height="40">' +
@@ -503,7 +510,8 @@
     var init = ident.split(' ').filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
     var tu = ainterexpoSeul();
     var nom = tu && profil.prenom ? 'Salut ' + profil.prenom : ident;
-    var role = moi.apercu ? 'Lecture seule' : tu ? 'Espace Ainterexpo' : profil.fonction || (moi.admin ? 'Admin complet' : 'Membre');
+    var role = moi.apercu ? 'Lecture seule' : tu ? 'Espace Ainterexpo' : comptableSeul() ? 'Expert-comptable' : profil.fonction || (moi.admin ? 'Admin complet' : 'Membre');
+    document.body.classList.toggle('qg-espace-compta', comptableSeul());
     var b = $('#moi');
     b.innerHTML = '<span class="moi-av" aria-hidden="true">' + esc(init) + '</span><span class="moi-t"><b>' + esc(nom) + '</b><small>' + esc(role) + '</small></span>';
     b.title = (moi.apercu ? 'Aperçu comme ' + moi.apercu.email : moi.email) + ' : options du compte';
