@@ -434,7 +434,7 @@
         fait(a.bp ? 'Au BP 2027' : 'Montant', finance(p) ? '<span class="chiffre">' + esc(euros(a.prevu)) + '</span>' + (a.bp ? ' <small class="doux">ligne ' + esc(a.code) + '</small>' : ' <small class="doux">' + (D.bpOk ? 'fiche, pas de ligne au BP' : 'fiche, BP non lisible') + '</small>') +
           (a.ecart ? '<small class="part-ecart">La fiche indique ' + esc(euros(a.fiche)) + ' : le BP fait foi.</small>' : '') : '<span class="doux">Sans montant</span>') +
         fait('Reçu', a.recu !== null && a.prevu > 0 ? '<span class="chiffre">' + esc(euros(a.recu)) + '</span><small class="doux part-sous">' + (a.reste ? 'reste à recevoir ' + esc(euros(a.reste)) : 'tout est reçu') + '</small>' : '<span class="doux">' + (finance(p) ? 'non lisible sans le BP' : 'sans objet') + '</span>') +
-        fait('Contrat', esc(contrat)) +
+        fait('Contrat', esc(contrat) + (p.donnees && p.donnees.signature ? '<small class="doux part-sous">' + (p.statut === 'signe' ? 'signé sur ' : 'signature prévue sur ') + esc(p.donnees.signature) + '</small>' : '')) +
         fait('Contact', p.contact_nom || p.contact_email ? esc(p.contact_nom || '') + (p.contact_email ? '<a href="mailto:' + esc(p.contact_email) + '">' + esc(p.contact_email) + '</a>' : '') : '', 'part-contact') +
       '</dl>' +
       liensPartenaire(p, docs) +
