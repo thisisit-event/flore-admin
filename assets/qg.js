@@ -250,6 +250,19 @@
   // Raccourcis vers les outils extérieurs (messagerie, compta, statistiques…), rangés en base (table raccourcis) :
   // le dépôt est public et ces adresses portent les identifiants des comptes. La base décide qui les voit.
   var RAC = null, racEnCours = false;
+  // Logo et couleur de chaque outil, d'après l'adresse (logos rangés dans outils-assets/raccourcis/)
+  var MARQUES = [
+    ['infomaniak.com', 'infomaniak.png', '#0098FF'], ['pennylane.com', 'pennylane.png', '#00B386'], ['web3forms.com', 'web3forms.png', '#5B5BD6'],
+    ['analytics.google.com', 'analytics.svg', '#E37400'], ['search.google.com', 'search-console.png', '#4285F4'], ['bunny.net', 'bunny.png', '#FF7854'],
+    ['qonto.com', 'qonto.png', '#1D1D1B'], ['facebook.com', 'meta.png', '#0866FF'], ['hellosign.com', 'hellosign.png', '#1E1E1E'],
+    ['notion.com', 'notion.png', '#1E1E1E'], ['notion.so', 'notion.png', '#1E1E1E'], ['ainterexpo.com', 'ainterexpo.png', '#E3B500'],
+    ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E']
+  ];
+  function marque(url) {
+    var h = ''; try { h = new URL(url).hostname; } catch (e) { return null; }
+    for (var i = 0; i < MARQUES.length; i++) { var m = MARQUES[i]; if (h === m[0] || h.slice(-(m[0].length + 1)) === '.' + m[0]) return m; }
+    return null;
+  }
   var ICO_EXT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5"/></svg>';
   function majRaccourcis(o) {
     var nav = document.getElementById('raccourcis');
@@ -269,7 +282,10 @@
     var l = RAC.filter(function (x) { return o && x.onglet === o.id && (!x.cible || segs.indexOf(x.cible) >= 0) && !(moi.apercu && x.admin_seul); });
     nav.hidden = !l.length;
     nav.innerHTML = l.length ? '<span class="qg-raccourcis-titre">Raccourcis</span>' + l.map(function (x) {
-      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.libelle) + ICO_EXT + '</a>';
+      var m = marque(x.url);
+      return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer"' + (m ? ' style="--rac-c:' + m[2] + '"' : '') + '>' +
+        (m ? '<img src="outils-assets/raccourcis/' + m[1] + '" alt="" width="20" height="20" loading="lazy">' : '') +
+        '<span>' + esc(x.libelle) + '</span>' + ICO_EXT + '</a>';
     }).join('') : '';
   }
 
