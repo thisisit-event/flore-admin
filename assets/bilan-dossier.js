@@ -96,6 +96,7 @@ window.FLORE_BILAN = (function () {
   function condition(si, e, rep) {
     if (!si) return true;
     if (si.ou) return si.ou.some(function (c) { return condition(c, e, rep); });
+    if (si.et) return si.et.every(function (c) { return condition(c, e, rep); });
     if (si.espace) return si.espace.indexOf(e.espace) >= 0;
     if (si.champ) {
       var v = rep[si.champ];
