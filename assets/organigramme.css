@@ -176,3 +176,17 @@
   .eq-table th, .eq-table td { border: 0; padding: 1px 0; width: auto; }
   .eq-table th[scope="row"] { width: auto; }
 }
+
+/* Photos de l'équipe (avant le nom, pour reconnaître les gens) */
+.org-av-photo { object-fit: cover; background: var(--ui-gris-bg); padding: 0; }
+.eq-nom { display: inline-flex; align-items: center; gap: 10px; }
+.eq-av { flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--ui-gris-bg); color: var(--ui-marine); }
+.eq-av.eq-photo { object-fit: cover; }
+.eq-av-bureau { background: #163657; color: #fff; }
+.eq-av-comite { background: #E6EEF6; color: #163657; }
+.eq-av-benevole { background: #EEF5D6; color: #3E5200; }
+.eq-av-pro { background: #F3ECE2; color: #6B4A1E; }
+.eq-av-grand { width: 84px; height: 84px; font-size: 26px; }
+.eq-cand-t { align-items: center; }
+.eq-fiche-photo { display: flex; align-items: center; gap: 16px; margin-bottom: 4px; }
+.eq-photo-btn { cursor: pointer; }

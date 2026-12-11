@@ -15,6 +15,25 @@
   var CRENEAUX = { ven_installation: 'Ven. montage', sam_matin: 'Sam. matin', sam_apres_midi: 'Sam. après-midi', sam_soir: 'Sam. soir', dim_demontage: 'Dim. démontage' };
   var MISSIONS = { installation: 'Installation', accueil: 'Accueil', information: 'Information', bars: 'Bars', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté', indifferent: 'Peu importe' };
 
+  // ---------- Photos de l'équipe (stockage privé « personnes », profils/<id>/…), partagées avec l'Organigramme ----------
+  // Lues seulement avec l'écriture de la rubrique (la base refuse sinon) : sans elle, les initiales restent.
+  var PH = { urls: {}, lu: 0 };
+  async function chargerPhotos(ecr, force) {
+    if (!ecr || !api || !api.client) return;
+    if (!force && Date.now() - PH.lu < 50 * 60 * 1000) return;
+    var r = await api.client.from('personnes_profils').select('personne_id,photo_path').not('photo_path', 'is', null).limit(5000);
+    if (r.error || !r.data || !r.data.length) { PH.urls = {}; PH.lu = Date.now(); return; }
+    var s = await api.client.storage.from('personnes').createSignedUrls(r.data.map(function (x) { return x.photo_path; }), 3600);
+    var u = {}; (s.data || []).forEach(function (x, i) { if (x && x.signedUrl) u[r.data[i].personne_id] = x.signedUrl; });
+    PH.urls = u; PH.lu = Date.now();
+  }
+  function initiales(p) { return ((p.prenom || '').trim().charAt(0) + (p.nom || '').trim().charAt(0)).toUpperCase() || '?'; }
+  function avatarHtml(p, classe) {
+    var u = PH.urls[p.id];
+    return u ? '<img class="' + classe + ' eq-photo" src="' + esc(u) + '" alt="" loading="lazy">' : '<span class="' + classe + '" aria-hidden="true">' + esc(initiales(p)) + '</span>';
+  }
+  window.FLORE_EQ_PHOTOS = { charger: chargerPhotos, url: function (id) { return PH.urls[id] || ''; }, avatar: avatarHtml };
+
   var E = { ouverte: false, ctx: null, cat: '', q: '', pers: [], eq: [], coord: {}, ouvertes: false, desab: null };
   function ecriture() { return !!(E.ctx && E.ctx.ecriture); }
   function nomP(p) { return [p.prenom, p.nom].filter(Boolean).join(' '); }
@@ -35,6 +54,7 @@
     if (ecriture()) {
       var k = await c.from('personnes_coordonnees').select('personne_id,email,telephone,ville,message').limit(5000);
       (k.data || []).forEach(function (x) { E.coord[x.personne_id] = x; });
+      try { await chargerPhotos(true); } catch (e) { /* initiales */ }
     }
   }
 
@@ -48,7 +68,7 @@
     if (p.majeur === false) faits.push('<div><dt>Âge</dt><dd><span class="tag rouge">Mineur le jour J</span></dd></div>');
     if (k.ville) faits.push('<div><dt>Ville</dt><dd>' + esc(k.ville) + '</dd></div>');
     if (k.email || k.telephone) faits.push('<div><dt>Contact</dt><dd>' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join(' · ') + '</dd></div>');
-    return '<li class="eq-cand"><div class="eq-cand-t"><b>' + esc(nomP(p)) + '</b><small>Reçue le ' + esc(dateCourte(p.cree_le)) + (p.statut === 'en_attente' ? ' · mise en attente' : '') + '</small></div>' +
+    return '<li class="eq-cand"><div class="eq-cand-t">' + avatarHtml(p, 'eq-av eq-av-benevole') + '<b>' + esc(nomP(p)) + '</b><small>Reçue le ' + esc(dateCourte(p.cree_le)) + (p.statut === 'en_attente' ? ' · mise en attente' : '') + '</small></div>' +
       '<dl class="eq-faits">' + faits.join('') + '</dl>' + (k.message ? '<p class="eq-mot">« ' + esc(k.message) + ' »</p>' : '') +
       (ecriture() ? '<div class="eq-cand-act"><button type="button" class="btn sec petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="refuse">Refuser</button>' +
         (p.statut === 'candidat' ? '<button type="button" class="btn sec petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="en_attente">Mettre en attente</button>' : '') +
@@ -66,7 +86,7 @@
   function correspond(p) { return !E.q || norm(nomP(p) + ' ' + (p.competences || '') + ' ' + (CAT1[p.type] || '')).indexOf(norm(E.q)) >= 0; }
   function ligne(p) {
     var e = equipe(p.equipe_id), k = E.coord[p.id] || {};
-    return '<tr data-eq="ouvrir" data-id="' + esc(p.id) + '"><th scope="row"><button type="button" class="eq-nom" data-eq="ouvrir" data-id="' + esc(p.id) + '">' + esc(nomP(p)) + '</button></th>' +
+    return '<tr data-eq="ouvrir" data-id="' + esc(p.id) + '"><th scope="row"><button type="button" class="eq-nom" data-eq="ouvrir" data-id="' + esc(p.id) + '">' + avatarHtml(p, 'eq-av eq-av-' + esc(p.type)) + '<span>' + esc(nomP(p)) + '</span></button></th>' +
       '<td>' + esc(fonction(p) || '') + '</td><td>' + esc(e ? e.nom : '') + '</td>' +
       (ecriture() ? '<td class="eq-contact">' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join('<br>') + '</td>' : '') + '</tr>';
   }
@@ -97,7 +117,9 @@
     var k = (p && E.coord[p.id]) || {};
     p = p || { id: '', prenom: '', nom: '', type: 'benevole', competences: '', equipe_id: null };
     var opt = function (l, v) { return l.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
-    return '<form class="eq-form" data-id="' + esc(p.id) + '">' +
+    var blocPhoto = p.id ? '<div class="eq-fiche-photo">' + avatarHtml(p, 'eq-av eq-av-grand eq-av-' + esc(p.type)) +
+      '<label class="btn sec petit eq-photo-btn">' + (PH.urls[p.id] ? 'Changer la photo' : 'Ajouter une photo') + '<input type="file" accept="image/jpeg,image/png,image/webp" data-eq-photo="' + esc(p.id) + '" hidden></label></div>' : '';
+    return '<form class="eq-form" data-id="' + esc(p.id) + '">' + blocPhoto +
       '<label>Prénom<input name="prenom" required maxlength="80" value="' + esc(p.prenom) + '"></label>' +
       '<label>Nom<input name="nom" maxlength="80" value="' + esc(p.nom || '') + '"></label>' +
       '<label>Catégorie<select name="type">' + opt(CATS.map(function (c) { return [c[0], CAT1[c[0]]]; }), p.type) + '</select></label>' +
@@ -148,6 +170,35 @@
     await go();
   }
 
+  function reduire(fichier) {
+    return new Promise(function (ok, ko) {
+      var img = new Image(), url = URL.createObjectURL(fichier);
+      img.onload = function () {
+        var k = Math.min(1, 640 / Math.min(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? ok(b) : ko(new Error('Image illisible.')); }, 'image/jpeg', 0.86);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); ko(new Error('Image illisible.')); };
+      img.src = url;
+    });
+  }
+  async function envoyerPhoto(id, f) {
+    if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Photo au format JPEG, PNG ou WebP.', 'erreur');
+    if (f.size > 25 * 1024 * 1024) return toast('Photo trop lourde (25 Mo au plus).', 'erreur');
+    toast('Envoi de la photo…');
+    try {
+      var b = await reduire(f), chemin = 'profils/' + id + '/photo-' + Date.now() + '.jpg';
+      var u = await api.client.storage.from('personnes').upload(chemin, b, { contentType: 'image/jpeg', upsert: false });
+      if (u.error) throw u.error;
+      var r = await api.client.from('personnes_profils').upsert({ personne_id: id, photo_path: chemin }, { onConflict: 'personne_id' });
+      if (r.error) throw r.error;
+      await chargerPhotos(true, true);
+      toast('Photo enregistrée.', 'ok');
+      rendre(); ouvrirFiche(id);
+    } catch (e) { toast('Photo refusée : ' + (e.message || e), 'erreur'); }
+  }
   async function recharger() { try { await lire(); rendre(); } catch (e) { toast('Lecture impossible : ' + (e.message || e), 'erreur'); } }
   function clic(ev) {
     var b = ev.target.closest('[data-eq]'); if (!b || !E.ouverte) return;
@@ -158,13 +209,14 @@
     else if (a === 'statut') changerStatut(b.getAttribute('data-id'), b.getAttribute('data-v'), b);
     else if (a === 'retirer') changerStatut(b.getAttribute('data-id'), 'retire', b);
   }
+  function changement(ev) { var i = ev.target.closest && ev.target.closest('[data-eq-photo]'); if (i && E.ouverte) envoyerPhoto(i.getAttribute('data-eq-photo'), i.files && i.files[0]); }
   function saisie(ev) { if (ev.target.classList && ev.target.classList.contains('eq-q')) { E.q = ev.target.value; rendre(); } }
   function envoi(ev) { var f = ev.target.closest('.eq-form'); if (!f) return; ev.preventDefault(); enregistrer(f); }
 
   async function ouvrir(reste, ctx) {
     E.ouverte = true; E.ctx = ctx || {};
     var v = document.getElementById('vue'); if (v) v.innerHTML = '<div id="eq-vue" class="pr-vue"><div class="vide">Chargement…</div></div>';
-    document.addEventListener('click', clic); document.addEventListener('input', saisie); document.addEventListener('submit', envoi);
+    document.addEventListener('click', clic); document.addEventListener('input', saisie); document.addEventListener('submit', envoi); document.addEventListener('change', changement);
     await recharger();
     try {
       var ch = api.client.channel('qg-equipes-liste').on('postgres_changes', { event: '*', schema: 'public', table: 'personnes' }, function () { if (E.ouverte) recharger(); }).subscribe();
@@ -173,7 +225,7 @@
   }
   function quitter() {
     E.ouverte = false;
-    document.removeEventListener('click', clic); document.removeEventListener('input', saisie); document.removeEventListener('submit', envoi);
+    document.removeEventListener('click', clic); document.removeEventListener('input', saisie); document.removeEventListener('submit', envoi); document.removeEventListener('change', changement);
     if (E.desab) { E.desab(); E.desab = null; }
   }
   window.QG_EQUIPES = { ouvrir: ouvrir, quitter: quitter, reinitialiser: function () { E.cat = ''; E.q = ''; } };

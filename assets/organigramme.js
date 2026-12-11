@@ -33,6 +33,7 @@
     ]);
     r.forEach(function (x) { if (x.error) throw x.error; });
     O.pers = r[0].data || []; O.eq = r[1].data || []; O.postes = r[2].data || []; O.aff = r[3].data || [];
+    if (window.FLORE_EQ_PHOTOS && ecriture()) { try { await window.FLORE_EQ_PHOTOS.charger(true); } catch (e) { /* initiales */ } }
   }
 
   // ---------- Petites aides ----------
@@ -57,7 +58,11 @@
     var n = norm(t), q = norm(O.q), i = n.indexOf(q);
     return i < 0 || n.length !== t.length ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length));
   }
-  function avatar(p, grand) { return '<span class="org-av org-av-' + esc(p.type) + (grand ? ' org-av-grand' : '') + '" aria-hidden="true">' + esc(initiales(p)) + '</span>'; }
+  function avatar(p, grand) {
+    var u = window.FLORE_EQ_PHOTOS ? window.FLORE_EQ_PHOTOS.url(p.id) : '';
+    if (u) return '<img class="org-av org-av-photo' + (grand ? ' org-av-grand' : '') + '" src="' + esc(u) + '" alt="" loading="lazy">';
+    return '<span class="org-av org-av-' + esc(p.type) + (grand ? ' org-av-grand' : '') + '" aria-hidden="true">' + esc(initiales(p)) + '</span>';
+  }
   function ligneP(p, resp) {
     return '<button class="org-p' + (resp ? ' org-p-resp' : '') + (filtre(p) ? '' : ' org-pale') + '" data-org="personne" data-id="' + p.id + '">' + avatar(p) +
       '<span class="org-p-t"><b>' + surligne(nomP(p)) + '</b><small>' + surligne(fonction(p)) + '</small></span></button>';
