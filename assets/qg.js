@@ -272,7 +272,7 @@
     ['notion.com', 'notion.png', '#1E1E1E'], ['notion.so', 'notion.png', '#1E1E1E'], ['ainterexpo.com', 'ainterexpo.png', '#E3B500'],
     ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E'],
     ['weezevent.com', 'weezevent.png', '#2B44F0'], ['inpi.fr', 'inpi.png', '#0E2A47'], ['rydge.fr', 'rydge.png', '#1A3A34'],
-    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['instagram.com', 'instagram.png', '#D62976'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300'], ['calendly.com', 'calendly.png', '#006BFF'], ['pinterest.com', 'pinterest.png', '#E60023'], ['vectorization.org', 'vectorization.png', '#1E1E1E'], ['bonnespattesdelain.fr', 'bonnespattes.png', '#3A7D44'], ['dropbox.com', 'dropbox.png', '#0061FE'], ['aoecs.org', 'aoecs.png', '#1E4F9C'], ['thetrainline.com', 'trainline.png', '#00A88F'], ['booking.com', 'booking.png', '#003B95'], ['canva.com', 'canva.png', '#7D2AE8']
+    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['instagram.com', 'instagram.png', '#D62976'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300'], ['calendly.com', 'calendly.png', '#006BFF'], ['pinterest.com', 'pinterest.png', '#E60023'], ['vectorization.org', 'vectorization.png', '#1E1E1E'], ['bonnespattesdelain.fr', 'bonnespattes.png', '#3A7D44'], ['dropbox.com', 'dropbox.png', '#0061FE'], ['aoecs.org', 'aoecs.png', '#1E4F9C'], ['thetrainline.com', 'trainline.png', '#00A88F'], ['booking.com', 'booking.png', '#003B95'], ['canva.com', 'canva.png', '#7D2AE8'], ['docusign.com', 'docusign.png', '#4C00FF'], ['docusign.net', 'docusign.png', '#4C00FF'], ['sign.dropbox.com', 'hellosign.png', '#1E1E1E']
   ];
   function marque(url) {
     var h = ''; try { h = new URL(url).hostname; } catch (e) { return null; }
@@ -286,7 +286,9 @@
       nav.hidden = true;
       if (!racEnCours) {
         racEnCours = true;
-        api.client.from('raccourcis').select('onglet,cible,libelle,url,admin_seul,ordre').order('ordre').then(function (r) {
+        // Admin : la corbeille de plus de 30 jours est purgée avant la lecture (raccourcis_purger, migration 20261213220000)
+        var purge = moi.admin && !moi.apercu ? api.client.rpc('raccourcis_purger').then(function () {}, function () {}) : Promise.resolve();
+        purge.then(function () { return api.client.from('raccourcis').select('id,onglet,cible,libelle,url,admin_seul,ordre,supprime_le').order('ordre'); }).then(function (r) {
           racEnCours = false; RAC = r.error ? [] : (r.data || []);
           if (courant) majRaccourcis(courant);
         }, function () { racEnCours = false; RAC = []; });
@@ -294,10 +296,11 @@
       return;
     }
     var segs = String(courantReste || '').split('/');
-    var tous = RAC.filter(function (x) { return !(moi.apercu && x.admin_seul); });
+    var tous = RAC.filter(function (x) { return !x.supprime_le && !(moi.apercu && x.admin_seul); });
+    var corbeille = moi.admin && !moi.apercu ? RAC.filter(function (x) { return x.supprime_le; }) : [];
     var l = tous.filter(function (x) { return o && x.onglet === o.id && (!x.cible || segs.indexOf(x.cible) >= 0); });
     nav.hidden = !l.length;
-    APPS = { ici: l, tous: tous, vue: 'ici', titre: o ? o.titre : '' };
+    APPS = { ici: l, tous: tous, corbeille: corbeille, vue: 'ici', titre: o ? o.titre : '' };
     nav.innerHTML = l.length ? '<button type="button" class="qg-apps-btn" aria-expanded="false" aria-controls="qg-apps">' +
       '<span class="qg-apps-logos" aria-hidden="true">' + logosUniques(l).slice(0, 5).map(function (x) { return tuileLogo(x, 'mini'); }).join('') + '</span>' +
       '<span>Applications</span><b>' + l.length + '</b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>' +
@@ -314,22 +317,46 @@
       : '<i class="' + cls + ' qg-apps-lettre">' + esc(String(x.libelle).trim().charAt(0).toUpperCase()) + '</i>';
   }
   function tuile(x) {
-    var m = marque(x.url);
-    return '<a class="qg-app" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(x.libelle) + '"' + (m ? ' style="--rac-c:' + m[2] + '"' : '') + '>' +
-      '<span class="qg-app-icone">' + tuileLogo(x, '') + '</span><span class="qg-app-nom">' + esc(x.libelle) + '</span></a>';
+    var m = marque(x.url), jeter = moi.admin && !moi.apercu && x.id;
+    return '<div class="qg-app-w"><a class="qg-app" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(x.libelle) + '"' + (m ? ' style="--rac-c:' + m[2] + '"' : '') + '>' +
+      '<span class="qg-app-icone">' + tuileLogo(x, '') + '</span><span class="qg-app-nom">' + esc(x.libelle) + '</span></a>' +
+      (jeter ? '<button type="button" class="qg-app-x" data-rac-jeter="' + esc(x.id) + '" title="Mettre à la corbeille" aria-label="Mettre « ' + esc(x.libelle) + ' » à la corbeille">×</button>' : '') + '</div>';
   }
+  function joursRestants(x) { return Math.max(0, 30 - Math.floor((Date.now() - new Date(x.supprime_le).getTime()) / 864e5)); }
   function rendreApps() {
     var z = document.getElementById('qg-apps'); if (!z || !APPS) return;
     var h = '<div class="qg-apps-tete"><div class="qg-apps-choix" role="tablist">' +
       '<button role="tab" data-apps="ici" aria-selected="' + (APPS.vue === 'ici') + '">' + esc(APPS.titre) + ' <span>' + APPS.ici.length + '</span></button>' +
-      '<button role="tab" data-apps="tous" aria-selected="' + (APPS.vue === 'tous') + '">Toutes <span>' + APPS.tous.length + '</span></button></div>' +
+      '<button role="tab" data-apps="tous" aria-selected="' + (APPS.vue === 'tous') + '">Toutes <span>' + APPS.tous.length + '</span></button>' +
+      (APPS.corbeille.length ? '<button role="tab" data-apps="corbeille" aria-selected="' + (APPS.vue === 'corbeille') + '">Corbeille <span>' + APPS.corbeille.length + '</span></button>' : '') + '</div>' +
       '<button type="button" class="qg-apps-fermer" data-apps="fermer" aria-label="Fermer">×</button></div>';
-    if (APPS.vue === 'ici') h += '<div class="qg-apps-grille">' + APPS.ici.map(tuile).join('') + '</div>';
+    if (APPS.vue === 'corbeille') h += '<p class="qg-apps-note">Effacées définitivement 30 jours après leur mise à la corbeille.</p><ul class="qg-apps-corbeille">' + APPS.corbeille.map(function (x) {
+      var og = ONGLETS.find(function (o) { return o.id === x.onglet; });
+      return '<li><span class="qg-app-icone">' + tuileLogo(x, '') + '</span><span class="qg-apps-c-t"><b>' + esc(x.libelle) + '</b><small>' + esc(og ? og.titre : x.onglet) + ' · effacée dans ' + joursRestants(x) + ' j</small></span>' +
+        '<button type="button" class="ui-btn ui-btn-petit" data-rac-restaurer="' + esc(x.id) + '">Restaurer</button></li>';
+    }).join('') + '</ul>';
+    else if (APPS.vue === 'ici') h += '<div class="qg-apps-grille">' + APPS.ici.map(tuile).join('') + '</div>';
     else ONGLETS.forEach(function (og) {
       var L = APPS.tous.filter(function (x) { return x.onglet === og.id; }); if (!L.length) return;
       h += '<section><h3>' + esc(og.titre) + '</h3><div class="qg-apps-grille">' + L.map(tuile).join('') + '</div></section>';
     });
     z.innerHTML = h;
+  }
+  // Corbeille des applications (admin) : la croix demande confirmation, la ligne reste 30 jours restaurable
+  async function corbeilleRaccourci(id, jeter) {
+    var x = (RAC || []).find(function (r) { return r.id === id; }); if (!x) return;
+    var vue = APPS ? APPS.vue : 'ici';
+    if (jeter && UI && UI.confirmer) {
+      var ok = await UI.confirmer(null, { texte: 'Mettre « ' + x.libelle + ' » à la corbeille ?', consequence: 'Elle disparaît des applications pour tout le monde. Vous pouvez la restaurer pendant 30 jours ; ensuite elle est effacée définitivement.', ok: 'Mettre à la corbeille', danger: true });
+      if (!ok) return;
+    }
+    var quand = jeter ? new Date().toISOString() : null;
+    var r = await api.client.from('raccourcis').update({ supprime_le: quand }).eq('id', id).select('id');
+    if (r.error || !r.data || !r.data.length) { toast('L\'application n\'a pas pu être ' + (jeter ? 'mise à la corbeille.' : 'restaurée.'), { type: 'erreur' }); return; }
+    x.supprime_le = quand;
+    majRaccourcis(courant);
+    if (APPS) { APPS.vue = vue === 'corbeille' && !APPS.corbeille.length ? 'ici' : vue; basculerApps(true); APPS.vue = vue === 'corbeille' && !APPS.corbeille.length ? 'ici' : vue; rendreApps(); }
+    toast(jeter ? '« ' + x.libelle + ' » est dans la corbeille (30 jours).' : '« ' + x.libelle + ' » est restaurée.');
   }
   function basculerApps(ouvrir) {
     var z = document.getElementById('qg-apps'), b = document.querySelector('.qg-apps-btn'); if (!z || !b) return;
@@ -340,6 +367,8 @@
   }
   document.addEventListener('click', function (ev) {
     if (ev.target.closest('.qg-apps-btn')) return basculerApps();
+    var jt = ev.target.closest('[data-rac-jeter]'), rs = ev.target.closest('[data-rac-restaurer]');
+    if (jt || rs) { ev.preventDefault(); ev.stopPropagation(); return corbeilleRaccourci(jt ? jt.dataset.racJeter : rs.dataset.racRestaurer, !!jt); }
     var a = ev.target.closest('[data-apps]');
     if (a) { if (a.dataset.apps === 'fermer') return basculerApps(false); APPS.vue = a.dataset.apps; return rendreApps(); }
     if (ev.target.closest('.qg-app')) return basculerApps(false);
