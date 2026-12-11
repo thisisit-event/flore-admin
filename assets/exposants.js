@@ -140,16 +140,35 @@ window.QG_EXPOSANTS = (function () {
       q(db.from('contenus').select('cle,titre').eq('cle', 'cgv').eq('statut', 'publie').eq('visible_exposant', true)).catch(function () { return []; }),
       // Migration exposants_echanges : absente tant qu'elle n'est pas appliquée
       q(db.from('echanges').select('*').order('le')).catch(function () { return null; }),
-      q(db.from('relances').select('champ').limit(1)).then(function () { return true; }, function () { return false; })
+      q(db.from('relances').select('champ').limit(1)).then(function () { return true; }, function () { return false; }),
+      // Migration renforts_logistique : une personne ou un véhicule de plus, demandé avec une raison
+      q(db.from('renforts').select('*').order('cree_le', { ascending: false })).catch(function () { return []; })
     ]);
     var modifiees = null;
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
-      echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null };
+      echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [] };
     CAP = { echanges: Array.isArray(r[11]), champ: r[12] === true, notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
     if (SIG) await SIG.charger();
     calculer();
     publier(D.demandes.filter(nonTraite).length);
+  }
+  // Demandes d'une personne ou d'un véhicule de plus : FLORE accorde (le plafond monte) ou refuse
+  function blocRenforts(x) {
+    var L = (D.renforts || []).filter(function (r) { return r.exposant_id === x.id; });
+    var plafond = '<p class="histo" style="margin:6px 0 0">Autorisés : ' + (x.equipe_max || 2) + ' personne(s), ' + (x.vehicules_max === 0 ? 0 : (x.vehicules_max || 1)) + ' véhicule(s).</p>';
+    if (!L.length) return plafond;
+    return plafond + '<div class="renforts">' + L.map(function (r) {
+      var quoi = r.nombre + ' ' + (r.objet === 'equipe' ? 'personne' : 'véhicule') + (r.nombre > 1 ? 's' : '') + ' de plus';
+      var tete = '<div class="renfort-tete"><b>' + esc(quoi) + '</b><span class="histo">' + esc(String(r.cree_le || '').slice(0, 10).split('-').reverse().join('/')) + '</span></div>' +
+        '<p class="renfort-motif">« ' + esc(r.motif) + ' »</p>';
+      if (r.statut !== 'en_attente') return '<div class="renfort ' + r.statut + '">' + tete + '<p class="histo" style="margin:0">' + (r.statut === 'accorde' ? 'Accordé' : 'Refusé') +
+        (r.traite_par ? ' par ' + esc(r.traite_par) : '') + (r.reponse ? ' : ' + esc(r.reponse) : '') + '</p></div>';
+      return '<div class="renfort attente">' + tete +
+        '<label class="histo" for="rf-rep-' + r.id + '">Réponse visible par l\'exposant (facultatif)</label><input class="edit" id="rf-rep-' + r.id + '" maxlength="500">' +
+        '<div class="actions"><button type="button" class="btn petit" data-renfort="' + r.id + '" data-renfort-ok="1">Accorder</button>' +
+        '<button type="button" class="btn sec petit" data-renfort="' + r.id + '" data-renfort-ok="0">Refuser</button></div></div>';
+    }).join('') + '</div>';
   }
   function equipe(courant) {
     var m = {};
@@ -855,7 +874,7 @@ window.QG_EXPOSANTS = (function () {
       ['Vos véhicules', (x.vehicules || []).map(function (v) { return [v.type, v.plaque].filter(Boolean).join(' · '); }).filter(Boolean).join('\n')],
       ['Créneau de montage', (ARRIVEES[x.arrivee] || '') + (x.heure_arrivee_precise ? ', ' + x.heure_arrivee_precise : '')],
       ['Matériel', x.materiel_apporte], ['Téléphone du jour J', x.tel_jour_j]
-    ]) + reponses('logistique') + (!(x.equipe || []).length && !(x.vehicules || []).length && !x.arrivee && !x.materiel_apporte && !x.tel_jour_j ? '<p class="histo" style="margin:0">Rien de renseigné pour le moment.</p>' : '') + '</section>';
+    ]) + blocRenforts(x) + reponses('logistique') + (!(x.equipe || []).length && !(x.vehicules || []).length && !x.arrivee && !x.materiel_apporte && !x.tel_jour_j ? '<p class="histo" style="margin:0">Rien de renseigné pour le moment.</p>' : '') + '</section>';
 
     var tEng = etape('engagements');
     var engagements = '<section class="bloc" id="bloc-engagements">' + tete('engagements') +
@@ -1309,6 +1328,12 @@ window.QG_EXPOSANTS = (function () {
       var dm = D.demandes.find(function (x) { return x.id === ds.traite; });
       if (!dm || !String(dm.reponse || '').trim()) { toast('Écrivez une réponse avant de clore ce message.'); return; }
       majMessage(ds.traite, { statut: 'repondue' }, 'Message clos'); return;
+    }
+    if (ds.renfort) {
+      var okR = ds.renfortOk === '1', repR = val('rf-rep-' + ds.renfort) || null;
+      t.disabled = true;
+      if (!(await ecrire(function () { return api.rpc('renfort_traiter', { p_id: ds.renfort, p_accorde: okR, p_reponse: repR }); }, okR ? 'Accordé : la place est débloquée dans son espace' : 'Refusé, réponse visible dans son espace'))) t.disabled = false;
+      return;
     }
     if (ds.rouvrir) { majMessage(ds.rouvrir, { statut: 'recue' }, 'Message remis à traiter'); return; }
     if (ds.clore) {

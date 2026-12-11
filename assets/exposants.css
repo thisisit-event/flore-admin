@@ -349,3 +349,12 @@ p.ech-form { margin: 0; }
 .prod-verif { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--trait-fort); border-radius: 5px; font-size: var(--t3); }
 .prod-verif.ok { border-style: solid; border-color: var(--marine); color: var(--marine); }
 .site-bloque { flex-basis: 100%; font-size: 12px; }
+
+/* Demandes d'une personne ou d'un véhicule de plus (renforts) */
+.renforts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.renfort { border: 1px solid var(--ligne, #E3E6EA); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
+.renfort.attente { border-color: var(--marine, #15395B); box-shadow: inset 3px 0 0 var(--marine, #15395B); }
+.renfort.accorde { opacity: .8; }
+.renfort.refuse { opacity: .7; }
+.renfort-tete { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.renfort-motif { margin: 0; }
