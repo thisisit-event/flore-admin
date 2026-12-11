@@ -512,6 +512,7 @@
     var nom = tu && profil.prenom ? 'Salut ' + profil.prenom : ident;
     var role = moi.apercu ? 'Lecture seule' : tu ? 'Espace Ainterexpo' : comptableSeul() ? 'Expert-comptable' : profil.fonction || (moi.admin ? 'Admin complet' : 'Membre');
     document.body.classList.toggle('qg-espace-compta', comptableSeul());
+    var cab = $('#qg-cabinet'); if (cab) cab.hidden = !comptableSeul();
     var b = $('#moi');
     b.innerHTML = '<span class="moi-av" aria-hidden="true">' + esc(init) + '</span><span class="moi-t"><b>' + esc(nom) + '</b><small>' + esc(role) + '</small></span>';
     b.title = (moi.apercu ? 'Aperçu comme ' + moi.apercu.email : moi.email) + ' : options du compte';

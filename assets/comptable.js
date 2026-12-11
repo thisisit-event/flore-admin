@@ -51,7 +51,9 @@
     if (w && S.edition === x.num) {
       return h + '<form class="cpt-form" data-cpt-form><label for="cpt-rep-' + x.num + '" class="cpt-lib">Votre réponse</label>' +
         '<textarea id="cpt-rep-' + x.num + '" name="reponse" rows="5" maxlength="6000" required>' + esc(x.reponse || '') + '</textarea>' +
-        '<div class="cpt-actions"><button class="cpt-btn cpt-btn-p">Envoyer la réponse</button><button type="button" class="cpt-btn" data-cpt="annuler">Annuler</button></div></form></div>';
+        '<div class="cpt-actions"><button class="cpt-btn cpt-btn-p">Envoyer la réponse</button>' +
+        (x.statut === 'a_traiter' ? '<button type="button" class="cpt-btn" data-cpt="verifier">Je vérifie et je reviens vers vous</button>' : '') +
+        '<button type="button" class="cpt-btn cpt-btn-l" data-cpt="annuler">Fermer</button></div></form></div>';
     }
     var b = '';
     if (w && x.statut !== 'close') {
@@ -71,7 +73,8 @@
       '<span class="cpt-c-st"><span class="cpt-pill ' + st[1] + '">' + st[0] + '</span></span>' +
       '<span class="cpt-c-ech">' + (ech ? esc(ech) : '<span class="cpt-gris">' + (ouverte(x) ? 'Sans date' : dateFr(x.repondu_le) || '') + '</span>') + '</span>' +
       '<span class="cpt-c-q"><small>' + esc(x.theme) + (x.priorite === 1 && ouverte(x) ? ' · urgent' : '') + '</small><span>' + esc(x.question) + '</span></span>' +
-      '<span class="cpt-c-ch" aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>' +
+      (w && ouverte(x) && !ouvert ? '<span class="cpt-c-cta">' + (x.statut === 'en_verification' ? 'Compléter' : 'Répondre') + '</span>'
+        : '<span class="cpt-c-ch" aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>') +
       '</button>' + (ouvert ? detail(x, w, adm) : '') + '</div>';
   }
 
@@ -84,16 +87,23 @@
     var og = ONGLETS.find(function (o) { return o.id === S.onglet; }) || ONGLETS[0];
     var q = S.cherche.trim().toLowerCase();
     var vis = S.liste.filter(og.f).filter(function (x) { return !q || (x.question + ' ' + x.theme + ' ' + (x.contexte || '') + ' ' + (x.reponse || '')).toLowerCase().indexOf(q) >= 0; });
-    var h = '<div class="cpt-entete"><div><p class="cpt-dossier">MG ENTERTAINMENT · FLORE Festival</p><h1>' + (adm ? 'Espace comptable' : 'Questions de FLORE') + '</h1></div>' +
-      '<span class="cpt-direct"><span></span>Réponses reçues en direct</span></div>';
-    h += '<p class="cpt-intro">' + (adm
-      ? 'Ce que voit la comptable, en vouvoiement. Une réponse nouvelle est marquée d\'un trait vert : «\u00a0Marquer comme lue\u00a0», puis «\u00a0Clore\u00a0» quand le sujet est réglé.'
-      : (prenom ? 'Bonjour ' + esc(prenom) + ', voici' : 'Bonjour, voici') + ' nos questions, de la plus urgente à la moins urgente. Ouvrez une ligne, puis «\u00a0Répondre\u00a0», ou «\u00a0Je vérifie\u00a0» si vous avez besoin de temps. Votre réponse nous arrive directement, sans e-mail.') + '</p>';
-    h += '<div class="cpt-cartes">' +
-      '<div class="cpt-carte"><span class="cpt-lib">À traiter</span><b>' + nT + '</b></div>' +
-      '<div class="cpt-carte"><span class="cpt-lib">Urgentes</span><b' + (nU ? ' class="cpt-rouge"' : '') + '>' + nU + '</b><small>échéance avant le 31 décembre</small></div>' +
-      '<div class="cpt-carte"><span class="cpt-lib">Répondues</span><b>' + nR + ' <span class="cpt-sur">/ ' + total + '</span></b><div class="cpt-barre"><span style="width:' + (total ? Math.round(nR / total * 100) : 0) + '%"></span></div></div>' +
-      '</div>';
+    var nN = S.liste.filter(nouveau).length, pct = total ? Math.round(nR / total * 100) : 0;
+    var titre, texte, cta = '';
+    if (adm) {
+      titre = 'Espace comptable : ' + (nN ? '<em>' + nN + ' réponse' + (nN > 1 ? 's' : '') + ' à lire</em>.' : '<em>aucune réponse nouvelle</em>.');
+      texte = 'Ce que voit la comptable, au vous. Une réponse nouvelle est marquée d\'un trait vert\u00a0: «\u00a0Marquer comme lue\u00a0», puis «\u00a0Clore\u00a0» quand le sujet est réglé.';
+    } else {
+      var bj = 'Bonjour' + (prenom ? ' ' + esc(prenom) : '') + ', ';
+      titre = nU ? bj + '<em>' + nU + ' question' + (nU > 1 ? 's urgentes' : ' urgente') + '</em> ' + (nU > 1 ? 'vous attendent.' : 'vous attend.')
+        : nT ? bj + '<em>' + nT + ' question' + (nT > 1 ? 's restent' : ' reste') + '</em> ouverte' + (nT > 1 ? 's.' : '.')
+        : bj + '<em>tout est répondu.</em> Merci\u00a0!';
+      texte = nT ? (nU ? 'Elles sont à régler avant le 31 décembre. ' : '') + 'Cliquez sur une question\u00a0: la zone de réponse s\'ouvre, quelques mots suffisent. Si vous avez besoin de temps, «\u00a0Je vérifie\u00a0» nous prévient. Votre réponse nous arrive directement, sans e-mail.'
+        : 'Vos réponses sont toutes arrivées. Nous reviendrons ici si une nouvelle question se pose.';
+      if (w && nT) cta = '<button type="button" class="cpt-btn cpt-btn-p cpt-btn-grand" data-cpt-go>' + (nU ? 'Répondre aux urgentes' : 'Répondre aux questions') + ' <span aria-hidden="true">→</span></button>';
+    }
+    var h = '<section class="cpt-hero"><div class="cpt-hero-t"><p class="cpt-dossier">MG ENTERTAINMENT · FLORE Festival<span class="cpt-direct"><span></span>En direct</span></p>' +
+      '<h1>' + titre + '</h1><p class="cpt-intro">' + texte + '</p>' +
+      '<div class="cpt-hero-bas">' + cta + '<div class="cpt-prog"><b>' + nR + ' / ' + total + '</b> réponse' + (nR > 1 ? 's' : '') + ' reçue' + (nR > 1 ? 's' : '') + '<div class="cpt-barre"><span style="width:' + pct + '%"></span></div></div></div></div></section>';
     h += '<div class="cpt-outils"><label class="cpt-cherche"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
       '<input type="search" placeholder="Rechercher une question…" aria-label="Rechercher une question" value="' + esc(S.cherche) + '" data-cpt-cherche></label></div>';
     h += '<div class="cpt-onglets" role="tablist">' + ONGLETS.map(function (o) {
@@ -110,18 +120,33 @@
     majPastille();
   }
 
+  // Ouvre une ligne ; pour une question ouverte et un compte qui peut répondre, la zone de réponse est prête
+  function ouvrirLigne(num) {
+    var x = S.liste.find(function (y) { return y.num === num; });
+    var w = !!(S.ctx && S.ctx.ecriture) && !S.ctx.apercu;
+    S.ouvert = num; S.edition = x && w && ouverte(x) ? num : null;
+    rendre();
+    var l = num != null && $('#cpt-vue [data-num="' + num + '"]');
+    if (l) { l.scrollIntoView({ block: 'start', behavior: 'smooth' }); var ta = $('textarea', l); if (ta) ta.focus({ preventScroll: true }); }
+  }
+
   var lie = false;
   function lier() {
     if (lie) return; lie = true;
     document.addEventListener('click', async function (ev) {
       if (!S.ouverte) return;
+      if (ev.target.closest('#cpt-vue [data-cpt-go]')) {
+        S.onglet = S.liste.some(ONGLETS[1].f) ? 'urgentes' : 'traiter'; S.cherche = '';
+        var prem = S.liste.filter(ONGLETS.find(function (o) { return o.id === S.onglet; }).f)[0];
+        return ouvrirLigne(prem ? prem.num : null);
+      }
       var t = ev.target.closest('#cpt-vue [data-cpt-onglet]');
       if (t) { S.onglet = t.dataset.cptOnglet; S.ouvert = null; S.edition = null; return rendre(); }
       var b = ev.target.closest('#cpt-vue [data-cpt]'); if (!b) return;
       var num = Number(b.closest('[data-num]').dataset.num), a = b.dataset.cpt;
-      if (a === 'basculer') { S.ouvert = S.ouvert === num ? null : num; S.edition = null; return rendre(); }
+      if (a === 'basculer') { return ouvrirLigne(S.ouvert === num ? null : num); }
       if (a === 'repondre') { S.edition = num; rendre(); var ta = $('#cpt-rep-' + num); if (ta) ta.focus(); return; }
-      if (a === 'annuler') { S.edition = null; return rendre(); }
+      if (a === 'annuler') { S.edition = null; S.ouvert = null; return rendre(); }
       b.disabled = true;
       try {
         if (a === 'verifier') { ok(await api.client.rpc('compta_repondre', { p_num: num, p_reponse: null, p_statut: 'en_verification' })); toast('C\'est noté : vous vérifiez.'); }
