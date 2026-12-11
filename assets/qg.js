@@ -31,6 +31,7 @@
     { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true, horsMenu: 'partenaires' },
     { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true, groupe: 'festival' },
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
+    { id: 'presse', titre: 'Relations presse', rubrique: 'presse', module: 'QG_PRESSE', groupe: 'festival' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
     // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan d'exploitation (rubrique « ainterexpo »)
@@ -52,7 +53,7 @@
     { id: 'ainterexpo', titre: 'Ainterexpo' },
     { id: 'gestion', titre: 'Gestion' }
   ];
-  var LIBELLES = { artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
+  var LIBELLES = { presse: 'Relations presse', artistes_contrats: 'Artistes : contrats et montants', artistes_logistique: 'Artistes : logistique (chargé des artistes, sans montants)' };
   ONGLETS.forEach(function (o) { if (o.rubrique) LIBELLES[o.rubrique] = o.titre; });
   LIBELLES.ainterexpo = 'Espace Ainterexpo (options, questions, plan)';
 
@@ -130,7 +131,7 @@
   // Partagé avec les onglets
   window.QG = {
     moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
-    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo'],
+    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo', 'presse'],
     contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique), apercu: !!moi.apercu }; },
     // Profil de la personne connectée (ou de la personne vue en aperçu) : { nom, fonction, prenom }
     profil: function () { return { nom: profil.nom, fonction: profil.fonction, prenom: profil.prenom }; },
@@ -147,6 +148,7 @@
   var IC = {
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+    presse: '<path d="M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M16 8h3a1 1 0 0 1 1 1v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
     compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
     exposants: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v1.5a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 10.5z"/><path d="M5.5 13v8h13v-8M10 21v-5h4v5"/>',
     plan: '<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
@@ -258,7 +260,7 @@
     ['notion.com', 'notion.png', '#1E1E1E'], ['notion.so', 'notion.png', '#1E1E1E'], ['ainterexpo.com', 'ainterexpo.png', '#E3B500'],
     ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E'],
     ['weezevent.com', 'weezevent.png', '#2B44F0'], ['inpi.fr', 'inpi.png', '#0E2A47'], ['rydge.fr', 'rydge.png', '#1A3A34'],
-    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['laposte.fr', 'laposte.png', '#FFC300']
+    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300']
   ];
   function marque(url) {
     var h = ''; try { h = new URL(url).hostname; } catch (e) { return null; }
