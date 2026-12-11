@@ -33,6 +33,8 @@
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
     { id: 'presse', titre: 'Relations presse', rubrique: 'presse', module: 'QG_PRESSE', groupe: 'festival' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
+    // Opérations jour J (assets/operations.js) : missions par espace et lieu précis, qui est où, pointage des arrivées
+    { id: 'operations', titre: 'Opérations jour J', rubrique: 'equipes', module: 'QG_OPERATIONS', groupe: 'organisation' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
     // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan d'exploitation (rubrique « ainterexpo »)
     // « Options » et jamais « Boutique » (Morgan, 11/12) : on veut les prix de tout ce qu'Ainterexpo propose.
@@ -155,6 +157,7 @@
     partenaires: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
     artistes: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
     technique: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    operations: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
     equipes: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.9c1.8.7 3 2.3 3.5 5.1"/>',
     invitations: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
     options: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
@@ -260,7 +263,7 @@
     ['notion.com', 'notion.png', '#1E1E1E'], ['notion.so', 'notion.png', '#1E1E1E'], ['ainterexpo.com', 'ainterexpo.png', '#E3B500'],
     ['matmut.fr', 'matmut.png', '#E2001A'], ['brevo.com', 'brevo.png', '#0B996E'],
     ['weezevent.com', 'weezevent.png', '#2B44F0'], ['inpi.fr', 'inpi.png', '#0E2A47'], ['rydge.fr', 'rydge.png', '#1A3A34'],
-    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['instagram.com', 'instagram.png', '#D62976'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300'], ['calendly.com', 'calendly.png', '#006BFF']
+    ['drschaer-my.sharepoint.com', 'schar.png', '#E2001A'], ['drive.google.com', 'drive.png', '#1FA463'], ['instagram.com', 'instagram.png', '#D62976'], ['credit-agricole.fr', 'credit-agricole.png', '#009597'], ['laposte.fr', 'laposte.png', '#FFC300'], ['calendly.com', 'calendly.png', '#006BFF'], ['pinterest.com', 'pinterest.png', '#E60023'], ['vectorization.org', 'vectorization.png', '#1E1E1E'], ['bonnespattesdelain.fr', 'bonnespattes.png', '#3A7D44'], ['dropbox.com', 'dropbox.png', '#0061FE'], ['aoecs.org', 'aoecs.png', '#1E4F9C']
   ];
   function marque(url) {
     var h = ''; try { h = new URL(url).hostname; } catch (e) { return null; }
