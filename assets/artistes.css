@@ -453,3 +453,9 @@ body.qg-charge-artistes { background: var(--bg); overscroll-behavior: none; }
   .ar-af-faits > div { grid-template-columns: 100px 1fr; }
 }
 .ar-af-h b.ar-pale { font-size: 13px; font-weight: 500; color: var(--doux); letter-spacing: 0; }
+
+/* Artistes retirés, repliés sous le line-up */
+.ar-retires { margin-top: 14px; }
+.ar-retires > summary { cursor: pointer; font-size: 13px; color: var(--ui-doux); padding: 6px 0; }
+.ar-retires > summary:hover { color: inherit; }
+.ar-retires .ar-affiche { margin-top: 8px; opacity: .7; }

@@ -182,8 +182,15 @@
         kpi('Points en retard', String(retards), retards ? 'artistes confirmés, échéance passée' : 'aucun retard', retards > 0) +
       '</div>' +
       (!D.artistes.length ? '<div class="vide">Aucun artiste pour le moment.</div>' :
-      '<ol class="ar-affiche">' + parPassage().map(ligneAffiche).join('') + '</ol>') +
+      '<ol class="ar-affiche">' + parPassage().filter(function (a) { return a.statut !== 'annule'; }).map(ligneAffiche).join('') + '</ol>' + retires()) +
       '<p class="ar-note">Échéances proposées : bio et photo au 1er février, rider au 15 février, contrat signé au 1er mars, hébergement et transport au 15 mars, facture ou GUSO le jour J. Un point marqué « sans objet » sur la fiche ne compte plus.</p>';
+  }
+  // Artistes retirés : hors du line-up, repliés en bas (fiches gardées, par exemple pour une prochaine édition)
+  function retires() {
+    var r = D.artistes.filter(function (a) { return a.statut === 'annule'; });
+    if (!r.length) return '';
+    return '<details class="ar-retires"><summary>Retirés (' + r.length + ') : ' + esc(r.map(function (a) { return a.nom; }).join(', ')) + '</summary>' +
+      '<ol class="ar-affiche">' + r.map(ligneAffiche).join('') + '</ol></details>';
   }
   // Documents PDF du line-up (assets/artistes-pdf.js) : synthèse globale (avec le budget pour artistes_contrats), rider global
   var pdfBudget = false;
@@ -201,7 +208,7 @@
   // Line-up façon affiche (demande de Morgan du 11/12/2026) : heure, photo, nom ; un clic déroule les détails et les documents
   function photo(a, classe) {
     var u = (D.photos || {})[a.id];
-    var ini = String(a.nom || '?').replace(/[^A-Za-zÀ-ÿ0-9]/g, '').slice(0, 2);
+    var ini = a.slug === 'artiste-a-trouver' ? '?' : String(a.nom || '?').replace(/[^A-Za-zÀ-ÿ0-9]/g, '').slice(0, 2);
     return u ? '<img class="' + classe + '" src="' + esc(u) + '" alt="" loading="lazy">' : '<span class="' + classe + ' ar-sans-photo" aria-hidden="true">' + esc(ini) + '</span>';
   }
   function ligneAffiche(a) {
