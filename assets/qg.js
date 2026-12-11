@@ -38,6 +38,7 @@
     // Organigramme (assets/organigramme.js) : qui est qui, par équipe ou par zone, annuaire triable et profils (11/12/2026)
     { id: 'organigramme', titre: 'Organigramme', rubrique: 'equipes', module: 'QG_ORGANIGRAMME', groupe: 'organisation' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', module: 'QG_EQUIPES', groupe: 'organisation' },
+    { id: 'recrutement', titre: 'Recrutement', rubrique: 'equipes', module: 'QG_RECRUTEMENT', groupe: 'organisation' },
     // Opérations jour J (assets/operations.js) : missions par espace et lieu précis, qui est où, pointage des arrivées
     { id: 'operations', titre: 'Opérations jour J', rubrique: 'equipes', module: 'QG_OPERATIONS', groupe: 'organisation', horsMenu: 'organigramme' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
@@ -175,6 +176,7 @@
     invitations: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
     options: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
     questions: '<path d="M4 5h16v11H9l-4 4v-4H4z"/><path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.4M12 14h0"/>',
+    recrutement: '<path d="M4 20v-1a5 5 0 0 1 5-5h2"/><circle cx="10" cy="7" r="3.5"/><path d="M17 13v8M13 17h8"/>',
     exploitation: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h7v10M10 14h11M15 4v6"/>',
     association: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
     acces: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/>',
