@@ -19,7 +19,8 @@
   var R_TYPES = [['article', 'Article'], ['reportage', 'Reportage'], ['interview', 'Interview'], ['podcast', 'Podcast'], ['post', 'Publication'], ['autre', 'Autre']];
   function lib(liste, v) { for (var i = 0; i < liste.length; i++) if (liste[i][0] === v) return liste[i][1]; return v || ''; }
 
-  var P = { ouverte: false, ctx: null, vue: 'medias', filtre: '', type: '', q: '', medias: null, echanges: [], cps: [], ret: [] };
+  var P = { ouverte: false, ctx: null, vue: 'strategie', filtre: '', type: '', q: '', portee: '', zone: '', vague: '', medias: null, echanges: [], cps: [], ret: [], vagues: [] };
+  var V_STATUTS = [['prevue', 'Prévue'], ['en_cours', 'En cours'], ['terminee', 'Terminée']];
   function ecriture() { return !!(P.ctx && P.ctx.ecriture); }
 
   async function lire() {
@@ -28,10 +29,11 @@
       c.from('presse_medias').select('*').order('priorite').order('nom').limit(2000),
       c.from('presse_echanges').select('*').order('le', { ascending: false }).limit(5000),
       c.from('presse_communiques').select('*').order('cree_le', { ascending: false }).limit(500),
-      c.from('presse_retombees').select('*').order('le', { ascending: false, nullsFirst: false }).limit(2000)
+      c.from('presse_retombees').select('*').order('le', { ascending: false, nullsFirst: false }).limit(2000),
+      c.from('presse_vagues').select('*').order('numero').limit(50)
     ]);
     r.forEach(function (x) { if (x.error) throw x.error; });
-    P.medias = r[0].data || []; P.echanges = r[1].data || []; P.cps = r[2].data || []; P.ret = r[3].data || [];
+    P.medias = r[0].data || []; P.echanges = r[1].data || []; P.cps = r[2].data || []; P.ret = r[3].data || []; P.vagues = r[4].data || [];
   }
   function media(id) { return (P.medias || []).filter(function (m) { return m.id === id; })[0]; }
   function enRetard(m) { return m.prochaine_le && m.prochaine_le <= aujourdhui() && m.statut !== 'publie' && m.statut !== 'sans_suite'; }
@@ -50,10 +52,48 @@
       '<button data-pr="filtre" data-v="retard"' + (retard ? ' class="pr-alerte"' : '') + '><span>Relances dues</span><b>' + retard + '</b></button>' +
       '<button data-pr="vue" data-v="retombees"><span>Retombées</span><b>' + P.ret.length + '</b>' + (audience ? '<small>' + NB.format(audience) + ' d\'audience</small>' : '') + '</button></div>' +
       '<div class="pr-onglets" role="tablist">' +
-      [['medias', 'Médias et contacts'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
+      [['strategie', 'Stratégie'], ['medias', 'Médias et contacts'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
         return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
+    if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
     z.innerHTML = h;
+  }
+
+  // ---------- Stratégie : le plan par vagues, la carte des médias par portée puis zone, les repères pour parler de FLORE ----------
+  function avance(L) {
+    var c = L.filter(function (m) { return m.statut !== 'a_contacter'; }).length, chauds = L.filter(function (m) { return m.statut === 'en_discussion' || m.statut === 'interesse'; }).length,
+        parus = L.filter(function (m) { return m.statut === 'publie'; }).length;
+    return { n: L.length, c: c, chauds: chauds, parus: parus, pct: L.length ? Math.round(c / L.length * 100) : 0 };
+  }
+  function barre(a) { return '<span class="pr-avance"><i style="width:' + a.pct + '%"></i></span><small>' + a.c + ' contacté' + (a.c > 1 ? 's' : '') + ' sur ' + a.n +
+    (a.chauds ? ' · ' + a.chauds + ' chaud' + (a.chauds > 1 ? 's' : '') : '') + (a.parus ? ' · ' + a.parus + ' paru' + (a.parus > 1 ? 's' : '') : '') + '</small>'; }
+  function vueStrategie() {
+    var M = P.medias || [];
+    var h = '<section class="pr-bloc"><div class="pr-bloc-tete"><h2>Plan de contact</h2><p>Les vagues dans l\'ordre : qui on contacte, quand, avec quel message.</p>' +
+      (ecriture() ? '<button class="ui-btn ui-btn-marine ui-btn-petit" data-pr="nouvelle-vague">Ajouter une vague</button>' : '') + '</div>';
+    if (!P.vagues.length) h += '<p class="pr-vide">Aucune vague pour l\'instant. Une vague = un groupe de médias contactés à la même période avec le même message (par exemple : presse locale de l\'Ain en janvier, presse nationale santé en mars).</p>';
+    else h += '<div class="pr-vagues">' + P.vagues.map(function (v) {
+      var a = avance(M.filter(function (m) { return m.vague === v.numero; }));
+      return '<button class="pr-vague-carte pr-v-' + v.statut + '" data-pr="vague" data-id="' + v.id + '"><span class="pr-vague-num">' + v.numero + '</span>' +
+        '<span class="pr-vague-corps"><b>' + esc(v.titre) + '</b><small>' + esc([v.debut ? (v.fin ? 'Du ' + dateFr(v.debut) + ' au ' + dateFr(v.fin) : 'À partir du ' + dateFr(v.debut)) : 'Dates à fixer', lib(V_STATUTS, v.statut)].join(' · ')) + '</small>' +
+        (v.cibles ? '<small>' + esc(v.cibles) + '</small>' : '') + barre(a) + '</span></button>'; }).join('') + '</div>';
+    h += '</section><section class="pr-bloc"><div class="pr-bloc-tete"><h2>Carte des médias</h2><p>Par portée, puis par zone. Clique pour ouvrir la liste.</p></div><div class="pr-carte-medias">';
+    PORTEES.forEach(function (pt) {
+      var L = M.filter(function (m) { return m.portee === pt[0]; }), a = avance(L), zones = {};
+      L.forEach(function (m) { var z = m.zone || 'Zone à préciser'; (zones[z] = zones[z] || []).push(m); });
+      h += '<div class="pr-portee' + (L.length ? '' : ' pr-portee-vide') + '"><button class="pr-portee-tete" data-pr="carte" data-portee="' + pt[0] + '"><b>' + pt[1] + '</b><span>' + L.length + '</span></button>' +
+        (L.length ? barre(a) + '<div class="pr-zones">' + Object.keys(zones).sort().map(function (z) {
+          var az = avance(zones[z]);
+          return '<button data-pr="carte" data-portee="' + pt[0] + '" data-zone="' + esc(z === 'Zone à préciser' ? '' : z) + '"><span>' + esc(z) + '</span><small>' + az.c + '/' + az.n + '</small></button>'; }).join('') + '</div>'
+          : '<small class="pr-vide-petit">Aucun média pour l\'instant.</small>') + '</div>';
+    });
+    h += '</div></section>' +
+      '<section class="pr-bloc pr-reperes"><div class="pr-bloc-tete"><h2>Repères pour parler de FLORE</h2><p>À garder sous les yeux avant chaque échange. Le kit presse (visuels, dossiers) est dans le bouton Applications en haut.</p></div><ul>' +
+      '<li><b>Quoi, où, quand</b> : FLORE Festival, samedi 17 avril 2027, Ainterexpo, Bourg-en-Bresse (Ain).</li>' +
+      '<li><b>La phrase</b> : « le premier festival sans gluten et sans lactose ». Un festival de musique, de goût et de bien-être qui se trouve être sans gluten et sans lactose, pas un salon médical.</li>' +
+      '<li><b>À ne jamais dire</b> : « 100 % » (seuls le Jardin des Saveurs et les bars le sont entièrement), « sans lait » (on dit « sans lactose »), « tête d\'affiche » (on dit « à l\'affiche »).</li>' +
+      '<li><b>Les angles qui marchent</b> : santé et intolérances (cœliaquie, SII), sortie en famille, gastronomie et artisans, musique et line-up, la région (Ain, Lyon, Genève).</li>' +
+      '<li><b>Contact presse à donner</b> : contact@flore-festival.fr.</li></ul></section>';
+    return h;
   }
 
   function vueMedias() {
@@ -63,11 +103,17 @@
       if (P.filtre === 'retard' && !enRetard(m)) return false;
       if (P.filtre && ['contactes', 'chauds', 'retard'].indexOf(P.filtre) < 0 && m.statut !== P.filtre) return false;
       if (P.type && m.type !== P.type) return false;
-      if (q && [m.nom, m.groupe, m.emission, m.contact_nom].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      if (P.portee && m.portee !== P.portee) return false;
+      if (P.zone && (m.zone || '') !== P.zone) return false;
+      if (P.vague && String(m.vague || '') !== P.vague) return false;
+      if (q && [m.nom, m.groupe, m.emission, m.contact_nom, m.zone, m.region].join(' ').toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
     var h = '<div class="pr-barre"><input type="search" class="pr-recherche" placeholder="Rechercher un média, une émission, un contact" value="' + esc(P.q) + '" aria-label="Rechercher">' +
       '<select class="pr-type" aria-label="Type de média"><option value="">Tous les types</option>' + TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (P.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select>' +
+      '<select class="pr-portee" aria-label="Portée"><option value="">Toutes les portées</option>' + PORTEES.map(function (t) { return '<option value="' + t[0] + '"' + (P.portee === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select>' +
+      (P.vagues.length ? '<select class="pr-vague" aria-label="Vague"><option value="">Toutes les vagues</option>' + P.vagues.map(function (v) { return '<option value="' + v.numero + '"' + (P.vague === String(v.numero) ? ' selected' : '') + '>Vague ' + v.numero + '</option>'; }).join('') + '</select>' : '') +
+      (P.zone ? '<button class="pr-zone-actif" data-pr="zone" data-v="">' + esc(P.zone) + ' ×</button>' : '') +
       (ecriture() ? '<button class="ui-btn ui-btn-principal" data-pr="nouveau-media">Ajouter un média</button>' : '') + '</div>' +
       '<div class="pr-puces"><button data-pr="filtre" data-v=""' + (!P.filtre ? ' aria-pressed="true"' : '') + '>Tous</button>' +
       STATUTS.map(function (s) { var n = (P.medias || []).filter(function (m) { return m.statut === s[0]; }).length;
@@ -77,7 +123,7 @@
     L.forEach(function (m) {
       var der = P.echanges.filter(function (e) { return e.media_id === m.id; })[0];
       h += '<button class="pr-ligne" role="row" data-pr="media" data-id="' + m.id + '">' +
-        '<span class="pr-media"><b>' + (m.priorite === 1 ? '<i class="pr-prio" title="Priorité haute"></i>' : '') + esc(m.nom) + '</b><small>' + esc([m.emission, lib(TYPES, m.type), lib(PORTEES, m.portee)].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<span class="pr-media"><b>' + (m.priorite === 1 ? '<i class="pr-prio" title="Priorité haute"></i>' : '') + esc(m.nom) + '</b><small>' + esc([m.emission, lib(TYPES, m.type), lib(PORTEES, m.portee), m.zone].filter(Boolean).join(' · ')) + (m.vague ? ' · <i class="pr-vague-tag">Vague ' + m.vague + '</i>' : '') + '</small></span>' +
         '<span class="pr-contact">' + (m.contact_nom ? esc(m.contact_nom) + (m.contact_role ? '<small>' + esc(m.contact_role) + '</small>' : '') : '<small>Rédaction</small>') + '</span>' +
         '<span><em class="pr-statut pr-s-' + m.statut + '">' + lib(STATUTS, m.statut) + '</em>' + (der ? '<small>' + lib(CANAUX, der.canal) + ' le ' + dateFr(der.le) + '</small>' : '') + '</span>' +
         '<span class="pr-action' + (enRetard(m) ? ' pr-retard' : '') + '">' + esc(m.prochaine_action || '') + (m.prochaine_le ? '<small>' + (enRetard(m) ? 'Due depuis le ' : 'Le ') + dateFr(m.prochaine_le) + '</small>' : '') + '</span></button>';
@@ -112,7 +158,8 @@
     var h = '<div class="ui-champ' + (c.large ? ' pr-large' : '') + '"><label for="' + id + '">' + c.l + (c.req ? ' *' : '') + '</label>';
     if (c.t === 'select') h += '<select id="' + id + '" name="' + c.n + '"' + dis + '>' + (c.vide ? '<option value="">' + c.vide + '</option>' : '') + c.o.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
     else if (c.t === 'area') h += '<textarea id="' + id + '" name="' + c.n + '" rows="' + (c.rows || 3) + '" maxlength="' + (c.max || 2000) + '"' + dis + '>' + esc(val) + '</textarea>';
-    else h += '<input id="' + id + '" name="' + c.n + '" type="' + (c.t || 'text') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.req ? ' required' : '') + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + ' value="' + esc(val) + '"' + dis + '>';
+    else h += '<input id="' + id + '" name="' + c.n + '" type="' + (c.t || 'text') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.req ? ' required' : '') + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + (c.liste ? ' list="pr-l-' + c.liste + '"' : '') + ' value="' + esc(val) + '"' + dis + '>' +
+      (c.liste ? '<datalist id="pr-l-' + c.liste + '">' + valeursDistinctes(c.liste).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' : '');
     return h + '</div>';
   }
   function valeurs(form, champs) {
@@ -121,12 +168,15 @@
       var v = form.elements[c.n].value.trim();
       if (c.t === 'number') o[c.n] = v === '' ? null : Number(v.replace(/\s/g, '').replace(',', '.'));
       else if (c.n === 'priorite') o[c.n] = Number(v);
+      else if (c.n === 'vague') o[c.n] = v === '' ? null : Number(v);
       else o[c.n] = v === '' ? null : v;
     });
     return o;
   }
   function erreurTexte(e) {
     var m = String((e && (e.message || e.details)) || e || '');
+    if (/presse_vagues_numero_key|duplicate key/.test(m)) return 'Ce numéro de vague existe déjà.';
+    if (/presse_vagues_check|fin >= debut/.test(m)) return 'La fin de la vague est avant son début.';
     if (/email_check|presse_medias_email/.test(m)) return 'Adresse e-mail invalide.';
     if (/lien_check/.test(m)) return 'Le lien doit commencer par https://.';
     if (/row-level security|permission denied/.test(m)) return 'Tu n\'as pas le droit de modifier la presse.';
@@ -141,16 +191,24 @@
     var r = await api.client.from(table).delete().eq('id', id); if (r.error) throw r.error; return true;
   }
 
-  var CH_MEDIA = [
+  function chMedia() { return [
     { n: 'nom', l: 'Média', req: true, max: 120 }, { n: 'emission', l: 'Émission, rubrique ou service', max: 160 },
     { n: 'type', l: 'Type', t: 'select', o: TYPES }, { n: 'portee', l: 'Portée', t: 'select', o: PORTEES },
+    { n: 'zone', l: 'Zone (ville, département, pays)', max: 80, ph: 'Bourg-en-Bresse, Ain, Genève…', liste: 'zone' }, { n: 'region', l: 'Région', max: 80, ph: 'Auvergne-Rhône-Alpes, Suisse romande…', liste: 'region' },
+    { n: 'vague', l: 'Vague de contact', t: 'select', vide: 'Aucune', o: P.vagues.map(function (v) { return [v.numero, 'Vague ' + v.numero + ' · ' + v.titre]; }) }, { n: 'suivi_par', l: 'Suivi par', max: 120 },
+    { n: 'angle', l: 'Angle proposé à ce média', t: 'area', rows: 2, max: 500, large: true, ph: 'Le sujet qui l\'intéresse : santé, sortie en famille, gastronomie, musique…' },
     { n: 'statut', l: 'Où on en est', t: 'select', o: STATUTS }, { n: 'priorite', l: 'Priorité', t: 'select', o: [[1, 'Haute'], [2, 'Normale'], [3, 'Basse']] },
     { n: 'prochaine_action', l: 'Prochaine action', max: 300, large: true }, { n: 'prochaine_le', l: 'Pour le', t: 'date' },
     { n: 'contact_nom', l: 'Contact', max: 120, ph: 'Prénom Nom' }, { n: 'contact_role', l: 'Fonction', max: 120 },
     { n: 'email', l: 'E-mail', t: 'email', max: 200 }, { n: 'telephone', l: 'Téléphone', t: 'tel', max: 40 },
     { n: 'groupe', l: 'Groupe ou société', max: 120 }, { n: 'reference', l: 'Référence courrier', max: 60 },
     { n: 'adresse', l: 'Adresse postale', t: 'area', rows: 2, max: 300, large: true }, { n: 'note', l: 'Notes', t: 'area', rows: 4, max: 4000, large: true }
-  ];
+  ]; }
+  var CH_VAGUE = [{ n: 'numero', l: 'Numéro', t: 'number', req: true }, { n: 'statut', l: 'État', t: 'select', o: V_STATUTS },
+    { n: 'titre', l: 'Titre', req: true, max: 160, large: true, ph: 'Presse locale et régionale : annonce du line-up' },
+    { n: 'debut', l: 'Du', t: 'date' }, { n: 'fin', l: 'Au', t: 'date' },
+    { n: 'cibles', l: 'Cibles', max: 300, large: true, ph: 'Médias locaux de l\'Ain, radios lyonnaises, presse santé…' },
+    { n: 'message', l: 'Message clé et angle', t: 'area', rows: 4, max: 2000, large: true }];
   var CH_ECH = [{ n: 'le', l: 'Date', t: 'date', req: true }, { n: 'canal', l: 'Par', t: 'select', o: CANAUX }, { n: 'resume', l: 'Ce qui s\'est dit', t: 'area', rows: 2, max: 2000, large: true }];
   var CH_CP = [{ n: 'titre', l: 'Titre', req: true, max: 200, large: true }, { n: 'statut', l: 'État', t: 'select', o: CP_STATUTS }, { n: 'envoye_le', l: 'Envoyé le', t: 'date' },
     { n: 'cible', l: 'Envoyé à', max: 300, large: true, ph: 'Presse régionale, nationale, santé…' }, { n: 'lien', l: 'Lien du communiqué', t: 'url', max: 600, large: true, ph: 'https://' },
@@ -199,7 +257,7 @@
           return '<li><div><b>' + dateFr(e.le) + '</b> · ' + lib(CANAUX, e.canal) + (ecriture() ? '<button type="button" class="ui-btn ui-btn-lien ui-btn-petit" data-ech-suppr="' + e.id + '" aria-label="Supprimer cet échange">Supprimer</button>' : '') + '</div><p>' + esc(e.resume) + '</p></li>'; }).join('') + '</ol>' : '<p class="pr-vide">Aucun échange noté.</p>') +
         (ret.length ? '<h3>Retombées</h3><ul>' + ret.map(function (r) { return '<li>' + (r.le ? dateFr(r.le) + ' · ' : '') + esc(r.titre) + (r.lien ? ' · <a href="' + esc(r.lien) + '" target="_blank" rel="noopener">ouvrir</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '</section>';
     }
-    var el = panneauForm(m ? m.nom : 'Nouveau média', CH_MEDIA, m || { type: 'presse_ecrite', portee: 'national', statut: 'a_contacter', priorite: 2 }, 'presse_medias', extra);
+    var el = panneauForm(m ? m.nom : 'Nouveau média', chMedia(), m || { type: 'presse_ecrite', portee: 'national', statut: 'a_contacter', priorite: 2 }, 'presse_medias', extra);
     if (!m) return;
     var fe = el.querySelector('.pr-form-ech');
     if (fe) fe.addEventListener('submit', async function (ev) {
@@ -218,6 +276,14 @@
       });
     });
   }
+  function valeursDistinctes(k) { var o = {}; (P.medias || []).forEach(function (m) { if (m[k]) o[m[k]] = 1; }); return Object.keys(o).sort(); }
+  function ficheVague(v) {
+    var prochain = P.vagues.reduce(function (n, x) { return Math.max(n, x.numero); }, 0) + 1;
+    var L = v ? (P.medias || []).filter(function (m) { return m.vague === v.numero; }) : [];
+    panneauForm(v ? 'Vague ' + v.numero + ' · ' + v.titre : 'Nouvelle vague', CH_VAGUE, v || { numero: prochain, statut: 'prevue' }, 'presse_vagues',
+      v ? '<section class="pr-hist"><h3>Médias de cette vague (' + L.length + ')</h3>' + (L.length ? '<ul>' + L.map(function (m) { return '<li>' + esc(m.nom) + ' · ' + lib(STATUTS, m.statut) + '</li>'; }).join('') + '</ul>'
+        : '<p class="pr-vide">Aucun média. Choisis la vague dans la fiche de chaque média.</p>') + '</section>' : '');
+  }
   function ficheCp(c) { panneauForm(c ? c.titre : 'Nouveau communiqué', CH_CP, c || { statut: 'brouillon' }, 'presse_communiques',
     c && c.lien ? '<p><a class="ui-btn" href="' + esc(c.lien) + '" target="_blank" rel="noopener">Ouvrir le communiqué</a></p>' : ''); }
   function ficheRet(r) { panneauForm(r ? r.titre : 'Nouvelle retombée', chRet(), r || { type: 'article' }, 'presse_retombees',
@@ -230,6 +296,10 @@
     if (a === 'vue') { P.vue = v; return rendre(); }
     if (a === 'filtre') { P.vue = 'medias'; P.filtre = v; return rendre(); }
     if (a === 'nouveau-media') return ficheMedia(null);
+    if (a === 'nouvelle-vague') return ficheVague(null);
+    if (a === 'vague') return ficheVague(P.vagues.filter(function (x) { return x.id === b.dataset.id; })[0]);
+    if (a === 'carte') { P.vue = 'medias'; P.filtre = ''; P.portee = b.dataset.portee || ''; P.zone = b.dataset.zone || ''; P.vague = ''; return rendre(); }
+    if (a === 'zone') { P.zone = ''; return rendre(); }
     if (a === 'nouveau-cp') return ficheCp(null);
     if (a === 'nouvelle-ret') return ficheRet(null);
     if (a === 'media') return ficheMedia(media(b.dataset.id));
@@ -243,6 +313,8 @@
       clearTimeout(minuteur); var t = ev.target;
       minuteur = setTimeout(function () { P.q = t.value; rendre(); var n = document.querySelector('#pr-vue .pr-recherche'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200);
     } else if (ev.target.matches('#pr-vue .pr-type')) { P.type = ev.target.value; rendre(); }
+    else if (ev.target.matches('#pr-vue .pr-portee')) { P.portee = ev.target.value; rendre(); }
+    else if (ev.target.matches('#pr-vue .pr-vague')) { P.vague = ev.target.value; rendre(); }
   }
   var lie = false;
   async function recharger() { try { await lire(); if (P.ouverte) rendre(); } catch (e) { toast(erreurTexte(e), 'erreur'); } }
@@ -259,5 +331,5 @@
     if (P.ouverte) rendre();
   }
   window.QG_PRESSE = { ouvrir: ouvrir, quitter: function () { P.ouverte = false; },
-    reinitialiser: function () { P.ouverte = false; P.medias = null; P.echanges = []; P.cps = []; P.ret = []; P.q = ''; P.filtre = ''; P.type = ''; P.vue = 'medias'; } };
+    reinitialiser: function () { P.ouverte = false; P.medias = null; P.echanges = []; P.cps = []; P.ret = []; P.vagues = []; P.q = ''; P.filtre = ''; P.type = ''; P.portee = ''; P.zone = ''; P.vague = ''; P.vue = 'strategie'; } };
 })();
