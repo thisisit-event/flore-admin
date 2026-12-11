@@ -333,7 +333,7 @@
         var proch = ech.find(function (e) { return !e.retard; });
         var nRetardEnc = encRetard.filter(function (x) { return x.p.id === p.id; }).length;
         return '<tr class="cl" data-part="' + esc(p.slug) + '">' +
-          '<td class="pg-nom"><a class="part-nom" href="' + lien(p.slug) + '"><i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i>' + esc(p.nom) + '</a>' + (formule(p) ? '<small class="doux part-formule">' + esc(formule(p)) + '</small>' : '') + '</td>' +
+          '<td class="pg-nom"><div class="part-nom-l">' + marque(p, 'moyen') + '<div><a class="part-nom" href="' + lien(p.slug) + '">' + esc(p.nom) + '</a>' + (formule(p) ? '<small class="doux part-formule">' + esc(formule(p)) + '</small>' : '') + '</div></div></td>' +
           '<td class="pg-statut"><span class="tag ' + (TAG_STATUT[p.statut] || '') + '">' + esc(STATUTS[p.statut] || p.statut) + '</span></td>' +
           '<td class="num pg-montant"><span class="pg-lib">Au BP</span>' + (finance(p) ? esc(euros(a.prevu)) + (a.bp ? '' : '<small class="doux pg-sous">' + (D.bpOk ? 'pas de ligne au BP' : 'montant de la fiche') + '</small>') +
               (a.ecart ? '<small class="part-ecart pg-sous" title="Le BP fait foi">fiche : ' + esc(fmt(a.fiche)) + ' €</small>' : '') : '<span class="doux pg-sans">sans montant</span>') + '</td>' +
@@ -401,6 +401,13 @@
   // Conférences : seulement pour un partenaire dont le contrat en prévoit (donnees.conferences) ou qui en a déjà
   function aConf(p) { return !!(p && ((p.donnees && p.donnees.conferences === true) || de(D.conf, p.id).length)); }
 
+  // Logo du partenaire (donnees.logo : adresse Bunny, ou image rangée en base tant que le partenaire n'est pas annoncé)
+  function logoDe(p) { var u = p && p.donnees && p.donnees.logo; return typeof u === 'string' && /^(https:\/\/|data:image\/(png|webp|jpeg|svg\+xml);base64,)/.test(u) ? u : ''; }
+  function marque(p, taille) {
+    var u = logoDe(p);
+    return u ? '<span class="part-logo ' + taille + '"><img src="' + esc(u) + '" alt="" loading="lazy" decoding="async"></span>'
+      : '<i class="part-pt' + (taille === 'grand' ? ' grand' : '') + '" style="background:' + esc(p.couleur || '#15395B') + '"></i>';
+  }
   function fiche(p) {
     var docs = D.docs.filter(function (d) { return d.partenaire_id === p.id; });
     var nDocs = docs.length + signes(p.id).length;
@@ -418,10 +425,10 @@
     var contrat = p.statut === 'signe' ? 'Signé' + (p.signe_le ? ' le ' + dateCourte(p.signe_le) : '') : (STATUTS[p.statut] || p.statut);
     var fait = function (lib, val, cls) { return '<div class="part-fait' + (cls ? ' ' + cls : '') + '"><dt>' + lib + '</dt><dd>' + (val || '<span class="doux">non renseigné</span>') + '</dd></div>'; };
     var tete = '<div class="st-tete part-tete">' +
-      '<div class="part-tete-l"><h1><i class="part-pt grand" style="background:' + esc(p.couleur || '#15395B') + '"></i>' + esc(p.nom) + '</h1>' +
+      '<div class="part-tete-l">' + (logoDe(p) ? marque(p, 'grand') : '') + '<div class="part-tete-t"><h1>' + (logoDe(p) ? '' : marque(p, 'grand')) + esc(p.nom) + '</h1>' +
         '<div class="etat"><span class="tag ' + (TAG_STATUT[p.statut] || '') + '">' + esc(STATUTS[p.statut] || p.statut) + '</span>' +
         (formule(p) ? '<span class="tag type">' + esc(formule(p)) + '</span>' : '') +
-        (p.annonce_publique ? '<span class="tag vert">Annoncé</span>' : '<span class="tag">Confidentiel : rien en public</span>') + '</div></div>' +
+        (p.annonce_publique ? '<span class="tag vert">Annoncé</span>' : '<span class="tag">Confidentiel : rien en public</span>') + '</div></div></div>' +
       '<dl class="part-faits">' +
         fait('Formule', esc(formule(p)) + (p.formule && p.palier && PALIERS[p.palier] && p.formule.indexOf(PALIERS[p.palier]) < 0 ? ' <small class="doux">palier ' + esc(PALIERS[p.palier].toLowerCase()) + '</small>' : '')) +
         fait(a.bp ? 'Au BP 2027' : 'Montant', finance(p) ? '<span class="chiffre">' + esc(euros(a.prevu)) + '</span>' + (a.bp ? ' <small class="doux">ligne ' + esc(a.code) + '</small>' : ' <small class="doux">' + (D.bpOk ? 'fiche, pas de ligne au BP' : 'fiche, BP non lisible') + '</small>') +
