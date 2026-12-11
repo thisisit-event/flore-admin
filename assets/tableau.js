@@ -47,13 +47,14 @@
       peut('association') ? c.from('association_docs').select('titre,categorie,echeance,statut').neq('statut', 'archive').not('echeance', 'is', null).lte('echeance', plus(30)) : vide(),
       peut('exposants') ? c.from('parametres').select('date_paiement_emplacement,date_options_figees,date_fiche_figee').eq('id', true).maybeSingle() : vide(),
       m.admin ? c.from('actions').select('*').is('supprime_le', null).order('ordre').order('cree_le') : vide(),
-      m.admin ? c.from('questions_compta').select('statut,repondu_le,vu_par_morgan_le') : vide()
+      m.admin ? c.from('questions_compta').select('statut,repondu_le,vu_par_morgan_le') : vide(),
+      peut('presse') ? c.from('presse_medias').select('nom,prochaine_le,prochaine_action').not('prochaine_le', 'is', null).lte('prochaine_le', plus(0)).not('statut', 'in', '(publie,sans_suite)') : vide()
     ]);
     var ok = function (x) { return x && !x.error ? x.data : null; };
     var eq = null;
     if (r[4]) { var e = r[4].map(ok); if (e.every(function (x) { return x; })) eq = { personnes: e[0], equipes: e[1], postes: e[2], aff: e[3] }; }
     return { reel: ok(r[0]), expo: ok(r[1]), liv: ok(r[2]) || [], part: ok(r[3]) || [], eq: eq, messages: ok(r[5]) ? r[5].data.length : null,
-      demarches: ok(r[6]) || [], docs: ok(r[7]) || [], dates: ok(r[8]), actions: ok(r[9]), compta: ok(r[10]) || [] };
+      demarches: ok(r[6]) || [], docs: ok(r[7]) || [], dates: ok(r[8]), actions: ok(r[9]), compta: ok(r[10]) || [], presse: ok(r[11]) || [] };
   }
 
   // ---------------------------------------------------------------- Les actions repérées par le QG
@@ -68,6 +69,7 @@
     if (retard.length) L.push({ titre: retard.length + (retard.length > 1 ? ' livrables partenaires en retard' : ' livrable partenaire en retard'), detail: liste(retard), echeance: plus(-1), lien: '#/partenaires/livrables' });
     if (ce.length) { var d = new Date(), fin = jourLocal(new Date(d.getFullYear(), d.getMonth() + 1, 0));
       L.push({ titre: ce.length + (ce.length > 1 ? ' livrables partenaires prévus en ' : ' livrable partenaire prévu en ') + MOIS[d.getMonth()], detail: liste(ce), echeance: fin, lien: '#/partenaires/livrables' }); }
+    if (D.presse && D.presse.length) L.push({ titre: D.presse.length + (D.presse.length > 1 ? ' relances presse dues' : ' relance presse due'), detail: D.presse.map(function (x) { return x.nom; }).join(' · '), echeance: D.presse.reduce(function (m, x) { return x.prochaine_le < m ? x.prochaine_le : m; }, a), lien: '#/presse' });
     D.demarches.forEach(function (x) { L.push({ titre: x.titre, detail: x.organisme ? 'Association · ' + x.organisme : 'Association', echeance: x.echeance, lien: '#/association' }); });
     D.docs.forEach(function (x) { L.push({ titre: x.titre, detail: 'Association · document', echeance: x.echeance, lien: '#/association' }); });
     if (D.dates && window.FLORE_BILAN) {

@@ -38,62 +38,86 @@
   function media(id) { return (P.medias || []).filter(function (m) { return m.id === id; })[0]; }
   function enRetard(m) { return m.prochaine_le && m.prochaine_le <= aujourdhui() && m.statut !== 'publie' && m.statut !== 'sans_suite'; }
 
-  // ---------- Vue ----------
-  function rendre() {
-    var z = document.getElementById('pr-vue'); if (!z) return;
-    var M = P.medias || [], contactes = M.filter(function (m) { return m.statut !== 'a_contacter'; }).length,
-        chauds = M.filter(function (m) { return m.statut === 'en_discussion' || m.statut === 'interesse'; }).length,
-        retard = M.filter(enRetard).length, audience = P.ret.reduce(function (s, r) { return s + (r.audience || 0); }, 0);
-    var h = '<div class="titre-vue"><h1>Relations presse</h1></div>' +
-      '<div class="pr-chiffres">' +
-      '<button data-pr="filtre" data-v="">' + '<span>Médias suivis</span><b>' + M.length + '</b></button>' +
-      '<button data-pr="filtre" data-v="contactes"><span>Contactés</span><b>' + contactes + '</b></button>' +
-      '<button data-pr="filtre" data-v="chauds"><span>En discussion ou intéressés</span><b>' + chauds + '</b></button>' +
-      '<button data-pr="filtre" data-v="retard"' + (retard ? ' class="pr-alerte"' : '') + '><span>Relances dues</span><b>' + retard + '</b></button>' +
-      '<button data-pr="vue" data-v="retombees"><span>Retombées</span><b>' + P.ret.length + '</b>' + (audience ? '<small>' + NB.format(audience) + ' d\'audience</small>' : '') + '</button></div>' +
-      '<div class="pr-onglets" role="tablist">' +
-      [['strategie', 'Stratégie'], ['medias', 'Médias et contacts'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
-        return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
-    z.innerHTML = h;
+  // ---------- Vue (refonte du 12/12/2026) : une page « Plan » qui dit quoi faire maintenant ----------
+  // En haut la vague en cours (ou la prochaine) : son message à copier, la feuille d'appels de ses médias avec un clic par
+  // résultat. Puis le calendrier des vagues. Les autres onglets restent pour le détail (tous les médias, communiqués, retombées).
+  function vagueCourante() {
+    var j = aujourdhui(), V = P.vagues;
+    return V.filter(function (v) { return v.debut && v.debut <= j && (!v.fin || v.fin >= j); })[0] ||
+      V.filter(function (v) { return v.debut && v.debut > j; }).sort(function (a, b) { return a.debut < b.debut ? -1 : 1; })[0] || V[V.length - 1] || null;
   }
-
-  // ---------- Stratégie : le plan par vagues, la carte des médias par portée puis zone, les repères pour parler de FLORE ----------
+  function joursAvant(d) { return Math.round((new Date(d + 'T12:00:00') - new Date(aujourdhui() + 'T12:00:00')) / 86400000); }
   function avance(L) {
     var c = L.filter(function (m) { return m.statut !== 'a_contacter'; }).length, chauds = L.filter(function (m) { return m.statut === 'en_discussion' || m.statut === 'interesse'; }).length,
         parus = L.filter(function (m) { return m.statut === 'publie'; }).length;
     return { n: L.length, c: c, chauds: chauds, parus: parus, pct: L.length ? Math.round(c / L.length * 100) : 0 };
   }
-  function barre(a) { return '<span class="pr-avance"><i style="width:' + a.pct + '%"></i></span><small>' + a.c + ' contacté' + (a.c > 1 ? 's' : '') + ' sur ' + a.n +
-    (a.chauds ? ' · ' + a.chauds + ' chaud' + (a.chauds > 1 ? 's' : '') : '') + (a.parus ? ' · ' + a.parus + ' paru' + (a.parus > 1 ? 's' : '') : '') + '</small>'; }
+  function barre(a) { return '<span class="pr-avance"><i style="width:' + a.pct + '%"></i></span>'; }
+  function rendre() {
+    var z = document.getElementById('pr-vue'); if (!z) return;
+    var M = P.medias || [], a = avance(M);
+    var h = '<div class="titre-vue"><h1>Relations presse</h1><p>' + a.c + ' média' + (a.c > 1 ? 's' : '') + ' contacté' + (a.c > 1 ? 's' : '') + ' sur ' + a.n +
+      (a.chauds ? ' · ' + a.chauds + ' intéressé' + (a.chauds > 1 ? 's' : '') : '') + ' · ' + P.ret.length + ' retombée' + (P.ret.length > 1 ? 's' : '') + '</p></div>' +
+      '<div class="pr-onglets" role="tablist">' +
+      [['strategie', 'Plan'], ['medias', 'Tous les médias'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
+        return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
+    z.innerHTML = h;
+  }
+  function contactHtml(m) {
+    var c = [m.contact_nom ? esc(m.contact_nom) + (m.contact_role ? ' <small>' + esc(m.contact_role) + '</small>' : '') : '',
+      m.email ? '<a href="mailto:' + esc(m.email) + '">' + esc(m.email) + '</a>' : '', m.telephone ? '<a href="tel:' + esc(m.telephone) + '">' + esc(m.telephone) + '</a>' : ''].filter(Boolean);
+    return c.length ? c.join('<br>') : '<span class="pr-manque">Contact à trouver</span>';
+  }
+  var RESULTATS = [['contacte', 'Contacté'], ['interesse', 'Intéressé'], ['publie', 'Sujet paru'], ['sans_suite', 'Sans suite']];
+  function ligneAppel(m) {
+    var r = enRetard(m) ? '<span class="pr-relance">Relance due</span>' : m.prochaine_le && m.statut !== 'a_contacter' ? '<small class="pr-doux">Relance le ' + dateFr(m.prochaine_le) + '</small>' : '';
+    return '<li class="pr-appel pr-st-' + m.statut + '"><div class="pr-appel-qui"><button class="pr-appel-nom" data-pr="media" data-id="' + m.id + '"><b>' + esc(m.nom) + '</b>' + (m.emission ? '<small>' + esc(m.emission) + '</small>' : '') + '</button>' +
+      '<span class="pr-appel-etat">' + esc(lib(STATUTS, m.statut)) + '</span>' + r + '</div>' +
+      '<div class="pr-appel-contact">' + contactHtml(m) + '</div>' +
+      (ecriture() ? '<div class="pr-appel-act">' + RESULTATS.map(function (s) {
+        return '<button class="pr-res' + (m.statut === s[0] ? ' actif' : '') + '" data-pr="resultat" data-id="' + m.id + '" data-v="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' : '') + '</li>';
+  }
   function vueStrategie() {
-    var M = P.medias || [];
-    var h = '<section class="pr-bloc"><div class="pr-bloc-tete"><h2>Plan de contact</h2><p>Les vagues dans l\'ordre : qui on contacte, quand, avec quel message.</p>' +
-      (ecriture() ? '<button class="ui-btn ui-btn-marine ui-btn-petit" data-pr="nouvelle-vague">Ajouter une vague</button>' : '') + '</div>';
-    if (!P.vagues.length) h += '<p class="pr-vide">Aucune vague pour l\'instant. Une vague = un groupe de médias contactés à la même période avec le même message (par exemple : presse locale de l\'Ain en janvier, presse nationale santé en mars).</p>';
-    else h += '<div class="pr-vagues">' + P.vagues.map(function (v) {
-      var a = avance(M.filter(function (m) { return m.vague === v.numero; }));
-      return '<button class="pr-vague-carte pr-v-' + v.statut + '" data-pr="vague" data-id="' + v.id + '"><span class="pr-vague-num">' + v.numero + '</span>' +
-        '<span class="pr-vague-corps"><b>' + esc(v.titre) + '</b><small>' + esc([v.debut ? (v.fin ? 'Du ' + dateFr(v.debut) + ' au ' + dateFr(v.fin) : 'À partir du ' + dateFr(v.debut)) : 'Dates à fixer', lib(V_STATUTS, v.statut)].join(' · ')) + '</small>' +
-        (v.cibles ? '<small>' + esc(v.cibles) + '</small>' : '') + barre(a) + '</span></button>'; }).join('') + '</div>';
-    h += '</section><section class="pr-bloc"><div class="pr-bloc-tete"><h2>Carte des médias</h2><p>Par portée, puis par zone. Clique pour ouvrir la liste.</p></div><div class="pr-carte-medias">';
-    PORTEES.forEach(function (pt) {
-      var L = M.filter(function (m) { return m.portee === pt[0]; }), a = avance(L), zones = {};
-      L.forEach(function (m) { var z = m.zone || 'Zone à préciser'; (zones[z] = zones[z] || []).push(m); });
-      h += '<div class="pr-portee' + (L.length ? '' : ' pr-portee-vide') + '"><button class="pr-portee-tete" data-pr="carte" data-portee="' + pt[0] + '"><b>' + pt[1] + '</b><span>' + L.length + '</span></button>' +
-        (L.length ? barre(a) + '<div class="pr-zones">' + Object.keys(zones).sort().map(function (z) {
-          var az = avance(zones[z]);
-          return '<button data-pr="carte" data-portee="' + pt[0] + '" data-zone="' + esc(z === 'Zone à préciser' ? '' : z) + '"><span>' + esc(z) + '</span><small>' + az.c + '/' + az.n + '</small></button>'; }).join('') + '</div>'
-          : '<small class="pr-vide-petit">Aucun média pour l\'instant.</small>') + '</div>';
-    });
-    h += '</div></section>' +
-      '<section class="pr-bloc pr-reperes"><div class="pr-bloc-tete"><h2>Repères pour parler de FLORE</h2><p>À garder sous les yeux avant chaque échange. Le kit presse (visuels, dossiers) est dans le bouton Applications en haut.</p></div><ul>' +
+    var M = P.medias || [], v = P.vagueVue ? P.vagues.filter(function (x) { return x.numero === P.vagueVue; })[0] : vagueCourante();
+    if (!v) return '<section class="pr-bloc"><p class="pr-vide">Aucune vague pour l\'instant.' + (ecriture() ? ' <button class="ui-btn ui-btn-petit" data-pr="nouvelle-vague">Créer la première vague</button>' : '') + '</p></section>';
+    var L = M.filter(function (m) { return m.vague === v.numero; }).sort(function (a, b) { return (a.statut === 'sans_suite') - (b.statut === 'sans_suite') || (a.priorite || 2) - (b.priorite || 2) || a.nom.localeCompare(b.nom); });
+    var relances = M.filter(function (m) { return enRetard(m) && m.vague !== v.numero; });
+    var j = v.debut ? joursAvant(v.debut) : null, quand = v.debut ? (j > 0 ? 'Commence dans ' + j + ' jour' + (j > 1 ? 's' : '') + ', le ' + dateFr(v.debut) : 'Du ' + dateFr(v.debut) + (v.fin ? ' au ' + dateFr(v.fin) : '')) : 'Dates à fixer';
+    var cp = P.cps.filter(function (c) { return c.titre.indexOf('Communiqué ' + v.numero + ' ') === 0 || (v.numero === 4 && /^Invitation presse/.test(c.titre)) || (v.numero === 5 && /bilan/i.test(c.titre)); })[0];
+    var sansContact = L.filter(function (m) { return !m.email && !m.telephone && !m.contact_nom; }).length, a = avance(L);
+    var h = '<section class="pr-bloc pr-vague-en-cours"><div class="pr-vague-tete"><span class="pr-vague-num">' + v.numero + '</span><div><small>' + (P.vagueVue ? 'Vague ' + v.numero : (j > 0 ? 'Prochaine vague' : 'Vague en cours')) + ' · ' + esc(quand) + '</small>' +
+      '<h2>' + esc(v.titre) + '</h2></div>' + (ecriture() ? '<button class="ui-btn ui-btn-petit" data-pr="vague" data-id="' + v.id + '">Modifier</button>' : '') + '</div>' +
+      '<div class="pr-pitch"><div class="pr-pitch-t"><b>Ce qu\'on raconte</b><button class="ui-btn ui-btn-petit" data-pr="copier" data-v="' + esc(v.message || '') + '">Copier</button></div><p>' + esc(v.message || 'Message à écrire.') + '</p>' +
+      '<div class="pr-kit">' + (cp ? '<button class="pr-kit-l" data-pr="cp" data-id="' + cp.id + '">' + esc(lib(CP_STATUTS, cp.statut)) + ' : ' + esc(cp.titre.replace(/^Communiqué \d+ · /, 'Communiqué : ')) + '</button>' : '') +
+        '<a class="pr-kit-l" href="https://flore-festival.fr/dossier/" target="_blank" rel="noopener">Dossier de présentation à envoyer</a>' +
+        '<span class="pr-kit-l pr-kit-fixe">Contact presse : contact@flore-festival.fr</span></div></div>' +
+      '<div class="pr-appels-t"><h3>' + L.length + ' média' + (L.length > 1 ? 's' : '') + ' à contacter</h3><span>' + a.c + ' fait' + (a.c > 1 ? 's' : '') + (sansContact ? ' · <b class="pr-manque">' + sansContact + ' sans contact</b>' : '') + '</span>' + barre(a) + '</div>' +
+      (L.length ? '<ul class="pr-appels">' + L.map(ligneAppel).join('') + '</ul>' : '<p class="pr-vide">Aucun média dans cette vague. Rangez-en depuis « Tous les médias ».</p>') +
+      (ecriture() ? '<p class="pr-astuce">Un clic sur le résultat suffit : « Contacté » prévoit une relance dans 7 jours, elle remonte ici et dans le Tableau de bord le jour venu.</p>' : '') + '</section>';
+    if (relances.length) h += '<section class="pr-bloc"><div class="pr-appels-t"><h3>Relances dues des autres vagues</h3></div><ul class="pr-appels">' + relances.map(ligneAppel).join('') + '</ul></section>';
+    h += '<section class="pr-bloc"><div class="pr-appels-t"><h3>Le calendrier</h3>' + (ecriture() ? '<button class="ui-btn ui-btn-petit" data-pr="nouvelle-vague">Ajouter une vague</button>' : '') + '</div><ol class="pr-frise">' + P.vagues.map(function (x) {
+      var ax = avance(M.filter(function (m) { return m.vague === x.numero; }));
+      return '<li><button class="pr-frise-v' + (x.numero === v.numero ? ' actif' : '') + '" data-pr="voir-vague" data-v="' + x.numero + '"><span class="pr-vague-num">' + x.numero + '</span><b>' + esc(x.titre) + '</b>' +
+        '<small>' + esc(x.debut ? dateFr(x.debut).slice(0, 5) + (x.fin ? ' au ' + dateFr(x.fin).slice(0, 5) : '') : 'Dates à fixer') + ' · ' + ax.c + '/' + ax.n + '</small>' + barre(ax) + '</button></li>'; }).join('') + '</ol></section>';
+    h += '<details class="pr-bloc pr-reperes"><summary>Repères pour parler de FLORE</summary><ul>' +
       '<li><b>Quoi, où, quand</b> : FLORE Festival, samedi 17 avril 2027, Ainterexpo, Bourg-en-Bresse (Ain).</li>' +
       '<li><b>La phrase</b> : « le premier festival sans gluten et sans lactose ». Un festival de musique, de goût et de bien-être qui se trouve être sans gluten et sans lactose, pas un salon médical.</li>' +
       '<li><b>À ne jamais dire</b> : « 100 % » (seuls le Jardin des Saveurs et les bars le sont entièrement), « sans lait » (on dit « sans lactose »), « tête d\'affiche » (on dit « à l\'affiche »).</li>' +
-      '<li><b>Les angles qui marchent</b> : santé et intolérances (cœliaquie, SII), sortie en famille, gastronomie et artisans, musique et line-up, la région (Ain, Lyon, Genève).</li>' +
-      '<li><b>Contact presse à donner</b> : contact@flore-festival.fr.</li></ul></section>';
+      '<li><b>Partenaires à citer</b> : Schär, Gutsense (les Causeries), l\'AFDIAG, Sans Gluten Pizza, Radio Scoop.</li></ul></details>';
     return h;
+  }
+  function plusJours(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  async function resultat(id, statut) {
+    var m = media(id); if (!m) return;
+    var vals = { statut: statut };
+    if (statut === 'contacte' || statut === 'interesse') { vals.prochaine_le = plusJours(7); vals.prochaine_action = statut === 'contacte' ? 'Relancer' : 'Faire le point'; }
+    else { vals.prochaine_le = null; vals.prochaine_action = null; }
+    try {
+      await enregistrer('presse_medias', id, vals);
+      if (statut === 'contacte' && m.statut === 'a_contacter') { try { await enregistrer('presse_echanges', null, { media_id: id, le: aujourdhui(), canal: 'email', resume: 'Premier contact (vague ' + (m.vague || '?') + ')' }); } catch (e) { /* l'historique est un plus */ } }
+      toast(m.nom + ' : ' + lib(STATUTS, statut).toLowerCase() + '.', 'ok'); await recharger();
+    } catch (e) { toast(erreurTexte(e), 'erreur'); }
   }
 
   function vueMedias() {
@@ -294,6 +318,9 @@
     var b = ev.target.closest('[data-pr]'); if (!b || !P.ouverte || !b.closest('#pr-vue')) return;
     var a = b.dataset.pr, v = b.dataset.v;
     if (a === 'vue') { P.vue = v; return rendre(); }
+    if (a === 'voir-vague') { P.vagueVue = Number(v); P.vue = 'strategie'; rendre(); var s = document.querySelector('#pr-vue .pr-vague-en-cours'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (a === 'resultat') return resultat(b.dataset.id, v);
+    if (a === 'copier') { try { navigator.clipboard.writeText(v || ''); toast('Message copié.', 'ok'); } catch (e) { toast('Copie impossible.', 'erreur'); } return; }
     if (a === 'filtre') { P.vue = 'medias'; P.filtre = v; return rendre(); }
     if (a === 'nouveau-media') return ficheMedia(null);
     if (a === 'nouvelle-vague') return ficheVague(null);
