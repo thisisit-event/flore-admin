@@ -23,6 +23,7 @@
   var ONGLETS = [
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
+    { id: 'marketing', titre: 'Marketing', admin: true, module: 'QG_MARKETING' },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
     { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
     { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true, groupe: 'festival' },
@@ -145,6 +146,7 @@
   // Icônes de la barre latérale : trait fin de 1,5 px, 18 px, même famille pour toutes les rubriques
   var IC = {
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
     compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
     exposants: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v1.5a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 10.5z"/><path d="M5.5 13v8h13v-8M10 21v-5h4v5"/>',
     plan: '<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
