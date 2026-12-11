@@ -562,18 +562,22 @@
 
   // ================================================================== Plan de masse (rendu d'ImplantCAD, image privée) + validations
   var P = { ouverte: false, ctx: null, plan: [], zones: [], valid: {}, signaler: null, hall: '', url: '', hd: '', maj: '' };
-  var M = { s: 1, x: 0, y: 0, nw: 0, nh: 0, min: 0.05, pts: {}, d0: 0, s0: 1 };
+  var CALQUES = [
+    { id: 'evac', titre: 'Évacuation et secours', legende: '<b>Hachures rouges</b> : dégagements devant les issues de secours, laissés libres en permanence. <b>RIA, E, DE</b> : robinets d\'incendie, extincteurs et commandes de désenfumage du plan d\'évacuation Ainterexpo, chacun avec 1 m d\'accès libre. <b>Poste de secours</b> : hall B, angle est, accès services et secours dédié. <b>Sas sud</b> : réservé à l\'évacuation, fermé en exploitation.' },
+    { id: 'flux', titre: 'Entrée et sortie du public', legende: '<b>Vert</b> : parcours d\'entrée (sas, contrôle des billets sur 3 files dont 1 pour les accréditations et les personnes à mobilité réduite, puis accueil et vestiaire). <b>Rouge</b> : parcours de sortie, séparé de l\'entrée pour que les flux ne se croisent pas. Agents de contrôle aux accès.' }
+  ];
+  var M = { on: {}, s: 1, x: 0, y: 0, nw: 0, nh: 0, min: 0.05, pts: {}, d0: 0, s0: 1 };
   async function lirePlan() {
     var c = api.client;
     var res = await Promise.all([c.rpc('ainterexpo_plan'), c.rpc('ainterexpo_zones'), c.from('validations_exploitation').select('*'),
-      c.storage.from('ainterexpo').createSignedUrls(['plan/plan-de-masse.webp', 'plan/plan-de-masse-hd.webp'], 3600),
+      c.storage.from('ainterexpo').createSignedUrls(['plan/plan-de-masse.webp', 'plan/plan-de-masse-hd.webp', 'plan/calque-evac.webp', 'plan/calque-flux.webp'], 3600),
       c.storage.from('ainterexpo').list('plan', { limit: 10 })]);
     P.plan = res[0].error ? [] : (res[0].data || []); P.zones = res[1].error ? [] : (res[1].data || []);
     P.valid = {}; (res[2].data || []).forEach(function (v) { P.valid[v.cible_type + ':' + v.cible] = v; });
-    var u = (res[3].data || []); if (!P.url) { P.url = u[0] && u[0].signedUrl || ''; P.hd = u[1] && u[1].signedUrl || ''; }
+    var u = (res[3].data || []); if (!P.url) { P.url = u[0] && u[0].signedUrl || ''; P.hd = u[1] && u[1].signedUrl || ''; P.calques = { evac: u[2] && u[2].signedUrl || '', flux: u[3] && u[3].signedUrl || '' }; }
     var f = (res[4].data || []).filter(function (o) { return o.name === 'plan-de-masse.webp'; })[0]; P.maj = f ? (f.updated_at || f.created_at || '') : '';
   }
-  function masseAppliquer() { var im = $('.ax-masse img'); if (im) im.style.transform = 'translate(' + M.x + 'px,' + M.y + 'px) scale(' + M.s + ')'; }
+  function masseAppliquer() { var im = $('.ax-masse-plan'); if (im) im.style.transform = 'translate(' + M.x + 'px,' + M.y + 'px) scale(' + M.s + ')'; }
   function masseToutVoir() {
     var z = $('.ax-masse'); if (!z || !M.nw) return;
     var W = z.clientWidth, H = z.clientHeight; M.s = Math.min(W / M.nw, H / M.nh); M.min = M.s * 0.8;
@@ -582,11 +586,11 @@
   function masseZoom(f, cx, cy) {
     var z = $('.ax-masse'); if (!z) return;
     if (cx == null) { cx = z.clientWidth / 2; cy = z.clientHeight / 2; }
-    var ns = Math.max(M.min, Math.min(2, M.s * f)); f = ns / M.s;
+    var ns = Math.max(M.min, Math.min(1.2, M.s * f)); f = ns / M.s;
     M.x = cx - (cx - M.x) * f; M.y = cy - (cy - M.y) * f; M.s = ns; masseAppliquer();
   }
   function lierMasse() {
-    var z = $('.ax-masse'), im = z && z.querySelector('img'); if (!im) return;
+    var z = $('.ax-masse'), im = z && z.querySelector('.ax-masse-fond'); if (!im) return;
     im.onload = function () { M.nw = im.naturalWidth; M.nh = im.naturalHeight; z.classList.add('pret'); masseToutVoir(); };
     if (im.complete && im.naturalWidth) im.onload();
     z.addEventListener('wheel', function (ev) { ev.preventDefault(); var r = z.getBoundingClientRect(); masseZoom(Math.exp(-ev.deltaY * 0.0015), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
@@ -621,9 +625,12 @@
     var cibles = P.plan.length + halls.length + P.zones.length, faites = Object.keys(P.valid).filter(function (k) { return P.valid[k].statut === 'ok'; }).length;
     var h = '<div class="titre-vue"><h1>Plan de masse</h1></div>' +
       '<p class="ax-aide ax-masse-intro">Vue d\'ensemble de ce que FLORE prévoit dans le parc : halls, stands, scènes, bars et circulations. Plan de travail' + (P.maj ? ', mis à jour le ' + date(P.maj) : '') + '. Molette ou pincement pour zoomer, glisser pour se déplacer.</p>';
-    if (P.url) h += '<div class="ax-masse-cadre"><div class="ax-masse" tabindex="0" aria-label="Plan de masse, zoomable"><img src="' + esc(P.url) + '" alt="Plan de masse du festival FLORE à Ainterexpo" draggable="false"></div>' +
+    if (P.url && P.calques && (P.calques.evac || P.calques.flux)) h += '<div class="ax-masse-calques" role="group" aria-label="Afficher sur le plan">' + CALQUES.filter(function (k) { return P.calques[k.id]; }).map(function (k) { return '<button class="ax-calque-btn ax-cb-' + k.id + (M.on[k.id] ? ' actif' : '') + '" data-calque-btn="' + k.id + '" aria-pressed="' + (M.on[k.id] ? 'true' : 'false') + '"><span class="ax-cb-pastille"></span>' + k.titre + '</button>'; }).join('') + '</div>';
+    if (P.url) h += '<div class="ax-masse-cadre"><div class="ax-masse' + (CALQUES.some(function (k) { return M.on[k.id]; }) ? ' calque-actif' : '') + '" tabindex="0" aria-label="Plan de masse, zoomable"><div class="ax-masse-plan"><img class="ax-masse-fond" src="' + esc(P.url) + '" alt="Plan de masse du festival FLORE à Ainterexpo" draggable="false">' +
+      CALQUES.filter(function (k) { return P.calques && P.calques[k.id]; }).map(function (k) { return '<img class="ax-masse-calque' + (M.on[k.id] ? ' on' : '') + '" data-calque="' + k.id + '" src="' + esc(P.calques[k.id]) + '" alt="" draggable="false">'; }).join('') + '</div></div>' +
       '<div class="ax-masse-outils"><button class="ui-btn ui-btn-petit" data-m="moins" aria-label="Dézoomer">−</button><button class="ui-btn ui-btn-petit" data-m="plus" aria-label="Zoomer">+</button><button class="ui-btn ui-btn-petit" data-m="tout">Tout voir</button>' +
       (P.hd ? '<a class="ui-btn ui-btn-petit" href="' + esc(P.hd) + '" target="_blank" rel="noopener" download="plan-de-masse-flore.webp">Haute définition</a>' : '') + '</div></div>' +
+      '<div class="ax-masse-legendes">' + CALQUES.filter(function (k) { return M.on[k.id]; }).map(function (k) { return '<p class="ax-masse-legende ax-leg-' + k.id + '">' + k.legende + '</p>'; }).join('') + '</div>' +
       '<p class="ax-aide">Une remarque sur le plan ? Posez-la dans l\'onglet Questions.</p>';
     else h += '<div class="ax-vide">Le plan de masse n\'est pas encore disponible.</div>';
     if (P.plan.length) {
@@ -653,6 +660,12 @@
       liePlan = true;
       document.addEventListener('click', async function (ev) {
         if (!P.ouverte) return;
+        var cb = ev.target.closest('.ax-vue-p [data-calque-btn]');
+        if (cb) { var id = cb.dataset.calqueBtn; M.on[id] = !M.on[id]; cb.classList.toggle('actif', M.on[id]); cb.setAttribute('aria-pressed', M.on[id] ? 'true' : 'false');
+          var ci = $('.ax-masse-calque[data-calque=' + id + ']'); if (ci) ci.classList.toggle('on', M.on[id]);
+          var zz = $('.ax-masse'); if (zz) zz.classList.toggle('calque-actif', CALQUES.some(function (k) { return M.on[k.id]; }));
+          var lg = $('.ax-masse-legendes'); if (lg) lg.innerHTML = CALQUES.filter(function (k) { return M.on[k.id]; }).map(function (k) { return '<p class="ax-masse-legende ax-leg-' + k.id + '">' + k.legende + '</p>'; }).join('');
+          return; }
         var mb = ev.target.closest('.ax-vue-p [data-m]');
         if (mb) { if (mb.dataset.m === 'tout') masseToutVoir(); else masseZoom(mb.dataset.m === 'plus' ? 1.5 : 1 / 1.5); return; }
         var hb = ev.target.closest('.ax-vue-p [data-hall]'); if (hb) { P.hall = hb.dataset.hall; return rendrePlan(); }

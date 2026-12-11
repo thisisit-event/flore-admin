@@ -177,8 +177,22 @@
 .ax-masse-cadre { position: relative; margin: 0 0 8px; }
 .ax-masse { position: relative; height: calc(100vh - 230px); min-height: 380px; overflow: hidden; background: #fff; border: 1px solid var(--ui-trait, #E4E4DE); border-radius: 6px; touch-action: none; cursor: grab; outline: none; }
 .ax-masse.tire { cursor: grabbing; }
-.ax-masse img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; opacity: 0; transition: opacity .2s; }
-.ax-masse.pret img { opacity: 1; }
+.ax-masse-plan { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; transition: opacity .2s; }
+.ax-masse.pret .ax-masse-plan { opacity: 1; }
+.ax-masse-plan img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.ax-masse-fond { transition: opacity .2s; }
+.ax-masse.calque-actif .ax-masse-fond { opacity: .38; }
+.ax-masse-calque { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.ax-masse-calque.on { opacity: 1; }
+.ax-masse-calques { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.ax-calque-btn { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border: 1px solid var(--ui-trait-champ, #C9C9C2); border-radius: 6px; background: #fff; color: var(--ui-texte, #14181D); cursor: pointer; }
+.ax-cb-pastille { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; }
+.ax-cb-evac .ax-cb-pastille { color: #dc2626; } .ax-cb-flux .ax-cb-pastille { color: #16a34a; }
+.ax-calque-btn.actif.ax-cb-evac { border-color: #dc2626; background: #FEF3F2; } .ax-calque-btn.actif.ax-cb-evac .ax-cb-pastille { background: #dc2626; }
+.ax-calque-btn.actif.ax-cb-flux { border-color: #16a34a; background: #ECFDF3; } .ax-calque-btn.actif.ax-cb-flux .ax-cb-pastille { background: #16a34a; }
+.ax-masse-legendes:empty { display: none; }
+.ax-masse-legende { margin: 8px 0 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; border-left: 3px solid; background: #fff; border-radius: 0 4px 4px 0; max-width: 900px; }
+.ax-leg-evac { border-color: #dc2626; } .ax-leg-flux { border-color: #16a34a; }
 .ax-masse-outils { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; }
 .ax-masse-outils .ui-btn { background: #fff; min-width: 32px; justify-content: center; text-decoration: none; }
 .ax-masse-valid { margin: 20px 0 0; border-top: 1px solid var(--ui-trait, #E4E4DE); padding-top: 12px; }
