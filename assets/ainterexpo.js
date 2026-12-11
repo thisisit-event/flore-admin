@@ -45,7 +45,7 @@
   }
 
   // ================================================================== Options
-  var O = { ouverte: false, ctx: null, articles: [], catalogue: {}, reglages: null, journal: {}, urls: {}, filtre: 'tous', cat: '', q: '', edition: null, ajout: false, canal: null, charge: false };
+  var O = { ouverte: false, ctx: null, articles: [], catalogue: {}, reglages: null, journal: {}, urls: {}, qte: {}, filtre: 'tous', cat: '', q: '', edition: null, ajout: false, canal: null, charge: false };
 
   function admin() { return !!(O.ctx && O.ctx.admin); }
   function ecriture() { return !!(O.ctx && O.ctx.ecriture) && !(O.ctx && O.ctx.apercu); }
@@ -57,6 +57,9 @@
     var r = await c.from('ainterexpo_articles').select('*').order('ordre').order('code');
     if (r.error) throw r.error;
     O.articles = r.data || [];
+    // Quantités : celle du site, la réserve FLORE, les demandes des exposants et ce qui reste (calcul fait par la base)
+    var qr = await c.rpc('ainterexpo_quantites');
+    O.qte = {}; if (!qr.error) (qr.data || []).forEach(function (x) { O.qte[x.code] = x; });
     if (admin()) {
       var res = await Promise.all([
         c.from('options_catalogue').select('code,libelle,categorie,unite,prix_ht,cout_ht,actif'),
@@ -89,6 +92,7 @@
       if (O.cat && a.categorie !== O.cat) return false;
       if (O.filtre === 'a_confirmer' && !(e.cle === 'rouge' || e.cle === 'orange')) return false;
       if (O.filtre === 'confirmes' && e.cle !== 'vert') return false;
+      if (O.filtre === 'tension' && !tension(a)) return false;
       if (O.filtre === 'modifies' && !(admin() ? aVoir(a) : a.maj_par === (O.ctx && O.ctx.email))) return false;
       if (q) { var t = UI && UI.normaliser ? UI.normaliser(a.libelle + ' ' + (a.description || '')) : (a.libelle + ' ' + (a.description || '')).toLowerCase(); if (t.indexOf(q) < 0) return false; }
       return true;
@@ -114,7 +118,9 @@
     }
     h += '</div>';
     // Filtres
-    var F = [['tous', 'Toutes'], ['a_confirmer', 'À confirmer'], ['confirmes', 'Confirmées'], ['modifies', admin() ? 'Modifiées par le site' : 'Modifiées par toi']];
+    var nTension = O.articles.filter(tension).length;
+    var F = [['tous', 'Toutes'], ['a_confirmer', 'À confirmer'], ['confirmes', 'Confirmées']].concat(nTension ? [['tension', 'Quantité épuisée (' + nTension + ')']] : [])
+      .concat([['modifies', admin() ? 'Modifiées par le site' : 'Modifiées par toi']]);
     h += '<div class="ax-filtres"><div class="ax-puces" role="group" aria-label="Filtrer">' + F.map(function (f) {
       return '<button class="ax-puce' + (O.filtre === f[0] ? ' actif' : '') + '" aria-pressed="' + (O.filtre === f[0]) + '" data-filtre="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>';
     h += '<input class="ax-recherche" type="search" placeholder="Rechercher une option" aria-label="Rechercher une option" value="' + esc(O.q) + '">';
@@ -141,8 +147,10 @@
     var aPhoto = !!(a.photo_path && O.urls[a.photo_path]);
     h += '<div class="ax-photo-zone' + (aPhoto ? ' a-photo' : '') + '"><button class="ax-photo" data-ax="fiche" aria-label="Ouvrir la fiche de ' + esc(a.libelle) + '">' + img + '</button>' +
       (ecriture() ? '<label class="ax-photo-ajout" title="' + (aPhoto ? 'Changer la photo' : 'Ajouter une photo') + '"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' +
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h3l1.5-2h3L11 5h3v8H2z"/><circle cx="8" cy="9" r="2.5"/></svg>' + '<span>' + (aPhoto ? 'Changer la photo' : 'Ajouter une photo') + '</span></label>' : '') + '</div>';
-    h += '<div class="ax-corps"><div class="ax-etat"><span class="ax-pastille"></span>' + e.lib + (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') + '</div>';
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h3l1.5-2h3L11 5h3v8H2z"/><circle cx="8" cy="9" r="2.5"/></svg>' + '<span class="ax-photo-txt">' + (aPhoto ? 'Changer la photo' : 'Ajouter une photo') + '</span></label>' : '') + '</div>';
+    var pourFlore = admin() && a.statut !== 'pas_propose' && !a.option_code && !!catExpo(a.categorie) && ['forfait', 'jour', 'piece'].indexOf(a.unite) < 0;
+    h += '<div class="ax-corps"><div class="ax-etat"><span class="ax-pastille"></span>' + e.lib + (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') +
+         (pourFlore ? '<span class="ax-tag ax-tag-muet" title="L\'espace exposant propose seulement des options à la pièce, au jour ou au forfait, dans ses rayons actuels.">Pour FLORE</span>' : '') + '</div>';
     h += '<h3><button class="ax-lien" data-ax="fiche">' + esc(a.libelle) + '</button></h3>';
     if (ed) {
       h += '<form class="ax-edit" data-ax-form="prix"><label>Prix HT<input name="prix" inputmode="decimal" required value="' + (a.cout_ht != null ? String(a.cout_ht).replace('.', ',') : '') + '" aria-label="Prix HT en euros"></label>' +
@@ -151,9 +159,9 @@
     } else {
       var ancien = admin() && O.journal[a.code] && O.journal[a.code].avant && aVoir(a) && O.journal[a.code].avant !== String(a.cout_ht) ? '<s>' + eur(O.journal[a.code].avant) + '</s> ' : '';
       h += '<div class="ax-prix">' + (a.cout_ht != null ? ancien + '<b>' + eur(a.cout_ht) + '</b> HT <span>/ ' + esc(u) + '</span>' : '<span class="ax-sans-prix">Prix à indiquer</span>') + '</div>';
-      if (STOCK[a.categorie]) h += blocStock(a);
+      if (STOCK[a.categorie]) h += blocQuantites(a);
       if (admin() && aVoir(a)) h += '<div class="ax-modif">Modifié par Ainterexpo le ' + date(a.maj_le) + '</div>';
-      if (a.statut === 'a_confirmer' && a.source && admin()) h += '<div class="ax-source">Estimation : ' + esc(a.source) + '</div>';
+      if (a.statut === 'a_confirmer' && a.source && admin()) h += '<div class="ax-source">Source de l\'estimation : ' + esc(a.source) + '</div>';
       if (admin()) h += lienExposant(a);
       if (ecriture()) {
         h += '<div class="ax-actions">';
@@ -166,26 +174,67 @@
     return h + '</div></article>';
   }
 
-  // Quantité disponible : seulement pour le matériel (pas les halls, le personnel ni les services)
+  // Quantités : seulement pour le matériel (pas les halls, le personnel ni les services).
+  // Deux sources qui se parlent : la quantité d'Ainterexpo (seul le site la remplit) et ce que FLORE en fait
+  // (sa réserve, les demandes des exposants). Le reste est calculé par la base (ainterexpo_quantites).
   var STOCK = { eau: 1, froid: 1, structure: 1, sol_lumiere: 1, mobilier: 1, cuisson: 1, scene: 1, electricite: 1 };
-  function blocStock(a) {
-    var n = a.stock == null ? '' : String(a.stock);
-    if (!ecriture()) return '<div class="ax-stock"><span>Quantité dispo</span><b>' + (n || 'à indiquer') + '</b></div>';
-    return '<div class="ax-stock"><span>Quantité dispo</span><div class="ax-qte">' +
-      '<button type="button" data-ax="qte-moins" aria-label="Une de moins"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8"/></svg></button>' +
-      '<input data-ax-qte inputmode="numeric" placeholder="?" value="' + n + '" aria-label="Quantité disponible de ' + esc(a.libelle) + '">' +
-      '<button type="button" data-ax="qte-plus" aria-label="Une de plus"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8M8 4v8"/></svg></button></div></div>';
+  function tension(a) { var x = O.qte[a.code]; return !!(x && STOCK[a.categorie] && a.statut !== 'pas_propose' && x.reste != null && x.reste <= 0 && (x.demande > 0 || x.reserve_flore > 0)); }
+  function pas(act, lib, plus) {
+    return '<button type="button" data-ax="' + act + '" aria-label="' + lib + '"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="' + (plus ? 'M4 8h8M8 4v8' : 'M4 8h8') + '"/></svg></button>';
+  }
+  function compteur(champ, val, lib, act) {
+    return '<div class="ax-qte">' + pas(act + '-moins', 'Une de moins', false) +
+      '<input data-ax-' + champ + ' inputmode="numeric" placeholder="?" value="' + (val == null ? '' : val) + '" aria-label="' + esc(lib) + '">' + pas(act + '-plus', 'Une de plus', true) + '</div>';
+  }
+  function blocQuantites(a) {
+    var x = O.qte[a.code] || { stock: a.stock, reserve_flore: a.reserve_flore || 0, demande: 0, reste: a.stock == null ? null : a.stock - (a.reserve_flore || 0), articles_lies: a.option_code ? 1 : 0 };
+    var lie = !!a.option_code, s = a.stock;
+    var h = '<div class="ax-qtes" role="group" aria-label="Quantités de ' + esc(a.libelle) + '">';
+    // Ligne 1 : la quantité d'Ainterexpo (modifiable par le site seulement)
+    h += '<div class="ax-q-ligne ax-q-site"><span>Chez Ainterexpo</span>' +
+         (site() && ecriture() ? compteur('qte', s, 'Quantité disponible chez Ainterexpo : ' + a.libelle, 'qte')
+                               : '<b' + (s == null ? ' class="ax-q-vide"' : '') + ' title="' + (admin() ? 'Remplie par Ainterexpo' : '') + '">' + (s == null ? 'à indiquer' : s) + '</b>') + '</div>';
+    // Ligne 2 : réserve FLORE (réglée par l'équipe FLORE)
+    var r = x.reserve_flore || 0;
+    if (admin() || r) h += '<div class="ax-q-ligne"><span>' + (lie ? 'Gardé par FLORE' : 'Pris par FLORE') + '</span>' + (admin() && ecriture() ? compteur('res', r, (lie ? 'Quantité gardée par FLORE : ' : 'Quantité prise par FLORE : ') + a.libelle, 'res') : '<b>' + r + '</b>') + '</div>';
+    // Ligne 3 : demandes des exposants (option reliée)
+    if (lie) h += '<div class="ax-q-ligne"><span>Demandé (exposants)</span><b>' + (x.demande || 0) + '</b></div>';
+    // Ligne 4 : ce qui reste
+    var reste = x.reste, cle = reste == null ? 'inconnu' : reste < 0 ? 'depasse' : reste === 0 ? 'zero' : 'ok';
+    var txt = reste == null ? (s == null ? 'en attente' : 'autres tailles en attente') : reste < 0 ? reste + ' (dépassé)' : reste === 0 ? '0, épuisé' : String(reste);
+    h += '<div class="ax-q-ligne ax-q-reste ax-q-' + cle + '"><span>' + (lie ? 'Reste (exposants)' : 'Reste') + '</span><b>' + txt + '</b></div>';
+    // Barre : réserve, demandes, reste (sur la capacité connue)
+    var cap = lie ? x.capacite : (s == null ? null : s);
+    if (cap != null && cap > 0) {
+      var tot = lie ? Math.max(cap + r, x.demande + r, 1) : Math.max(s, 1), pr = Math.min(r / tot, 1), pd = lie ? Math.min(x.demande / tot, 1 - pr) : 0;
+      h += '<div class="ax-q-barre" aria-hidden="true"><i class="ax-q-b-res" style="width:' + Math.round(pr * 100) + '%"></i><i class="ax-q-b-dem" style="width:' + Math.round(pd * 100) + '%"></i></div>';
+    }
+    if (lie && x.articles_lies > 1) h += '<p class="ax-q-note">Même option exposant que ' + (x.articles_lies - 1) + ' autre' + (x.articles_lies > 2 ? 's' : '') + ' taille' + (x.articles_lies > 2 ? 's' : '') + ' : demandes et reste comptés ensemble.</p>';
+    if (lie && Number(a.option_part) !== 1) h += '<p class="ax-q-note">Un article sert ' + Math.round(1 / Number(a.option_part)) + ' exposants.</p>';
+    return h + '</div>';
   }
   var qteMinuteurs = {};
   function changerStock(a, n, champ) {
-    if (n != null && (isNaN(n) || n < 0 || n > 100000)) { toast('Quantité : un nombre entre 0 et 100 000.', 'erreur'); if (champ) champ.value = a.stock == null ? '' : a.stock; return; }
+    if (n != null && (isNaN(n) || n < 0 || n > 100000 || Math.round(n) !== n)) { toast('Quantité : un nombre entier entre 0 et 100 000.', 'erreur'); if (champ) champ.value = a.stock == null ? '' : a.stock; return; }
     a.stock = n; if (champ) champ.value = n == null ? '' : n;
     clearTimeout(qteMinuteurs[a.code]);
     qteMinuteurs[a.code] = setTimeout(async function () {
       try {
         await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: null });
         toast(a.libelle + ' : ' + (a.stock == null ? 'quantité effacée.' : a.stock + ' disponible' + (a.stock > 1 ? 's' : '') + '.'));
+        await recharger();
       } catch (e) { toast(erreurTexte(e), 'erreur'); recharger(); }
+    }, 600);
+  }
+  function changerReserve(a, n, champ) {
+    var avant = (O.qte[a.code] && O.qte[a.code].reserve_flore) || 0;
+    if (n == null) n = 0;
+    if (isNaN(n) || n < 0 || n > 100000 || Math.round(n) !== n) { toast('Réserve FLORE : un nombre entier.', 'erreur'); if (champ) champ.value = avant; return; }
+    if (O.qte[a.code]) O.qte[a.code].reserve_flore = n; if (champ) champ.value = n;
+    clearTimeout(qteMinuteurs['r' + a.code]);
+    qteMinuteurs['r' + a.code] = setTimeout(async function () {
+      try { await rpc('ainterexpo_reserve_maj', { p_code: a.code, p_reserve: n }); toast(a.libelle + ' : ' + n + ' gardé' + (n > 1 ? 's' : '') + ' par FLORE.'); await recharger(); }
+      catch (e) { toast(erreurTexte(e), 'erreur'); recharger(); }
     }, 600);
   }
 
@@ -195,14 +244,12 @@
     var p = prixPropose(a);
     if (a.option_code && O.catalogue[a.option_code]) {
       var o = O.catalogue[a.option_code], identique = Number(o.prix_ht) === p.prix;
-      return '<div class="ax-expo"><div>Exposants (« ' + esc(o.libelle) + ' ») : ' + (o.prix_ht != null ? eur(o.prix_ht) : 'sans prix') +
-             (identique ? '' : ' → <b>' + eur(p.prix) + '</b>' + (Number(a.option_part) !== 1 ? ' <span class="ax-part">(coût x ' + String(a.option_part).replace('.', ',') + ')</span>' : '')) + '</div>' +
-             (identique ? '<span class="ax-ok">À jour</span>' : '<button class="ui-btn ui-btn-marine ui-btn-petit" data-ax="valider">Je valide</button>') + '</div>';
+      return '<div class="ax-expo" title="Option de l\'espace exposant : « ' + esc(o.libelle) + ' »' + (Number(a.option_part) !== 1 ? ' (coût x ' + String(a.option_part).replace('.', ',') + ')' : '') + '">' +
+             '<div class="ax-expo-txt"><span>Prix exposant</span><b>' + (o.prix_ht != null ? eur(o.prix_ht) + ' HT' : 'pas encore fixé') + '</b></div>' +
+             (identique ? '<span class="ax-ok">À jour</span>' : '<button class="ui-btn ui-btn-marine ui-btn-petit" data-ax="valider">Passer à ' + eur(p.prix) + '</button>') + '</div>';
     }
     var compat = catExpo(a.categorie) && ['forfait', 'jour', 'piece'].indexOf(a.unite) >= 0;
-    return '<div class="ax-expo"><div>Non proposée aux exposants</div>' + (compat
-      ? '<button class="ui-btn ui-btn-petit" data-ax="proposer">Proposer aux exposants</button>'
-      : '<span class="ax-muet" title="L\'espace exposant propose seulement des options à la pièce, au jour ou au forfait, dans ses rayons actuels.">Réservée à FLORE</span>') + '</div>';
+    return compat ? '<div class="ax-expo"><div class="ax-expo-txt"><span>Espace exposant</span><b class="ax-muet">pas proposée</b></div><button class="ui-btn ui-btn-petit" data-ax="proposer">Proposer</button></div>' : '';
   }
   function catExpo(c) { return { electricite: 'electricite', eau: 'eau', froid: 'froid', mobilier: 'mobilier', structure: 'separation' }[c] || null; }
 
@@ -236,6 +283,7 @@
       if (act === 'annuler-ajout') { O.ajout = false; return rendreOptions(); }
       if (act === 'modifier') { O.edition = a.code; rendreOptions(); var p = $('[data-code="' + a.code + '"] input[name=prix]'); if (p) p.focus(); return; }
       if (act === 'annuler') { O.edition = null; return rendreOptions(); }
+      if (act === 'res-plus' || act === 'res-moins') { var cr = carteEl.querySelector('[data-ax-res]'), r0 = (O.qte[a.code] && O.qte[a.code].reserve_flore) || 0; return changerReserve(a, Math.max(0, r0 + (act === 'res-plus' ? 1 : -1)), cr); }
       if (act === 'qte-plus' || act === 'qte-moins') { var champ = carteEl.querySelector('[data-ax-qte]'); return changerStock(a, Math.max(0, (a.stock || 0) + (act === 'qte-plus' ? 1 : -1)), champ); }
       if (act === 'fiche') return fiche(a);
       if (act === 'marge') return reglerMarge(b);
@@ -328,7 +376,7 @@
       (admin() && a.ce_qu_on_sait ? '<p class="ax-aide">Ce qu\'on sait : ' + esc(a.ce_qu_on_sait) + '</p>' : '') +
       '<form class="ax-form-panneau" data-fiche="infos">' +
       '<label>Dimensions<input name="dimensions" maxlength="200" value="' + esc(a.dimensions || '') + '"' + (w ? '' : ' disabled') + '></label>' +
-      '<label>Stock disponible<input name="stock" inputmode="numeric" value="' + (a.stock == null ? '' : a.stock) + '"' + (w ? '' : ' disabled') + '></label>' +
+      '<label>Quantité disponible chez Ainterexpo' + (admin() ? ' (remplie par Ainterexpo)' : '') + '<input name="stock" inputmode="numeric" value="' + (a.stock == null ? '' : a.stock) + '"' + (w && site() ? '' : ' disabled') + '></label>' +
       '<label>Commentaire d\'Ainterexpo<textarea name="commentaire" rows="3" maxlength="2000"' + (w ? '' : ' disabled') + '>' + esc(a.commentaire_ainterexpo || '') + '</textarea></label>' +
       (w ? '<button class="ui-btn ui-btn-principal">Enregistrer</button>' : '') + '</form>' +
       (w && a.statut !== 'pas_propose' ? '<p><button class="ui-btn ui-btn-lien" data-fiche="pas-propose">Ainterexpo ne propose pas cette option</button></p>' : '') +
@@ -416,6 +464,11 @@
         var q = O.ouverte && ev.target.closest('#ax-vue [data-ax-qte]'); if (!q) return;
         var aq = article(q.closest('[data-code]').dataset.code), v = q.value.trim();
         if (aq) changerStock(aq, v === '' ? null : Number(v.replace(',', '.')), q);
+      });
+      document.addEventListener('change', function (ev) {
+        var q = O.ouverte && ev.target.closest('#ax-vue [data-ax-res]'); if (!q) return;
+        var aq = article(q.closest('[data-code]').dataset.code), v = q.value.trim();
+        if (aq) changerReserve(aq, v === '' ? 0 : Number(v.replace(',', '.')), q);
       });
       document.addEventListener('change', function (ev) {
         var inp = O.ouverte && ev.target.closest('#ax-vue .ax-photo-ajout input'); if (!inp || !inp.files[0]) return;

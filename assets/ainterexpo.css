@@ -121,3 +121,53 @@
 .ax-qte input { width: 44px; border: 0; border-left: 1px solid var(--ui-bord, #D9D9D4); border-right: 1px solid var(--ui-bord, #D9D9D4); border-radius: 0; text-align: center; font: 600 14px var(--ui-police, Inter, sans-serif); font-variant-numeric: tabular-nums; padding: 5px 0; color: var(--ui-texte, #14181D); background: #fff; }
 .ax-qte input:focus { outline: 2px solid var(--ui-marine, #163657); outline-offset: -2px; }
 @media (max-width: 640px) { .ax-qte button { width: 36px; } .ax-qte input { padding: 8px 0; } }
+
+/* Carte épurée (11/12, 18h) : photo en icône discrète, bloc Quantités à quatre lignes, prix exposant sur deux niveaux */
+.ax-grille { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.ax-photo { height: 120px; }
+.ax-photo-ajout { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: 6px; opacity: 0; transition: opacity .15s; }
+.ax-photo-zone:hover .ax-photo-ajout, .ax-photo-ajout:focus-within, .ax-photo-zone.survol .ax-photo-ajout { opacity: 1; }
+.ax-photo-zone:not(.a-photo) .ax-photo-ajout { opacity: .85; }
+@media (hover: none) { .ax-photo-ajout { opacity: 1; width: 36px; height: 36px; } }
+.ax-photo-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ax-etat .ax-tag-muet, .ax-tag-muet { color: var(--ui-t2, #555); border-color: var(--ui-trait, #E4E4DE); background: var(--ui-fond, #F4F4F1); }
+.ax-source { color: var(--ui-t3, #8A8A84); }
+
+.ax-qtes { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding: 8px 10px; background: var(--ui-fond, #F4F4F1); border-radius: 6px; font-size: 12px; }
+.ax-q-ligne { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; color: var(--ui-t2, #555); }
+.ax-q-ligne b { color: var(--ui-texte, #14181D); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13px; }
+.ax-q-ligne b.ax-q-vide { color: var(--ax-orange); font-weight: 500; }
+.ax-q-site { padding-bottom: 4px; border-bottom: 1px solid var(--ui-trait, #E4E4DE); }
+.ax-q-reste { padding-top: 4px; border-top: 1px solid var(--ui-trait, #E4E4DE); font-weight: 600; color: var(--ui-texte, #14181D); }
+.ax-q-ok b { color: var(--ax-vert); }
+.ax-q-zero b { color: var(--ax-orange); }
+.ax-q-depasse b { color: var(--ax-rouge); }
+.ax-q-inconnu b { color: var(--ui-t3, #8A8A84); font-weight: 500; font-size: 12px; }
+.ax-qtes .ax-qte { height: 26px; }
+.ax-qtes .ax-qte button { width: 26px; }
+.ax-vue .ax-qtes .ax-qte input:not([type=radio]):not([type=file]) { width: 38px; min-height: 0; height: 100%; padding: 0; font-size: 13px; line-height: 1; }
+.ax-q-barre { display: flex; height: 4px; border-radius: 2px; background: var(--ax-vert); overflow: hidden; opacity: .85; }
+.ax-q-barre i { display: block; height: 100%; }
+.ax-q-b-res { background: var(--ui-t3, #8A8A84); }
+.ax-q-b-dem { background: var(--ui-marine, #163657); }
+.ax-q-note { margin: 0; color: var(--ui-t3, #8A8A84); font-size: 11px; line-height: 1.35; }
+
+.ax-expo { align-items: center; }
+.ax-expo-txt { display: flex; flex-direction: column; gap: 1px; }
+.ax-expo-txt span { color: var(--ui-t3, #8A8A84); font-size: 11px; }
+.ax-expo-txt b { font-size: 13px; font-weight: 600; }
+@media (max-width: 640px) {
+  .ax-grille { grid-template-columns: 1fr; }
+  .ax-qtes .ax-qte { height: 36px; } .ax-qtes .ax-qte button { width: 36px; } .ax-vue .ax-qtes .ax-qte input:not([type=radio]):not([type=file]) { width: 44px; }
+}
+/* Téléphone : carte compacte, image à gauche (la liste se parcourt d'un coup de pouce) */
+@media (max-width: 640px) {
+  .ax-carte { display: grid; grid-template-columns: 84px 1fr; align-items: start; }
+  .ax-photo-zone { grid-column: 1; padding: 10px 0 0 10px; }
+  .ax-photo { height: 74px; width: 74px; border-radius: 6px; }
+  .ax-photo .ax-illu { width: 64px; height: 44px; }
+  .ax-photo svg { width: 28px; height: 28px; }
+  .ax-photo-ajout { right: -4px; bottom: -6px; width: 32px; height: 32px; }
+  .ax-corps { grid-column: 2; padding: 10px 12px 12px 10px; min-width: 0; }
+  .ax-prix b { font-size: 17px; }
+}
