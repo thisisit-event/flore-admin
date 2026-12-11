@@ -37,9 +37,9 @@
     { id: 'presse', titre: 'Relations presse', rubrique: 'presse', module: 'QG_PRESSE', groupe: 'festival' },
     // Organigramme (assets/organigramme.js) : qui est qui, par équipe ou par zone, annuaire triable et profils (11/12/2026)
     { id: 'organigramme', titre: 'Organigramme', rubrique: 'equipes', module: 'QG_ORGANIGRAMME', groupe: 'organisation' },
-    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', outils: true, groupe: 'organisation' },
+    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', module: 'QG_EQUIPES', groupe: 'organisation' },
     // Opérations jour J (assets/operations.js) : missions par espace et lieu précis, qui est où, pointage des arrivées
-    { id: 'operations', titre: 'Opérations jour J', rubrique: 'equipes', module: 'QG_OPERATIONS', groupe: 'organisation' },
+    { id: 'operations', titre: 'Opérations jour J', rubrique: 'equipes', module: 'QG_OPERATIONS', groupe: 'organisation', horsMenu: 'organigramme' },
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
     // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan d'exploitation (rubrique « ainterexpo »)
     // « Options » et jamais « Boutique » (Morgan, 11/12) : on veut les prix de tout ce qu'Ainterexpo propose.

@@ -1,0 +1,180 @@
+// FLORE QG · Équipes (rubrique « equipes ») : la liste RH, très simple (demande de Morgan du 11/12/2026).
+// En haut, les candidatures bénévoles à traiter (Accepter ou Refuser, aucun e-mail envoyé). En dessous, tout le monde
+// rangé par catégorie : Production, Bénévoles, Comité, Asso (bureau). L'organisation (qui est dans quelle équipe, qui
+// est responsable) se lit dans l'Organigramme. Lit la table commune personnes ; les coordonnées ne sont lues qu'avec
+// l'écriture (la base refuse sinon). Aucune donnée dans ce fichier : la base décide des droits.
+(function () {
+  'use strict';
+  var api = window.FLORE_API, UI = window.FLORE_UI;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(m, t) { if (UI && UI.toast) UI.toast(m, { type: t }); }
+  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+  var CATS = [['pro', 'Production'], ['benevole', 'Bénévoles'], ['comite', 'Comité'], ['bureau', 'Asso (bureau)']];
+  var CAT1 = { pro: 'Production', benevole: 'Bénévole', comite: 'Comité', bureau: 'Asso (bureau)' };
+  var CRENEAUX = { ven_installation: 'Ven. montage', sam_matin: 'Sam. matin', sam_apres_midi: 'Sam. après-midi', sam_soir: 'Sam. soir', dim_demontage: 'Dim. démontage' };
+  var MISSIONS = { installation: 'Installation', accueil: 'Accueil', information: 'Information', bars: 'Bars', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté', indifferent: 'Peu importe' };
+
+  var E = { ouverte: false, ctx: null, cat: '', q: '', pers: [], eq: [], coord: {}, ouvertes: false, desab: null };
+  function ecriture() { return !!(E.ctx && E.ctx.ecriture); }
+  function nomP(p) { return [p.prenom, p.nom].filter(Boolean).join(' '); }
+  function fonction(p) { var m = String(p.competences || '').split('·')[0].trim(); return m && m.length <= 42 ? m : ''; }
+  function equipe(id) { return E.eq.filter(function (e) { return e.id === id; })[0]; }
+  function dateCourte(d) { try { return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); } catch (e) { return ''; } }
+
+  async function lire() {
+    var c = api.client;
+    var r = await Promise.all([
+      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le').in('statut', ['candidat', 'en_attente', 'accepte']).order('prenom').limit(5000),
+      c.from('equipes').select('id,nom,ordre').order('ordre').limit(200),
+      c.from('parametres').select('benevoles_candidatures_ouvertes').maybeSingle()
+    ]);
+    if (r[0].error) throw r[0].error;
+    E.pers = r[0].data || []; E.eq = (r[1].data || []); E.ouvertes = !!(r[2].data && r[2].data.benevoles_candidatures_ouvertes);
+    E.coord = {};
+    if (ecriture()) {
+      var k = await c.from('personnes_coordonnees').select('personne_id,email,telephone,ville,message').limit(5000);
+      (k.data || []).forEach(function (x) { E.coord[x.personne_id] = x; });
+    }
+  }
+
+  // ---------- Candidatures ----------
+  function candidature(p) {
+    var k = E.coord[p.id] || {};
+    var faits = [];
+    if (p.missions && p.missions.length) faits.push('<div><dt>Souhaite</dt><dd>' + esc(p.missions.map(function (m) { return MISSIONS[m] || m; }).join(', ')) + '</dd></div>');
+    if (p.creneaux && p.creneaux.length) faits.push('<div><dt>Disponible</dt><dd>' + esc(p.creneaux.map(function (c) { return CRENEAUX[c] || c; }).join(', ')) + '</dd></div>');
+    faits.push('<div><dt>Déjà bénévole</dt><dd>' + (p.experience === true ? 'Oui' : p.experience === false ? 'Non' : 'Non précisé') + '</dd></div>');
+    if (p.majeur === false) faits.push('<div><dt>Âge</dt><dd><span class="tag rouge">Mineur le jour J</span></dd></div>');
+    if (k.ville) faits.push('<div><dt>Ville</dt><dd>' + esc(k.ville) + '</dd></div>');
+    if (k.email || k.telephone) faits.push('<div><dt>Contact</dt><dd>' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join(' · ') + '</dd></div>');
+    return '<li class="eq-cand"><div class="eq-cand-t"><b>' + esc(nomP(p)) + '</b><small>Reçue le ' + esc(dateCourte(p.cree_le)) + (p.statut === 'en_attente' ? ' · mise en attente' : '') + '</small></div>' +
+      '<dl class="eq-faits">' + faits.join('') + '</dl>' + (k.message ? '<p class="eq-mot">« ' + esc(k.message) + ' »</p>' : '') +
+      (ecriture() ? '<div class="eq-cand-act"><button type="button" class="btn sec petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="refuse">Refuser</button>' +
+        (p.statut === 'candidat' ? '<button type="button" class="btn sec petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="en_attente">Mettre en attente</button>' : '') +
+        '<button type="button" class="btn lime petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="accepte">Accepter</button></div>' : '') + '</li>';
+  }
+  function blocCandidatures() {
+    var C = E.pers.filter(function (p) { return p.statut === 'candidat' || p.statut === 'en_attente'; });
+    var etat = E.ouvertes ? '<span class="tag vert">Ouvertes</span>' : '<span class="tag">Fermées</span>';
+    return '<section class="eq-bloc"><div class="eq-bloc-t"><h2>Candidatures bénévoles</h2>' + etat + '</div>' +
+      (C.length ? '<ul class="eq-cands">' + C.map(candidature).join('') + '</ul><p class="eq-note">Accepter ou refuser n\'envoie aucun e-mail. La personne acceptée rejoint la liste et l\'Organigramme.</p>'
+        : '<p class="eq-vide">' + (E.ouvertes ? 'Aucune candidature en attente.' : 'Les candidatures sont fermées. Dès l\'ouverture de la page bénévoles du site, elles arriveront ici.') + '</p>') + '</section>';
+  }
+
+  // ---------- Liste ----------
+  function correspond(p) { return !E.q || norm(nomP(p) + ' ' + (p.competences || '') + ' ' + (CAT1[p.type] || '')).indexOf(norm(E.q)) >= 0; }
+  function ligne(p) {
+    var e = equipe(p.equipe_id), k = E.coord[p.id] || {};
+    return '<tr data-eq="ouvrir" data-id="' + esc(p.id) + '"><th scope="row"><button type="button" class="eq-nom" data-eq="ouvrir" data-id="' + esc(p.id) + '">' + esc(nomP(p)) + '</button></th>' +
+      '<td>' + esc(fonction(p) || '') + '</td><td>' + esc(e ? e.nom : '') + '</td>' +
+      (ecriture() ? '<td class="eq-contact">' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join('<br>') + '</td>' : '') + '</tr>';
+  }
+  function blocListe() {
+    var A = E.pers.filter(function (p) { return p.statut === 'accepte'; });
+    var chips = '<div class="eq-chips" role="group" aria-label="Catégorie"><button type="button" data-eq="cat" data-v=""' + (E.cat ? '' : ' aria-pressed="true"') + '>Tout le monde <b>' + A.length + '</b></button>' +
+      CATS.map(function (c) { var n = A.filter(function (p) { return p.type === c[0]; }).length; return '<button type="button" data-eq="cat" data-v="' + c[0] + '"' + (E.cat === c[0] ? ' aria-pressed="true"' : '') + '>' + esc(c[1]) + ' <b>' + n + '</b></button>'; }).join('') + '</div>';
+    var groupes = CATS.filter(function (c) { return !E.cat || E.cat === c[0]; }).map(function (c) {
+      var L = A.filter(function (p) { return p.type === c[0] && correspond(p); });
+      if (!L.length) return E.cat ? '<p class="eq-vide">Personne dans cette catégorie pour l\'instant.</p>' : '';
+      return '<h3 class="eq-cat">' + esc(c[1]) + ' <small>' + L.length + '</small></h3><table class="eq-table"><thead><tr><th scope="col">Nom</th><th scope="col">Fonction</th><th scope="col">Équipe</th>' + (ecriture() ? '<th scope="col">Contact</th>' : '') + '</tr></thead><tbody>' + L.map(ligne).join('') + '</tbody></table>';
+    }).join('');
+    return '<section class="eq-bloc"><div class="eq-bloc-t"><h2>Tout le monde</h2>' + (ecriture() ? '<button type="button" class="btn sec petit" data-eq="ajouter">Ajouter une personne</button>' : '') + '</div>' +
+      '<div class="eq-outils">' + chips + '<input type="search" class="eq-q" placeholder="Chercher un nom, une fonction" value="' + esc(E.q) + '" aria-label="Chercher"></div>' +
+      (groupes || '<p class="eq-vide">Aucun résultat.</p>') + '</section>';
+  }
+
+  function rendre() {
+    var z = document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
+    var foc = document.activeElement && document.activeElement.classList.contains('eq-q');
+    z.innerHTML = '<div class="eq"><div class="titre-vue"><h1>Équipes</h1><p>La liste de tout le monde. Qui fait quoi et qui encadre qui : <a href="#/organigramme">l\'Organigramme</a>.</p></div>' +
+      blocCandidatures() + blocListe() + '</div>';
+    if (foc) { var q = z.querySelector('.eq-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  }
+
+  // ---------- Fiche (ajout ou modification) ----------
+  function formulaire(p) {
+    var k = (p && E.coord[p.id]) || {};
+    p = p || { id: '', prenom: '', nom: '', type: 'benevole', competences: '', equipe_id: null };
+    var opt = function (l, v) { return l.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
+    return '<form class="eq-form" data-id="' + esc(p.id) + '">' +
+      '<label>Prénom<input name="prenom" required maxlength="80" value="' + esc(p.prenom) + '"></label>' +
+      '<label>Nom<input name="nom" maxlength="80" value="' + esc(p.nom || '') + '"></label>' +
+      '<label>Catégorie<select name="type">' + opt(CATS.map(function (c) { return [c[0], CAT1[c[0]]]; }), p.type) + '</select></label>' +
+      '<label>Fonction<input name="fonction" maxlength="42" value="' + esc(fonction(p)) + '" placeholder="Ex. Responsable bar"></label>' +
+      '<label>Équipe<select name="equipe"><option value="">Aucune</option>' + opt(E.eq.map(function (e) { return [e.id, e.nom]; }), p.equipe_id) + '</select></label>' +
+      '<label>E-mail<input name="email" type="email" maxlength="200" value="' + esc(k.email || '') + '"></label>' +
+      '<label>Téléphone<input name="telephone" maxlength="30" value="' + esc(k.telephone || '') + '"></label>' +
+      '<div class="eq-form-act">' + (p.id ? '<button type="button" class="btn sec" data-eq="retirer" data-id="' + esc(p.id) + '">Retirer de la liste</button>' : '') +
+      '<button type="submit" class="btn lime">Enregistrer</button></div></form>';
+  }
+  function ouvrirFiche(id) {
+    var p = E.pers.filter(function (x) { return x.id === id; })[0];
+    if (!p && id) return;
+    if (!ecriture()) { location.hash = '#/organigramme'; return; }
+    UI.panneau.ouvrir({ titre: p ? nomP(p) : 'Ajouter une personne', contenu: formulaire(p) });
+  }
+  async function enregistrer(f) {
+    var d = new FormData(f), id = f.getAttribute('data-id'), c = api.client;
+    var ancien = id ? E.pers.filter(function (x) { return x.id === id; })[0] : null;
+    var reste = ancien ? String(ancien.competences || '').split('·').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+    if (reste[0] && reste[0].length <= 42) reste = reste.slice(1);
+    var fct = String(d.get('fonction') || '').trim().replace(/·/g, '-');
+    var comp = [fct].concat(reste).filter(Boolean).join(' · ') || null;
+    var ligneP = { prenom: String(d.get('prenom') || '').trim(), nom: String(d.get('nom') || '').trim() || null, type: d.get('type'), equipe_id: d.get('equipe') || null, competences: comp };
+    var r = id ? await c.from('personnes').update(ligneP).eq('id', id).select('id').single()
+      : await c.from('personnes').insert(Object.assign({ statut: 'accepte', source: 'qg' }, ligneP)).select('id').single();
+    if (r.error) { toast(r.error.message || 'Enregistrement refusé.', 'erreur'); return; }
+    var em = String(d.get('email') || '').trim().toLowerCase() || null, tel = String(d.get('telephone') || '').trim() || null;
+    var k = E.coord[r.data.id] || {};
+    if (em !== (k.email || null) || tel !== (k.telephone || null)) {
+      var r2 = await c.from('personnes_coordonnees').upsert({ personne_id: r.data.id, email: em, telephone: tel }, { onConflict: 'personne_id' });
+      if (r2.error) toast('Personne enregistrée, mais coordonnées refusées : ' + (r2.error.message || ''), 'erreur');
+    }
+    UI.panneau.fermer && UI.panneau.fermer();
+    toast(id ? 'Fiche enregistrée.' : 'Personne ajoutée.', 'ok');
+    await recharger();
+  }
+  async function changerStatut(id, v, btn) {
+    var p = E.pers.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    var go = async function () {
+      var r = await api.client.from('personnes').update({ statut: v }).eq('id', id);
+      if (r.error) { toast(r.error.message || 'Refusé par la base.', 'erreur'); return; }
+      UI.panneau.fermer && v === 'retire' && UI.panneau.fermer();
+      toast(v === 'accepte' ? nomP(p) + ' rejoint l\'équipe.' : v === 'refuse' ? 'Candidature refusée.' : v === 'retire' ? nomP(p) + ' est retiré de la liste.' : 'Candidature mise en attente.', 'ok');
+      await recharger();
+    };
+    if ((v === 'refuse' || v === 'retire') && !(await UI.confirmer(btn, { texte: v === 'refuse' ? 'Refuser la candidature de ' + nomP(p) + ' ?' : 'Retirer ' + nomP(p) + ' de la liste ?', consequence: 'Aucun e-mail n\'est envoyé. La fiche reste dans l\'historique.', ok: v === 'refuse' ? 'Refuser' : 'Retirer', danger: true }))) return;
+    await go();
+  }
+
+  async function recharger() { try { await lire(); rendre(); } catch (e) { toast('Lecture impossible : ' + (e.message || e), 'erreur'); } }
+  function clic(ev) {
+    var b = ev.target.closest('[data-eq]'); if (!b || !E.ouverte) return;
+    var a = b.getAttribute('data-eq');
+    if (a === 'cat') { E.cat = b.getAttribute('data-v'); rendre(); }
+    else if (a === 'ouvrir') { if (ev.target.closest('a')) return; ouvrirFiche(b.getAttribute('data-id')); }
+    else if (a === 'ajouter') ouvrirFiche('');
+    else if (a === 'statut') changerStatut(b.getAttribute('data-id'), b.getAttribute('data-v'), b);
+    else if (a === 'retirer') changerStatut(b.getAttribute('data-id'), 'retire', b);
+  }
+  function saisie(ev) { if (ev.target.classList && ev.target.classList.contains('eq-q')) { E.q = ev.target.value; rendre(); } }
+  function envoi(ev) { var f = ev.target.closest('.eq-form'); if (!f) return; ev.preventDefault(); enregistrer(f); }
+
+  async function ouvrir(reste, ctx) {
+    E.ouverte = true; E.ctx = ctx || {};
+    var v = document.getElementById('vue'); if (v) v.innerHTML = '<div id="eq-vue" class="pr-vue"><div class="vide">Chargement…</div></div>';
+    document.addEventListener('click', clic); document.addEventListener('input', saisie); document.addEventListener('submit', envoi);
+    await recharger();
+    try {
+      var ch = api.client.channel('qg-equipes-liste').on('postgres_changes', { event: '*', schema: 'public', table: 'personnes' }, function () { if (E.ouverte) recharger(); }).subscribe();
+      E.desab = function () { api.client.removeChannel(ch); };
+    } catch (e) { E.desab = null; }
+  }
+  function quitter() {
+    E.ouverte = false;
+    document.removeEventListener('click', clic); document.removeEventListener('input', saisie); document.removeEventListener('submit', envoi);
+    if (E.desab) { E.desab(); E.desab = null; }
+  }
+  window.QG_EQUIPES = { ouvrir: ouvrir, quitter: quitter, reinitialiser: function () { E.cat = ''; E.q = ''; } };
+})();
