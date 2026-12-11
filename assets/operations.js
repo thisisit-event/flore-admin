@@ -10,7 +10,7 @@
 
   var JOURS = [['vendredi', 'Montage', 'ven. 16 avril'], ['samedi', 'Jour J', 'sam. 17 avril'], ['dimanche', 'Démontage', 'dim. 18 avril']];
   var ESPACES = [['accueil', 'Accueil et entrée'], ['hall_a', 'Hall A'], ['hall_b', 'Hall B'], ['scene', 'Scène'], ['backstage', 'Coulisses et loges'],
-                 ['auditorium', 'Auditorium'], ['parvis', 'Parvis'], ['parking', 'Parkings'], ['exterieur', 'Extérieur']];
+                 ['auditorium', 'Auditorium'], ['parvis', 'Entrée 2'], ['parking', 'Parkings'], ['exterieur', 'Extérieur']];
   var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Production']];
   function lib(liste, v) { for (var i = 0; i < liste.length; i++) if (liste[i][0] === v) return liste[i][1]; return v || ''; }
   function hm(t) { return t ? String(t).slice(0, 5) : ''; }

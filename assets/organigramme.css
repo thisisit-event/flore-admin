@@ -154,7 +154,7 @@
 .eq-cat { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-marine); margin: 18px 0 6px; }
 .eq-cat small { color: var(--ui-doux); font-weight: 500; margin-left: 4px; }
 .eq-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.eq-table th, .eq-table td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--ui-trait, #E3E7EC); vertical-align: top; }
+.eq-table th, .eq-table td { position: static; text-align: left; padding: 8px 10px; border-top: 1px solid var(--ui-trait, #E3E7EC); vertical-align: top; }
 .eq-table thead th { font-size: 11.5px; font-weight: 500; color: var(--ui-doux); text-transform: uppercase; letter-spacing: .04em; border-top: 0; }
 .eq-table tbody tr { cursor: pointer; }
 .eq-table tbody tr:hover { background: var(--ui-gris-bg); }
@@ -218,3 +218,15 @@
   .rc-l { grid-template-columns: 1fr auto; }
   .rc-l-act { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+/* Talkies et casques */
+.eq-radio-pastille { margin-left: 8px; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; background: #15395B; color: #fff; }
+.eq-aide { margin: 0 0 12px; font-size: 13px; color: var(--ui-t2, #555); max-width: 860px; line-height: 1.5; }
+.eq-radios { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.eq-radio { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 8px 10px; border: 1px dashed var(--ui-trait-champ, #C9C9C2); border-radius: 6px; background: transparent; min-height: 52px; }
+.eq-radio.pris { border-style: solid; background: #fff; }
+.eq-radio > b { grid-row: span 2; font-size: 15px; color: #15395B; font-variant-numeric: tabular-nums; }
+.eq-radio small { font-size: 12px; color: var(--ui-t2, #555); }
+.eq-radio-nom { all: unset; cursor: pointer; font-size: 14px; font-weight: 600; }
+.eq-radio-nom:hover { text-decoration: underline; }
+.org-lien-liste { font-size: 13px; font-weight: 600; color: var(--ui-marine, #15395B); white-space: nowrap; align-self: center; }

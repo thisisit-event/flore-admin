@@ -44,8 +44,8 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le').in('statut', ['candidat', 'en_attente', 'accepte']).order('prenom').limit(5000),
-      c.from('equipes').select('id,nom,ordre').order('ordre').limit(200),
+      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le,radio').in('statut', ['candidat', 'en_attente', 'accepte']).order('prenom').limit(5000),
+      c.from('equipes').select('id,nom,ordre,canal').order('ordre').limit(200),
       c.from('parametres').select('benevoles_candidatures_ouvertes').maybeSingle()
     ]);
     if (r[0].error) throw r[0].error;
@@ -82,11 +82,30 @@
         : '<p class="eq-vide">' + (E.ouvertes ? 'Aucune candidature en attente.' : 'Les candidatures sont fermées. Dès l\'ouverture de la page bénévoles du site, elles arriveront ici.') + '</p>') + '</section>';
   }
 
+  // ---------- Talkies et casques ----------
+  var RADIOS = [];
+  for (var ti = 1; ti <= 12; ti++) RADIOS.push(['T' + (ti < 10 ? '0' : '') + ti, 'Talkie ' + (ti < 10 ? '0' : '') + ti]);
+  for (var ci = 1; ci <= 6; ci++) RADIOS.push(['C0' + ci, 'Casque 0' + ci]);
+  function radioLib(r) { var x = RADIOS.filter(function (o) { return o[0] === r; })[0]; return x ? x[1] : r; }
+  function porteur(r) { return E.pers.filter(function (p) { return p.radio === r && p.statut === 'accepte'; })[0]; }
+  function canalCourt(e) { return e && e.canal ? e.canal.replace(/^Canal\s*/i, 'canal ') : ''; }
+  function blocRadios() {
+    var carte = function (o) {
+      var p = porteur(o[0]), e = p && equipe(p.equipe_id);
+      return '<li class="eq-radio' + (p ? ' pris' : '') + '"><b>' + esc(o[0]) + '</b>' + (p ? '<button type="button" class="eq-radio-nom" data-eq="ouvrir" data-id="' + esc(p.id) + '">' + esc(nomP(p)) + '</button><small>' + esc([e ? e.nom : '', canalCourt(e)].filter(Boolean).join(' · ')) + '</small>' : '<small>Libre</small>') + '</li>';
+    };
+    var nT = RADIOS.filter(function (o) { return o[0][0] === 'T' && porteur(o[0]); }).length, nC = RADIOS.filter(function (o) { return o[0][0] === 'C' && porteur(o[0]); }).length;
+    return '<section class="eq-bloc"><div class="eq-bloc-t"><h2>Talkies et casques</h2></div>' +
+      '<p class="eq-aide">Un appareil par chef d\'équipe. Pour l\'attribuer, ouvrez la fiche de la personne. Le canal est celui de son équipe (Organigramme). Le mégaphone sert aux briefs bénévoles, puis à l\'entrée et à l\'évacuation. L\'équipe technique du directeur technique a ses propres moyens : son chef d\'équipe garde un talkie pour faire le lien.</p>' +
+      '<h3 class="eq-cat">Talkies Motorola <small>' + nT + ' / 12 attribués</small></h3><ul class="eq-radios">' + RADIOS.filter(function (o) { return o[0][0] === 'T'; }).map(carte).join('') + '</ul>' +
+      '<h3 class="eq-cat">Casques Holyland <small>' + nC + ' / 6 attribués</small></h3><ul class="eq-radios">' + RADIOS.filter(function (o) { return o[0][0] === 'C'; }).map(carte).join('') + '</ul></section>';
+  }
+
   // ---------- Liste ----------
   function correspond(p) { return !E.q || norm(nomP(p) + ' ' + (p.competences || '') + ' ' + (CAT1[p.type] || '')).indexOf(norm(E.q)) >= 0; }
   function ligne(p) {
     var e = equipe(p.equipe_id), k = E.coord[p.id] || {};
-    return '<tr data-eq="ouvrir" data-id="' + esc(p.id) + '"><th scope="row"><button type="button" class="eq-nom" data-eq="ouvrir" data-id="' + esc(p.id) + '">' + avatarHtml(p, 'eq-av eq-av-' + esc(p.type)) + '<span>' + esc(nomP(p)) + '</span></button></th>' +
+    return '<tr data-eq="ouvrir" data-id="' + esc(p.id) + '"><th scope="row"><button type="button" class="eq-nom" data-eq="ouvrir" data-id="' + esc(p.id) + '">' + avatarHtml(p, 'eq-av eq-av-' + esc(p.type)) + '<span>' + esc(nomP(p)) + '</span>' + (p.radio ? '<span class="eq-radio-pastille" title="' + esc(radioLib(p.radio)) + '">' + esc(p.radio) + '</span>' : '') + '</button></th>' +
       '<td>' + esc(fonction(p) || '') + '</td><td>' + esc(e ? e.nom : '') + '</td>' +
       (ecriture() ? '<td class="eq-contact">' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join('<br>') + '</td>' : '') + '</tr>';
   }
@@ -108,7 +127,7 @@
     var z = document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
     var foc = document.activeElement && document.activeElement.classList.contains('eq-q');
     z.innerHTML = '<div class="eq"><div class="titre-vue"><h1>Équipes</h1><p>La liste de tout le monde. Qui fait quoi et qui encadre qui : <a href="#/organigramme">l\'Organigramme</a>.</p></div>' +
-      blocCandidatures() + blocListe() + '</div>';
+      blocCandidatures() + blocListe() + blocRadios() + '</div>';
     if (foc) { var q = z.querySelector('.eq-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   }
 
@@ -125,6 +144,10 @@
       '<label>Catégorie<select name="type">' + opt(CATS.map(function (c) { return [c[0], CAT1[c[0]]]; }), p.type) + '</select></label>' +
       '<label>Fonction<input name="fonction" maxlength="42" value="' + esc(fonction(p)) + '" placeholder="Ex. Responsable bar"></label>' +
       '<label>Équipe<select name="equipe"><option value="">Aucune</option>' + opt(E.eq.map(function (e) { return [e.id, e.nom]; }), p.equipe_id) + '</select></label>' +
+      '<label>Talkie ou casque<select name="radio"><option value="">Aucun</option>' + ['T', 'C'].map(function (g) {
+        return '<optgroup label="' + (g === 'T' ? 'Talkies Motorola' : 'Casques Holyland') + '">' + RADIOS.filter(function (o) { return o[0][0] === g; }).map(function (o) {
+          var q = porteur(o[0]), autre = q && q.id !== p.id;
+          return '<option value="' + o[0] + '"' + (p.radio === o[0] ? ' selected' : '') + (autre ? ' disabled' : '') + '>' + esc(o[1]) + (autre ? ' · ' + esc(nomP(q)) : '') + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +
       '<label>E-mail<input name="email" type="email" maxlength="200" value="' + esc(k.email || '') + '"></label>' +
       '<label>Téléphone<input name="telephone" maxlength="30" value="' + esc(k.telephone || '') + '"></label>' +
       '<div class="eq-form-act">' + (p.id ? '<button type="button" class="btn sec" data-eq="retirer" data-id="' + esc(p.id) + '">Retirer de la liste</button>' : '') +
@@ -143,10 +166,10 @@
     if (reste[0] && reste[0].length <= 42) reste = reste.slice(1);
     var fct = String(d.get('fonction') || '').trim().replace(/·/g, '-');
     var comp = [fct].concat(reste).filter(Boolean).join(' · ') || null;
-    var ligneP = { prenom: String(d.get('prenom') || '').trim(), nom: String(d.get('nom') || '').trim() || null, type: d.get('type'), equipe_id: d.get('equipe') || null, competences: comp };
+    var ligneP = { prenom: String(d.get('prenom') || '').trim(), nom: String(d.get('nom') || '').trim() || null, type: d.get('type'), equipe_id: d.get('equipe') || null, competences: comp, radio: d.get('radio') || null };
     var r = id ? await c.from('personnes').update(ligneP).eq('id', id).select('id').single()
       : await c.from('personnes').insert(Object.assign({ statut: 'accepte', source: 'qg' }, ligneP)).select('id').single();
-    if (r.error) { toast(r.error.message || 'Enregistrement refusé.', 'erreur'); return; }
+    if (r.error) { toast(/personnes_radio_unique/.test(r.error.message || '') ? 'Cet appareil est déjà attribué à quelqu\'un.' : (r.error.message || 'Enregistrement refusé.'), 'erreur'); return; }
     var em = String(d.get('email') || '').trim().toLowerCase() || null, tel = String(d.get('telephone') || '').trim() || null;
     var k = E.coord[r.data.id] || {};
     if (em !== (k.email || null) || tel !== (k.telephone || null)) {

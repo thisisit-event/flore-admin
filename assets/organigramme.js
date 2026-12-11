@@ -12,7 +12,7 @@
 
   var PROFILS = [['bureau', 'Bureau', 'Bureau de l\'association'], ['comite', 'Comité', 'Comité d\'organisation'], ['benevole', 'Bénévole', 'Bénévoles'], ['pro', 'Production', 'Production']];
   var ESPACES = [['accueil', 'Accueil et entrée'], ['hall_a', 'Hall A'], ['hall_b', 'Hall B'], ['scene', 'Scène'], ['backstage', 'Coulisses et loges'],
-                 ['auditorium', 'Auditorium'], ['parvis', 'Parvis'], ['parking', 'Parkings'], ['exterieur', 'Extérieur']];
+                 ['auditorium', 'Auditorium'], ['parvis', 'Entrée 2'], ['parking', 'Parkings'], ['exterieur', 'Extérieur']];
   var CRENEAUX = { ven_installation: 'Vendredi, montage', sam_matin: 'Samedi matin', sam_apres_midi: 'Samedi après-midi', sam_soir: 'Samedi soir', dim_demontage: 'Dimanche, démontage' };
   var JOURS = { vendredi: 'Vendredi', samedi: 'Samedi', dimanche: 'Dimanche' };
   var COULEURS = { bleu: '#2E7FB8', violet: '#6D4FC2', orange: '#D9761E', vert: '#2F8F5B', rouge: '#C0392E', jaune: '#B9A21B', rose: '#C2477F' };
@@ -26,7 +26,7 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,competences').eq('statut', 'accepte').order('prenom').limit(5000),
+      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,competences,radio').eq('statut', 'accepte').order('prenom').limit(5000),
       c.from('equipes').select('id,code,nom,couleur,canal,mission,responsable_id,ordre').order('ordre').limit(200),
       c.from('postes').select('id,nom,equipe_id,espace,lieu,jour,debut,fin,besoin,cle').order('jour').order('debut').limit(2000),
       c.from('affectations').select('id,poste_id,personne_id,arrive_le').limit(5000)
@@ -82,8 +82,9 @@
         '<div><span>Sans équipe</span><b>' + sansEq.length + '</b><small>' + (sansEq.length ? 'à rattacher à une équipe' : 'Tout le monde est rattaché') + '</small></div>' +
       '</div>' +
       '<div class="org-barre">' +
-        '<div class="org-seg" role="tablist" aria-label="Lecture">' + [['equipes', 'Par équipe'], ['zones', 'Par zone'], ['liste', 'Annuaire']].map(function (o) {
+        '<div class="org-seg" role="tablist" aria-label="Lecture">' + [['equipes', 'Par équipe'], ['zones', 'Par zone']].map(function (o) {
           return '<button role="tab" aria-selected="' + (O.vue === o[0]) + '" data-org="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+        '<a class="org-lien-liste" href="#/equipes">Liste de tout le monde, contacts, talkies</a>' +
         '<input type="search" class="org-q" placeholder="Nom, fonction, compétence" aria-label="Rechercher une personne" value="' + esc(O.q) + '">' +
         '<div class="org-puces" role="group" aria-label="Profil"><button data-org="profil" data-v="" aria-pressed="' + !O.profil + '">Tous</button>' +
           PROFILS.filter(function (x) { return compte[x[0]]; }).map(function (x) {
@@ -185,6 +186,7 @@
       '<dl class="org-faits">' +
         '<div><dt>Profil</dt><dd>' + esc(lib(PROFILS, p.type)) + '</dd></div>' +
         '<div><dt>Équipe</dt><dd>' + (e ? '<i class="org-pt" style="background:' + couleur(e) + '"></i>' + esc(e.nom) + (e.canal ? ' · ' + esc(e.canal.replace(/^Canal\s*/i, 'radio ')) : '') : 'Aucune pour l\'instant') + '</dd></div>' +
+        (p.radio ? '<div><dt>Appareil</dt><dd>' + (p.radio[0] === 'T' ? 'Talkie ' : 'Casque ') + esc(p.radio.slice(1)) + (e && e.canal ? ' · ' + esc(e.canal.replace(/^Canal\s*/i, 'canal ')) : '') + '</dd></div>' : '') +
         (dirige.length ? '<div><dt>Responsable de</dt><dd>' + dirige.map(function (x) { return esc(x.nom); }).join(', ') + '</dd></div>' : '') +
         '<div><dt>Disponibilités</dt><dd>' + ((p.creneaux || []).map(function (c) { return esc(CRENEAUX[c] || c); }).join('<br>') || 'Non précisées') + '</dd></div>' +
         '<div class="org-coord" hidden><dt>Contact</dt><dd></dd></div>' +
@@ -223,6 +225,7 @@
     el.innerHTML = '<div class="org-profil-t"><span class="org-av org-av-grand" style="background:' + couleur(e) + ';color:#fff" aria-hidden="true">' + esc(e.nom.charAt(0)) + '</span><div><b>' + esc(e.nom) + '</b><span>' + (e.canal ? esc(e.canal.replace(/^Canal\s*/i, 'Radio, canal ')) : 'Canal radio à définir') + '</span></div></div>' +
       (e.mission ? '<p class="org-mission">' + esc(e.mission) + '</p>' : '') +
       '<dl class="org-faits"><div><dt>Responsable</dt><dd>' + (r ? esc(nomP(r)) + ' · ' + esc(fonction(r)) : 'À désigner') + '</dd></div>' +
+      '<div><dt>Radio</dt><dd>' + (r && r.radio ? (r.radio[0] === 'T' ? 'Talkie ' : 'Casque ') + esc(r.radio.slice(1)) + ' (porté par ' + esc(r.prenom) + ')' : 'Aucun appareil attribué au responsable') + (e.canal ? ' · ' + esc(e.canal.replace(/^Canal\s*/i, 'canal ')) : '') + '</dd></div>' +
       '<div><dt>Personnes</dt><dd>' + L.length + '</dd></div><div><dt>Missions</dt><dd>' + P.length + ' (' + places(P).n + ' / ' + places(P).b + ' places tenues)</dd></div></dl>' +
       (ecriture() ? '<section class="pr-hist"><h3>Responsable de l\'équipe</h3><div class="op-placer"><select class="org-resp-choix" aria-label="Responsable"><option value="">À désigner</option>' +
         PROFILS.map(function (t) { var G = O.pers.filter(function (p) { return p.type === t[0]; }); return G.length ? '<optgroup label="' + t[2] + '">' + G.map(function (p) {
@@ -247,7 +250,7 @@
   function clic(ev) {
     var b = ev.target.closest('[data-org]'); if (!b || !O.ouverte || !b.closest('#org-vue')) return;
     var a = b.dataset.org, v = b.dataset.v;
-    if (a === 'vue') { O.vue = v; rendre(); }
+    if (a === 'vue') { O.vue = v === 'liste' ? 'equipes' : v; rendre(); }
     else if (a === 'profil') { O.profil = v; rendre(); }
     else if (a === 'deplier') { O.ouvertes[b.dataset.id] = !O.ouvertes[b.dataset.id]; rendre(); }
     else if (a === 'trier') { if (O.triListe === v) O.sens = -O.sens; else { O.triListe = v; O.sens = 1; } rendre(); }
