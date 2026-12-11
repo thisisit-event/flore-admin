@@ -31,6 +31,7 @@
     manutention: '<path d="M3 18h11V8H8l-3 5v5M14 12h3l3 4v2h-6M6 20a1.5 1.5 0 1 0 0-.1M17 20a1.5 1.5 0 1 0 0-.1"/>',
     personnel: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6"/>', services: '<path d="M4 7h16v12H4zM9 7V4h6v3"/>'
   };
+  function illu(a) { return window.FLORE_AX_ILLU ? window.FLORE_AX_ILLU(a) : ''; }
   function picto(cat) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICO[cat] || ICO.services) + '</svg>'; }
 
   // État d'une option : couleur ET libellé (jamais la couleur seule)
@@ -134,9 +135,12 @@
 
   function carte(a) {
     var e = etat(a), u = UNITES[a.unite] || a.unite, ed = O.edition === a.code;
-    var img = a.photo_path && O.urls[a.photo_path] ? '<img src="' + esc(O.urls[a.photo_path]) + '" alt="' + esc(a.libelle) + '" loading="lazy">' : picto(a.categorie);
+    var img = a.photo_path && O.urls[a.photo_path] ? '<img src="' + esc(O.urls[a.photo_path]) + '" alt="' + esc(a.libelle) + '" loading="lazy">' : (illu(a) || picto(a.categorie));
     var h = '<article class="ax-carte ax-' + e.cle + (admin() && aVoir(a) ? ' ax-nouveau' : '') + '" data-code="' + esc(a.code) + '">';
-    h += '<button class="ax-photo" data-ax="fiche" aria-label="Ouvrir la fiche de ' + esc(a.libelle) + '">' + img + '</button>';
+    var aPhoto = !!(a.photo_path && O.urls[a.photo_path]);
+    h += '<div class="ax-photo-zone' + (aPhoto ? ' a-photo' : '') + '"><button class="ax-photo" data-ax="fiche" aria-label="Ouvrir la fiche de ' + esc(a.libelle) + '">' + img + '</button>' +
+      (ecriture() ? '<label class="ax-photo-ajout" title="' + (aPhoto ? 'Changer la photo' : 'Ajouter une photo') + '"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' +
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h3l1.5-2h3L11 5h3v8H2z"/><circle cx="8" cy="9" r="2.5"/></svg>' + '<span>' + (aPhoto ? 'Changer la photo' : 'Ajouter une photo') + '</span></label>' : '') + '</div>';
     h += '<div class="ax-corps"><div class="ax-etat"><span class="ax-pastille"></span>' + e.lib + (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') + '</div>';
     h += '<h3><button class="ax-lien" data-ax="fiche">' + esc(a.libelle) + '</button></h3>';
     if (ed) {
@@ -289,7 +293,7 @@
     var e = etat(a), w = ecriture();
     var el = document.createElement('div');
     el.className = 'ax-fiche';
-    var photo = a.photo_path && O.urls[a.photo_path] ? '<img src="' + esc(O.urls[a.photo_path]) + '" alt="' + esc(a.libelle) + '">' : '<div class="ax-fiche-picto">' + picto(a.categorie) + '</div>';
+    var photo = a.photo_path && O.urls[a.photo_path] ? '<img src="' + esc(O.urls[a.photo_path]) + '" alt="' + esc(a.libelle) + '">' : '<div class="ax-fiche-picto">' + (illu(a) || picto(a.categorie)) + '</div>';
     el.innerHTML = '<div class="ax-fiche-photo">' + photo + '</div>' +
       (w ? '<label class="ax-depot" tabindex="0">Glisse une photo ici, ou <u>choisis un fichier</u><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden></label>' : '') +
       '<p><span class="ax-etat ax-' + e.cle + '"><span class="ax-pastille"></span>' + e.lib + '</span> · ' + esc(CAT[a.categorie] || a.categorie) + '</p>' +
@@ -352,7 +356,7 @@
       img.src = url;
     });
   }
-  async function envoyerPhoto(a, f, depot) {
+  async function envoyerPhoto(a, f, depot, depuisCarte) {
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Photo au format JPEG, PNG ou WebP.', 'erreur');
     if (f.size > 20 * 1024 * 1024) return toast('Photo trop lourde (20 Mo au plus).', 'erreur');
     depot.textContent = 'Envoi de la photo…';
@@ -361,7 +365,7 @@
       var u = await api.client.storage.from('ainterexpo').upload(chemin, b, { contentType: 'image/jpeg', upsert: false });
       if (u.error) throw u.error;
       await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: chemin });
-      toast('Photo ajoutée.'); await recharger(); var n = article(a.code); if (n) fiche(n);
+      toast('Photo ajoutée.'); await recharger(); var n = article(a.code); if (n && !depuisCarte) fiche(n);
     } catch (e) { depot.textContent = 'L\'envoi n\'a pas abouti.'; toast(erreurTexte(e), 'erreur'); }
   }
 
@@ -380,6 +384,18 @@
     var v = $('#ax-vue');
     if (!lieOptions) { lieOptions = true; document.addEventListener('click', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) clicOptions(ev); });
       document.addEventListener('submit', function (ev) { if (O.ouverte && ev.target.closest('#ax-vue')) soumettreOptions(ev); });
+      document.addEventListener('change', function (ev) {
+        var inp = O.ouverte && ev.target.closest('#ax-vue .ax-photo-ajout input'); if (!inp || !inp.files[0]) return;
+        var a = article(inp.closest('[data-code]').dataset.code); if (a) envoyerPhoto(a, inp.files[0], inp.closest('label'), true);
+      });
+      ['dragover', 'dragenter'].forEach(function (ty) { document.addEventListener(ty, function (ev) {
+        var z = O.ouverte && ecriture() && ev.target.closest && ev.target.closest('#ax-vue .ax-photo-zone'); if (!z) return; ev.preventDefault(); z.classList.add('survol'); }); });
+      document.addEventListener('dragleave', function (ev) { var z = ev.target.closest && ev.target.closest('.ax-photo-zone'); if (z) z.classList.remove('survol'); });
+      document.addEventListener('drop', function (ev) {
+        var z = O.ouverte && ecriture() && ev.target.closest && ev.target.closest('#ax-vue .ax-photo-zone'); if (!z) return; ev.preventDefault(); z.classList.remove('survol');
+        var f = ev.dataTransfer.files[0], a = article(z.closest('[data-code]').dataset.code); var l = z.querySelector('.ax-photo-ajout');
+        if (f && a) envoyerPhoto(a, f, l || z, true);
+      });
       document.addEventListener('input', function (ev) { if (O.ouverte && ev.target.classList.contains('ax-recherche')) { O.q = ev.target.value; clearTimeout(O.tq); O.tq = setTimeout(function () { var pos = ev.target.selectionStart; rendreOptions(); var r = $('.ax-recherche'); if (r) { r.focus(); r.setSelectionRange(pos, pos); } }, 150); } }); }
     if (O.charge) { rendreOptions(); recharger(); ecouterOptions(); return; }
     if (UI && UI.squelette) UI.squelette(v, 6); else v.textContent = 'Chargement…';

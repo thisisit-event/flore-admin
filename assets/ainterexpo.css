@@ -1,5 +1,5 @@
 /* FLORE QG · Espace Ainterexpo (Options façon magasin, Questions, Plan exploitation). Préfixe ax-. */
-.ax-vue { --ax-rouge: var(--ui-rouge, #B42318); --ax-orange: var(--ui-orange, #B54708); --ax-vert: var(--ui-vert, #067647); --ax-gris: var(--ui-gris, #667085); }
+.ax-vue, .ui-panneau { --ax-rouge: var(--ui-rouge, #B42318); --ax-orange: var(--ui-orange, #B54708); --ax-vert: var(--ui-vert, #067647); --ax-gris: var(--ui-gris, #667085); }
 .ax-tete { display: grid; grid-template-columns: 1fr auto; gap: 12px 24px; align-items: end; margin: 0 0 16px; }
 .ax-progres-txt { font-size: 14px; }
 .ax-progres-txt b { font-variant-numeric: tabular-nums; }
@@ -25,7 +25,7 @@
 .ax-rouge { --ax-c: var(--ax-rouge); } .ax-orange { --ax-c: var(--ax-orange); } .ax-vert { --ax-c: var(--ax-vert); } .ax-gris { --ax-c: var(--ax-gris); }
 .ax-carte.ax-gris { opacity: .75; }
 .ax-carte.ax-nouveau, .ax-question.ax-nouveau { box-shadow: inset 0 0 0 2px var(--ui-lime, #D9ED4D); }
-.ax-photo { all: unset; cursor: pointer; display: flex; align-items: center; justify-content: center; height: 132px; background: var(--ui-fond, #F4F4F1); }
+.ax-photo { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; justify-content: center; height: 132px; background: var(--ui-fond, #F4F4F1); }
 .ax-photo:focus-visible, .ax-lien:focus-visible { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
 .ax-photo img { width: 100%; height: 100%; object-fit: cover; }
 .ax-photo svg, .ax-fiche-picto svg { width: 40px; height: 40px; }
@@ -81,4 +81,32 @@
   .ax-filtres .ui-btn-principal { margin-left: 0; width: 100%; }
   .ax-cible { grid-template-columns: 1fr; }
   .ax-puce, .ax-vue .ui-btn { min-height: 44px; }
+}
+
+/* Illustrations des options (ainterexpo-illustrations.js) : trait marine, une teinte par rayon */
+.ax-photo .ax-illu { width: 150px; height: 100px; }
+.ax-fiche-picto .ax-illu { width: 240px; height: 160px; }
+.ax-vue .ax-illu *, .ui-panneau .ax-illu * { fill: none !important; stroke: #163657 !important; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ax-vue .ax-illu .f, .ui-panneau .ax-illu .f { fill: var(--ax-acc) !important; fill-opacity: .22; }
+.ax-vue .ax-illu .g, .ui-panneau .ax-illu .g { fill: var(--ax-acc) !important; fill-opacity: .1; stroke-opacity: .5; }
+.ax-vue .ax-illu .p, .ui-panneau .ax-illu .p { fill: #163657 !important; stroke: none !important; }
+.ax-vue .ax-illu text, .ui-panneau .ax-illu text { fill: #163657 !important; stroke: none !important; font: 600 10px var(--ui-police, Inter, sans-serif); }
+.ax-carte.ax-gris .ax-illu { filter: grayscale(1); }
+
+/* Photo sur la carte : bouton visible pour qui peut écrire, glisser-déposer sur la zone */
+.ax-photo-zone { position: relative; }
+.ax-photo-zone.survol .ax-photo { outline: 2px dashed var(--ui-marine, #163657); outline-offset: -6px; background: var(--ui-marine-voile, #EEF2F7); }
+.ax-photo-ajout { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; min-height: 30px; box-sizing: border-box;
+  background: #fff; border: 1px solid var(--ui-trait-fort, #C9C9C2); border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--ui-marine, #163657); cursor: pointer; }
+.ax-photo-ajout:hover { border-color: var(--ui-marine, #163657); }
+.ax-photo-ajout:focus-within { outline: 2px solid var(--ui-focus, #163657); outline-offset: 2px; }
+.ax-photo-ajout svg { width: 14px; height: 14px; }
+.ax-photo-ajout svg * { fill: none !important; stroke: currentColor !important; stroke-width: 1.4; stroke-linejoin: round; }
+.ax-photo-zone.a-photo .ax-photo-ajout { opacity: 0; transition: opacity .15s; }
+.ax-photo-zone.a-photo:hover .ax-photo-ajout, .ax-photo-zone.a-photo .ax-photo-ajout:focus-within { opacity: 1; }
+@media (hover: none) { .ax-photo-zone.a-photo .ax-photo-ajout { opacity: 1; } .ax-photo-ajout { min-height: 36px; } }
+@media (max-width: 640px) {
+  .ax-photo-ajout { right: 6px; bottom: 6px; width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .ax-photo-ajout span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ax-photo-ajout svg { width: 18px; height: 18px; }
 }
