@@ -30,10 +30,31 @@
     };
     pret = Promise.all([
       police('400', 'telegraf-regular.woff2'), police('800', 'telegraf-ultrabold.woff2'),
-      image('assets/logo-flore-blanc.png', 'Logo FLORE indisponible'), image('assets/fond-carte-stand.jpg?v=1', 'Fond FLORE indisponible')
-    ]).then(function (r) { return { logo: r[2], fond: r[3] }; });
+      image('assets/logo-flore-blanc.png', 'Logo FLORE indisponible'), image('assets/fond-carte-stand.jpg?v=1', 'Fond FLORE indisponible'),
+      Promise.all(MOTS.map(function (m) { return manuscrit(m, m === 'horaires' ? SOLEIL : '#FFFFFF'); }))
+    ]).then(function (r) {
+      var mots = {}; MOTS.forEach(function (m, i) { mots[m] = r[4][i]; });
+      return { logo: teinter(r[2], SOLEIL), fond: r[3], mots: mots };
+    });
     pret.catch(function () { pret = null; });
     return pret;
+  }
+  // Écriture à la main de l'affiche (SVG blancs, assets/manuscrit) ; jamais la phrase « 100 % » de l'affiche
+  var MOTS = ['samedi', '17', 'avril', '2027', 'horaires'];
+  function manuscrit(nom, couleur) {
+    return fetch('assets/manuscrit/' + nom + '.svg?v=1').then(function (r) { if (!r.ok) throw new Error('Écriture FLORE indisponible'); return r.text(); })
+      .then(function (t) { return image(URL.createObjectURL(new Blob([t.replace(/#FFFFFF/g, couleur)], { type: 'image/svg+xml' })), 'Écriture FLORE indisponible'); })
+      .then(function (im) {
+        // Rendu net à 300 dpi : l'image SVG est rastérisée une fois, assez grande
+        var cv = document.createElement('canvas'), h = 400; cv.height = h; cv.width = Math.round(h * im.naturalWidth / im.naturalHeight);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); return cv;
+      });
+  }
+  // Logo FLORE en couleur soleil, comme sur l'affiche
+  function teinter(im, couleur) {
+    var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    var g = cv.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = couleur; g.fillRect(0, 0, cv.width, cv.height);
+    return cv;
   }
   function image(src, erreur) {
     return new Promise(function (ok, ko) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { ko(new Error(erreur)); }; i.src = src; });
@@ -77,7 +98,8 @@
   }
 
   // ------------------------------------------------------------------ Dessin d'une carte (en millimètres, fond perdu compris)
-  // Le bas de la carte est pris dans la fente du socle : FLORE et la date en haut, rien d'important en bas (ZONE_SOCLE).
+  // Le bas de la carte est pris dans la fente du socle : FLORE et la date (écriture de l'affiche) en haut, rien d'important
+  // en bas (ZONE_SOCLE). Ordre de lecture : le stand, le nom, quoi faire (scanner), puis le QR code.
   // avecQr : false pour le PDF (le QR code y est posé en vectoriel par-dessus)
   var ZONE_SOCLE = 14;
   function dessiner(cv, c, fmt, res, avecQr, pxmm) {
@@ -88,51 +110,67 @@
     // Fond FLORE (ciel, dessins de fleurs, grain), recadré pour couvrir toute la carte
     var f = res.fond, ech = Math.max(L / f.naturalWidth, H / f.naturalHeight);
     g.drawImage(f, (L - f.naturalWidth * ech) / 2, (H - f.naturalHeight * ech) / 2, f.naturalWidth * ech, f.naturalHeight * ech);
-    // En-tête : logo à gauche ; à droite le stand (soleil) et la date
-    var lh = carre ? 7 : 8.5, lw = lh * res.logo.naturalWidth / res.logo.naturalHeight, yh = o + m;
-    g.drawImage(res.logo, o + m, yh, lw, lh);
-    g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-    var xd = o + F.l - m;
-    if (c.emplacement) {
-      g.fillStyle = SOLEIL; g.font = '800 ' + (carre ? 3.4 : 3.8) + 'px Telegraf';
-      g.fillText('STAND ' + String(c.emplacement).toUpperCase(), xd, yh + (carre ? 3.2 : 3.6));
-      g.fillStyle = '#FFFFFF'; g.font = '400 ' + (carre ? 2.5 : 2.9) + 'px Telegraf';
-      g.fillText(carre ? 'Samedi 17 avril 2027 · Ainterexpo' : 'Samedi 17 avril 2027 · Ainterexpo, Bourg-en-Bresse', xd, yh + lh - .4);
-    } else {
-      g.fillStyle = '#FFFFFF'; g.font = '400 ' + (carre ? 2.6 : 3) + 'px Telegraf';
-      g.fillText('Samedi 17 avril 2027', xd, yh + 3.2); g.fillText(carre ? 'Ainterexpo' : 'Ainterexpo, Bourg-en-Bresse', xd, yh + lh - .4);
-    }
-    // Zone utile : entre l'en-tête et la fente du socle
-    var haut = yh + lh + (carre ? 4 : 5), bas = o + F.h - ZONE_SOCLE + (carre ? 2 : 0);
-    var qr;
-    if (carre) qr = { c: 40 }; else qr = { c: Math.min(56, bas - haut) };
-    qr.x = carre ? o + (F.l - qr.c) / 2 : o + m;
-    qr.y = carre ? haut : haut + (bas - haut - qr.c) / 2;
-    // Pastille blanche arrondie sous le QR code (marge de lecture comprise)
-    g.fillStyle = '#FFFFFF'; arrondi(g, qr.x, qr.y, qr.c, qr.c, 2.5); g.fill();
-    if (avecQr) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); window.FLORE_QR.dessiner(g, c.url, Math.round(qr.x * k), Math.round(qr.y * k), Math.round(qr.c * k), NUIT, null); g.restore(); }
 
-    g.textAlign = carre ? 'center' : 'left';
+    // En-tête comme l'affiche : FLORE en soleil à gauche, « Samedi 17 avril 2027 » écrit à la main à droite, horaires en soleil
+    var lh = carre ? 8 : 10, lw = lh * res.logo.width / res.logo.height, yh = o + m;
+    g.drawImage(res.logo, o + m, yh, lw, lh);
+    var u = carre ? 3.9 : 4.8;                        // hauteur de référence de l'écriture
+    var mots = [['samedi', u], ['17', u * 1.4], ['avril', u * .96], ['2027', u]], esp = u * .42;
+    var largeur = mots.reduce(function (t, w) { var im = res.mots[w[0]]; return t + w[1] * im.width / im.height; }, 0) + esp * (mots.length - 1);
+    var x = o + F.l - m - largeur, base = yh + (carre ? 5.6 : 6.9);
+    mots.forEach(function (w) { var im = res.mots[w[0]], l = w[1] * im.width / im.height; g.drawImage(im, x, base - w[1], l, w[1]); x += l + esp; });
+    var hh = carre ? 2.5 : 3.1, hw = hh * res.mots.horaires.width / res.mots.horaires.height;
+    g.drawImage(res.mots.horaires, o + F.l - m - hw, base + (carre ? 1.6 : 2), hw, hh);
+
+    // Zone utile : entre l'en-tête et la fente du socle
+    var haut = yh + lh + (carre ? 3.5 : 5), bas = o + F.h - ZONE_SOCLE;
+    // A6 : QR à gauche, centré dans la hauteur utile. Carré : taille et position fixées après le texte.
+    var qr = carre ? { c: 0 } : { c: Math.min(56, bas - haut) };
+    if (!carre) { qr.x = o + m; qr.y = haut + (bas - haut - qr.c) / 2; }
+
+    g.textAlign = carre ? 'center' : 'left'; g.textBaseline = 'alphabetic';
     var xt = carre ? o + F.l / 2 : qr.x + qr.c + 6, lt = carre ? F.l - 2 * m : o + F.l - m - xt;
-    var maxL = carre ? 2 : 3, t = carre ? 6.5 : 10.5, lignes;
+    var maxL = carre ? 2 : 3, t = carre ? 6 : 10, lignes;
     do { g.font = '800 ' + t + 'px Telegraf'; lignes = couper(g, c.nom, lt); t -= .25; } while ((lignes.length > maxL || lignes.some(function (l) { return g.measureText(l).width > lt; })) && t > 4);
     t += .25;
-    var phrase = carre ? ['Allergènes, composition, prix : scannez'] : ['Allergènes, composition, prix :', 'scannez le QR code'];
-    var tp = carre ? 2.9 : 3.9;
-    var hBloc = lignes.length * t * 1.04 + (carre ? 2.5 : 4) + phrase.length * tp * 1.3 + (carre ? 0 : 5.5);
-    var y = carre ? qr.y + qr.c + 3 : haut + (bas - haut - hBloc) / 2;
+    var ts = carre ? 3 : 3.6, hStand = c.emplacement ? ts + (carre ? 1.8 : 2.6) : 0;
+    var tp = carre ? 2.8 : 3.7, phrase = carre ? [['Scannez : ', 'allergènes, composition, prix']] : [['Scannez', ' pour voir'], ['', 'allergènes, composition et prix']];
+    var hBloc = hStand + lignes.length * t * 1.04 + (carre ? 2.2 : 3.6) + phrase.length * tp * 1.32 + (carre ? 0 : 5);
+    if (carre) {
+      // QR le plus grand possible (44 mm au plus), puis QR + texte centrés ensemble dans la zone utile
+      qr.c = Math.min(44, bas - haut - 2 - hBloc - 3);
+      var bloc = qr.c + 2 + hBloc;
+      qr.x = o + (F.l - qr.c) / 2; qr.y = haut + (bas - haut - bloc) / 2;
+    }
+    g.fillStyle = '#FFFFFF'; arrondi(g, qr.x, qr.y, qr.c, qr.c, 2.5); g.fill();
+    if (avecQr) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); window.FLORE_QR.dessiner(g, c.url, Math.round(qr.x * k), Math.round(qr.y * k), Math.round(qr.c * k), NUIT, null); g.restore(); }
+    var y = carre ? qr.y + qr.c + 2 : haut + (bas - haut - hBloc) / 2;
     g.shadowColor = 'rgba(8, 24, 50, .25)'; g.shadowBlur = .8 * k; g.shadowOffsetY = .15 * k;
+    if (c.emplacement) {
+      y += ts;
+      g.fillStyle = SOLEIL; g.font = '800 ' + ts + 'px Telegraf';
+      g.fillText('STAND ' + String(c.emplacement).toUpperCase(), xt, y);
+      y += carre ? 1.8 : 2.6;
+    }
     g.fillStyle = '#FFFFFF'; g.font = '800 ' + t + 'px Telegraf';
     lignes.forEach(function (l) { y += t * 1.04; g.fillText(l, xt, y - t * .18); });
-    y += carre ? 2.5 : 4;
-    g.font = '400 ' + tp + 'px Telegraf';
-    phrase.forEach(function (l) { y += tp * 1.3; g.fillText(l, xt, y - tp * .3); });
+    y += carre ? 2.2 : 3.6;
+    phrase.forEach(function (p) {
+      y += tp * 1.32;
+      // « Scannez » en gras soleil : le verbe qui dit quoi faire
+      g.font = '800 ' + tp + 'px Telegraf'; var w1 = g.measureText(p[0]).width;
+      g.font = '400 ' + tp + 'px Telegraf'; var w2 = g.measureText(p[1]).width;
+      var x0 = carre ? xt - (w1 + w2) / 2 : xt;
+      g.textAlign = 'left';
+      g.fillStyle = SOLEIL; g.font = '800 ' + tp + 'px Telegraf'; g.fillText(p[0], x0, y - tp * .3);
+      g.fillStyle = '#FFFFFF'; g.font = '400 ' + tp + 'px Telegraf'; g.fillText(p[1], x0 + w1, y - tp * .3);
+    });
     if (!carre) {
       y += 5;
-      var adr = c.url.replace(/^https:\/\//, '').replace(/\/$/, ''), ta = 2.5;
+      var adr = c.url.replace(/^https:\/\//, '').replace(/\/$/, ''), ta = 2.4;
       g.font = '400 ' + ta + 'px Telegraf';
       while (g.measureText(adr).width > lt && ta > 1.6) { ta -= .1; g.font = '400 ' + ta + 'px Telegraf'; }
-      g.fillStyle = 'rgba(255, 255, 255, .82)'; g.fillText(adr, xt, y);
+      g.fillStyle = 'rgba(255, 255, 255, .78)'; g.fillText(adr, xt, y);
     }
     g.shadowColor = 'transparent';
     return { qr: qr, L: L, H: H };
@@ -224,5 +262,5 @@
     zone.querySelector('#cartes-pdf-tout').addEventListener('click', function (ev) { lancer(ev.target, liste, 'flore-cartes-stand-toutes'); });
   }
 
-  window.FLORE_CARTES = { rendre: rendre, cartes: cartes, dessiner: dessiner, FORMATS: FORMATS };
+  window.FLORE_CARTES = { rendre: rendre, cartes: cartes, dessiner: dessiner, preparer: preparer, FORMATS: FORMATS };
 })();
