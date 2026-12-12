@@ -115,7 +115,7 @@
     var lh = carre ? 8 : 10, lw = lh * res.logo.width / res.logo.height, yh = o + m;
     g.drawImage(res.logo, o + m, yh, lw, lh);
     var u = carre ? 3.9 : 4.8;                        // hauteur de référence de l'écriture
-    var mots = [['samedi', u], ['17', u * 1.4], ['avril', u * .96], ['2027', u]], esp = u * .42;
+    var mots = [['samedi', u], ['17', u * 1.15], ['avril', u * .86], ['2027', u]], esp = u * .42;
     var largeur = mots.reduce(function (t, w) { var im = res.mots[w[0]]; return t + w[1] * im.width / im.height; }, 0) + esp * (mots.length - 1);
     var x = o + F.l - m - largeur, base = yh + (carre ? 5.6 : 6.9);
     mots.forEach(function (w) { var im = res.mots[w[0]], l = w[1] * im.width / im.height; g.drawImage(im, x, base - w[1], l, w[1]); x += l + esp; });
