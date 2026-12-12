@@ -130,48 +130,47 @@
 
     g.textAlign = carre ? 'center' : 'left'; g.textBaseline = 'alphabetic';
     var xt = carre ? o + F.l / 2 : qr.x + qr.c + 6, lt = carre ? F.l - 2 * m : o + F.l - m - xt;
-    var maxL = carre ? 2 : 3, t = carre ? 6 : 10, lignes;
-    do { g.font = '800 ' + t + 'px Telegraf'; lignes = couper(g, c.nom, lt); t -= .25; } while ((lignes.length > maxL || lignes.some(function (l) { return g.measureText(l).width > lt; })) && t > 4);
-    t += .25;
-    var ts = carre ? 3 : 3.6, hStand = c.emplacement ? ts + (carre ? 1.8 : 2.6) : 0;
-    var tp = carre ? 2.8 : 3.7, phrase = carre ? [['Scannez : ', 'allergènes, composition, prix']] : [['Scannez', ' pour voir'], ['', 'allergènes, composition et prix']];
-    var hBloc = hStand + lignes.length * t * 1.04 + (carre ? 2.2 : 3.6) + phrase.length * tp * 1.32 + (carre ? 0 : 5);
+    // Hiérarchie pensée pour la sécurité : ce que le visiteur cherche (allergènes) passe avant le nom,
+    // déjà visible sur l'enseigne du stand. Le nom reste là pour vérifier qu'on scanne le bon stand.
+    function ajuster(texte, poids, taille, maxL, mini) {
+      var l;
+      do { g.font = poids + ' ' + taille + 'px Telegraf'; l = couper(g, texte, lt); taille -= .2; }
+      while ((l.length > maxL || l.some(function (x) { return g.measureText(x).width > lt; })) && taille > mini);
+      return { l: l, t: taille + .2, p: poids };
+    }
+    // Coupure choisie (jamais un mot seul en fin de bloc) ; la taille baisse jusqu'à ce que chaque ligne tienne
+    function lignesFixes(l, poids, taille) {
+      do { g.font = poids + ' ' + taille + 'px Telegraf'; taille -= .2; }
+      while (l.some(function (x) { return g.measureText(x).width > lt; }) && taille > 3.5);
+      return { l: l, t: taille + .2, p: poids };
+    }
+    var blocs = [
+      { c: SOLEIL, a: { l: ['SCANNEZ POUR VOIR'], t: carre ? 3 : 3.6, p: '800' }, apres: carre ? 1.4 : 2.2 },
+      { c: '#FFFFFF', a: carre ? ajuster('Allergènes, composition, prix', '800', 5.4, 2, 3.5) : lignesFixes(['Allergènes,', 'composition', 'et prix'], '800', 8.6), apres: carre ? 3.2 : 5.5, filet: true },
+    ];
+    if (c.emplacement) blocs.push({ c: SOLEIL, a: { l: ['STAND ' + String(c.emplacement).toUpperCase()], t: carre ? 2.6 : 3, p: '800' }, apres: carre ? 1 : 1.4 });
+    blocs.push({ c: '#FFFFFF', a: ajuster(c.nom, '600', carre ? 4 : 5.4, 2, 2.8), apres: 0 });
+    var hBloc = blocs.reduce(function (h, b) { return h + b.a.l.length * b.a.t * 1.12 + b.apres; }, 0);
     if (carre) {
       // QR le plus grand possible (44 mm au plus), puis QR + texte centrés ensemble dans la zone utile
-      qr.c = Math.min(44, bas - haut - 2 - hBloc - 3);
-      var bloc = qr.c + 2 + hBloc;
+      qr.c = Math.min(44, bas - haut - 3 - hBloc - 2);
+      var bloc = qr.c + 3 + hBloc;
       qr.x = o + (F.l - qr.c) / 2; qr.y = haut + (bas - haut - bloc) / 2;
     }
     g.fillStyle = '#FFFFFF'; arrondi(g, qr.x, qr.y, qr.c, qr.c, 2.5); g.fill();
     if (avecQr) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); window.FLORE_QR.dessiner(g, c.url, Math.round(qr.x * k), Math.round(qr.y * k), Math.round(qr.c * k), NUIT, null); g.restore(); }
-    var y = carre ? qr.y + qr.c + 2 : haut + (bas - haut - hBloc) / 2;
+    var y = carre ? qr.y + qr.c + 3 : haut + (bas - haut - hBloc) / 2;
     g.shadowColor = 'rgba(8, 24, 50, .25)'; g.shadowBlur = .8 * k; g.shadowOffsetY = .15 * k;
-    if (c.emplacement) {
-      y += ts;
-      g.fillStyle = SOLEIL; g.font = '800 ' + ts + 'px Telegraf';
-      g.fillText('STAND ' + String(c.emplacement).toUpperCase(), xt, y);
-      y += carre ? 1.8 : 2.6;
-    }
-    g.fillStyle = '#FFFFFF'; g.font = '800 ' + t + 'px Telegraf';
-    lignes.forEach(function (l) { y += t * 1.04; g.fillText(l, xt, y - t * .18); });
-    y += carre ? 2.2 : 3.6;
-    phrase.forEach(function (p) {
-      y += tp * 1.32;
-      // « Scannez » en gras soleil : le verbe qui dit quoi faire
-      g.font = '800 ' + tp + 'px Telegraf'; var w1 = g.measureText(p[0]).width;
-      g.font = '400 ' + tp + 'px Telegraf'; var w2 = g.measureText(p[1]).width;
-      var x0 = carre ? xt - (w1 + w2) / 2 : xt;
-      g.textAlign = 'left';
-      g.fillStyle = SOLEIL; g.font = '800 ' + tp + 'px Telegraf'; g.fillText(p[0], x0, y - tp * .3);
-      g.fillStyle = '#FFFFFF'; g.font = '400 ' + tp + 'px Telegraf'; g.fillText(p[1], x0 + w1, y - tp * .3);
+    blocs.forEach(function (b) {
+      g.fillStyle = b.c; g.font = b.a.p + ' ' + b.a.t + 'px Telegraf';
+      b.a.l.forEach(function (x) { y += b.a.t * 1.12; g.fillText(x, xt, y - b.a.t * .2); });
+      if (b.filet) {
+        // filet fin : sépare « quoi faire » de « chez qui »
+        var fl = carre ? 14 : 18, fx = carre ? xt - fl / 2 : xt, fy = y + b.apres / 2;
+        g.save(); g.shadowColor = 'transparent'; g.fillStyle = 'rgba(255, 255, 255, .45)'; g.fillRect(fx, fy - .15, fl, .3); g.restore();
+      }
+      y += b.apres;
     });
-    if (!carre) {
-      y += 5;
-      var adr = c.url.replace(/^https:\/\//, '').replace(/\/$/, ''), ta = 2.4;
-      g.font = '400 ' + ta + 'px Telegraf';
-      while (g.measureText(adr).width > lt && ta > 1.6) { ta -= .1; g.font = '400 ' + ta + 'px Telegraf'; }
-      g.fillStyle = 'rgba(255, 255, 255, .78)'; g.fillText(adr, xt, y);
-    }
     g.shadowColor = 'transparent';
     return { qr: qr, L: L, H: H };
   }
