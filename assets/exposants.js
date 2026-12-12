@@ -844,6 +844,23 @@ window.QG_EXPOSANTS = (function () {
 
     var NOMS_ALLERGENES = { gluten: 'Gluten', crustaces: 'Crustacés', oeufs: 'Œufs', poissons: 'Poissons', arachides: 'Arachides', soja: 'Soja', lait: 'Lait',
       fruits_a_coque: 'Fruits à coque', celeri: 'Céleri', moutarde: 'Moutarde', sesame: 'Sésame', sulfites: 'Sulfites', lupin: 'Lupin', mollusques: 'Mollusques' };
+    // Allergènes écrits dans la composition mais non cochés par l'exposant : repère à vérifier (jamais corrigé tout seul)
+    var MOTS_ALLERG = {
+      oeufs: "œufs?|oeufs?|albumine",
+      fruits_a_coque: "noix de (?:cajou|p[ée]can|macadamia)|amandes?|noisettes?|noix(?! de (?:coco|muscade))|cajou|pistaches?|p[ée]cans?|macadamias?|pralin[ée]",
+      arachides: "arachides?|cacahu?[èe]tes?", soja: "soja", sesame: "s[ée]sames?|tahin[ié]?", moutarde: "moutardes?", celeri: "c[ée]leri", lupin: "lupin",
+      sulfites: "(?:m[ée]ta)?bisulfites?|sulfites?", poissons: "poissons?|anchois|thon|saumon|cabillaud|sardines?",
+      crustaces: "crevettes?|crabes?|homards?|langoustines?|crustac[ée]s", mollusques: "moules?|calmars?|poulpes?|hu[iî]tres?|seiches?|escargots?|mollusques?",
+      gluten: "bl[ée]|seigle|orge|[ée]peautre|kamut",
+      lait: "lait(?! (?:de (?:coco|riz|soja|amande|noisette|avoine|ch[aâ]taigne)|d'(?:avoine|amande)|v[ée]g[ée]tal))|beurre(?! (?:v[ée]g[ée]tal|de cacao|de cacahu))|cr[èe]me fra[iî]che|fromage|lactos[ée]rum"
+    };
+    function allergenesOublies(p) {
+      if (p.emballe) return [];
+      var t = ((p.composition || '') + ', ' + (p.ingredients || []).map(function (g) { return g.nom || ''; }).join(', ')).toLowerCase().replace(/[’']/g, "'");
+      return Object.keys(MOTS_ALLERG).filter(function (k) {
+        return (p.allergenes || []).indexOf(k) < 0 && new RegExp("(?<![\\wÀ-ÿ])(?:" + MOTS_ALLERG[k] + ")(?![\\wÀ-ÿ])", 'i').test(t);
+      });
+    }
     var produits = '<section class="bloc" id="bloc-produits">' + tete('produits') +
       dl([['Atelier partagé', x.atelier_partage === null || x.atelier_partage === undefined ? '' : x.atelier_partage ? 'Oui' : 'Non'],
         ['Analyse ou certification', x.analyse_ou_certification ? 'Oui' : ''],
@@ -856,6 +873,7 @@ window.QG_EXPOSANTS = (function () {
           (p.source ? '<span class="tag type">' + esc(SOURCES[p.source]) + '</span>' : '') +
           (p.a_confirmer ? '<span class="tag manque" title="Modifié par ' + esc(p.modifie_flore_par || 'FLORE') + '">Modifié par FLORE, à confirmer par l\'exposant</span>' : '') +
           ((p.allergenes || []).length ? '<span class="doux">Allergènes : ' + esc(p.allergenes.map(function (c) { return NOMS_ALLERGENES[c] || c; }).join(', ')) + '</span>' : '') +
+          (function () { var o = allergenesOublies(p); return o.length ? '<span class="tag rouge" title="Écrit dans la composition mais non coché dans les allergènes : à vérifier avec l\'exposant">À vérifier : ' + esc(o.map(function (c) { return NOMS_ALLERGENES[c] || c; }).join(', ')) + ' écrit' + (o.length > 1 ? 's' : '') + ' dans la composition, non coché' + (o.length > 1 ? 's' : '') + '</span>' : ''; })() +
           (p.emballe ? '<span class="prod-ingr"><span class="tag">Produit emballé</span>' + (p.etiquettes || []).map(function (c, k) {
             var d = e.docs.find(function (z) { return z.chemin === c; });
             return '<span class="ingr-qg"><button type="button" class="vg" data-voir="' + esc(c) + '" data-vignette="' + esc(c) + '" data-format="' + esc((d && d.format) || 'image/jpeg') + '" aria-label="Voir l\'étiquette ' + (k + 1) + '"></button></span>';
