@@ -425,7 +425,7 @@ window.QG_EXPOSANTS = (function () {
 
   // ================================================================== Navigation
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
-  var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['exports', 'Exports'], ['reglages', 'Réglages']];
+  var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
   var RETOURS = { suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
   var FILTRES = { 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () { return VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); }); };
@@ -484,7 +484,7 @@ window.QG_EXPOSANTS = (function () {
     if (!D) return;
     majOnglets();
     document.body.classList.remove('menu-ouvert');
-    var f = { suivi: vueSuivi, offre: vueOffre, argent: vueArgent, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueSuivi;
+    var f = { suivi: vueSuivi, offre: vueOffre, argent: vueArgent, cartes: vueCartes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueSuivi;
     if (!silencieux) window.scrollTo(0, 0);
     var r = f();
     if (r && r.then) return r.catch(function (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + '</div>'; });
@@ -1121,6 +1121,12 @@ window.QG_EXPOSANTS = (function () {
           return '<tr class="cl" data-fiche="' + e.id + '" tabindex="0"><td class="qg-pt"><i class="pt p-' + e.point + '"></i></td><td class="qg-nom"><b>' + esc(e.nom) + '</b></td><td class="num qg-x">' + esc(eur(pl)) + '</td><td class="num qg-x">' + esc(eur(o)) + '</td><td class="num qg-m">' + esc(eur(pl + o)) + '</td></tr>';
         }).join('') + '</tbody></table></div>'
         : '<div class="vide">Aucun encaissement pour le moment. Un emplacement compte ici quand son paiement est « Payé » dans la fiche (Suivi interne).</div>');
+  }
+
+  // ================================================================== Cartes de stand (assets/cartes-stand.js)
+  function vueCartes() {
+    if (!window.FLORE_CARTES) { $('#vue').innerHTML = '<div class="vide">Le module des cartes de stand ne s\'est pas chargé. Rechargez la page.</div>'; return; }
+    return window.FLORE_CARTES.rendre($('#vue'), E);
   }
 
   // ================================================================== Exports
