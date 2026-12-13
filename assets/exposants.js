@@ -1038,7 +1038,8 @@ window.QG_EXPOSANTS = (function () {
         champ('adresse_facturation', 'Adresse de facturation', x.adresse_facturation, { multi: true }) + champ('ville', 'Code postal et ville', x.ville) + '</div>' +
       '<h4 class="sous-titre">Adresses de connexion</h4>' +
       '<div class="interrupteur ' + (x.acces_ouvert ? 'ouvert' : 'ferme') + '"><b>' + (x.acces_ouvert ? 'Accès ouvert' : 'Accès fermé') + '</b>' +
-        (lecture ? '' : '<span class="actions">' + (x.acces_ouvert ? (function () { var I = invitationDe(e); return '<a class="btn sec petit" href="' + esc(mailto((x.emails_acces || []).join(','), I.objet, I.corps)) + '" data-relancer="' + e.id + '" data-motif="invitation" data-objet="' + esc(I.objet) + '">Prévenir l\'exposant</a>'; })() : '') +
+        (lecture ? '' : '<span class="actions">' + (x.acces_ouvert ? (function () { var I = invitationDe(e); return '<button type="button" class="btn petit" data-code-envoyer="' + e.id + '" title="Supabase envoie le code et le lien de connexion depuis contact@flore-festival.fr">Envoyer le code de connexion</button>' +
+          '<a class="btn sec petit" href="' + esc(mailto((x.emails_acces || []).join(','), I.objet, I.corps)) + '" data-relancer="' + e.id + '" data-motif="invitation" data-objet="' + esc(I.objet) + '">Prévenir l\'exposant</a>'; })() : '') +
           '<button type="button" class="btn sec petit" data-acces="' + (x.acces_ouvert ? 'fermer' : 'ouvrir') + '">' + (x.acces_ouvert ? 'Fermer l\'accès' : 'Ouvrir l\'accès') + '</button></span>') + '</div>' +
       '<div class="form" style="margin-top:10px">' + [0, 1, 2].map(function (i) { return champ('emails_acces', 'Adresse ' + (i + 1), (x.emails_acces || [])[i], { type: 'email', i: i }); }).join('') + '</div></section>';
 
@@ -1809,6 +1810,16 @@ window.QG_EXPOSANTS = (function () {
       if (ds.decision === 'revenir') { majStructure(eD.id, { etape: 'prospect' }, 'Remis en candidature'); return; }
     }
     if (ds.voir) { var w = window.open('', '_blank'); try { var u = await api.urlSignee(ds.voir); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); toast(erreurTexte(er)); } return; }
+    // Code de connexion envoyé au clic (jamais tout seul) : Supabase l'envoie depuis contact@ (SMTP Infomaniak), une adresse à la fois
+    if (ds.codeEnvoyer) {
+      var ec = PAR_ID[ds.codeEnvoyer]; if (!ec || !window.FLORE_CODE) return;
+      var adr = (ec.x.emails_acces || [])[0]; if (!adr) { toast('Aucune adresse de connexion.'); return; }
+      confirmerDansPage(t, 'Envoyer le code de connexion à ' + adr + ' ? L\'e-mail part tout de suite depuis contact@.', async function () {
+        try { await window.FLORE_CODE.envoyer(adr); toast('Code envoyé à ' + adr + '.'); }
+        catch (er) { toast(er.message || 'Envoi impossible.'); }
+      });
+      return;
+    }
     if (ds.acces) {
       var e = PAR_ID[etat.fiche]; if (!e) return;
       if (ds.acces === 'ouvrir' && !(e.x.emails_acces || []).length) { toast('Ajoutez d\'abord une adresse de connexion, puis enregistrez.'); return; }
