@@ -141,7 +141,7 @@
 
   // ================================================================== Rendu
   function depuisHash() {
-    var p = location.hash.replace(/^#\/artistes\/lineup\/?/, '').split('/');
+    var p = FLORE_ROUTE.hash().replace(/^#\/artistes\/lineup\/?/, '').split('/');
     vue.slug = p[0] ? decodeURIComponent(p[0]).replace(/[^a-z0-9-]/g, '') : null;
     vue.onglet = ONGLETS.some(function (o) { return o[0] === p[1]; }) ? p[1] : 'resume';
     if (vue.onglet === 'argent' && !droitsBudget().lecture) vue.onglet = 'resume';
@@ -597,7 +597,7 @@
     majArtiste(o).then(function (ok) { if (ok) toast('Enregistré'); });
   }
   window.addEventListener('hashchange', function () {
-    if (!vue.ouverte || location.hash.indexOf('#/artistes/lineup') !== 0) return;
+    if (!vue.ouverte || FLORE_ROUTE.hash().indexOf('#/artistes/lineup') !== 0) return;
     var avant = vue.slug + '/' + vue.onglet; depuisHash();
     if (avant !== vue.slug + '/' + vue.onglet) { vue.edition = null; vue.ajoutDoc = false; vue.apercu = null; window.scrollTo(0, 0); }
     rendre();

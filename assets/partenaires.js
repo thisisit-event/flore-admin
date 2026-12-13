@@ -259,7 +259,7 @@
 
   // ================================================================== Rendu
   function depuisHash() {
-    var p = location.hash.replace(/^#\/partenaires\/fiches\/?/, '').split('/');
+    var p = FLORE_ROUTE.hash().replace(/^#\/partenaires\/fiches\/?/, '').split('/');
     vue.prosp = p[0] === 'prospection'; vue.digital = p[0] === 'pack-digital'; if (vue.prosp || vue.digital) p = [''];
     vue.slug = p[0] || null; vue.doc = null;
     if (!p[1]) vue.onglet = 'synthese';
@@ -482,8 +482,8 @@
     var nLiv = D.livrables.filter(function (x) { return x.partenaire_id === p.id; }).length;
     if (nLiv && O && O.pour && O.pour('partenaires').some(function (o) { return o.id === 'livrables'; })) ajoute('#/partenaires/livrables', 'Livrables partenaires', nLiv + ' pour ce partenaire');
     if (activOutils(p).length) ajoute(lien(p.slug, 'synthese'), 'Activation', activOutils(p).length > 1 ? activOutils(p).length + ' présentations' : 'présentation');
-    if (categorieActiv(p) && voitCompta()) ajoute('#/compta/bp2027', 'Activation au BP 2027', esc(categorieActiv(p)));
-    else if (argent(p).bp && voitCompta()) ajoute('#/compta/bp2027', 'BP 2027', 'ligne ' + esc(argent(p).code));
+    if (categorieActiv(p) && voitCompta()) ajoute('#/compta/budget', 'Activation au BP 2027', esc(categorieActiv(p)));
+    else if (argent(p).bp && voitCompta()) ajoute('#/compta/budget', 'BP 2027', 'ligne ' + esc(argent(p).code));
     var nDocs = docs.length + signes(p.id).length;
     if (nDocs) ajoute(lien(p.slug, 'documents'), 'Documents', nDocs + (nDocs > 1 ? ' pièces' : ' pièce'));
     var iv = D.invites.filter(function (x) { return x.partenaire_id === p.id; });
@@ -678,7 +678,7 @@
     else h += kProch + (aConf(p) ? kpi('Conférences', fmt(nConf), 'samedi 17 avril 2027') : '') + kpi('Documents', fmt(compteDocs(p.id)), 'signés et du Dashboard');
     h += kpi('Mise en place', '<span class="chiffre">' + mp.fait + '</span><small> / ' + mp.total + '</small>', mp.retard ? mp.retard + ' en retard' : (mp.total ? 'éléments faits' : 'à préparer'), mp.retard > 0) +
       kpi('Livrables', '<span class="chiffre">' + lv.fait + '</span><small> / ' + lv.total + '</small>', lvRetard ? lvRetard + ' en retard' : 'faits', lvRetard > 0) + '</div>';
-    if (a.ecart) h += '<p class="part-avert">La fiche indique ' + esc(euros(a.fiche)) + ', le BP 2027 ' + esc(euros(a.prevu)) + ' (ligne ' + esc(a.code) + ') : le BP fait foi.' + (voitCompta() ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>';
+    if (a.ecart) h += '<p class="part-avert">La fiche indique ' + esc(euros(a.fiche)) + ', le BP 2027 ' + esc(euros(a.prevu)) + ' (ligne ' + esc(a.code) + ') : le BP fait foi.' + (voitCompta() ? ' <a href="#/compta/budget">Ouvrir le BP 2027</a>' : '') + '</p>';
     h += '<div class="part-grille"><div class="part-col">' + blocActivation(p) + blocFrise(p, et) + '</div>';
     h += '<div class="part-col">' +
       '<section class="bloc"><h3>À traiter <small>' + (retard.length ? retard.length + ' en retard · ' : '') + prochaines.length + ' à venir</small></h3>' +
@@ -715,7 +715,7 @@
       '<div class="part-outils">' + L.map(function (o) { return carteOutil(o, 0, L, true); }).join('') + '</div></section>';
   }
   function blocActivation(p) {
-    var lienBp = voitCompta() ? '<a class="btn petit sec part-h3-btn" href="#/compta/bp2027">Ouvrir dans le BP 2027</a>' : '';
+    var lienBp = voitCompta() ? '<a class="btn petit sec part-h3-btn" href="#/compta/budget">Ouvrir dans le BP 2027</a>' : '';
     var cat = categorieActiv(p), outils = activOutils(p);
     if (!cat && !outils.length) return '';
     var cartes = outils.length ? '<div class="part-outils">' + outils.map(carteOutil).join('') + '</div>' : '';
@@ -1251,7 +1251,7 @@
   });
   window.addEventListener('hashchange', function () {
     if (!vue.ouverte) return;
-    if (location.hash.indexOf('#/partenaires/fiches') !== 0) return;
+    if (FLORE_ROUTE.hash().indexOf('#/partenaires/fiches') !== 0) return;
     var avant = vue.slug + '/' + vue.onglet + '/' + vue.doc; depuisHash();
     if (avant !== vue.slug + '/' + vue.onglet + '/' + vue.doc) { vue.version = null; vue.form = null; vue.signe = null; window.scrollTo(0, 0); }
     rendre();

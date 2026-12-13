@@ -395,13 +395,13 @@
 
   function router() {
     if (!moi.email || !moiPret) return;
-    var h = location.hash || '';
+    var h = FLORE_ROUTE.hash() || '';
     // Une ancre interne d'un écran (#bloc-…) n'est pas une adresse du Dashboard
     if (h && h !== '#' && !/^#\//.test(h)) return;
     var m = (h || '#').match(/^#\/?([a-z]+)?(?:\/(.*))?$/);
     if (!m) return ecranRefus('Cet écran n\'existe pas', 'L\'adresse demandée ne correspond à aucun écran du Dashboard.');
     var id = m[1], reste = m[2] || '';
-    if (!id) { var d = accueil(); if (d) location.replace('#/' + d.id); return; }
+    if (!id) { var d = accueil(); if (d) FLORE_ROUTE.aller('#/' + d.id, true); return; }
     var o = ONGLETS.find(function (x) { return x.id === id; });
     if (!o) return ecranRefus('Cet écran n\'existe pas', 'L\'adresse demandée ne correspond à aucun écran du Dashboard. Le lien est peut-être ancien ou incomplet.');
     if (!visible(o)) return ecranRefus('Vous n\'avez pas accès à cet écran', moi.apercu
@@ -654,7 +654,7 @@
     if (r[0].error) throw r[0].error;
     if (r[1].error) throw r[1].error;
     if (!r[0].data) throw new Error('Cette adresse n\'est pas dans les membres.');
-    if (!reel) reel = { admin: moi.admin, acces: moi.acces, profil: profil, retour: location.hash || lienAccueil() };
+    if (!reel) reel = { admin: moi.admin, acces: moi.acces, profil: profil, retour: FLORE_ROUTE.hash() || lienAccueil() };
     var mb = r[0].data, actif = mb.actif !== false;
     moi.admin = false;
     // Lecture seule : chaque accès est ramené à la lecture, la cible est gardée
@@ -663,14 +663,14 @@
     profil = { nom: mb.nom || '', fonction: mb.fonction || '', prenom: prenomDe(mb.nom, email) };
     await rebatir();
     var dest = lienAccueil();
-    if (location.hash === dest) router(); else location.hash = dest;
+    if (FLORE_ROUTE.hash() === dest) router(); else location.hash = dest;
   }
   async function quitterApercu() {
     if (!reel) return;
     var retour = reel.retour;
     moi.admin = reel.admin; moi.acces = reel.acces; profil = reel.profil; moi.apercu = null; reel = null;
     await rebatir();
-    if (location.hash === retour) router(); else location.hash = retour;
+    if (FLORE_ROUTE.hash() === retour) router(); else location.hash = retour;
   }
   function majBandeau() {
     var z = $('#qg-apercu');

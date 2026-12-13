@@ -17,9 +17,11 @@
   var AUSSI = {
     'scene@technique': { ordre: 2 },
     // Marketing : le même BP 2027 que Compta, ouvert sur son onglet « Budget Meta » (une seule source, donc synchronisé)
-    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta' },
+    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta', garde: true },
+    'bp2027@archives': { titre: 'Ancien BP 2027 (vérification)', archive: 'Ancien outil du BP, remplacé le 13/12 par l\'écran BP 2027 de Compta (mêmes calculs, au centime). Gardé pour vérification ; le budget Meta reste dans Marketing.',
+      lien: { href: '#/compta/budget', texte: 'Ouvrir le BP 2027' } },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
-      lien: { href: '#/compta/bp2027', texte: 'Ouvrir le BP 2027' } },
+      lien: { href: '#/compta/budget', texte: 'Ouvrir le BP 2027' } },
     'note-de-frais@archives': { titre: 'Note de frais MGE (ancien outil)', archive: 'Ancien outil de note de frais (un seul brouillon), remplacé par Compta, Notes de frais. Gardé en lecture pour mémoire.',
       lien: { href: '#/compta/notes-de-frais', texte: 'Ouvrir les notes de frais' } },
     'schar@archives': { titre: 'Schär partenariat (ancien document de travail)', archive: 'Ancien document de travail Schär, remplacé par la fiche Schär de l\'onglet Partenaires (contrat, échéances, activation, livrables, documents). Gardé en lecture pour mémoire.',
@@ -37,10 +39,12 @@
   // Leur rubrique de droits ne change pas ; aucune donnée n'est supprimée.
   // Outils montrés aussi dans un onglet du QG absent de la colonne « aussi » de la base (Marketing, onglet admin)
   var EN_PLUS = { bp2027: ['marketing'] };
-  var ARCHIVES = ['pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes', 'invitations', 'open-space'];
+  var ARCHIVES = ['bp2027', 'pilotage', 'note-de-frais', 'schar', 'livrables', 'artistes', 'invitations', 'open-space'];
 
   // Vues du QG lui-même rangées parmi les outils d'un onglet
   var NATIVES = [
+    { id: 'budget', titre: 'BP 2027', onglet: 'compta', ordre: -1, natif: 'QG_BUDGET',
+      visible: function () { return !!(window.QG_BUDGET && window.QG_BUDGET.visible()); } },
     { id: 'emplacements', titre: 'Emplacements', onglet: 'plan', ordre: 4, natif: 'QG_EMPLACEMENTS',
       visible: function () { return !!(window.FLORE_EMPL && window.FLORE_EMPL.droits().lecture && peut('plan', 'lecture', null)); } },
     { id: 'aujourdhui', titre: 'Aujourd\'hui', onglet: 'tableau', ordre: -1, natif: 'QG_TABLEAU',
@@ -250,7 +254,7 @@
     var droits = {};
     liste.forEach(function (x) { droits[x.id] = { lecture: peut(x.rubrique, 'lecture', x.cible), ecriture: peut(x.rubrique, 'ecriture', x.cible) }; });
     var s = await api.session();
-    var base = new URL('outils-assets/' + o.id + '/', location.href).href;
+    var base = new URL('outils-assets/' + o.id + '/', document.baseURI).href;
     var cfg = {
       id: o.id, titre: titre(o, onglet), onglet: onglet, rubrique: o.rubrique, cible: o.cible,
       ecriture: droits[o.id].ecriture, uid: s && s.user ? s.user.id : null,
@@ -260,8 +264,8 @@
     };
     var tete = '<base href="' + esc(base) + '">' +
       '<script>window.FLORE_OUTIL=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';<\/script>' +
-      '<script src="' + esc(new URL('assets/claude-compat.js?v=' + VERSION_COMPAT, location.href).href) + '"><\/script>' +
-      (SANS_THEME.indexOf(o.id) >= 0 ? '' : '<link rel="stylesheet" href="' + esc(new URL('assets/outils-theme.css?v=' + VERSION_THEME, location.href).href) + '">');
+      '<script src="' + esc(new URL('assets/claude-compat.js?v=' + VERSION_COMPAT, document.baseURI).href) + '"><\/script>' +
+      (SANS_THEME.indexOf(o.id) >= 0 ? '' : '<link rel="stylesheet" href="' + esc(new URL('assets/outils-theme.css?v=' + VERSION_THEME, document.baseURI).href) + '">');
     html = html.replace(/^\s*<!--flore-outil \{[\s\S]*?\}-->/, '');
     var m = /<head(\s[^>]*)?>/i.exec(html);
     if (m) return html.slice(0, m.index + m[0].length) + tete + html.slice(m.index + m[0].length);
@@ -324,7 +328,7 @@
       '</div></div>' +
       (archive ? '<p class="qg-outil-archive">' + esc(archive) +
         (regle(o, onglet).lien ? ' <a href="' + esc(regle(o, onglet).lien.href) + '">' + esc(regle(o, onglet).lien.texte) + '</a>'
-          : peut('compta', 'lecture', null) ? ' <a href="#/compta/bp2027">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
+          : peut('compta', 'lecture', null) ? ' <a href="#/compta/budget">Ouvrir le BP 2027</a>' : '') + '</p>' : '') +
       (onglet === 'plan' && window.FLORE_PLAN ? '<div class="plan-bande" id="o-plan-bande"></div>' : '') +
       (regle(o, onglet).bande === 'marketing' && window.QG_MARKETING ? '<div class="mk-bande" id="o-mk-bande"></div>' : '') +
       '<div class="qg-outil-cadre" id="o-cadre"><div class="chargement">Chargement…</div></div></div>';
@@ -452,18 +456,18 @@
       // Outils remplacés (décision du 10/12 : plus d'Archives dans le menu) : renvoi direct vers l'écran qui les remplace.
       // Leur contenu reste en base, rien n'est supprimé.
       // Ancienne adresse de l'outil Artistes dans Technique (#/technique/artistes/<slug>) : vers le rider technique global natif
-      if (onglet.id === 'technique' && p[0] === 'artistes') { fermer(); location.replace('#/technique/rider'); return; }
+      if (onglet.id === 'technique' && p[0] === 'artistes') { fermer(); FLORE_ROUTE.aller('#/technique/rider', true); return; }
       if ((ARCHIVES.indexOf(p[0]) >= 0 && !regle({ id: p[0] }, onglet.id).garde) || (onglet.id === 'archives' && !p[0])) {
         var rg = AUSSI[(p[0] || ARCHIVES[0]) + '@archives'];
         // Ancienne fiche d'un artiste (#/artistes/artistes/<slug>) : vers sa nouvelle fiche
         var suite = p[0] === 'artistes' && /^[a-z0-9-]+$/.test(p[1] || '') && p[1] !== 'seul' ? '/' + p[1] : '';
-        fermer(); location.replace(rg && rg.lien ? rg.lien.href + suite : '#/'); return;
+        fermer(); FLORE_ROUTE.aller(rg && rg.lien ? rg.lien.href + suite : '#/', true); return;
       }
       var o = outils.find(function (x) { return x.id === p[0]; });
       if (!o) {
         // Plan en lecture seule : on arrive sur le plan FLORE 2027, pas dans l'outil de dessin
         var defaut = onglet.id === 'plan' && !p[0] && !peut('plan', 'ecriture') && outils.find(function (x) { return x.id === 'plan-flore'; });
-        fermer(); location.replace('#/' + onglet.id + '/' + (defaut || outils[0]).id); return;
+        fermer(); FLORE_ROUTE.aller('#/' + onglet.id + '/' + (defaut || outils[0]).id, true); return;
       }
       var seul = p[1] === 'seul';
       sousMenu(onglet.id, outils, o.id);

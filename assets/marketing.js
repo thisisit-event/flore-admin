@@ -19,7 +19,7 @@
       L.map(function (l) {
         var b = Number(l.pu_ht || 0) * Number(l.q_objectif || 0), d = Number(l.deja || 0), pct = b ? Math.min(100, Math.round(d / b * 100)) : 0;
         return '<div class="mk-b-ligne" title="' + esc(l.poste) + '"><span>' + esc(nom(l)) + '</span><i><em style="width:' + pct + '%"></em></i><small>' + EUR.format(d) + ' / ' + EUR.format(b) + '</small></div>';
-      }).join('') + '<a class="mk-b-lien" href="#/compta/bp2027">BP 2027</a>';
+      }).join('') + '<a class="mk-b-lien" href="#/compta/budget">BP 2027</a>';
   }
   window.QG_MARKETING = { bande: bande };
 })();

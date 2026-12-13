@@ -184,9 +184,9 @@
   }
   function aller(vue, num) {
     if (num) focus = { vue: vue, num: String(num).toUpperCase(), le: Date.now() };
-    var seul = /\/seul$/.test(location.hash);
+    var seul = /\/seul$/.test(FLORE_ROUTE.hash());
     var cible = '#/plan/' + vue + (seul && vue !== 'emplacements' ? '/seul' : '');
-    if (location.hash === cible) {
+    if (FLORE_ROUTE.hash() === cible) {
       if (focus && focus.vue === vue) { var n = focus.num; focus = null; focusEcouteurs.slice().forEach(function (f) { try { f(vue, n); } catch (e) { /* vue fermée */ } }); }
     } else {
       location.hash = cible;

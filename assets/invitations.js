@@ -112,7 +112,7 @@
   function partDe(id) { return V.parts.find(function (p) { return p.id === id; }); }
   function partSlug(slug) { return V.parts.find(function (p) { return p.slug === slug; }); }
   function depuisHashInv() {
-    var m = /^#\/invitations\/liste\/([a-z0-9-]+)/.exec(location.hash);
+    var m = /^#\/invitations\/liste\/([a-z0-9-]+)/.exec(FLORE_ROUTE.hash());
     V.focus = m ? m[1] : null;
   }
 
@@ -363,7 +363,7 @@
     clearTimeout(etat.minuterie);
     etat.canaux.forEach(function (ch) { try { api.client.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
   }
-  function hashInv() { if (V && location.hash.indexOf('#/invitations/liste') === 0) { V.type = null; rendreInv(); window.scrollTo(0, 0); } }
+  function hashInv() { if (V && FLORE_ROUTE.hash().indexOf('#/invitations/liste') === 0) { V.type = null; rendreInv(); window.scrollTo(0, 0); } }
 
   async function ouvrirInv(conteneur) {
     if (V) quitterInv();

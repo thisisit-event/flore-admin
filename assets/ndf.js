@@ -420,7 +420,7 @@
 
   // ================================================================== Rendu
   function route() {
-    var m = location.hash.match(/^#\/compta\/notes-de-frais\/?([^/?]*)/);
+    var m = FLORE_ROUTE.hash().match(/^#\/compta\/notes-de-frais\/?([^/?]*)/);
     return m ? decodeURIComponent(m[1] || '') : null;
   }
   function pastille(s) { var x = STATUTS[s] || { t: s, c: 'gris' }; return '<span class="ndf-statut ndf-' + x.c + '"><i></i>' + esc(x.t) + '</span>'; }
@@ -803,7 +803,7 @@
         var neuf = r.data[0]; remplacer(neuf);
         if (courante && courante.id === neuf.id) {
           courante.maj_le = neuf.maj_le;
-          if (neuf.numero !== route() && route() !== null) history.replaceState(null, '', lienNote(neuf));
+          if (neuf.numero !== route() && route() !== null) history.replaceState(null, '', FLORE_ROUTE.lien(lienNote(neuf)));
         }
         envoi.echec = false;
         etat('Enregistré à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
@@ -956,7 +956,7 @@
   }
 
   // ---------------------------------------------------------------- Importer une note signée
-  function paramsHash() { var q = location.hash.split('?')[1] || ''; var o = {}; q.split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) o[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); }); return o; }
+  function paramsHash() { var q = FLORE_ROUTE.hash().split('?')[1] || ''; var o = {}; q.split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) o[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); }); return o; }
   function vueImport() {
     var d = droits(), R = D.reglages || {}, p = paramsHash();
     var ex = p.numero ? D.notes.find(function (n) { return n.numero === p.numero; }) : null;
@@ -1247,7 +1247,7 @@
   });
   function apresRendu() { if (route() === 'reglages') { afficherLogo(); afficherSignaturesReglages(); } }
   window.addEventListener('hashchange', function () {
-    if (!vue.ouverte || location.hash.indexOf(BASE) !== 0) return;
+    if (!vue.ouverte || FLORE_ROUTE.hash().indexOf(BASE) !== 0) return;
     vue.supprimer = null;
     rendre();
     apresRendu();

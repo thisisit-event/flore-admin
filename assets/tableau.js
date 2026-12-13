@@ -184,18 +184,19 @@
     if (a) C.push(carteChiffre({ titre: 'Artistes', lien: peut('artistes') ? '#/artistes' : '', val: fmt(a.cout_compte_ht) + ' €<small> HT</small>', sous: fmt(a.confirmes) + ' confirmé' + (a.confirmes > 1 ? 's' : '') + (a.a_chiffrer ? ' · ' + fmt(a.a_chiffrer) + ' à chiffrer' : '') }));
     if (!C.length) return '';
     return '<section class="tbx-chiffres" aria-labelledby="tb-t-ch"><header class="tbx-sec-h"><h2 id="tb-t-ch">Le festival en chiffres</h2>' +
-      (peut('compta') ? '<a class="tb-bp" href="#/compta/bp2027">BP 2027 : billets, trésorerie, budget' + FLECHE + '</a>' : '') + '</header><div class="tbx-ch-grille">' + C.join('') + '</div></section>';
+      (peut('compta') ? '<a class="tb-bp" href="#/compta/budget">BP 2027 : billets, trésorerie, budget' + FLECHE + '</a>' : '') + '</header><div class="tbx-ch-grille">' + C.join('') + '</div></section>';
   }
 
   // ---------------------------------------------------------------- L'argent : synthèse du BP 2027 (calculée par le BP lui-même) et échéances des contrats
   var bp = { v: null, t: 0, enCours: false };
   try { var bs = JSON.parse(sessionStorage.getItem('qg-bp-synthese') || 'null'); if (bs && bs.v) bp = { v: bs.v, t: bs.t, enCours: false }; } catch (e) { /* rien */ }
   function chargerBP(force) {
-    if (!peut('compta') || !window.QG_OUTILS || !QG_OUTILS.calculer || bp.enCours) return;
+    if (!peut('compta') || !window.QG_BUDGET || bp.enCours) return;
     if (!force && bp.v && Date.now() - bp.t < 5 * 60e3) return;
     if (!force && bp.echec && Date.now() - bp.echec < 5 * 60e3) return;
     bp.enCours = true;
-    QG_OUTILS.calculer('bp2027', '__floreSynthese').then(function (v) {
+    // Chiffres lus en base et calculés par le BP natif (assets/budget-calcul.js), plus d'outil caché à charger
+    QG_BUDGET.synthese().then(function (v) {
       bp.enCours = false;
       if (!v) { bp.echec = Date.now(); if (vue.ouverte && dernier) rendre(dernier); return; }
       bp.v = JSON.parse(JSON.stringify(v)); bp.t = Date.now();
@@ -219,14 +220,14 @@
     var L = echeancesPart(D).filter(function (e) { return e.sens === 'encaissement' && e.m > 0; })
       .map(function (e) { return { d: e.d, qui: e.nom, m: e.m, ht: true, lien: '#/partenaires/fiches/' + e.slug }; });
     var w = bp.v && bp.v.weez;
-    if (w && w.d && joursAvant(w.d) >= 0) L.push({ d: w.d, qui: 'Weezevent', quoi: 'versement de la billetterie', m: Number(w.montant) || 0, lien: '#/compta/bp2027' });
+    if (w && w.d && joursAvant(w.d) >= 0) L.push({ d: w.d, qui: 'Weezevent', quoi: 'versement de la billetterie', m: Number(w.montant) || 0, lien: '#/compta/budget' });
     return L.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
   }
   function euros(n) { return fmt(n) + ' €'; }
   function blocArgent(D) {
     if (!peut('compta')) return '';
     var B = bp.v;
-    if (!B) return bp.echec ? '<section class="tbx-argent"><a class="tbx-k" href="#/compta/bp2027"><span class="tbx-k-l">Chiffres du BP indisponibles' + FLECHE + '</span><small>Ouvrir le BP 2027</small></a></section>'
+    if (!B) return bp.echec ? '<section class="tbx-argent"><a class="tbx-k" href="#/compta/budget"><span class="tbx-k-l">Chiffres du BP indisponibles' + FLECHE + '</span><small>Ouvrir le BP 2027</small></a></section>'
       : '<section class="tbx-argent" aria-label="Chiffres clés">' + [0, 1, 2, 3].map(function () { return '<div class="tbx-k tbx-k-attente"><span class="tbx-k-l">Calcul du BP…</span><b>&nbsp;</b></div>'; }).join('') + '</section>';
     var PL = B.paliers || [], suivant = PL.filter(function (x) { return x.n > B.vendus; })[0], idx = PL.indexOf(suivant);
     var depuis = idx > 0 ? PL[idx - 1].n : 0, pct = suivant ? Math.max(3, Math.min(100, 100 * (B.vendus - depuis) / Math.max(1, suivant.n - depuis))) : 100;
@@ -235,17 +236,17 @@
     var pm = B.pointMort || {}, cible = B.cible || {};
     var h = '<section class="tbx-argent" aria-label="Chiffres clés">';
     // 1. Billets
-    h += '<a class="tbx-k tbx-k-nuit" href="#/compta/bp2027"><span class="tbx-k-l">Billets vendus' + FLECHE + '</span><b>' + fmt(B.vendus) + '</b>' +
+    h += '<a class="tbx-k tbx-k-nuit" href="#/compta/budget"><span class="tbx-k-l">Billets vendus' + FLECHE + '</span><b>' + fmt(B.vendus) + '</b>' +
       '<small>au ' + esc(B.majVentes || '') + ' · ' + euros(B.encaisse) + ' TTC encaissés</small>' +
       (suivant ? '<span class="tbx-k-barre"><i style="width:' + pct.toFixed(1) + '%"></i></span><small class="tbx-k-pal">Prochain palier : <b>' + esc(suivant.titre) + '</b> · encore ' + fmt(suivant.n - B.vendus) + ' billets</small>'
         : '<small class="tbx-k-pal"><b>Tous les paliers sont atteints</b></small>') + '</a>';
     // 2. Ce qui manque
     var paye = !(pm.reste > 0);
-    h += '<a class="tbx-k ' + (paye ? 'tbx-k-vert' : 'tbx-k-orange') + '" href="#/compta/bp2027"><span class="tbx-k-l">' + (paye ? 'Point mort franchi' : 'Reste à vendre · point mort') + FLECHE + '</span>' +
+    h += '<a class="tbx-k ' + (paye ? 'tbx-k-vert' : 'tbx-k-orange') + '" href="#/compta/budget"><span class="tbx-k-l">' + (paye ? 'Point mort franchi' : 'Reste à vendre · point mort') + FLECHE + '</span>' +
       '<b>' + (paye ? 'Atteint' : euros(pm.reste)) + '</b><small>' + (paye ? 'Le festival est payé' : 'de billets TTC, soit ' + fmt(pm.billets) + ' billets') + '</small>' +
       '<small class="tbx-k-pal">Scénario cible : ' + (cible.reste > 0 ? 'encore <b>' + euros(cible.reste) + '</b> (' + fmt(cible.billets) + ' billets)' : '<b>atteint</b>') + '</small></a>';
     // 3. Banque
-    h += '<a class="tbx-k" href="#/compta/bp2027"><span class="tbx-k-l">En banque' + FLECHE + '</span><b>' + euros(B.banque) + '</b>' +
+    h += '<a class="tbx-k" href="#/compta/budget"><span class="tbx-k-l">En banque' + FLECHE + '</span><b>' + euros(B.banque) + '</b>' +
       '<small>' + (B.banqueLe ? 'au ' + dateCourte(B.banqueLe) + ' · ' : '') + '3 comptes</small>' +
       (attendu ? '<small class="tbx-k-pal">+ <b>' + euros(attendu) + ' HT</b> attendus des partenaires</small>' : '') + '</a>';
     // 4. Prochaine rentrée
@@ -265,9 +266,9 @@
     dm.slice(0, 4).forEach(function (x) { F.push({ t: 'Nouveau', c: 'lime', txt: 'Demande d\'accès ' + (NOMS[x.espace] || x.espace) + ' : ' + (x.structure ? x.structure + ' (' + x.nom + ')' : x.nom), lien: '#/demandes' }); });
     if (D.messages) F.push({ t: 'Message', c: 'orange', txt: D.messages + (D.messages > 1 ? ' messages d\'exposants attendent une réponse' : ' message d\'exposant attend une réponse'), lien: '#/exposants/messages' });
     if (B) {
-      F.push({ t: 'Billets', c: 'bleu', txt: fmt(B.vendus) + ' billets vendus au ' + B.majVentes, lien: '#/compta/bp2027' });
+      F.push({ t: 'Billets', c: 'bleu', txt: fmt(B.vendus) + ' billets vendus au ' + B.majVentes, lien: '#/compta/budget' });
       var sv = (B.paliers || []).filter(function (x) { return x.n > B.vendus; })[0];
-      if (sv) F.push({ t: 'Palier', c: 'bleu', txt: 'Encore ' + fmt(sv.n - B.vendus) + ' billets pour « ' + sv.titre + ' »', lien: '#/compta/bp2027' });
+      if (sv) F.push({ t: 'Palier', c: 'bleu', txt: 'Encore ' + fmt(sv.n - B.vendus) + ' billets pour « ' + sv.titre + ' »', lien: '#/compta/budget' });
     }
     rentrees(D).filter(function (x) { var n = joursAvant(x.d); return n <= 45; }).forEach(function (x) {
       var n = joursAvant(x.d);

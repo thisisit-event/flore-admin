@@ -18,7 +18,7 @@
     if (m.admin) return true;
     return (m.acces || []).some(function (a) { return a.rubrique === rubrique && !a.cible && (a.niveau === 'ecriture' || niveau !== 'ecriture'); });
   }
-  function onglet() { return /^#\/technique\//.test(location.hash) ? 'technique' : 'artistes'; }
+  function onglet() { return /^#\/technique\//.test(FLORE_ROUTE.hash()) ? 'technique' : 'artistes'; }
   function contenu(v) {
     var x = X().valeur(v);
     return esc(X().texte(x == null ? '' : x)).replace(/\n/g, '<br>');

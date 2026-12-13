@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Dashboard · FLORE 2027</title><meta name="robots" content="noindex, nofollow">
+<script>
+  // GitHub Pages : toute adresse du Dashboard (ex. /tableau/aujourdhui) revient à l'application, qui remet l'adresse propre
+  (function (l) {
+    if (/^\/(assets|docs|apercu|outils-assets|outils-locaux)(\/|$)/.test(l.pathname)) return;
+    var q = l.search ? '&' + l.search.slice(1) : '';
+    l.replace('/?route=' + encodeURIComponent(l.pathname.slice(1).replace(/\/+$/, '')) + q + l.hash);
+  })(window.location);
+</script></head>
+<body><p>Page introuvable. <a href="/">Retour au Dashboard FLORE</a></p></body></html>

@@ -565,9 +565,9 @@ window.QG_EXPOSANTS = (function () {
   window.addEventListener('hashchange', function (ev) {
     if (!sale()) return;
     var avant = ev.oldURL ? ev.oldURL.slice(ev.oldURL.indexOf('#')) : '';
-    if (!avant || avant === location.hash) return;
+    if (!avant || avant === FLORE_ROUTE.hash()) return;
     ev.stopImmediatePropagation();
-    history.replaceState(null, '', avant);
+    history.replaceState(null, '', FLORE_ROUTE.lien(avant));
     var b = document.getElementById('enr-barre');
     if (b) { b.classList.add('alerte'); b.querySelector('.enr-texte').textContent = 'Enregistrez ou annulez vos modifications avant de quitter cette page.'; b.scrollIntoView({ block: 'nearest' }); }
   });
@@ -583,8 +583,8 @@ window.QG_EXPOSANTS = (function () {
   var ANCIENNES = { accueil: 'suivi', relances: 'suivi/a-relancer', messages: 'suivi/messages', demandes: 'suivi/messages', contacts: 'suivi', textes: 'reglages' };
   function lireHash(reste) {
     var partie = String(reste || '').split('#')[0].split('?')[0], m = partie.split('/').filter(Boolean), v = m[0] || 'suivi';
-    if (/^[0-9a-f-]{36}$/.test(m[1] || '') && v !== 'structure') { location.replace(lien('structure/' + m[1])); return false; }
-    if (ANCIENNES[v]) { location.replace(lien(ANCIENNES[v])); return false; }
+    if (/^[0-9a-f-]{36}$/.test(m[1] || '') && v !== 'structure') { FLORE_ROUTE.aller(lien('structure/' + m[1]), true); return false; }
+    if (ANCIENNES[v]) { FLORE_ROUTE.aller(lien(ANCIENNES[v]), true); return false; }
     if (v === 'structure' && /^[0-9a-f-]{36}$/.test(m[1] || '')) {
       etat.vue = 'structure'; etat.mode = m[2] === 'exposant' ? 'exposant' : null;
       if (etat.fiche !== m[1]) { etat.histoTout = false; etat.filTout = false; etat.ech = null; etat.plis = {}; }
@@ -592,7 +592,7 @@ window.QG_EXPOSANTS = (function () {
     }
     etat.fiche = null; etat.mode = null;
     if (v === 'nouvelle') { etat.vue = 'nouvelle'; return true; }
-    if (v === 'reglages' && !peutEcrire()) { location.replace(lien('suivi')); return false; }
+    if (v === 'reglages' && !peutEcrire()) { FLORE_ROUTE.aller(lien('suivi'), true); return false; }
     etat.vue = VUES.some(function (x) { return x[0] === v; }) ? v : 'suivi';
     if (etat.vue === 'suivi') etat.filtre = FILTRES[m[1]] ? m[1] : '';
     if (RETOURS[etat.vue]) etat.retour = etat.vue;
@@ -1387,7 +1387,7 @@ window.QG_EXPOSANTS = (function () {
     var places = payes.length * prix, opts = T.reduce(function (t, e) { return t + optPayees(e); }, 0), total = places + opts;
     var lignes = T.filter(function (e) { return e.x.facture_ticket === 'payee' || optPayees(e) > 0; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
     $('#vue').innerHTML = '<div class="titre-vue expo-tete"><h1>Argent</h1><p>Seulement l\'argent encaissé, en HT.</p>' +
-        (droitCompta() ? '<div class="expo-tete-actions"><a class="btn sec" href="#/compta/bp2027">Ouvrir dans le BP</a></div>' : '') + '</div>' +
+        (droitCompta() ? '<div class="expo-tete-actions"><a class="btn sec" href="#/compta/budget">Ouvrir dans le BP</a></div>' : '') + '</div>' +
       '<div class="kpis">' +
         '<div class="kpi"><b>' + esc(eur(places)) + '</b><span>' + esc(pluriel(payes.length, 'emplacement payé', 'emplacements payés') + ' × ' + eur(prix) + ' HT') + '</span></div>' +
         '<div class="kpi"><b>' + esc(eur(opts)) + '</b><span>Options payées HT</span></div>' +
@@ -1484,7 +1484,7 @@ window.QG_EXPOSANTS = (function () {
       '</div>' + barreEnregistrer();
     memoriserChamps();
     majTextes();
-    if (/sig-reglages/.test(location.hash)) { var s = document.getElementById('sig-reglages'); if (s) s.scrollIntoView({ block: 'start' }); }
+    if (/sig-reglages/.test(FLORE_ROUTE.hash())) { var s = document.getElementById('sig-reglages'); if (s) s.scrollIntoView({ block: 'start' }); }
   }
   async function enregistrerReglages() {
     var mod = champsModifies(); if (!mod.length) return;

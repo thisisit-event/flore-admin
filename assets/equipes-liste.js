@@ -271,7 +271,7 @@
     if (id && !p) return;
     UI.panneau.ouvrir({ titre: p ? nomP(p) : 'Ajouter une personne', contenu: formulaire(p) });
   }
-  window.QG_EQUIPES = { ouvrir: function () { location.replace('#/organigramme'); }, quitter: function () { quitter(); E.zone = null; }, monter: monter, modifier: modifier,
+  window.QG_EQUIPES = { ouvrir: function () { FLORE_ROUTE.aller('#/organigramme', true); }, quitter: function () { quitter(); E.zone = null; }, monter: monter, modifier: modifier,
     recharger: function () { return E.ouverte ? recharger() : null; }, coord: function (id) { return E.coord[id] || null; },
     reinitialiser: function () { E.cat = ''; E.q = ''; } };
 })();
