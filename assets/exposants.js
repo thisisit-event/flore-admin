@@ -211,6 +211,26 @@ window.QG_EXPOSANTS = (function () {
       '<p class="doux">SIRET actif, activité à sa place à FLORE ? Aucun e-mail ne part : vous prévenez l\'exposant vous-même.</p>' +
       '<div class="dec-boutons"><button type="button" class="btn dec-oui" data-decision="accepter">Accepter</button><button type="button" class="btn sec dec-non" data-decision="refuser">Refuser</button></div></section>';
   }
+  // À vérifier : documents reçus, produits, demandes, fiche modifiée ; Valider ou À refaire sans quitter la fiche
+  function blocVerif(e, lecture) {
+    if (!e.engage) return '';
+    var V = e.verif || [];
+    if (!V.length) return '<section class="bloc verif-bloc verif-ok" id="a-verifier"><h3>À vérifier <small>rien</small></h3><p class="doux">Tout ce que l\'exposant a déposé est vérifié.</p></section>';
+    var ico = function (d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+    return '<section class="bloc verif-bloc" id="a-verifier"><h3>À vérifier <small>' + V.length + '</small></h3><ul class="verif-liste">' + V.map(function (v) {
+      if (v.k === 'doc') {
+        var d = v.doc;
+        return '<li class="verif-ligne" id="vdoc-' + d.id + '"><button type="button" class="vg verif-vg" data-voir="' + esc(d.chemin) + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '" aria-label="Ouvrir ' + esc(DOCS[d.type] || d.type) + '">' + (/pdf/.test(d.format || '') ? 'PDF' : '') + '</button>' +
+          '<span class="verif-txt"><b>' + esc(DOCS[d.type] || d.type) + '</b><small>Reçu ' + esc(d.cree_le ? dateC(d.cree_le) : '') + '</small></span>' +
+          (lecture ? '' : '<span class="verif-btns"><button type="button" class="btn petit verif-oui" data-doc="valide" data-id="' + d.id + '">Valider</button><button type="button" class="btn petit sec verif-non" data-doc-refaire="' + d.id + '" data-ou="v">À refaire</button></span>') + '</li>';
+      }
+      if (v.k === 'produits') return '<li class="verif-ligne"><span class="verif-ico">' + ico('M4 7h16l-1 13H5zM9 7V5a3 3 0 0 1 6 0v2') + '</span>' +
+        '<span class="verif-txt"><b>' + esc(pluriel(v.n, 'produit')) + '</b><small><a class="lien" href="#bloc-produits" data-ancre="bloc-produits">Relire ingrédients et étiquettes</a></small></span>' +
+        (lecture ? '' : '<span class="verif-btns"><button type="button" class="btn petit verif-oui" data-action="produits-verifies" data-v="1">Vérifiés</button></span>') + '</li>';
+      return '<li class="verif-ligne"><span class="verif-ico">' + ico('M12 8v5M12 16v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z') + '</span>' +
+        '<span class="verif-txt"><b>' + esc(v.t) + '</b></span><span class="verif-btns"><a class="btn petit sec" href="#' + v.ancre + '" data-ancre="' + v.ancre + '">' + esc(v.bouton || 'Répondre') + '</a></span></li>';
+    }).join('') + '</ul></section>';
+  }
   function blocNouveautes(e) {
     if (!e.nouv || !e.nouv.length) return '';
     var vu = {}, L = [];
@@ -330,6 +350,15 @@ window.QG_EXPOSANTS = (function () {
       if (g.produits.length && !x.produits_verifies_le) manqFlore.push({ k: 'produits', t: 'Produits à vérifier' });
     }
     var refaire = g.documents.some(function (d) { return d.etat === 'a_refaire'; });
+    // À vérifier par le comité : chaque point se règle d'un clic dans la case « À vérifier » de la fiche
+    var verif = [];
+    if (engage) {
+      aVerifier.forEach(function (d) { verif.push({ k: 'doc', doc: d }); });
+      if (g.produits.length && !x.produits_verifies_le) verif.push({ k: 'produits', n: g.produits.length });
+      if (x.espace_demande_statut === 'en_attente') verif.push({ k: 'lien', t: 'Demande d\'espace : ' + (ESPACES[x.espace_demande] || 'autre espace'), ancre: 'bloc-stand' });
+      if (renfAtt) verif.push({ k: 'lien', t: pluriel(renfAtt, 'demande') + ' de personne ou de véhicule en plus', ancre: 'bloc-logistique' });
+      if (pubModifiee) verif.push({ k: 'lien', t: 'Fiche publique modifiée par l\'exposant', ancre: 'bloc-communication', bouton: 'Relire' });
+    }
     // Ce qui empêche de valider le dossier et de mettre la fiche en ligne
     var bloquants = [];
     if (engage) {
@@ -360,7 +389,7 @@ window.QG_EXPOSANTS = (function () {
     return {
       x: x, id: x.id, nom: nom, esp: esp, point: point, raison: raison, age: age, derniere: derniere, temps: temps, prochaine: prochaine, bloquants: bloquants,
       codeTemps: inactif || prospect ? x.etape : temps ? 't' + temps : '',
-      dossier: dossier, bilan: bilan, suivi: suivi, engage: engage, pubModifiee: pubModifiee, manqExp: manqExp, manqFlore: manqFlore, aSigner: aSigner,
+      verif: verif, dossier: dossier, bilan: bilan, suivi: suivi, engage: engage, pubModifiee: pubModifiee, manqExp: manqExp, manqFlore: manqFlore, aSigner: aSigner,
       rel: g.relances, relOuvertes: g.relances.filter(function (r) { return r.message && !r.traitee_le; }),
       derniereRelance: g.relances.length ? g.relances[g.relances.length - 1].le : null,
       prods: g.produits, docs: g.documents, opts: g.options, dem: g.demandes, ech: g.echanges, demOuvertes: demOuvertes.length,
@@ -499,7 +528,7 @@ window.QG_EXPOSANTS = (function () {
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
   var RETOURS = { suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
-  var FILTRES = { nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
+  var FILTRES = { 'a-verifier': 'À vérifier', nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () { return VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); }); };
   // Anciennes adresses : remplacées sans entrée d'historique
   var ANCIENNES = { accueil: 'suivi', relances: 'suivi/a-relancer', messages: 'suivi/messages', demandes: 'suivi/messages', contacts: 'suivi', textes: 'reglages' };
@@ -571,6 +600,7 @@ window.QG_EXPOSANTS = (function () {
       if (f === 'a-relancer' && !aRelancer(e)) return false;
       if (f === 'messages' && !e.demOuvertes) return false;
       if (f === 'nouveautes' && !(e.nouv && e.nouv.length)) return false;
+      if (f === 'a-verifier' && !(e.verif && e.verif.length)) return false;
       if (f === 'sans-promo' && !sansCodePromo(e)) return false;
       if (f === 'prospects' && !e.prospect) return false;
       if (f === 'a-signer' && !(e.suivi && SIG && SIG.aSigner(e.id).length)) return false;
@@ -830,7 +860,7 @@ window.QG_EXPOSANTS = (function () {
     $('#vue').innerHTML = '<div class="structure">' + teteFiche(e, null) +
       '<div class="fiche-grille">' +
         '<div class="fiche-manque">' + blocManque(e, lecture) + '</div>' +
-        '<aside class="fiche-ech">' + blocDecision(e, lecture) + blocNouveautes(e) + blocEchanges(e, lecture) + blocVisuels(e) + '</aside>' +
+        '<aside class="fiche-ech">' + blocDecision(e, lecture) + blocVerif(e, lecture) + blocNouveautes(e) + blocEchanges(e, lecture) + blocVisuels(e) + '</aside>' +
         '<div class="fiche-blocs">' + blocsDossier(e, lecture) + blocPaiements(e, lecture) + blocSuiviInterne(e, lecture) +
           '<section class="bloc" id="historique"><h3>Historique</h3><div class="histo" id="historique-l">Chargement…</div></section>' +
         '</div>' +
@@ -1670,7 +1700,7 @@ window.QG_EXPOSANTS = (function () {
       ecrire(async function () { var r = await q(db.from('documents').update({ etat: ds.doc, commentaire_flore: null }).eq('id', ds.id).select('id')); if (!r.length) throw new Error('Vous ne pouvez modifier que les structures qui vous sont attribuées.'); }, 'Document validé'); return;
     }
     if (ds.docRefaire) {
-      var zd = document.getElementById('doc-' + ds.docRefaire); if (!zd || zd.querySelector('.q-form')) return;
+      var zd = document.getElementById((ds.ou === 'v' ? 'vdoc-' : 'doc-') + ds.docRefaire); if (!zd || document.getElementById('rf-' + ds.docRefaire)) return;
       zd.insertAdjacentHTML('beforeend', '<div class="q-form"><label for="rf-' + ds.docRefaire + '">Ce qu\'il doit corriger (visible par l\'exposant)</label><textarea class="edit" id="rf-' + ds.docRefaire + '" rows="2" maxlength="500"></textarea>' +
         '<div class="actions"><button type="button" class="btn petit" data-doc-refaire-ok="' + ds.docRefaire + '">Demander à refaire</button><button type="button" class="lien" data-question-annuler>Annuler</button></div></div>');
       document.getElementById('rf-' + ds.docRefaire).focus(); return;

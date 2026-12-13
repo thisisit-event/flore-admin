@@ -497,3 +497,26 @@ p.ech-form { margin: 0; }
 .fiche-grille { grid-template-rows: auto 1fr; }
 @media (max-width: 1100px) { .fiche-grille { grid-template-rows: none; } }
 .dec-boutons .confirmer { grid-column: 1 / -1; }
+
+/* À vérifier : la liste de contrôle du comité, un clic par point */
+.verif-bloc { border: 2px solid #E08A1E; box-shadow: 0 6px 18px rgba(224, 138, 30, .22); }
+.verif-bloc > h3 { background: #E08A1E; color: #fff; }
+.verif-bloc > h3 small { background: #fff; color: #A85F07; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+.verif-ok { border-color: #2F9E52; box-shadow: none; }
+.verif-ok > h3 { background: #2F9E52; }
+.verif-ok > h3 small { color: #25843F; }
+.verif-ok p { margin: 0; }
+.verif-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.verif-ligne { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--ligne, #E3E6EC); }
+.verif-ligne:first-child { border-top: 0; padding-top: 2px; }
+.verif-ligne .q-form { grid-column: 1 / -1; }
+.verif-vg { width: 40px; height: 40px; border-radius: 6px; font: 700 10px/1 var(--police); }
+.verif-ico { width: 40px; height: 40px; border-radius: 6px; display: grid; place-items: center; background: #FDF1E0; color: #A85F07; }
+.verif-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.verif-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.verif-txt b { font-size: 14px; color: var(--marine); }
+.verif-txt small { font-size: 12.5px; color: var(--doux, #5b6470); }
+.verif-btns { display: flex; gap: 6px; }
+.verif-btns .btn.verif-oui { background: #2F9E52; border-color: #2F9E52; color: #fff; font-weight: 600; }
+.verif-btns .btn.verif-oui:hover { background: #25843F; }
+.verif-btns .btn.verif-non { color: #B3261E; border-color: #E8B4B0; font-weight: 600; }
