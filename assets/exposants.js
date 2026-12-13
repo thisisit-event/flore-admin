@@ -1271,34 +1271,43 @@ window.QG_EXPOSANTS = (function () {
 
   // ================================================================== Qui vend quoi
   function vueOffre() {
+    // Une grande carte par espace : ce qui est pris, ce qu'on y trouvera, ce qui manque. Aéré pour voir d'un coup d'œil
+    // ce qu'il va se passer dans chaque espace (demande de Morgan du 13/12). Food truck masqué s'il est vide (pas de food truck en 2027).
     var actifs = E.filter(function (e) { return !e.inactif; });
     var A = actifs.filter(function (e) { return !e.prospect && e.exposant; });
-    var caps = ['jardin', 'boutique', 'foodtruck', 'cocon'].map(function (k) {
-      var ex = A.filter(function (e) { return e.esp === k; });
-      var prises = ex.filter(function (e) { return e.x.facture_ticket === 'payee' || PRISES.indexOf(e.x.etape) >= 0; }).length, encours = ex.length - prises, c = D.p['capacite_' + k];
-      var w = function (v) { return c ? Math.min(100, v / c * 100) : 0; };
-      return '<div class="cap"><h3><i style="background:var(--' + k + ')"></i>' + esc(ESPACES[k]) + '</h3>' +
-        '<div class="barre"><i style="width:' + w(prises) + '%;background:var(--vert)"></i><i style="width:' + w(encours) + '%;background:var(--orange)"></i></div>' +
-        '<p><b>' + prises + '</b>' + (c ? ' / ' + c : '') + ' prises · <b>' + encours + '</b> en cours' + (c ? '' : '<span class="cap-def"> · capacité à définir</span>') + '</p></div>';
-    }).join('');
-    var parEsp = ['jardin', 'foodtruck', 'boutique', 'cocon', 'nd'].map(function (k) {
+    var ICONES = { jardin: 'picto-jardin', boutique: 'picto-boutique', foodtruck: 'picto-sur-place', cocon: 'picto-cocon', nd: 'picto-lieu' };
+    var RESUME = { jardin: 'Le food court : plats, douceurs et boissons à déguster sur place.', boutique: 'Les produits emballés à emporter, dégustation possible.',
+      foodtruck: 'Cuisine de rue sur le parvis.', cocon: 'Le coin bien-être : soins, ateliers et pauses au calme.', nd: 'Exposants engagés dont l\'espace reste à choisir.' };
+    var nTot = 0, nPris = 0;
+    var cartes = ['jardin', 'boutique', 'cocon', 'foodtruck', 'nd'].map(function (k) {
       var G = A.filter(function (e) { return e.esp === k; });
-      if (!G.length && k === 'nd') return '';
-      var cats = {}; G.forEach(function (e) { var c = e.x.categorie_offre || 'Non classé'; (cats[c] = cats[c] || []).push(e); });
-      var attendues = k === 'jardin' || k === 'foodtruck' ? SALE.concat(['Pâtisserie et douceurs', 'Glaces et desserts frais']) : [];
-      attendues.forEach(function (c) { if (!cats[c]) cats[c] = []; });
+      if (!G.length && (k === 'nd' || k === 'foodtruck')) return '';
+      var prises = G.filter(function (e) { return e.x.facture_ticket === 'payee' || PRISES.indexOf(e.x.etape) >= 0; }).length, encours = G.length - prises, c = Number(D.p['capacite_' + k]) || 0;
+      nTot += G.length; nPris += prises;
+      var w = function (v) { return c ? Math.min(100, v / c * 100) : (G.length ? v / G.length * 100 : 0); };
       var prods = G.reduce(function (t, e) { return t + e.prods.length; }, 0);
-      return '<div class="section"><i class="pt" style="border-radius:3px;background:var(--' + k + ')"></i><h2>' + esc(ESPACES[k]) + '</h2><span class="n">' + pluriel(G.length, 'exposant') + ' · ' + pluriel(prods, 'produit') + '</span></div>' +
-        '<div class="cats">' + Object.keys(cats).sort(function (a, b) { return cats[b].length - cats[a].length; }).map(function (c) {
-          var L = cats[c], double = L.length >= 2 && c !== 'Non classé' && k !== 'boutique';
-          return '<div class="cat' + (double ? ' double' : '') + (!L.length ? ' manque' : '') + '"><h3><span>' + esc(c) + '</span><span>' + L.length + '</span></h3>' +
-            (L.length ? '<div class="noms">' + L.map(function (e) { return '<button type="button" data-fiche="' + e.id + '" data-vers="bloc-stand" title="Ouvrir la fiche, emplacement' + (e.x.numero_emplacement ? ' ' + esc(e.x.numero_emplacement) : '') + '"><i class="pt p-' + e.point + '"></i>' + esc(e.nom) + (e.x.numero_emplacement ? ' <span class="mono doux">' + esc(e.x.numero_emplacement) + '</span>' : '') + '</button>'; }).join('') + '</div>' : '<span class="histo">Personne pour l\'instant</span>') +
-            (double ? '<p class="histo" style="margin:8px 0 0;color:#A85A0E">Doublon possible : vérifier que les spécialités se complètent.</p>' : '') + '</div>';
-        }).join('') + '</div>';
+      var cats = {}; G.forEach(function (e) { var cc = e.x.categorie_offre || ''; (cats[cc] = cats[cc] || []).push(e); });
+      var attendues = k === 'jardin' || k === 'foodtruck' ? SALE.concat(['Pâtisserie et douceurs', 'Glaces et desserts frais']) : [];
+      var manque = attendues.filter(function (cc) { return !cats[cc]; });
+      var nonClasses = cats[''] || []; delete cats[''];
+      var nom = function (e) { return '<button type="button" class="qv-nom" data-fiche="' + e.id + '" data-vers="bloc-stand" title="Ouvrir la fiche' + (e.x.numero_emplacement ? ', emplacement ' + esc(e.x.numero_emplacement) : '') + '"><i class="pt p-' + e.point + '"></i>' + esc(e.nom) + (e.x.numero_emplacement ? '<span>' + esc(e.x.numero_emplacement) + '</span>' : '') + '</button>'; };
+      var lignes = Object.keys(cats).sort(function (x, y) { return cats[y].length - cats[x].length || x.localeCompare(y, 'fr'); }).map(function (cc) {
+        var L = cats[cc], double = L.length >= 2 && k !== 'boutique';
+        return '<li class="qv-cat' + (double ? ' qv-double' : '') + '"><div class="qv-cat-t"><b>' + esc(cc) + '</b><span class="qv-n">' + L.length + '</span>' + (double ? '<span class="qv-tag">Doublon possible</span>' : '') + '</div><div class="qv-noms">' + L.map(nom).join('') + '</div></li>';
+      }).join('');
+      return '<section class="qv-esp esp-' + k + '">' +
+        '<header class="qv-tete"><img src="https://enjoylife.b-cdn.net/Flore/web/' + ICONES[k] + '-flore-festival.webp" alt="" loading="lazy"><div><h2>' + esc(ESPACES[k]) + '</h2><p>' + esc(RESUME[k]) + '</p></div>' +
+          '<div class="qv-chiffres"><div><b>' + prises + (c ? '<small> / ' + c + '</small>' : '') + '</b><span>place' + (prises > 1 ? 's' : '') + ' prise' + (prises > 1 ? 's' : '') + '</span></div><div><b>' + encours + '</b><span>en cours</span></div><div><b>' + prods + '</b><span>produit' + (prods > 1 ? 's' : '') + '</span></div></div></header>' +
+        '<div class="qv-jauge" title="' + prises + ' prises, ' + encours + ' en cours' + (c ? ' sur ' + c : '') + '"><i class="qv-j-ok" style="width:' + w(prises).toFixed(1) + '%"></i><i class="qv-j-cours" style="width:' + w(encours).toFixed(1) + '%"></i></div>' +
+        (c ? '' : '<p class="qv-cap">Capacité à définir dans Réglages.</p>') +
+        (G.length ? (lignes ? '<ul class="qv-cats">' + lignes + '</ul>' : '') : '<p class="qv-vide">Personne pour l\'instant.</p>') +
+        (nonClasses.length ? '<div class="qv-alerte qv-a-classer"><b>À classer</b><span>Catégorie à choisir dans la fiche (Suivi interne)</span><div class="qv-noms">' + nonClasses.map(nom).join('') + '</div></div>' : '') +
+        (manque.length ? '<div class="qv-alerte qv-manque"><b>Il manque</b><div class="qv-puces">' + manque.map(function (cc) { return '<span>' + esc(cc) + '</span>'; }).join('') + '</div></div>' : '') +
+        '</section>';
     }).join('');
-    $('#vue').innerHTML = '<div class="titre-vue"><h1>Qui vend quoi</h1><p>Par espace et par catégorie. Pointillés : catégorie manquante ; orange : doublon possible. Un nom ouvre sa fiche et son emplacement.</p></div>' +
-      '<div class="capacites">' + caps + '</div>' +
-      (A.length ? parEsp : '<div class="vide">Aucun exposant engagé pour le moment. La catégorie d\'offre se règle dans la fiche (Suivi interne).</div>');
+    $('#vue').innerHTML = '<div class="titre-vue qv-titre"><h1>Qui vend quoi</h1><p>' + (nTot ? pluriel(nTot, 'exposant') + ' engagé' + (nTot > 1 ? 's' : '') + ', dont ' + nPris + ' place' + (nPris > 1 ? 's' : '') + ' prise' + (nPris > 1 ? 's' : '') + '. ' : '') + 'Un nom ouvre la fiche et l\'emplacement.</p></div>' +
+      '<div class="qv-legende"><span><i class="qv-l-ok"></i>Place prise</span><span><i class="qv-l-cours"></i>En cours</span><span><i class="qv-l-double"></i>Doublon possible</span></div>' +
+      (A.length ? '<div class="qv-grille">' + cartes + '</div>' : '<div class="vide">Aucun exposant engagé pour le moment. La catégorie d\'offre se règle dans la fiche (Suivi interne).</div>');
   }
 
   // ================================================================== Paiements (emplacement, options) : facture Pennylane déposée, lien, « Payé »

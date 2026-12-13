@@ -552,3 +552,53 @@ p.ech-form { margin: 0; }
 .wz-revoir { margin-top: 8px; }
 .wz-revoir .wz-fiche { margin-top: 8px; }
 @media (max-width: 640px) { .wz-l { grid-template-columns: 1fr; } .wz-aide { grid-column: 1; } }
+
+/* ================================================================== Qui vend quoi (refait le 13/12 : aéré, une carte par espace) */
+.qv-titre p { max-width: none; }
+.qv-legende { display: flex; flex-wrap: wrap; gap: 18px; margin: 4px 0 18px; font-size: 13px; color: var(--doux); }
+.qv-legende span { display: inline-flex; align-items: center; gap: 7px; }
+.qv-legende i { display: inline-block; width: 22px; height: 8px; border-radius: 4px; }
+.qv-l-ok { background: var(--vert); } .qv-l-cours { background: var(--orange); } .qv-l-double { background: #FFF1E2; border: 2px solid var(--orange); height: 12px !important; }
+.qv-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.qv-esp { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; overflow: hidden; box-shadow: 0 6px 20px rgba(14, 30, 61, .08); }
+.qv-tete { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; padding: 20px 22px 18px; background: var(--esp); color: #fff; }
+.qv-tete img { width: 56px; height: 56px; border-radius: 12px; background: rgba(255, 255, 255, .92); padding: 7px; object-fit: contain; }
+.qv-tete h2 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -.01em; color: #fff; }
+.qv-tete p { margin: 3px 0 0; font-size: 13px; color: rgba(255, 255, 255, .9); }
+.qv-chiffres { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
+.qv-chiffres div { padding: 10px 12px; border-radius: 8px; background: rgba(255, 255, 255, .16); }
+.qv-chiffres b { display: block; font-size: 26px; font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.qv-chiffres b small { font-size: 15px; font-weight: 600; opacity: .85; }
+.qv-chiffres span { font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; opacity: .9; }
+.qv-jauge { display: flex; height: 10px; margin: 0; background: #E9ECEF; }
+.qv-jauge i { display: block; height: 100%; }
+.qv-j-ok { background: var(--vert); } .qv-j-cours { background: var(--orange); }
+.qv-cap { margin: 10px 22px 0; font-size: 12px; color: var(--doux); }
+.qv-cats { margin: 0; padding: 8px 22px 4px; list-style: none; }
+.qv-cat { padding: 14px 0; border-top: 1px solid var(--trait); }
+.qv-cat:first-child { border-top: 0; }
+.qv-cat-t { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.qv-cat-t b { font-size: 15px; font-weight: 650; color: var(--texte); }
+.qv-n { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--esp); color: #fff; font-size: 12px; font-weight: 700; }
+.qv-tag { margin-left: auto; padding: 3px 9px; border-radius: 4px; background: #FFF1E2; color: #8F3E10; font-size: 12px; font-weight: 700; }
+.qv-double { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 8px; background: #FFF8F0; box-shadow: inset 3px 0 0 var(--orange); }
+.qv-noms { display: flex; flex-wrap: wrap; gap: 8px; }
+.qv-nom { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--trait-fort); border-radius: 18px; background: #fff; color: var(--texte); font: 500 14px var(--police); cursor: pointer; }
+.qv-nom:hover { border-color: var(--esp); box-shadow: 0 0 0 1px var(--esp); }
+.qv-nom span { padding: 1px 6px; border-radius: 4px; background: var(--fond, #F4F4F1); font: 600 12px var(--police-chiffres, monospace); color: var(--doux); }
+.qv-vide { margin: 0; padding: 22px; font-size: 14px; color: var(--doux); }
+.qv-alerte { margin: 0 22px 18px; padding: 12px 14px; border-radius: 8px; }
+.qv-alerte > b { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; }
+.qv-alerte > span { display: block; margin: -4px 0 8px; font-size: 12px; color: var(--doux); }
+.qv-a-classer { background: #F1F3F6; } .qv-a-classer > b { color: var(--texte); }
+.qv-manque { border: 1.5px dashed #C9CFD6; } .qv-manque > b { color: var(--doux); }
+.qv-puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.qv-puces span { padding: 5px 10px; border-radius: 14px; background: #F4F4F1; font-size: 13px; color: var(--texte); }
+.qv-cats + .qv-alerte, .qv-jauge + .qv-alerte, .qv-cap + .qv-alerte { margin-top: 14px; }
+@media (max-width: 1100px) { .qv-grille { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .qv-tete { padding: 16px; grid-template-columns: 44px minmax(0, 1fr); }
+  .qv-tete img { width: 44px; height: 44px; }
+  .qv-chiffres b { font-size: 20px; }
+  .qv-cats { padding: 6px 16px 2px; } .qv-alerte { margin: 0 16px 16px; } .qv-cap { margin: 10px 16px 0; }
+}
