@@ -174,12 +174,19 @@ window.QG_EXPOSANTS = (function () {
       var tete = '<div class="renfort-tete"><b>' + esc(quoi) + '</b><span class="histo">' + esc(String(r.cree_le || '').slice(0, 10).split('-').reverse().join('/')) + '</span></div>' +
         '<p class="renfort-motif">« ' + esc(r.motif) + ' »</p>';
       if (r.statut !== 'en_attente') return '<div class="renfort ' + r.statut + '">' + tete + '<p class="histo" style="margin:0">' + (r.statut === 'accorde' ? 'Accordé' : 'Refusé') +
-        (r.traite_par ? ' par ' + esc(r.traite_par) : '') + (r.reponse ? ' : ' + esc(r.reponse) : '') + '</p></div>';
+        (r.traite_par ? ' par ' + esc(quiRepond(r.traite_par)) : '') + (r.reponse ? ' : ' + esc(r.reponse) : '') + '</p></div>';
       return '<div class="renfort attente">' + tete +
         '<label class="histo" for="rf-rep-' + r.id + '">Réponse visible par l\'exposant (facultatif)</label><input class="edit" id="rf-rep-' + r.id + '" maxlength="500">' +
         '<div class="actions"><button type="button" class="btn petit" data-renfort="' + r.id + '" data-renfort-ok="1">Accorder</button>' +
         '<button type="button" class="btn sec petit" data-renfort="' + r.id + '" data-renfort-ok="0">Refuser</button></div></div>';
     }).join('') + '</div>';
+  }
+  // Qui a répondu, en nom (l'exposant ne le voit jamais : la base retire repondu_par de sa fiche)
+  function quiRepond(email) {
+    if (!email) return '';
+    if (email === 'claude') return 'Claude';
+    var a = (D.admins || []).filter(function (x) { return x.email === email; })[0] || (D.membres || []).filter(function (x) { return x.email === email; })[0];
+    return (a && a.nom) || email;
   }
   function equipe(courant) {
     var m = {};
@@ -1000,7 +1007,7 @@ window.QG_EXPOSANTS = (function () {
     var tete = function (lib, cls, extra) { return '<div class="ech-tete"><span class="ech-type ' + (cls || '') + '">' + esc(lib) + '</span><span class="doux">' + esc(dateH(it.le)) + '</span>' + (extra || '') + '</div>'; };
     if (it.k === 'message') {
       var d = it.d, ouvert = nonTraite(d);
-      var rep = d.reponse ? '<div class="msg-reponse"><b>Réponse de FLORE</b><span class="doux"> · ' + esc(dateH(d.repondu_le)) + (d.repondu_par ? ' · ' + esc(d.repondu_par) : '') + '</span><p>' + esc(d.reponse) + '</p></div>' : '';
+      var rep = d.reponse ? '<div class="msg-reponse"><b>Réponse de FLORE</b><span class="doux"> · ' + esc(dateH(d.repondu_le)) + (d.repondu_par ? ' · par ' + esc(quiRepond(d.repondu_par)) : '') + '</span><p>' + esc(d.reponse) + '</p></div>' : '';
       var act = lecture ? '' : ouvert
         ? (d.reponse ? '<div class="actions"><button type="button" class="btn petit" data-traite="' + d.id + '">Clore</button></div>'
           : '<label class="sr" for="rep-' + d.id + '">Votre réponse</label><textarea class="edit" id="rep-' + d.id + '" maxlength="5000" rows="3" placeholder="Votre réponse, affichée dans Mes messages de son espace"></textarea>' +
@@ -1027,7 +1034,7 @@ window.QG_EXPOSANTS = (function () {
         (c.texte ? '<p class="msg-texte">' + esc(c.texte) + '</p>' : '') + (c.par ? '<p class="ech-ou doux">' + esc(c.par) + '</p>' : '') + '</li>';
     }
     return '<li class="ech-item">' + tete('Message en haut de son espace', 'flore', lecture ? '' : '<button type="button" class="lien" data-action="message-effacer">Effacer</button>') +
-      '<p class="msg-texte">' + esc(x.message_flore) + '</p>' + (x.message_flore_par ? '<p class="ech-ou doux">' + esc(x.message_flore_par) + '</p>' : '') + '</li>';
+      '<p class="msg-texte">' + esc(x.message_flore) + '</p>' + (x.message_flore_par ? '<p class="ech-ou doux">Écrit par ' + esc(quiRepond(x.message_flore_par)) + '</p>' : '') + '</li>';
   }
   var ECRIRE = { demande: 'Demande de complément', message: 'Message en haut de son espace', relance: 'E-mail de relance', echange: 'Noter un échange' };
   function formEcrire(e) {
