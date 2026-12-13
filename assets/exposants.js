@@ -142,13 +142,15 @@ window.QG_EXPOSANTS = (function () {
       q(db.from('echanges').select('*').order('le')).catch(function () { return null; }),
       q(db.from('relances').select('champ').limit(1)).then(function () { return true; }, function () { return false; }),
       // Migration renforts_logistique : une personne ou un véhicule de plus, demandé avec une raison
-      q(db.from('renforts').select('*').order('cree_le', { ascending: false })).catch(function () { return []; })
+      q(db.from('renforts').select('*').order('cree_le', { ascending: false })).catch(function () { return []; }),
+      // Migration paiements (20261214070000)
+      q(db.from('paiements').select('*').order('cree_le')).catch(function () { return null; })
     ]);
     var modifiees = null;
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
-      echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [] };
-    CAP = { echanges: Array.isArray(r[11]), champ: r[12] === true, notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
+      echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [], paiements: Array.isArray(r[14]) ? r[14] : [] };
+    CAP = { echanges: Array.isArray(r[11]), champ: r[12] === true, paiements: Array.isArray(r[14]), notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
     if (SIG) await SIG.charger();
     calculer();
     publier(D.demandes.filter(nonTraite).length);
@@ -318,7 +320,7 @@ window.QG_EXPOSANTS = (function () {
       var L = e.manqExp.filter(function (m) { return m.page === pg; });
       return L.length ? '- ' + TITRES_PAGE[pg] + ' : ' + L.map(function (m) { return m.texte; }).join(', ') : '';
     }).filter(Boolean);
-    if (x.facture_ticket === 'envoyee') lignes.push('- Le règlement de votre devis d\'emplacement, envoyé par e-mail : c\'est lui qui confirme votre place');
+    if (x.facture_ticket === 'envoyee') lignes.push('- Le paiement de votre emplacement, dans Mes paiements de votre espace : c\'est lui qui confirme votre place');
     if (lignes.length) {
       return { motif: e.manqExp.length ? 'pieces_manquantes' : 'ticket_non_paye', objet: 'FLORE 2027 · Votre dossier exposant, il manque quelques éléments', corps: bj +
         'Merci pour votre participation à FLORE. Pour finaliser votre dossier, il nous manque encore :\n\n' + lignes.join('\n') +
@@ -714,7 +716,7 @@ window.QG_EXPOSANTS = (function () {
       '<div class="fiche-grille">' +
         '<div class="fiche-manque">' + blocManque(e, lecture) + '</div>' +
         '<aside class="fiche-ech">' + blocEchanges(e, lecture) + '</aside>' +
-        '<div class="fiche-blocs">' + blocsDossier(e, lecture) + blocSuiviInterne(e, lecture) +
+        '<div class="fiche-blocs">' + blocsDossier(e, lecture) + blocPaiements(e, lecture) + blocSuiviInterne(e, lecture) +
           '<section class="bloc" id="historique"><h3>Historique</h3><div class="histo" id="historique-l">Chargement…</div></section>' +
         '</div>' +
       '</div>' + barreEnregistrer() + '</div>' +
@@ -968,7 +970,8 @@ window.QG_EXPOSANTS = (function () {
     var sel = function (col, lab, obj, v, vide) { return '<div class="champ"><label for="f-' + col + '">' + esc(lab) + '</label><select id="f-' + col + '" data-f="' + col + '"' + dis + '>' + options(obj, v, vide) + '</select></div>'; };
     return '<section class="bloc bloc-interne" id="bloc-suivi"><h3>Suivi interne <small>jamais visible par l\'exposant</small></h3><div class="form">' +
       (e.exposant ? sel('etape', 'Statut (le temps du parcours se calcule seul)', STATUT_EXPO, STATUT_EXPO[x.etape] && x.etape !== 'en_cours' ? x.etape : 'en_cours') : sel('etape', 'Étape', ETAPES, x.etape)) + sel('type_contact', 'Type', TYPES, x.type_contact) +
-      sel('facture_ticket', 'Paiement de l\'emplacement (payé = place confirmée)', EMPLACEMENT, x.facture_ticket) + sel('facture_options', 'Facture des options', FACT_OPTIONS, x.facture_options) +
+      (CAP.paiements && paiementObjet(e.id, 'emplacement') ? '<div class="champ"><label>Paiement de l\'emplacement</label><p class="doux">' + esc(EMPLACEMENT[x.facture_ticket] || x.facture_ticket) + ', suivi dans Paiements</p></div>' : sel('facture_ticket', 'Paiement de l\'emplacement (payé = place confirmée)', EMPLACEMENT, x.facture_ticket)) +
+      (CAP.paiements && paiementObjet(e.id, 'options') ? '<div class="champ"><label>Facture des options</label><p class="doux">' + esc(FACT_OPTIONS[x.facture_options] || x.facture_options) + ', suivi dans Paiements</p></div>' : sel('facture_options', 'Facture des options', FACT_OPTIONS, x.facture_options)) +
       sel('membre_comite', 'Membre du comité', equipe(x.membre_comite), x.membre_comite || '', 'Personne') +
       '<div class="champ"><label for="f-couleur">Couleur de conformité</label><select id="f-couleur" data-f="couleur"' + dis + '>' + options(COULEURS, x.couleur_forcee ? x.couleur_conformite : '', 'Automatique' + (x.couleur_conformite && !x.couleur_forcee ? ' (' + COULEURS[x.couleur_conformite] + ')' : '')) + '</select></div>' +
       '<div class="champ"><label for="f-categorie_offre">Catégorie d\'offre</label><input id="f-categorie_offre" data-f="categorie_offre" list="liste-categories" value="' + esc(x.categorie_offre || '') + '"' + ro + '></div>' +
@@ -1104,6 +1107,82 @@ window.QG_EXPOSANTS = (function () {
       (A.length ? parEsp : '<div class="vide">Aucun exposant engagé pour le moment. La catégorie d\'offre se règle dans la fiche (Suivi interne).</div>');
   }
 
+  // ================================================================== Paiements (emplacement, options) : facture Pennylane déposée, lien, « Payé »
+  // Les factures sont créées dans Pennylane ; ici : autoriser, déposer la facture et le lien, pointer le paiement.
+  // « Payé » confirme la place toute seule (la base reporte l'état sur la fiche).
+  var PAIE_ETAT = { autorise: 'Facture à créer', a_regler: 'À régler', paye: 'Payé', rembourse: 'Remboursé' };
+  function paiementsDe(id) { return (D.paiements || []).filter(function (p) { return p.exposant_id === id && p.statut !== 'annule'; }); }
+  function paiementObjet(id, objet) { return paiementsDe(id).filter(function (p) { return p.objet === objet; })[0] || null; }
+  function lignesEmplacement(e) {
+    var pu = Number(D.p.prix_ticket_ht) || 99;
+    return [{ libelle: 'Emplacement exposant 3 × 2 m' + (e.x.numero_emplacement ? ', n° ' + e.x.numero_emplacement : '') + ', FLORE Festival, samedi 17 avril 2027, Ainterexpo (Bourg-en-Bresse). Comprend la communication de l\'exposant : fiche sur le site, publication collaborative, QR code.', quantite: 1, prix_ht: pu }];
+  }
+  function lignesOptions(e) {
+    return e.opts.filter(function (o) { return o.quantite > 0; }).map(function (o) {
+      var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {};
+      return { libelle: (c.libelle || o.option_code) + (e.x.numero_emplacement ? ', stand ' + e.x.numero_emplacement : ''), quantite: o.quantite, prix_ht: prixOption(o) };
+    });
+  }
+  var totalHT = function (L) { return Math.round(L.reduce(function (t, l) { return t + (Number(l.prix_ht) || 0) * (Number(l.quantite) || 1); }, 0) * 100) / 100; };
+  function paiementOuvrable(e, objet) {
+    var test = e.x.slug === 'test-expo';
+    if (objet === 'emplacement') return test || auj() >= DEBUT_FACTURES ? '' : 'À partir du 1er janvier, avec le n° de TVA actif et les CGV activées' + (test ? '' : '');
+    if (!lignesOptions(e).length) return 'Aucune option dans le panier';
+    return test || auj() > (D.p.date_options_figees || '2027-03-15') ? '' : 'Après le ' + esc(dateC(D.p.date_options_figees || '2027-03-15')) + ', quand le panier est figé';
+  }
+  function carteCopie(lab, v) { return v ? '<button type="button" class="cbtn" data-copier="' + esc(v) + '" title="Copier"><small>' + esc(lab) + '</small>' + esc(v) + '</button>' : '<span class="cbtn manque"><small>' + esc(lab) + '</small>à récupérer</span>'; }
+  function blocPaiementObjet(e, objet, lecture) {
+    var x = e.x, p = paiementObjet(e.id, objet), emp = objet === 'emplacement';
+    var titre = emp ? '1 · Emplacement' : '2 · Options';
+    var tete = '<div class="paie-qg-tete"><b>' + titre + '</b>' + (p ? '<span class="tag' + (p.statut === 'paye' ? ' ok' : p.statut === 'a_regler' ? ' manque' : '') + '">' + esc(PAIE_ETAT[p.statut] || p.statut) + '</span>' : '<span class="doux">Pas encore autorisé</span>') + '</div>';
+    if (!p) {
+      var bloque = paiementOuvrable(e, objet);
+      var L = emp ? lignesEmplacement(e) : lignesOptions(e);
+      return '<div class="paie-qg">' + tete + '<p class="doux">' + esc(emp ? 'Après le tri (SIRET actif, activité à sa place à FLORE) : la facture apparaît dans « Factures à créer ».' : (L.length ? 'Une facture pour tout le panier figé : ' + pluriel(L.length, 'option', 'options') + ', ' + eur(totalHT(L)) + ' HT.' : 'Aucune option dans le panier pour l\'instant.')) + '</p>' +
+        (lecture || (!emp && !L.length) ? '' : '<div class="actions"><button type="button" class="btn' + (emp ? '' : ' sec') + ' petit" data-paie-autoriser="' + objet + '"' + (bloque ? ' disabled' : '') + '>' + (emp ? 'Autoriser le paiement' : 'Préparer la facture d\'options') + '</button>' + (bloque ? '<span class="doux">' + esc(bloque) + '</span>' : '') + '</div>') + '</div>';
+    }
+    var lignes = '<ul class="paie-qg-lignes">' + (p.lignes || []).map(function (l) {
+      return '<li><span>' + esc((l.quantite > 1 ? l.quantite + ' × ' : '') + l.libelle) + '</span><b>' + esc(eur((Number(l.prix_ht) || 0) * (Number(l.quantite) || 1))) + ' HT</b> <button type="button" class="lien" data-copier="' + esc(l.libelle) + '" data-msg="Libellé copié">copier</button></li>';
+    }).join('') + '</ul><p class="doux">Total ' + esc(eur(p.montant_ht)) + ' HT · TVA ' + esc(Math.round(Number(p.tva) * 100)) + ' %</p>';
+    var corps = '';
+    if (p.statut === 'autorise') {
+      corps = '<div class="paie-qg-etape"><b>Dans Pennylane</b> : Ventes, Factures clients, nouvelle facture pour ce client, avec ces lignes ; cochez « Associer le lien à une facture », validité la plus longue.</div>' +
+        '<div class="actions">' + carteCopie('Client', x.raison_sociale || x.nom_affiche) + carteCopie('SIRET', x.siret) + carteCopie('TVA', x.tva_intra) + carteCopie('Adresse', [x.adresse_facturation, x.ville].filter(Boolean).join(', ')) + carteCopie('E-mail', x.email || (x.emails_acces || [])[0]) + '</div>' + lignes +
+        (lecture ? '' : '<div class="form paie-qg-depot">' +
+          '<div class="champ"><label for="pq-num-' + objet + '">N° de facture</label><input id="pq-num-' + objet + '" maxlength="60" placeholder="F-2027-001"></div>' +
+          '<div class="champ"><label for="pq-pdf-' + objet + '">Facture PDF</label><input id="pq-pdf-' + objet + '" type="file" accept="application/pdf"></div>' +
+          '<div class="champ large"><label for="pq-lien-' + objet + '">Lien de paiement Pennylane</label><input id="pq-lien-' + objet + '" type="url" maxlength="500" placeholder="https://…"></div>' +
+          '<div class="champ"><label for="pq-exp-' + objet + '">Lien valable jusqu\'au</label><input id="pq-exp-' + objet + '" type="date"></div>' +
+          '</div><div class="actions"><button type="button" class="btn petit" data-paie-deposer="' + p.id + '" data-objet="' + objet + '">Déposer : l\'exposant voit sa facture et peut payer</button>' +
+          '<button type="button" class="btn sec petit" data-paie-statut="annule" data-id="' + p.id + '">Annuler</button></div>');
+    } else if (p.statut === 'a_regler') {
+      corps = lignes + '<p class="doux">Facture ' + esc(p.facture_numero || 'sans numéro') + ' déposée le ' + esc(dateC(p.envoye_le)) + (p.lien_paiement ? ' · <a href="' + esc(p.lien_paiement) + '" target="_blank" rel="noopener">lien de paiement</a>' + (p.lien_expire_le ? ' (valable jusqu\'au ' + esc(dateC(p.lien_expire_le)) + ')' : '') : ' · sans lien (virement)') + '</p>' +
+        (lecture ? '' : '<div class="actions"><span class="doux">Payée dans Pennylane ?</span><button type="button" class="btn petit" data-paie-statut="paye" data-moyen="carte" data-id="' + p.id + '">Payé par carte</button><button type="button" class="btn sec petit" data-paie-statut="paye" data-moyen="virement" data-id="' + p.id + '">Payé par virement</button>' +
+          '<button type="button" class="btn sec petit" data-paie-lien="' + p.id + '">Nouveau lien</button><button type="button" class="lien" data-paie-statut="annule" data-id="' + p.id + '">Annuler</button></div>');
+    } else if (p.statut === 'paye') {
+      corps = lignes + '<p class="doux">Payé le ' + esc(dateC(p.paye_le)) + (p.moyen ? ' par ' + esc(p.moyen) : '') + (p.paye_par ? ', pointé par ' + esc(quiRepond(p.paye_par)) : '') + (emp ? ' · place confirmée' : ' · options commandées') + '</p>' +
+        (lecture ? '' : '<div class="actions"><button type="button" class="lien" data-paie-statut="rembourse" data-id="' + p.id + '" data-confirmer="Marquer comme remboursé ? À faire après le remboursement dans Pennylane (même moyen de paiement).' + (emp ? ' La place ne sera plus confirmée.' : '') + '">Remboursé…</button></div>');
+    } else if (p.statut === 'rembourse') {
+      corps = lignes + '<p class="doux">Remboursé le ' + esc(dateC(p.rembourse_le)) + '.</p>';
+    }
+    return '<div class="paie-qg paie-qg-' + p.statut + '">' + tete + corps + (p.facture_chemin ? '<div class="actions"><button type="button" class="lien" data-voir="' + esc(p.facture_chemin) + '">Voir la facture PDF</button></div>' : '') + '</div>';
+  }
+  function blocPaiements(e, lecture) {
+    if (!CAP.paiements || !e.exposant) return '';
+    return '<section class="bloc" id="bloc-paiements"><h3>Paiements <small>la facture se crée dans Pennylane</small></h3>' +
+      blocPaiementObjet(e, 'emplacement', lecture) + blocPaiementObjet(e, 'options', lecture) + '</section>';
+  }
+  // Vue Argent : ce qui attend un geste de FLORE
+  function listePaiementsAFaire() {
+    if (!CAP.paiements) return '';
+    var aCreer = (D.paiements || []).filter(function (p) { return p.statut === 'autorise'; });
+    var aRegler = (D.paiements || []).filter(function (p) { return p.statut === 'a_regler'; });
+    var ligne = function (p) { var e = PAR_ID[p.exposant_id]; if (!e) return ''; return '<li><button type="button" data-fiche="' + e.id + '" data-vers="bloc-paiements"><b>' + esc(e.nom) + '</b><span>' + esc(p.objet === 'emplacement' ? 'Emplacement' : 'Options') + ' · ' + esc(eur(p.montant_ht)) + ' HT</span><span class="doux">' + esc(p.statut === 'autorise' ? 'autorisé le ' + dateC(p.autorise_le) : 'déposée le ' + dateC(p.envoye_le)) + '</span></button></li>'; };
+    var bloc = function (titre, L, vide) { return '<div class="paie-af"><h3>' + esc(titre) + ' <small>' + L.length + '</small></h3>' + (L.length ? '<ul>' + L.map(ligne).join('') + '</ul>' : '<p class="doux">' + esc(vide) + '</p>') + '</div>'; };
+    if (!aCreer.length && !aRegler.length) return '';
+    return '<div class="paie-a-faire">' + bloc('Factures à créer dans Pennylane', aCreer, 'Rien à créer.') + bloc('En attente de paiement', aRegler, 'Aucune facture en attente.') + '</div>';
+  }
+
   // ================================================================== Argent : seulement l'argent encaissé
   function vueArgent() {
     var prix = Number(D.p.prix_ticket_ht) || 0;
@@ -1120,14 +1199,15 @@ window.QG_EXPOSANTS = (function () {
         '<div class="kpi"><b>' + esc(eur(opts)) + '</b><span>Options payées HT</span></div>' +
         '<div class="kpi fort"><b>' + esc(eur(total)) + '</b><span>Encaissé HT</span></div>' +
       '</div>' +
-      '<p class="expo-stats">' + esc(payes.length + ' payé' + (payes.length > 1 ? 's' : '') + ' · ' + devis.length + ' devis envoyé' + (devis.length > 1 ? 's' : '') + ' · ' + aFacturer + ' à facturer') +
+      listePaiementsAFaire() +
+      '<p class="expo-stats">' + esc(payes.length + ' payé' + (payes.length > 1 ? 's' : '') + ' · ' + devis.length + ' facture' + (devis.length > 1 ? 's' : '') + ' à régler · ' + aFacturer + ' à facturer') +
         (CAP.echanges ? ' · la ligne « emplacements » du BP reprend ce montant toute seule' : '') + '</p>' +
       (lignes.length ? '<div class="tb"><table class="qg-liste"><thead><tr><th></th><th>Exposant</th><th class="num">Emplacement HT</th><th class="num">Options HT</th><th class="num">Total HT</th></tr></thead><tbody>' +
         lignes.map(function (e) {
           var pl = e.x.facture_ticket === 'payee' ? prix : 0, o = optPayees(e);
           return '<tr class="cl" data-fiche="' + e.id + '" tabindex="0"><td class="qg-pt"><i class="pt p-' + e.point + '"></i></td><td class="qg-nom"><b>' + esc(e.nom) + '</b></td><td class="num qg-x">' + esc(eur(pl)) + '</td><td class="num qg-x">' + esc(eur(o)) + '</td><td class="num qg-m">' + esc(eur(pl + o)) + '</td></tr>';
         }).join('') + '</tbody></table></div>'
-        : '<div class="vide">Aucun encaissement pour le moment. Un emplacement compte ici quand son paiement est « Payé » dans la fiche (Suivi interne).</div>');
+        : '<div class="vide">Aucun encaissement pour le moment. Un emplacement compte ici quand son paiement est « Payé » dans la fiche (bloc Paiements).</div>');
   }
 
   // ================================================================== Cartes de stand (assets/cartes-stand.js)
@@ -1346,6 +1426,51 @@ window.QG_EXPOSANTS = (function () {
     var ds = t.dataset;
 
     if (ds.copier !== undefined) { copier(ds.copier, ds.msg); return; }
+    // Paiements : la base vérifie tout (droits, chemin de la facture, états), l'écran ne fait que proposer
+    if (ds.paieAutoriser) {
+      var eA = PAR_ID[etat.fiche]; if (!eA) return;
+      var LA = ds.paieAutoriser === 'emplacement' ? lignesEmplacement(eA) : lignesOptions(eA);
+      t.disabled = true;
+      ecrire(async function () { await q(db.from('paiements').insert({ exposant_id: eA.id, objet: ds.paieAutoriser, libelle: ds.paieAutoriser === 'emplacement' ? 'Emplacement exposant FLORE 2027' : 'Options du stand FLORE 2027', montant_ht: totalHT(LA), lignes: LA })); }, 'Paiement autorisé : la facture est à créer dans Pennylane');
+      return;
+    }
+    if (ds.paieDeposer) {
+      var ob = ds.objet, num = (val('pq-num-' + ob) || '').trim(), lienP = (val('pq-lien-' + ob) || '').trim(), exp = val('pq-exp-' + ob) || null;
+      var fic = (document.getElementById('pq-pdf-' + ob) || {}).files; fic = fic && fic[0];
+      if (!num) { toast('Le n° de facture Pennylane, d\'abord'); return; }
+      if (!fic && !lienP) { toast('Déposez au moins la facture PDF ou le lien de paiement'); return; }
+      if (lienP && !/^https:\/\/\S+$/.test(lienP)) { toast('Le lien doit commencer par https://'); return; }
+      if (fic && fic.type !== 'application/pdf') { toast('La facture doit être un PDF'); return; }
+      var pD = (D.paiements || []).find(function (z) { return z.id === ds.paieDeposer; }); if (!pD) return;
+      t.disabled = true; t.textContent = 'Envoi…';
+      var ok = await ecrire(async function () {
+        var chemin = null;
+        if (fic) { chemin = pD.exposant_id + '/facture/' + num.replace(/[^A-Za-z0-9._-]+/g, '-') + '-' + Date.now().toString(36) + '.pdf'; await api.envoyerFichier(chemin, fic, 'application/pdf'); }
+        await q(db.from('paiements').update({ statut: 'a_regler', facture_numero: num, facture_chemin: chemin, lien_paiement: lienP || null, lien_expire_le: exp }).eq('id', pD.id));
+      }, 'Déposé : l\'exposant voit sa facture et le bouton Payer');
+      if (!ok) { t.disabled = false; t.textContent = 'Réessayer'; }
+      return;
+    }
+    if (ds.paieLien) {
+      var pL = (D.paiements || []).find(function (z) { return z.id === ds.paieLien; }); if (!pL) return;
+      var zoneL = document.createElement('div'); zoneL.className = 'confirmer';
+      zoneL.innerHTML = '<input type="url" maxlength="500" placeholder="Nouveau lien https://…" aria-label="Nouveau lien de paiement"><input type="date" aria-label="Valable jusqu\'au"><button type="button" class="btn petit">Remplacer</button><button type="button" class="lien">Annuler</button>';
+      t.replaceWith(zoneL);
+      zoneL.querySelector('.btn').addEventListener('click', function (ev) {
+        ev.stopPropagation(); var u = zoneL.querySelectorAll('input')[0].value.trim(), d = zoneL.querySelectorAll('input')[1].value || null;
+        if (!/^https:\/\/\S+$/.test(u)) { toast('Le lien doit commencer par https://'); return; }
+        ecrire(async function () { await q(db.from('paiements').update({ lien_paiement: u, lien_expire_le: d }).eq('id', pL.id)); }, 'Lien remplacé');
+      });
+      zoneL.querySelector('.lien').addEventListener('click', function (ev) { ev.stopPropagation(); zoneL.replaceWith(t); });
+      return;
+    }
+    if (ds.paieStatut) {
+      var patchP = { statut: ds.paieStatut }; if (ds.moyen) patchP.moyen = ds.moyen;
+      var msgP = { paye: 'Payé : ' + (ds.moyen === 'carte' ? 'place confirmée' : 'place confirmée'), annule: 'Annulé', rembourse: 'Noté remboursé' }[ds.paieStatut];
+      var faire = function () { return ecrire(async function () { await q(db.from('paiements').update(patchP).eq('id', ds.id)); }, msgP); };
+      if (ds.paieStatut === 'annule' || ds.confirmer) { confirmerDansPage(t, ds.confirmer || 'Annuler ce paiement ? La facture Pennylane, elle, reste à annuler par un avoir si elle a été émise.', faire); return; }
+      t.disabled = true; faire(); return;
+    }
     if (ds.relancer) { var ids = [ds.relancer]; setTimeout(function () { noterRelance(ids, ds.motif || 'autre', ds.objet); }, 50); return; }
     if (ds.relanceMail) {
       var objM = val('ec-objet'), corpsM = (document.getElementById('ec-texte') || {}).value || '', em = PAR_ID[ds.relanceMail];
