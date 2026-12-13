@@ -522,3 +522,33 @@ p.ech-form { margin: 0; }
 .verif-btns .btn.verif-non { color: #B3261E; border-color: #E8B4B0; font-weight: 600; }
 .qg-tags .btn.acces-1clic { background: #2F9E52; border-color: #2F9E52; color: #fff; font-weight: 600; padding: 4px 10px; }
 .qg-tags .btn.acces-1clic:hover { background: #25843F; }
+
+/* Code promo : trois étapes, la fiche à recopier dans Weezevent, la case « Créé » */
+.wz-etapes { display: flex; gap: 6px; list-style: none; margin: 4px 0 12px; padding: 0; counter-reset: wz; flex-wrap: wrap; }
+.wz-etapes li { counter-increment: wz; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 99px; background: #EEF1F5; color: #5B6470; font-size: 12.5px; font-weight: 600; }
+.wz-etapes li::before { content: counter(wz); display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #5B6470; font-size: 11px; }
+.wz-etapes li.ici { background: var(--marine); color: #fff; }
+.wz-etapes li.ici::before { background: var(--lime); color: var(--marine); }
+.wz-etapes li.fait { background: #E3F4E8; color: #1F6B3A; }
+.wz-etapes li.fait::before { content: '✓'; background: #2F9E52; color: #fff; }
+.wz-choix { display: flex; flex-direction: column; gap: 6px; }
+.wz-choix label { font-size: 13px; font-weight: 600; color: #4A5562; }
+.wz-fiche { border: 2px solid var(--marine); border-radius: 8px; overflow: hidden; background: #fff; }
+.wz-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: var(--marine); color: #fff; }
+.wz-tete small { color: var(--lime); font-size: 12px; }
+.wz-l { display: grid; grid-template-columns: 190px 1fr; gap: 2px 12px; align-items: center; padding: 8px 14px; border-top: 1px solid #E3E6EC; }
+.wz-l:first-of-type { border-top: 0; }
+.wz-lib { font-size: 13px; color: #5B6470; }
+.wz-val { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--marine); }
+.wz-val .mono { font-size: 15px; background: #F3F7D9; padding: 2px 8px; border-radius: 4px; }
+.wz-aide { grid-column: 2; font-size: 12px; color: #7A8594; }
+.wz-sep { padding: 6px 14px; background: #F4F6F9; border-top: 1px solid #E3E6EC; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #5B6470; }
+.wz-actions { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+.btn.wz-cree { background: #2F9E52; border-color: #2F9E52; color: #fff; font-weight: 600; }
+.btn.wz-cree:hover { background: #25843F; }
+.wz-note { margin: 6px 0 0; font-size: 12.5px; }
+.wz-ok { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; background: #E3F4E8; border: 1px solid #B9E0C5; color: #1F6B3A; font-size: 13.5px; }
+.wz-code { font-size: 16px; font-weight: 700; background: #fff; padding: 3px 10px; border-radius: 4px; color: var(--marine); }
+.wz-revoir { margin-top: 8px; }
+.wz-revoir .wz-fiche { margin-top: 8px; }
+@media (max-width: 640px) { .wz-l { grid-template-columns: 1fr; } .wz-aide { grid-column: 1; } }

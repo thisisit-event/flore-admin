@@ -122,7 +122,21 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Code promo de billetterie (Weezevent)
   var CODE_PROMO = /^[A-Z0-9]+(-[A-Z0-9]+)*$/;
   var codePromoNorm = function (v) { return String(v || '').trim().toUpperCase(); };
-  var sansCodePromo = function (e) { return e.exposant && !e.prospect && !e.inactif && !e.x.code_promo; };
+  var sansCodePromo = function (e) { return e.exposant && !e.prospect && !e.inactif && !(e.x.code_promo && e.x.code_promo_cree_le); };
+  // Code promo : décidé ici, puis créé dans Weezevent à l'identique (réglages communs à tous les exposants)
+  var WEEZ = { pct: 10, tarifs: 'Billet Journée · Classique', note: '10 % sur le billet Journée Classique', fin: '17/04/2027 à 22h00' };
+  var MOTS_VIDES = ['LA', 'LE', 'LES', 'L', 'DE', 'DU', 'DES', 'D', 'ET', 'AU', 'AUX', 'CHEZ', 'BY', 'THE', 'A'];
+  function proposerCode(e) {
+    var mots = String(e.x.nom_affiche || e.x.raison_sociale || e.nom || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+      .replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(function (m) { return m && MOTS_VIDES.indexOf(m) < 0; });
+    var base = mots[0] || 'FLORE'; if (base.length > 12) base = base.slice(0, 10);
+    if (base.length < 4 && mots[1]) base = (base + mots[1]).slice(0, 10);
+    var pris = function (c) { return E.some(function (o) { return o.id !== e.id && o.x.code_promo === c; }); };
+    var c = base + WEEZ.pct, k = 1;
+    while (pris(c) && mots[k]) { base = (base + mots[k][0]).slice(0, 11); c = base + WEEZ.pct; k++; }
+    var n = 2; while (pris(c)) c = base + n++ + WEEZ.pct;
+    return c;
+  }
 
   // ================================================================== Données
   async function charger() {
@@ -238,6 +252,39 @@ window.QG_EXPOSANTS = (function () {
     return '<section class="bloc nouv-bloc" id="nouveautes"><h3>Nouveau <small>' + esc(e.vuLe ? 'depuis votre visite du ' + dateC(e.vuLe) : 'ces 7 derniers jours') + '</small></h3>' +
       '<ul class="nouv-liste">' + L.slice(0, 8).map(function (x) { return '<li><span>' + esc(x.t) + '</span><small>' + esc(dateH(x.le)) + '</small></li>'; }).join('') + '</ul></section>';
   }
+  // Code promo : 1. choisir (proposé depuis le nom), 2. créer dans Weezevent avec la fiche à recopier, 3. cocher « Créé ».
+  // Tant que ce n'est pas coché, l'exposant ne le voit pas (la base le retire de sa fiche).
+  function ligneWeez(lib, val, copie, aide) {
+    return '<div class="wz-l"><span class="wz-lib">' + esc(lib) + '</span><span class="wz-val">' + (copie ? '<b class="mono">' + esc(val) + '</b><button type="button" class="btn petit sec" data-copier="' + esc(val) + '" data-msg="Copié">Copier</button>' : '<b>' + esc(val) + '</b>') + '</span>' + (aide ? '<small class="wz-aide">' + esc(aide) + '</small>' : '') + '</div>';
+  }
+  function blocCodePromo(e, lecture, suivantes) {
+    var x = e.x, code = x.code_promo || '', cree = !!x.code_promo_cree_le;
+    var suite = suivantes.length ? '<p class="histo" style="margin:8px 0 0"><a class="lien" href="' + lien('structure/' + suivantes[0].id) + '" data-promo-suivante>Suivante sans code promo actif : ' + esc(suivantes[0].nom) + '</a> <span class="doux">(' + suivantes.length + ' restante' + (suivantes.length > 1 ? 's' : '') + ')</span></p>' : '';
+    var etapes = '<ol class="wz-etapes"><li class="' + (code ? 'fait' : 'ici') + '">Choisir le code</li><li class="' + (cree ? 'fait' : code ? 'ici' : '') + '">Le créer dans Weezevent</li><li class="' + (cree ? 'fait' : '') + '">L\'exposant le voit</li></ol>';
+    var h = '<h4 class="sous-titre">Code promo billetterie</h4>' + etapes;
+    if (!code) {
+      return h + (lecture ? '<p class="doux">Pas encore de code.</p>' : '<div class="wz-choix"><label for="wz-code">Code proposé, modifiable : court, en capitales, sans accent</label><div class="code-ligne"><input id="wz-code" class="mono code-saisie" value="' + esc(proposerCode(e)) + '" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters"><button type="button" class="btn" data-wz="choisir">Choisir ce code</button></div>' +
+        '<small class="doux">L\'exposant ne le verra qu\'une fois créé dans Weezevent.</small></div>') + suite;
+    }
+    var fiche = '<div class="wz-fiche"><div class="wz-tete"><b>À saisir dans Weezevent</b><small>Codes promo, puis « Ajouter un code de promotion »</small></div>' +
+      ligneWeez('Création', 'Manuelle') +
+      ligneWeez('Code à saisir', code, true) +
+      ligneWeez('Nombre d\'utilisations', '0 (illimité)') +
+      ligneWeez('Nom du code', 'Exposant · ' + e.nom, true, 'Pour retrouver ses ventes dans les statistiques Weezevent') +
+      ligneWeez('Type de réduction', 'Pourcentage, ' + WEEZ.pct + ' %') +
+      '<div class="wz-sep">Afficher les options avancées</div>' +
+      ligneWeez('Période de validité', 'Oui, de maintenant au ' + WEEZ.fin) +
+      ligneWeez('Limiter à certains tarifs', 'Oui : ' + WEEZ.tarifs, false, 'Jamais sur la Prévente, le Duo ou le Groupe, déjà réduits') +
+      ligneWeez('Tous vos événements', 'Non') + '</div>';
+    if (cree) {
+      return h + '<div class="wz-ok"><span class="mono wz-code">' + esc(code) + '</span><span>Créé dans Weezevent le ' + esc(dateC(x.code_promo_cree_le)) + ' · visible par l\'exposant' + (x.code_promo_note ? ' · ' + esc(x.code_promo_note) : '') + '</span>' +
+        '<button type="button" class="btn petit sec" data-copier="' + esc(code) + '" data-msg="Code copié">Copier</button></div>' +
+        '<details class="wz-revoir"><summary class="lien">Revoir la fiche Weezevent</summary>' + fiche + '</details>' +
+        (lecture ? '' : '<p class="histo" style="margin:6px 0 0"><button type="button" class="lien" data-wz="changer">Changer de code</button> <span class="doux">(il faudra le recréer dans Weezevent)</span></p>') + suite;
+    }
+    return h + fiche + (lecture ? '' : '<div class="wz-actions"><button type="button" class="btn wz-cree" data-wz="cree">Créé dans Weezevent</button><button type="button" class="lien" data-wz="changer">Changer de code</button></div>' +
+      '<p class="doux wz-note">Tant que ce n\'est pas coché, l\'exposant ne voit pas son code : il ne marcherait pas encore.</p>') + suite;
+  }
   // Demande de changement d'espace : FLORE accepte (l'espace change) ou refuse
   function blocEspaceDemande(x, lecture) {
     var st = x.espace_demande_statut;
@@ -315,7 +362,8 @@ window.QG_EXPOSANTS = (function () {
     if (pubModifiee) return { t: 'Mettre à jour la fiche publique', ancre: 'bloc-communication' };
     if (!x.fiche_site_active && !bloquants.length) return { t: 'Valider et mettre en ligne', ancre: 'bloc-communication' };
     if (x.facture_ticket === 'payee' && !x.numero_emplacement) return { t: 'Attribuer l\'emplacement', ancre: 'bloc-stand' };
-    if (!x.code_promo) return { t: 'Créer le code promo', ancre: 'bloc-communication' };
+    if (!x.code_promo) return { t: 'Choisir le code promo', ancre: 'bloc-communication' };
+    if (!x.code_promo_cree_le) return { t: 'Créer le code dans Weezevent', ancre: 'bloc-communication' };
     return null;
   }
   function element(x, g) {
@@ -344,7 +392,8 @@ window.QG_EXPOSANTS = (function () {
       if (x.facture_ticket !== 'payee') manqFlore.push({ k: 'paiement', t: x.facture_ticket === 'envoyee' ? 'Emplacement : facture envoyée, pas encore payée' : 'Emplacement à facturer' + (auj() < DEBUT_FACTURES ? ' (à partir du 1er janvier)' : '') });
       if (!x.acces_ouvert) manqFlore.push({ k: 'acces', t: 'Accès fermé : l\'exposant ne peut pas remplir son dossier' });
       if (x.facture_ticket === 'payee' && !x.numero_emplacement) manqFlore.push({ k: 'numero', t: 'N° d\'emplacement à attribuer' });
-      if (!x.code_promo) manqFlore.push({ k: 'promo', t: 'Code promo à créer' });
+      if (!x.code_promo) manqFlore.push({ k: 'promo', t: 'Code promo à choisir' });
+      else if (!x.code_promo_cree_le) manqFlore.push({ k: 'promo', t: 'Code promo à créer dans Weezevent' });
       if (pubModifiee) manqFlore.push({ k: 'site', t: 'Fiche publique à mettre à jour' });
       if (aVerifier.length) manqFlore.push({ k: 'docs', t: pluriel(aVerifier.length, 'document reçu', 'documents reçus') + ' à vérifier' });
       if (g.produits.length && !x.produits_verifies_le) manqFlore.push({ k: 'produits', t: 'Produits à vérifier' });
@@ -1055,12 +1104,7 @@ window.QG_EXPOSANTS = (function () {
     var communication = '<section class="bloc" id="bloc-communication">' + tete('communication') +
       '<div class="form">' + champ('nom_affiche', 'Nom affiché', x.nom_affiche) + champ('site', 'Site', x.site) + champ('instagram', 'Instagram', x.instagram) + champ('facebook', 'Facebook', x.facebook) + '</div>' +
       dl([['Texte de présentation', x.texte_long || x.texte_court], ['Autorisation visuels', x.autorisation_visuels ? 'Oui' : '']]) +
-      '<h4 class="sous-titre">Code promo Weezevent <small class="doux">' + (code ? 'visible dans « Ma communication » de son espace' : 'il voit « Votre code promo arrive bientôt »') + '</small></h4>' +
-      '<div class="form"><div class="champ"><label for="f-code_promo">Code promo</label><div class="code-ligne"><input id="f-code_promo" data-f="code_promo" class="mono code-saisie" value="' + esc(code) + '" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="FLORE-EXEMPLE10"' + ro + '>' +
-        (code ? '<button type="button" class="btn sec" data-copier="' + esc(code) + '" data-msg="Code copié">Copier</button>' : '') + '</div></div>' +
-        champ('code_promo_note', 'Ce que donne le code', x.code_promo_note, { extra: ' maxlength="140" placeholder="10 % sur le billet adulte"' }) + '</div>' +
-      '<p class="histo" style="margin:6px 0 0">Créé d\'abord dans Weezevent, recopié ici à l\'identique : lettres sans accent, chiffres et tiret.' +
-        (suivantes.length ? ' <a class="lien" href="' + lien('structure/' + suivantes[0].id) + '" data-promo-suivante>Suivante sans code promo : ' + esc(suivantes[0].nom) + '</a> <span class="doux">(' + suivantes.length + ' restante' + (suivantes.length > 1 ? 's' : '') + ')</span>' : '') + '</p>' +
+      blocCodePromo(e, lecture, suivantes) +
       '<div class="site-ligne">' + blocSite(e, lecture) + '</div></section>';
 
     var documents = '<section class="bloc" id="bloc-documents">' + tete('documents') +
@@ -1584,6 +1628,22 @@ window.QG_EXPOSANTS = (function () {
     var ds = t.dataset;
 
     if (ds.copier !== undefined) { copier(ds.copier, ds.msg); return; }
+    if (ds.wz) {
+      var fw = PAR_ID[etat.fiche]; if (!fw) return;
+      if (ds.wz === 'choisir') {
+        var cw = codePromoNorm(val('wz-code'));
+        if (!(cw && CODE_PROMO.test(cw) && cw.length >= 3 && cw.length <= 30)) { toast('Code invalide : lettres sans accent, chiffres et tiret, de 3 à 30 caractères.'); return; }
+        if (E.some(function (o) { return o.id !== fw.id && o.x.code_promo === cw; })) { toast('Ce code est déjà attribué à une autre structure.'); return; }
+        t.disabled = true;
+        if (!(await majStructure(fw.id, { code_promo: cw, code_promo_note: fw.x.code_promo_note || WEEZ.note }, 'Code choisi : créez-le dans Weezevent'))) t.disabled = false;
+        return;
+      }
+      if (ds.wz === 'cree') { t.disabled = true; if (!(await majStructure(fw.id, { code_promo_cree_le: new Date().toISOString() }, 'Code actif : l\'exposant le voit dans son espace'))) t.disabled = false; return; }
+      if (ds.wz === 'changer') {
+        confirmerDansPage(t, 'Changer de code ? L\'ancien reste à désactiver dans Weezevent.', async function () { await majStructure(fw.id, { code_promo: null, code_promo_note: null }, 'Code retiré : choisissez-en un autre'); });
+        return;
+      }
+    }
     if (ds.accesListe) { t.disabled = true; if (!(await majStructure(ds.accesListe, { acces_ouvert: true }, 'Accès ouvert : prévenez l\'exposant'))) t.disabled = false; return; }
     if (ds.temps) { etat.etape = etat.etape === ds.temps ? '' : ds.temps; etat.plusOuvert = false; vueSuivi(); return; }
     // Paiements : la base vérifie tout (droits, chemin de la facture, états), l'écran ne fait que proposer
