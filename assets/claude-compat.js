@@ -133,8 +133,25 @@
     try {
       var r;
       if (Object.prototype.hasOwnProperty.call(memo, k)) {
-        r = await client.from('outils_docs').upsert({ outil: ID, chemin: '_local', doc_id: k, donnees: encoder(k, memo[k]) }, { onConflict: 'outil,chemin,doc_id' }).select('version');
-        if (r.error) throw r.error;
+        // Jamais d'écrasement silencieux (13/12/2026) : on n'écrit que sur la version qu'on a lue. Si un collègue a enregistré
+        // entre-temps, sa version est gardée, la nôtre est mise de côté (chemin « _conflits ») et l'outil se recharge.
+        var dn = encoder(k, memo[k]);
+        if (connues[k]) r = await client.from('outils_docs').update({ donnees: dn }).eq('outil', ID).eq('chemin', '_local').eq('doc_id', k).eq('version', connues[k]).select('version');
+        else r = await client.from('outils_docs').insert({ outil: ID, chemin: '_local', doc_id: k, donnees: dn }).select('version');
+        var doublon = r.error && (r.error.code === '23505' || /duplicate|unique/i.test(r.error.message || ''));
+        if (r.error && !doublon) throw r.error;
+        if (doublon || !r.data || !r.data.length) {
+          var ex = await client.from('outils_docs').select('version').eq('outil', ID).eq('chemin', '_local').eq('doc_id', k).maybeSingle();
+          if (!doublon && !(ex.data)) { r = await client.from('outils_docs').insert({ outil: ID, chemin: '_local', doc_id: k, donnees: dn }).select('version'); if (r.error) throw r.error; }
+          else if (!doublon && ex.data && ex.data.version === connues[k]) throw Object.assign(new Error('Accès refusé.'), { code: '42501' });
+          else {
+            await client.from('outils_docs').insert({ outil: ID, chemin: '_conflits', doc_id: k + '@' + new Date().toISOString(), donnees: dn });
+            delete memo[k]; connues[k] = 0;
+            await verifierLocal();
+            signaler('conflit');
+            return;
+          }
+        }
         if (r.data && r.data[0]) connues[k] = r.data[0].version;
       } else {
         r = await client.from('outils_docs').delete().eq('outil', ID).eq('chemin', '_local').eq('doc_id', k);
