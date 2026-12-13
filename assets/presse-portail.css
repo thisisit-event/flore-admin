@@ -1,0 +1,41 @@
+/* FLORE QG · Relations presse : demandes du portail presse (page /presse/ du site) */
+.prd-n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font-size: 11px; font-weight: 800; text-align: center; }
+.prd-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+.prd-kpis div { padding: 14px 16px; border-radius: 10px; background: linear-gradient(135deg, var(--ui-nuit), var(--ui-marine)); color: #fff; box-shadow: 0 6px 18px rgba(14, 30, 61, .16); }
+.prd-kpis b { display: block; font-size: 26px; line-height: 1.1; color: var(--ui-lime); font-variant-numeric: tabular-nums; }
+.prd-kpis span { font-size: 12px; color: var(--ui-nuit-sous); }
+.prd-inter { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); }
+.prd-inter.on { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
+.prd-inter > span { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-orange); box-shadow: 0 0 0 4px rgba(163, 74, 23, .18); }
+.prd-inter.on > span { background: var(--ui-vert); box-shadow: 0 0 0 4px rgba(35, 121, 63, .18); }
+.prd-inter > div { flex: 1; }
+.prd-inter b { display: block; font-size: 14px; }
+.prd-inter small { font-size: 13px; color: var(--ui-doux); }
+.prd-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+.prd-carte { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 14px; border: 1px solid var(--ui-trait); border-radius: 10px; background: #fff; box-shadow: 0 2px 10px rgba(14, 36, 64, .07); overflow: hidden; }
+.prd-carte > header { display: flex; align-items: center; gap: 12px; margin: 0 -16px; padding: 14px 16px; background: var(--ui-marine); color: #fff; }
+.prd-acceptee > header, .prd-traitee > header { background: var(--ui-vert); }
+.prd-refusee > header { background: #5B6470; }
+.prd-carte > header > div { flex: 1; min-width: 0; }
+.prd-carte h3 { margin: 0; font-size: 16px; color: #fff; }
+.prd-carte header p { margin: 2px 0 0; font-size: 13px; color: var(--ui-nuit-clair); }
+.prd-pill { flex: none; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #fff; color: var(--ui-texte); }
+.prd-p-new { background: var(--ui-lime); color: var(--ui-nuit); }
+.prd-objets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.prd-obj { padding: 4px 10px; border-radius: 6px; background: var(--ui-marine-voile); color: var(--ui-marine); font-size: 13px; font-weight: 700; }
+.prd-obj-accreditation { background: var(--ui-lime); color: var(--ui-nuit); }
+.prd-obj-interview { background: var(--ui-ciel); color: #fff; }
+.prd-ech { padding: 4px 10px; border-radius: 6px; background: var(--ui-orange-bg); color: var(--ui-orange-fonce); font-size: 13px; font-weight: 700; }
+.prd-sujet { margin: 0; font-size: 14px; line-height: 1.5; }
+.prd-avec, .prd-coord { margin: 0; font-size: 13px; color: var(--ui-doux); }
+.prd-coord a { color: var(--ui-ciel); }
+.prd-fait { margin: 0; padding: 8px 12px; border-radius: 6px; background: var(--ui-vert-bg); border: 1px solid var(--ui-vert-trait); color: var(--ui-vert); font-size: 13px; font-weight: 600; }
+.prd-lien { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--ui-vert); text-decoration: underline; cursor: pointer; }
+.prd-dec { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--ui-trait); }
+.prd-dec small { margin-left: auto; font-size: 12px; color: var(--ui-pale); }
+.prd-btn { height: 36px; padding: 0 14px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-texte); cursor: pointer; }
+.prd-btn:disabled { opacity: .55; }
+.prd-oui { border-color: var(--ui-vert); background: var(--ui-vert); color: #fff; }
+.prd-non { border-color: var(--ui-rouge-trait); color: var(--ui-rouge); }
+.prd-vide { padding: 40px 20px; border: 1px dashed var(--ui-trait-fort); border-radius: 10px; background: #fff; text-align: center; color: var(--ui-doux); }
+@media (max-width: 640px) { .prd-kpis { grid-template-columns: repeat(2, 1fr); } .prd-liste { grid-template-columns: 1fr; } .prd-inter { flex-wrap: wrap; } .prd-inter .prd-btn { width: 100%; } }

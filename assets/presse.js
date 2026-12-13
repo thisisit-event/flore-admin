@@ -30,9 +30,12 @@
       c.from('presse_echanges').select('*').order('le', { ascending: false }).limit(5000),
       c.from('presse_communiques').select('*').order('cree_le', { ascending: false }).limit(500),
       c.from('presse_retombees').select('*').order('le', { ascending: false, nullsFirst: false }).limit(2000),
-      c.from('presse_vagues').select('*').order('numero').limit(50)
+      c.from('presse_vagues').select('*').order('numero').limit(50),
+      c.from('presse_demandes').select('*').order('cree_le', { ascending: false }).limit(1000),
+      c.from('parametres').select('presse_portail_ouvert').maybeSingle()
     ]);
-    r.forEach(function (x) { if (x.error) throw x.error; });
+    r.slice(0, 5).forEach(function (x) { if (x.error) throw x.error; });
+    P.dem = r[5].error ? [] : (r[5].data || []); P.portail = !!(r[6].data && r[6].data.presse_portail_ouvert);
     P.medias = r[0].data || []; P.echanges = r[1].data || []; P.cps = r[2].data || []; P.ret = r[3].data || []; P.vagues = r[4].data || [];
   }
   function media(id) { return (P.medias || []).filter(function (m) { return m.id === id; })[0]; }
@@ -59,11 +62,66 @@
     var h = '<div class="titre-vue"><h1>Relations presse</h1><p>' + a.c + ' média' + (a.c > 1 ? 's' : '') + ' contacté' + (a.c > 1 ? 's' : '') + ' sur ' + a.n +
       (a.chauds ? ' · ' + a.chauds + ' intéressé' + (a.chauds > 1 ? 's' : '') : '') + ' · ' + P.ret.length + ' retombée' + (P.ret.length > 1 ? 's' : '') + '</p></div>' +
       '<div class="pr-onglets" role="tablist">' +
-      [['strategie', 'Plan'], ['medias', 'Tous les médias'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
-        return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
+      [['demandes', 'Demandes du site'], ['strategie', 'Plan'], ['medias', 'Tous les médias'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
+        var n = o[0] === 'demandes' ? (P.dem || []).filter(function (d) { return d.statut === 'nouvelle'; }).length : 0;
+        return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + (n ? ' <span class="prd-n">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>';
+    if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
     z.innerHTML = h;
   }
+  // ---------- Demandes du portail presse (page /presse/ du site) ----------
+  var OBJETS = { accreditation: 'Accréditation', interview: 'Interview', question: 'Question', visuels: 'Visuels HD' };
+  var FONCTIONS = { journaliste: 'Journaliste', redaction_chef: 'Rédaction en chef', photographe: 'Photographe', cadreur: 'Cadreur, vidéaste', animateur: 'Animateur, animatrice', createur: 'Créateur de contenu', pigiste: 'Pigiste', autre: 'Autre' };
+  var DST = { nouvelle: ['Nouvelle', 'prd-p-new'], acceptee: ['Acceptée', 'prd-p-ok'], refusee: ['Refusée', 'prd-p-non'], traitee: ['Traitée', 'prd-p-fait'] };
+  function carteDemande(d) {
+    var st = DST[d.statut] || DST.nouvelle, w = ecriture(), m = d.media_id ? media(d.media_id) : null;
+    var h = '<article class="prd-carte prd-' + d.statut + '"><header><div><h3>' + esc(d.media) + '</h3><p>' + esc(d.prenom + ' ' + d.nom) + (d.fonction ? ' · ' + esc(FONCTIONS[d.fonction] || d.fonction) : '') +
+      (d.type_media ? ' · ' + esc(lib(TYPES, d.type_media)) : '') + '</p></div><span class="prd-pill ' + st[1] + '">' + st[0] + '</span></header>' +
+      '<div class="prd-objets">' + d.objets.map(function (o) { return '<span class="prd-obj prd-obj-' + o + '">' + esc(OBJETS[o] || o) + '</span>'; }).join('') +
+      (d.accompagnants ? '<span class="prd-obj">+ ' + d.accompagnants + ' accompagnant' + (d.accompagnants > 1 ? 's' : '') + '</span>' : '') +
+      (d.echeance ? '<span class="prd-ech">Bouclage le ' + esc(dateFr(d.echeance)) + '</span>' : '') + '</div>' +
+      '<p class="prd-sujet">' + esc(d.sujet).replace(/\n/g, '<br>') + '</p>' +
+      (d.interview_avec ? '<p class="prd-avec"><b>Interview souhaitée avec :</b> ' + esc(d.interview_avec) + '</p>' : '') +
+      '<p class="prd-coord"><a href="mailto:' + esc(d.email) + '">' + esc(d.email) + '</a>' + (d.telephone ? ' · <a href="tel:' + esc(d.telephone.replace(/[^0-9+]/g, '')) + '">' + esc(d.telephone) + '</a>' : '') + '</p>';
+    if (d.statut === 'acceptee') h += '<p class="prd-fait">' + (m ? 'Rangé dans <button class="prd-lien" data-pr="media" data-id="' + m.id + '">' + esc(m.nom) + '</button>' : 'Rangé dans le fichier presse') +
+      (d.invite_id ? ' · invitation média créée (' + (1 + (d.accompagnants || 0)) + ' place' + (d.accompagnants ? 's' : '') + '), visible dans Invitations et à l\'accueil le jour J' : '') + '</p>';
+    if (w) {
+      h += '<div class="prd-dec">';
+      if (d.statut === 'nouvelle') h += '<button class="prd-btn prd-oui" data-pr="dem" data-id="' + d.id + '" data-v="acceptee">Accepter' + (d.objets.indexOf('accreditation') >= 0 ? ' et accréditer' : '') + '</button>' +
+        '<button class="prd-btn prd-non" data-pr="dem" data-id="' + d.id + '" data-v="refusee">Refuser</button>';
+      else if (d.statut === 'acceptee') h += '<button class="prd-btn" data-pr="dem" data-id="' + d.id + '" data-v="traitee">Marquer traitée</button>';
+      else h += '<button class="prd-btn" data-pr="dem" data-id="' + d.id + '" data-v="nouvelle">Rouvrir</button>';
+      h += '<small>' + (d.source === 'site' ? 'Portail du site' : 'Dashboard') + ' · ' + esc(dateFr(d.cree_le)) + '</small></div>';
+    }
+    return h + '</article>';
+  }
+  function vueDemandes() {
+    var D = P.dem || [], nv = D.filter(function (d) { return d.statut === 'nouvelle'; }), acc = D.filter(function (d) { return d.statut === 'acceptee' && d.objets.indexOf('accreditation') >= 0; });
+    var h = '<div class="prd-kpis"><div><b>' + nv.length + '</b><span>à traiter</span></div><div><b>' + acc.length + '</b><span>accréditation' + (acc.length > 1 ? 's' : '') + '</span></div><div><b>' +
+      acc.reduce(function (s, d) { return s + 1 + (d.accompagnants || 0); }, 0) + '</b><span>places presse</span></div><div><b>' + D.length + '</b><span>demande' + (D.length > 1 ? 's' : '') + ' reçue' + (D.length > 1 ? 's' : '') + '</span></div></div>';
+    if (P.ctx && P.ctx.admin) h += '<div class="prd-inter' + (P.portail ? ' on' : '') + '"><span></span><div><b>Portail presse du site : ' + (P.portail ? 'ouvert' : 'fermé') + '</b><small>' +
+      (P.portail ? 'La page /presse/ enregistre les demandes ici.' : 'Fermé, la page /presse/ envoie les demandes par e-mail à contact@, comme avant.') + '</small></div>' +
+      '<button class="prd-btn ' + (P.portail ? '' : 'prd-oui') + '" data-pr="portail">' + (P.portail ? 'Fermer' : 'Ouvrir le portail') + '</button></div>';
+    var ordre = D.slice().sort(function (a, b) { return (a.statut !== 'nouvelle') - (b.statut !== 'nouvelle') || (a.cree_le < b.cree_le ? 1 : -1); });
+    return h + (ordre.length ? '<div class="prd-liste">' + ordre.map(carteDemande).join('') + '</div>' :
+      '<div class="prd-vide">Aucune demande pour l\'instant. Les accréditations, interviews et questions des journalistes arriveront ici' + (P.portail ? '.' : ' dès que le portail sera ouvert.') + '</div>');
+  }
+  async function decider(id, statut, b) {
+    if (statut === 'refusee' && !window.confirm('Refuser cette demande ? Aucun e-mail ne part.')) return;
+    if (b) b.disabled = true;
+    var r = await api.client.rpc('presse_demande_decider', { p_id: id, p_statut: statut });
+    if (r.error) { toast(erreurTexte(r.error), 'erreur'); if (b) b.disabled = false; return; }
+    toast(statut === 'acceptee' ? (r.data.invite_id ? 'Acceptée : média rangé, invitation média créée' : 'Acceptée : média rangé') : statut === 'refusee' ? 'Demande refusée' : 'Enregistré', 'ok');
+    recharger();
+  }
+  async function basculerPortail(b) {
+    var o = !P.portail;
+    if (o && !window.confirm('Ouvrir le portail presse ? La page /presse/ enregistrera les demandes ici (aucun e-mail automatique).')) return;
+    b.disabled = true;
+    var r = await api.client.from('parametres').update({ presse_portail_ouvert: o }).eq('id', true).select('presse_portail_ouvert');
+    if (r.error) { toast(erreurTexte(r.error), 'erreur'); b.disabled = false; return; }
+    P.portail = o; toast(o ? 'Portail ouvert' : 'Portail fermé', 'ok'); rendre();
+  }
+
   function contactHtml(m) {
     var c = [m.contact_nom ? esc(m.contact_nom) + (m.contact_role ? ' <small>' + esc(m.contact_role) + '</small>' : '') : '',
       m.email ? '<a href="mailto:' + esc(m.email) + '">' + esc(m.email) + '</a>' : '', m.telephone ? '<a href="tel:' + esc(m.telephone) + '">' + esc(m.telephone) + '</a>' : ''].filter(Boolean);
@@ -320,6 +378,8 @@
     if (a === 'vue') { P.vue = v; return rendre(); }
     if (a === 'voir-vague') { P.vagueVue = Number(v); P.vue = 'strategie'; rendre(); var s = document.querySelector('#pr-vue .pr-vague-en-cours'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'resultat') return resultat(b.dataset.id, v);
+    if (a === 'dem') return decider(b.dataset.id, v, b);
+    if (a === 'portail') return basculerPortail(b);
     if (a === 'copier') { try { navigator.clipboard.writeText(v || ''); toast('Message copié.', 'ok'); } catch (e) { toast('Copie impossible.', 'erreur'); } return; }
     if (a === 'filtre') { P.vue = 'medias'; P.filtre = v; return rendre(); }
     if (a === 'nouveau-media') return ficheMedia(null);
