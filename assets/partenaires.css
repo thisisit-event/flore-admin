@@ -435,3 +435,15 @@ a.pd-lien { text-decoration: none; background: #fff; border: 1px solid var(--ui-
 .pe-switch:has(input:checked) { color: var(--ui-vert); }
 .pe-texte { margin: 6px 0; font-size: 14px; line-height: 1.55; white-space: pre-line; }
 @media (max-width: 640px) { .pe-acces-tete { flex-wrap: wrap; } .pe-rep { flex-direction: column; align-items: stretch; } .pe-m { max-width: 94%; } }
+.pd-fact.pd-manque { padding: 8px 10px; border-radius: 6px; background: var(--ui-orange-bg); color: var(--ui-orange-fonce); }
+.pd-acces { display: grid; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); }
+.pd-acces.ok { border-color: var(--ui-vert-trait, #9fd3a8); background: var(--ui-vert-bg, #eaf7ec); }
+.pd-acces b { font-size: 14px; color: var(--ui-marine); }
+.pd-acces small { font-size: 12px; color: var(--ui-doux); }
+.pd-acces .prd-btn { justify-self: start; }
+.pd-saisie summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ui-marine); }
+.pd-saisie form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+.pd-saisie label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ui-marine); }
+.pd-saisie form > div { display: flex; gap: 8px; align-items: end; }
+.pd-saisie input { height: 36px; padding: 0 10px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; font: inherit; font-size: 14px; font-weight: 400; }
+.pd-saisie label small { font-weight: 400; color: var(--ui-doux); }
