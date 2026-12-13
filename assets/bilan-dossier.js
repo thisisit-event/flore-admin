@@ -99,12 +99,15 @@ window.FLORE_BILAN = (function () {
       var v = rep[si.champ];
       if ('egal' in si) return v === si.egal;
       if (si.dans) return si.dans.indexOf(v) >= 0;
+      // Réponse à cases (liste) : au moins une des valeurs cochée
+      if (si.contient) return Array.isArray(v) && si.contient.some(function (x) { return v.indexOf(x) >= 0; });
       return v !== undefined && v !== null && v !== '';
     }
     return true;
   }
+  var sansAtelierLait = false;   // calculé par le bilan des produits, juste avant les questions produits
   function questions(section, bloc, e, rep, f) {
-    return formulaire(f).filter(function (q) { return q.section === section && (!bloc || q.bloc === bloc) && condition(q.si, e, rep); });
+    return formulaire(f).filter(function (q) { return q.section === section && (!bloc || q.bloc === bloc) && condition(q.si, e, rep) && !(q.bloc === 'atelier' && sansAtelierLait); });
   }
   function repondu(q, v) {
     if (q.type === 'case') return v === true;
@@ -170,6 +173,7 @@ window.FLORE_BILAN = (function () {
   // Pour chaque étape : les informations obligatoires encore manquantes (sur les données enregistrées).
   function bilan(f) {
     var e = f.exposant, docs = f.documents || [], rep = reponses(f);
+    sansAtelierLait = false;
     var de = function (t) { return docs.filter(function (d) { return d.type === t; }); };
     var docOk = function (t) { return de(t).some(function (d) { return d.etat !== 'a_refaire'; }); };
     var plein = function (v) { return !(v === null || v === undefined || String(v).trim() === ''); };
@@ -202,7 +206,11 @@ window.FLORE_BILAN = (function () {
         req('produits', 'Mention sans gluten ou sans lactose de « ' + nom + ' »', p.sans_gluten || p.sans_lactose, 'produit:' + (p.id || i) + ':mention');
         if (p.a_confirmer) req('produits', 'Confirmer « ' + nom + ' », modifié par FLORE', false, 'produit:' + (p.id || i) + ':confirmer');
       });
-      req('produits', 'Atelier partagé ou non', e.atelier_partage === true || e.atelier_partage === false, 'atelier_partage');
+      // Comme l'espace exposant : la question gluten seulement pour un produit fait maison annoncé sans gluten,
+      // la question lait (bloc atelier) seulement pour un produit fait maison annoncé sans lactose
+      var faitMaison = prods.filter(function (p) { return p.fabrication === 'atelier' || p.fabrication === 'laboratoire'; });
+      if (faitMaison.some(function (p) { return p.sans_gluten; })) req('produits', 'Gluten dans le lieu de fabrication', e.atelier_partage === true || e.atelier_partage === false, 'atelier_partage');
+      sansAtelierLait = !faitMaison.some(function (p) { return p.sans_lactose; });
       parQuestions('produits');
       req('produits', 'Déclaration sur l\'honneur', !!e.declaration_honneur, 'declaration_honneur');
     }
