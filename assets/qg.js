@@ -22,6 +22,8 @@
   // Onglet à module : tant que son module (window[module]) n'est pas livré, l'admin voit « En construction » et un membre ne le voit pas.
   var ONGLETS = [
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
+    // Demandes d'accès (assets/demandes.js) : une boîte pour tous les espaces, valider = ouvrir l'accès + envoyer le code (13/12/2026)
+    { id: 'demandes', titre: 'Demandes d\'accès', rubriques: ['exposants', 'partenaires', 'equipes', 'club', 'presse'], module: 'QG_DEMANDES' },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
     // Espace comptable (assets/comptable.js) : nos questions à l'expert-comptable, ses réponses en direct (rubrique « comptable »)
     // Rangé dans Compta (lien du sous-menu) ; seul onglet du menu pour un compte qui n'a que l'espace comptable
@@ -96,7 +98,7 @@
     if (o.admin) return moi.admin;
     if (moi.admin) return true;
     if (o.outils) return nbOutils(o) > 0;
-    return !!o.module && !!window[o.module] && lignes(o.rubrique).length > 0;
+    return !!o.module && !!window[o.module] && (o.rubriques ? o.rubriques.some(function (r) { return lignes(r).length > 0; }) : lignes(o.rubrique).length > 0);
   }
   function module(o) { return o && o.outils ? window.QG_OUTILS : o && o.module ? window[o.module] : null; }
   function avecSousMenu(o, m) { return m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id))); }
@@ -163,6 +165,7 @@
   // ================================================================== Menu et onglets
   // Icônes de la barre latérale : trait fin de 1,5 px, 18 px, même famille pour toutes les rubriques
   var IC = {
+    demandes: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/><path d="M15.5 17.5l1.8 1.8 3.2-3.4"/>',
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
     club: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',

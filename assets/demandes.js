@@ -1,0 +1,258 @@
+// FLORE QG · Demandes d'accès : une seule boîte pour tous les espaces (13/12/2026)
+// Exposants, partenaires et équipe laissent leur adresse sur la page de connexion de leur espace (table demandes_acces) ;
+// les candidatures bénévoles, Club Influence et presse suivent la même logique. Un clic : l'accès s'ouvre et le code
+// de connexion part à cette adresse (signInWithOtp, client séparé : la session du Dashboard n'est jamais touchée).
+// Rien ne part tout seul : chaque code est envoyé au clic d'un membre qui a l'écriture sur la rubrique.
+(function () {
+  'use strict';
+  var api = window.FLORE_API, UI = window.FLORE_UI, C = window.FLORE_CONFIG;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(m, type) { if (UI && UI.toast) UI.toast(m, { type: type }); else if (window.QG) QG.toast(m); }
+  function erreurTexte(e) {
+    var m = (e && (e.message || e.error_description)) || '';
+    if (/permission|42501/i.test(m)) return 'Action non autorisée.';
+    if (/fetch|network|Failed/i.test(m)) return 'Connexion impossible. Réessayez dans un instant.';
+    return m && m.length < 200 && !/violates|constraint|syntax/.test(m) ? m : 'L\'action n\'a pas abouti.';
+  }
+  function quand(d) {
+    if (!d) return '';
+    var x = new Date(d), j = Math.floor((Date.now() - x.getTime()) / 864e5);
+    if (j < 1) return 'aujourd\'hui ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    if (j < 2) return 'hier';
+    return x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  }
+
+  // ------------------------------------------------------------ Envoi du code (commun à tout le Dashboard)
+  var envoyeur = null;
+  window.FLORE_CODE = {
+    envoyer: async function (email) {
+      if (!email) throw new Error('Aucune adresse.');
+      if (!envoyeur) {
+        if (!(C && window.supabase)) throw new Error('Envoi impossible ici.');
+        envoyeur = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'flore-envoi-code' } });
+      }
+      var r = await envoyeur.auth.signInWithOtp({ email: String(email).trim().toLowerCase(), options: { shouldCreateUser: true } });
+      if (r.error) {
+        if (/not.*reconnue|403|signup|not allowed/i.test(r.error.message || '')) throw new Error('Adresse pas encore reconnue par la base : l\'espace est peut-être fermé.');
+        if (/rate|seconds/i.test(r.error.message || '')) throw new Error('Un code vient déjà de partir. Réessayez dans une minute.');
+        throw r.error;
+      }
+    }
+  };
+
+  // ------------------------------------------------------------ Les espaces
+  var BASE = 'https://exposants.flore-festival.fr/';
+  var ESP = {
+    exposant:   { titre: 'Exposant', groupe: 'exposants', rub: 'exposants', url: BASE, cls: 'dm-t-expo' },
+    partenaire: { titre: 'Partenaire', groupe: 'partenaires', rub: 'partenaires', url: BASE + 'partenaire/', cls: 'dm-t-part' },
+    equipe:     { titre: 'Équipe', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
+    benevole:   { titre: 'Candidature bénévole', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
+    club:       { titre: 'Club Influence', groupe: 'club', rub: 'club', url: BASE + 'club/', cls: 'dm-t-club', col: 'club_espace_ouvert' },
+    presse:     { titre: 'Presse', groupe: 'presse', rub: 'presse', url: BASE + 'presse/', cls: 'dm-t-presse', col: 'presse_espace_ouvert' }
+  };
+  var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
+  var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Production']];
+
+  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, occupe: {} };
+  function moi() { return (window.QG && QG.moi) || { admin: false, acces: [] }; }
+  function peut(rub) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === rub; }); }
+  function ecrit(rub) { return window.QG ? QG.contexte(rub).ecriture : false; }
+  function espaceOuvert(it) { var k = ESP[it.espace]; return !k.col || !!S.param[k.col]; }
+
+  async function sur(p) { try { var r = await p; return r && !r.error ? (r.data || []) : []; } catch (e) { return []; } }
+  async function lire() {
+    var c = api.client, A = peut('exposants') || peut('partenaires') || peut('equipes');
+    var r = await Promise.all([
+      c.from('parametres').select('*').maybeSingle(),
+      A ? sur(c.from('demandes_acces').select('*').order('cree_le', { ascending: false }).limit(500)) : [],
+      peut('equipes') ? sur(c.from('personnes').select('id,prenom,nom,type,statut,statut_le,cree_le,source').limit(5000)) : [],
+      peut('equipes') ? sur(c.from('personnes_coordonnees').select('personne_id,email,message').limit(5000)) : [],
+      peut('club') ? sur(c.from('club_membres').select('id,prenom,nom,pseudo,statut,statut_le,cree_le').limit(2000)) : [],
+      peut('club') && ecrit('club') ? sur(c.rpc('club_coordonnees')) : [],
+      peut('presse') ? sur(c.from('presse_demandes').select('id,prenom,nom,email,media,sujet,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(1000)) : [],
+      peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces').order('nom_affiche').limit(2000)) : [],
+      moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : []
+    ]);
+    S.param = (r[0] && r[0].data) || {};
+    var items = [], mois = Date.now() - 30 * 864e5;
+    function recent(d) { return d && new Date(d).getTime() > mois; }
+    r[1].forEach(function (d) {
+      items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
+        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le });
+    });
+    var coord = {}; r[3].forEach(function (x) { coord[x.personne_id] = x; });
+    r[2].forEach(function (p) {
+      if (p.source !== 'candidature') return;
+      var a = p.statut === 'candidat' || p.statut === 'en_attente';
+      if (!a && !(p.statut === 'accepte' || p.statut === 'refuse')) return;
+      if (!a && !recent(p.statut_le)) return;
+      items.push({ cle: 'b' + p.id, src: 'benevole', espace: 'benevole', id: p.id, nom: [p.prenom, p.nom].filter(Boolean).join(' '), email: (coord[p.id] || {}).email,
+        message: (coord[p.id] || {}).message, le: p.cree_le, etat: a ? 'a_traiter' : p.statut === 'accepte' ? 'validee' : 'refusee', traite_le: p.statut_le });
+    });
+    var cc = {}; r[5].forEach(function (x) { cc[x.id] = x; });
+    r[4].forEach(function (m) {
+      var a = m.statut === 'candidat' || m.statut === 'en_attente';
+      if (!a && !((m.statut === 'accepte' || m.statut === 'refuse') && recent(m.statut_le))) return;
+      items.push({ cle: 'c' + m.id, src: 'club', espace: 'club', id: m.id, nom: [m.prenom, m.nom].filter(Boolean).join(' '), structure: '@' + m.pseudo, email: (cc[m.id] || {}).email,
+        le: m.cree_le, etat: a ? 'a_traiter' : m.statut === 'accepte' ? 'validee' : 'refusee', traite_le: m.statut_le });
+    });
+    r[6].forEach(function (d) {
+      var a = d.statut === 'nouvelle';
+      if (!a && !((d.statut === 'acceptee' || d.statut === 'refusee') && recent(d.statut_le))) return;
+      items.push({ cle: 'p' + d.id, src: 'presse', espace: 'presse', id: d.id, nom: d.prenom + ' ' + d.nom, structure: d.media, email: d.email, message: d.sujet,
+        le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'acceptee' ? 'validee' : 'refusee', traite_le: d.statut_le });
+    });
+    items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
+    items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
+    S.items = items; S.exposants = r[7]; S.partenaires = r[8];
+    majPastille();
+  }
+  function aTraiter() { return S.items.filter(function (i) { return i.etat === 'a_traiter'; }); }
+  function majPastille() { if (window.QG && QG.pastille) { var n = aTraiter().length; QG.pastille('demandes', n, n + ' demande' + (n > 1 ? 's' : '') + ' d\'accès à traiter'); } }
+
+  // ------------------------------------------------------------ Affichage
+  function choixHtml(it) {
+    var v = S.choix[it.cle];
+    if (it.espace === 'exposant') {
+      var proches = S.exposants.filter(function (e) { return it.structure && e.nom_affiche && e.nom_affiche.toLowerCase().indexOf(it.structure.toLowerCase().slice(0, 6)) >= 0; });
+      return '<label class="dm-choix"><span>Structure</span><select data-dm-choix="' + it.cle + '"><option value="">Nouvelle fiche : ' + esc(it.structure || it.nom) + '</option>' +
+        (proches.length ? '<optgroup label="Nom proche">' + proches.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + '</option>'; }).join('') + '</optgroup>' : '') +
+        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</optgroup></select></label>';
+    }
+    if (it.espace === 'partenaire') {
+      return '<label class="dm-choix"><span>Partenaire</span><select data-dm-choix="' + it.cle + '"><option value="">Choisir le partenaire…</option>' +
+        S.partenaires.map(function (p) { return '<option value="' + p.id + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.nom) + '</option>'; }).join('') + '</select></label>';
+    }
+    if (it.espace === 'equipe') {
+      return '<label class="dm-choix"><span>Profil</span><select data-dm-choix="' + it.cle + '">' + TYPES.map(function (t) { return '<option value="' + t[0] + '"' + ((v || 'benevole') === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>';
+    }
+    return '';
+  }
+  function carte(it) {
+    var k = ESP[it.espace], peutEcrire = ecrit(k.rub) && (it.espace !== 'partenaire' || moi().admin), ouvert = espaceOuvert(it), occ = S.occupe[it.cle];
+    return '<article class="dm-carte" data-cle="' + it.cle + '">' +
+      '<header><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><time>' + quand(it.le) + '</time></header>' +
+      '<h3>' + esc(it.nom) + '</h3>' + (it.structure ? '<p class="dm-struct">' + esc(it.structure) + '</p>' : '') +
+      '<p class="dm-mail">' + (it.email ? esc(it.email) : '<em>Adresse visible avec l\'écriture</em>') + '</p>' +
+      (it.message ? '<blockquote>' + esc(it.message.length > 220 ? it.message.slice(0, 220) + '…' : it.message) + '</blockquote>' : '') +
+      (peutEcrire ? choixHtml(it) +
+        '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>' + (ouvert ? 'Valider et envoyer le code' : 'Valider') + '</button>' +
+        '<button class="dm-btn dm-non" data-dm="refuser" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Refuser</button></div>' +
+        (ouvert ? '' : '<p class="dm-ferme">Espace ' + k.titre.toLowerCase() + ' fermé : le code partira quand vous l\'ouvrirez.</p>')
+        : '<p class="dm-ferme">Lecture seule.</p>') +
+      '</article>';
+  }
+  function rendre() {
+    var v = $('#dm-vue'); if (!v || !S.ouverte) return;
+    var aT = aTraiter(), fait = S.items.filter(function (i) { return i.etat !== 'a_traiter'; });
+    function f(i) { return S.filtre === 'tout' || ESP[i.espace].groupe === S.filtre; }
+    var nb = {}; aT.forEach(function (i) { var g = ESP[i.espace].groupe; nb[g] = (nb[g] || 0) + 1; });
+    var ouvertes = !!S.param.demandes_acces_ouvertes;
+    var h = '<section class="dm-hero"><div><p class="dm-sur">Accès aux espaces</p><h1>Demandes d\'accès</h1>' +
+      '<p>Chacun laisse son adresse sur la page de connexion de son espace. Vous validez ici : l\'accès s\'ouvre et son code de connexion part aussitôt.</p></div>' +
+      '<div class="dm-kpis"><div><b>' + aT.length + '</b><span>à traiter</span></div><div><b>' + fait.filter(function (i) { return i.etat === 'validee'; }).length + '</b><span>validées en 30 j</span></div></div></section>';
+    h += '<div class="dm-inter' + (ouvertes ? ' dm-on' : '') + '"><span class="dm-pt"></span><div><b>Fenêtre « Demander l\'accès » ' + (ouvertes ? 'ouverte' : 'fermée') + '</b><small>' +
+      (ouvertes ? 'Les pages de connexion acceptent les demandes. Rien ne part sans votre clic.' : 'Les pages de connexion affichent seulement « Écrivez-nous à contact@ ».') + '</small></div>' +
+      (moi().admin && !moi().apercu ? '<button class="dm-btn ' + (ouvertes ? '' : 'dm-marine') + '" data-dm="inter">' + (ouvertes ? 'Fermer' : 'Ouvrir la fenêtre') + '</button>' : '') + '</div>';
+    h += '<nav class="dm-filtres">' + FILTRES.map(function (x) { var n = x[0] === 'tout' ? aT.length : (nb[x[0]] || 0);
+      return '<button data-dm-filtre="' + x[0] + '" aria-selected="' + (S.filtre === x[0]) + '">' + x[1] + (n ? ' <span>' + n + '</span>' : '') + '</button>'; }).join('') + '</nav>';
+    var liste = aT.filter(f);
+    h += liste.length ? '<div class="dm-liste">' + liste.map(carte).join('') + '</div>' : '<div class="dm-vide"><b>Rien à traiter.</b><span>Les nouvelles demandes arrivent ici, avec une pastille dans le menu.</span></div>';
+    var faits = fait.filter(f);
+    if (faits.length) {
+      h += '<h2 class="dm-h2">Traitées ces 30 derniers jours</h2><div class="dm-table">' + faits.map(function (i) {
+        var k = ESP[i.espace];
+        return '<div class="dm-ligne"><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
+          '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + '</span>' +
+          (i.etat === 'validee' && i.email && ecrit(k.rub) ? '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>' : '<span></span>') + '</div>';
+      }).join('') + '</div>';
+    }
+    v.innerHTML = h;
+  }
+
+  // ------------------------------------------------------------ Actions
+  function trouver(cle) { return S.items.find(function (i) { return i.cle === cle; }); }
+  async function rpc(nom, p) { var r = await api.client.rpc(nom, p); if (r.error) throw r.error; return r.data; }
+  async function valider(it) {
+    var k = ESP[it.espace], ch = S.choix[it.cle] || null;
+    if (it.espace === 'partenaire' && !ch) { toast('Choisissez d\'abord le partenaire.', 'erreur'); return; }
+    var envoyer = espaceOuvert(it) && !!it.email;
+    if (envoyer && !window.confirm('Ouvrir l\'accès de ' + it.nom + ' et envoyer son code de connexion à ' + it.email + ' ?')) return;
+    S.occupe[it.cle] = true; rendre();
+    try {
+      if (it.src === 'acces') {
+        var r = await rpc('espace_acces_valider', { p_demande: it.id, p_cible: it.espace === 'equipe' ? null : ch, p_type: it.espace === 'equipe' ? (ch || 'benevole') : null });
+        if (r && r.espace_ouvert === false) envoyer = false;
+      } else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'accepte' });
+      else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'accepte' });
+      else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'acceptee' });
+      if (envoyer) {
+        try { await window.FLORE_CODE.envoyer(it.email); toast('Accès ouvert. Code envoyé à ' + it.email, 'ok'); }
+        catch (e) { toast('Accès ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
+      } else toast('Accès prêt. Espace ' + k.titre.toLowerCase() + ' fermé : aucun code envoyé.', 'ok');
+    } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    delete S.occupe[it.cle];
+    await recharger();
+  }
+  async function refuser(it) {
+    if (!window.confirm('Refuser la demande de ' + it.nom + ' ? Aucun e-mail ne part.')) return;
+    S.occupe[it.cle] = true; rendre();
+    try {
+      if (it.src === 'acces') await rpc('espace_acces_refuser', { p_demande: it.id });
+      else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'refuse' });
+      else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'refuse' });
+      else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'refusee' });
+      toast('Demande refusée', 'ok');
+    } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    delete S.occupe[it.cle];
+    await recharger();
+  }
+  async function recharger() { try { await lire(); } catch (e) { /* garder l'écran */ } rendre(); }
+
+  var lie = false;
+  function lier() {
+    if (lie) return; lie = true;
+    document.addEventListener('change', function (ev) { var s = ev.target.closest('[data-dm-choix]'); if (s) S.choix[s.getAttribute('data-dm-choix')] = s.value || null; });
+    document.addEventListener('click', async function (ev) {
+      var fl = ev.target.closest('[data-dm-filtre]'); if (fl) { S.filtre = fl.getAttribute('data-dm-filtre'); rendre(); return; }
+      var b = ev.target.closest('[data-dm]'); if (!b || !$('#dm-vue') || !$('#dm-vue').contains(b)) return;
+      var a = b.getAttribute('data-dm'), it = trouver(b.getAttribute('data-cle'));
+      if (a === 'inter') {
+        var o = !S.param.demandes_acces_ouvertes;
+        if (o && !window.confirm('Ouvrir la fenêtre « Demander l\'accès » sur les pages de connexion ? Les visiteurs pourront laisser leur adresse ; rien ne leur est envoyé sans votre clic.')) return;
+        b.disabled = true;
+        var r = await api.client.from('parametres').update({ demandes_acces_ouvertes: o }).eq('id', true).select('demandes_acces_ouvertes');
+        if (r.error) { toast(erreurTexte(r.error), 'erreur'); b.disabled = false; return; }
+        S.param.demandes_acces_ouvertes = o; toast(o ? 'Fenêtre ouverte' : 'Fenêtre fermée', 'ok'); rendre(); return;
+      }
+      if (!it) return;
+      if (a === 'valider') return valider(it);
+      if (a === 'refuser') return refuser(it);
+      if (a === 'code') {
+        if (!window.confirm('Renvoyer un code de connexion à ' + it.email + ' ?')) return;
+        b.disabled = true;
+        try { await window.FLORE_CODE.envoyer(it.email); toast('Code envoyé à ' + it.email, 'ok'); } catch (e) { toast(erreurTexte(e), 'erreur'); }
+        b.disabled = false;
+      }
+    });
+  }
+
+  async function ouvrir() {
+    S.ouverte = true; window.scrollTo(0, 0);
+    $('#vue').innerHTML = '<div id="dm-vue" class="dm-vue"></div>';
+    lier();
+    var v = $('#dm-vue'); if (UI && UI.squelette) UI.squelette(v, 4); else v.textContent = 'Chargement…';
+    try { await lire(); }
+    catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les demandes. ' + erreurTexte(e), reessayer: ouvrir }); return; }
+    rendre();
+  }
+  async function demarrer() { try { await lire(); } catch (e) { /* la pastille attendra */ } }
+
+  window.QG_DEMANDES = {
+    ouvrir: ouvrir, demarrer: demarrer,
+    aTraiter: function () { return aTraiter().slice(); },
+    quitter: function () { S.ouverte = false; },
+    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; }
+  };
+})();

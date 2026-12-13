@@ -1,0 +1,69 @@
+/* FLORE QG · Demandes d'accès : une boîte pour tous les espaces, décision en un clic */
+.dm-vue { max-width: 1180px; color: var(--ui-texte); }
+.dm-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 14px; padding: 24px 26px; border-radius: 10px; background: linear-gradient(135deg, var(--ui-nuit) 0%, var(--ui-marine) 70%, #2A5C8A 100%); color: #fff; box-shadow: 0 10px 30px rgba(14, 30, 61, .22); }
+.dm-hero > div:first-child { max-width: 640px; }
+.dm-sur { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ui-lime); }
+.dm-hero h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -.015em; color: #fff; }
+.dm-hero p { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--ui-nuit-clair); }
+.dm-kpis { display: flex; gap: 10px; }
+.dm-kpis div { min-width: 104px; padding: 10px 14px; border-radius: 8px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); }
+.dm-kpis b { display: block; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ui-lime); }
+.dm-kpis span { font-size: 12px; color: var(--ui-nuit-sous); }
+
+.dm-inter { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); }
+.dm-inter.dm-on { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
+.dm-pt { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-orange); box-shadow: 0 0 0 4px rgba(163, 74, 23, .18); }
+.dm-on .dm-pt { background: var(--ui-vert); box-shadow: 0 0 0 4px rgba(35, 121, 63, .18); }
+.dm-inter > div { flex: 1; }
+.dm-inter b { display: block; font-size: 14px; }
+.dm-inter small { font-size: 13px; color: var(--ui-doux); }
+
+.dm-filtres { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid var(--ui-trait); }
+.dm-filtres button { display: inline-flex; align-items: center; gap: 7px; padding: 11px 12px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-doux); cursor: pointer; }
+.dm-filtres button span { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--ui-rouge); font-size: 12px; text-align: center; color: #fff; }
+.dm-filtres button[aria-selected="true"] { color: var(--ui-marine); border-bottom-color: var(--ui-marine); }
+
+.dm-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.dm-carte { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border: 1px solid var(--ui-trait); border-radius: 8px; background: #fff; box-shadow: 0 2px 8px rgba(14, 30, 61, .06); }
+.dm-carte header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.dm-carte time { font-size: 12px; color: var(--ui-doux); }
+.dm-carte h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--ui-marine); }
+.dm-struct { margin: 0; font-size: 14px; font-weight: 600; }
+.dm-mail { margin: 0; font-size: 13px; color: var(--ui-doux); overflow-wrap: anywhere; }
+.dm-carte blockquote { margin: 4px 0; padding: 8px 12px; border-left: 3px solid var(--ui-marine); border-radius: 0 6px 6px 0; background: var(--ui-zone); font-size: 13px; line-height: 1.5; }
+.dm-tag { display: inline-block; padding: 3px 9px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.dm-t-expo { background: var(--ui-marine); }
+.dm-t-part { background: #7A4B12; }
+.dm-t-equipe { background: var(--ui-vert); }
+.dm-t-club { background: #9B2C6B; }
+.dm-t-presse { background: #3C4A5C; }
+.dm-choix { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--ui-doux); }
+.dm-choix select { height: 36px; padding: 0 8px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14px; color: var(--ui-texte); background: #fff; }
+.dm-actions { display: flex; gap: 8px; margin-top: 10px; }
+.dm-btn { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 14px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-texte); cursor: pointer; }
+.dm-btn:disabled { opacity: .5; cursor: default; }
+.dm-oui { flex: 1; border-color: var(--ui-vert); background: var(--ui-vert); color: #fff; }
+.dm-oui:hover:not(:disabled) { background: #1B6332; }
+.dm-non { border-color: var(--ui-rouge-trait); color: var(--ui-rouge); }
+.dm-non:hover:not(:disabled) { background: var(--ui-rouge-bg); }
+.dm-marine { border-color: var(--ui-marine); background: var(--ui-marine); color: #fff; }
+.dm-petit { height: 30px; padding: 0 10px; font-size: 13px; }
+.dm-ferme { margin: 4px 0 0; font-size: 12px; color: var(--ui-orange); }
+.dm-vide { display: grid; gap: 4px; padding: 36px; border: 1px dashed var(--ui-trait-fort); border-radius: 8px; text-align: center; background: #fff; }
+.dm-vide b { font-size: 16px; color: var(--ui-marine); }
+.dm-vide span { font-size: 13px; color: var(--ui-doux); }
+.dm-h2 { margin: 28px 0 10px; font-size: 15px; font-weight: 700; color: var(--ui-marine); }
+.dm-table { border: 1px solid var(--ui-trait); border-radius: 8px; background: #fff; overflow: hidden; }
+.dm-ligne { display: grid; grid-template-columns: 150px minmax(120px, 1fr) minmax(140px, 1.2fr) 170px 150px; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--ui-trait); font-size: 14px; }
+.dm-ligne:first-child { border-top: 0; }
+.dm-ligne .dm-tag { justify-self: start; }
+.dm-etat { font-size: 13px; font-weight: 600; }
+.dm-validee { color: var(--ui-vert); }
+.dm-refusee { color: var(--ui-rouge); }
+@media (max-width: 760px) {
+  .dm-hero { padding: 18px; }
+  .dm-hero h1 { font-size: 24px; }
+  .dm-liste { grid-template-columns: 1fr; }
+  .dm-ligne { grid-template-columns: 1fr auto; }
+  .dm-ligne .dm-mail, .dm-ligne .dm-tag { display: none; }
+}
