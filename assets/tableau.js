@@ -40,7 +40,7 @@
       c.rpc('budget_reel'),
       peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert,type_contact') : vide(),
       peut('partenaires') ? c.from('livrables').select('libelle,statut,mois,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois') : vide(),
-      c.from('partenaires').select('id,nom,slug,couleur,statut,montant_ht'),
+      c.from('partenaires').select('id,nom,slug,couleur,statut,montant_ht,echeances:donnees->echeances'),
       peut('equipes') ? Promise.all([c.from('personnes').select('id').eq('statut', 'accepte'), c.from('equipes').select('id,nom,responsable_id'),
         c.from('postes').select('id,besoin'), c.from('affectations').select('poste_id')]) : Promise.resolve(null),
       peut('exposants') ? c.from('demandes').select('id').neq('statut', 'repondue') : vide(),
@@ -87,6 +87,9 @@
     var ce = D.liv.filter(function (l) { return String(l.mois) >= moisCourant; });
     if (ce.length) { var d = new Date(), fin = jourLocal(new Date(d.getFullYear(), d.getMonth() + 1, 0));
       L.push({ titre: ce.length + (ce.length > 1 ? ' livrables partenaires prévus en ' : ' livrable partenaire prévu en ') + MOIS[d.getMonth()], detail: ce.map(function (l) { return (noms[l.partenaire_id] || {}).nom + ' : ' + l.libelle; }).join(' · '), echeance: fin, lien: '#/partenaires/livrables' }); }
+    echeancesPart(D).filter(function (e) { return e.sens === 'flore' && joursAvant(e.d) <= 30; }).forEach(function (e) {
+      L.push({ titre: e.nom + ' : ' + e.quoi, detail: 'Partenaire · contrat', echeance: e.d, lien: '#/partenaires/fiches/' + e.slug });
+    });
     D.demarches.forEach(function (x) { L.push({ titre: x.titre, detail: x.organisme ? 'Association · ' + x.organisme : 'Association', echeance: x.echeance, lien: '#/association' }); });
     D.docs.forEach(function (x) { L.push({ titre: x.titre, detail: 'Association · document', echeance: x.echeance, lien: '#/association' }); });
     if (D.dates && window.FLORE_BILAN) {
@@ -184,6 +187,109 @@
       (peut('compta') ? '<a class="tb-bp" href="#/compta/bp2027">BP 2027 : billets, trésorerie, budget' + FLECHE + '</a>' : '') + '</header><div class="tbx-ch-grille">' + C.join('') + '</div></section>';
   }
 
+  // ---------------------------------------------------------------- L'argent : synthèse du BP 2027 (calculée par le BP lui-même) et échéances des contrats
+  var bp = { v: null, t: 0, enCours: false };
+  try { var bs = JSON.parse(sessionStorage.getItem('qg-bp-synthese') || 'null'); if (bs && bs.v) bp = { v: bs.v, t: bs.t, enCours: false }; } catch (e) { /* rien */ }
+  function chargerBP(force) {
+    if (!peut('compta') || !window.QG_OUTILS || !QG_OUTILS.calculer || bp.enCours) return;
+    if (!force && bp.v && Date.now() - bp.t < 5 * 60e3) return;
+    if (!force && bp.echec && Date.now() - bp.echec < 5 * 60e3) return;
+    bp.enCours = true;
+    QG_OUTILS.calculer('bp2027', '__floreSynthese').then(function (v) {
+      bp.enCours = false;
+      if (!v) { bp.echec = Date.now(); if (vue.ouverte && dernier) rendre(dernier); return; }
+      bp.v = JSON.parse(JSON.stringify(v)); bp.t = Date.now();
+      try { sessionStorage.setItem('qg-bp-synthese', JSON.stringify(bp)); } catch (e) { /* rien */ }
+      if (vue.ouverte && dernier) rendre(dernier);
+    }, function () { bp.enCours = false; });
+  }
+  function echeancesPart(D) {
+    var L = [];
+    D.part.forEach(function (p) {
+      if (p.statut !== 'signe') return;
+      (Array.isArray(p.echeances) ? p.echeances : []).forEach(function (e) {
+        if (!e || !e.date || e.fait === true || e.fait === 'true') return;
+        L.push({ d: e.date, sens: e.sens, quoi: String(e.quoi || ''), m: Number(e.montant_ht) || 0, nom: p.nom, slug: p.slug });
+      });
+    });
+    return L.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  }
+  // Rentrées d'argent à venir : versement Weezevent annoncé (BP) et paiements prévus aux contrats
+  function rentrees(D) {
+    var L = echeancesPart(D).filter(function (e) { return e.sens === 'encaissement' && e.m > 0; })
+      .map(function (e) { return { d: e.d, qui: e.nom, m: e.m, ht: true, lien: '#/partenaires/fiches/' + e.slug }; });
+    var w = bp.v && bp.v.weez;
+    if (w && w.d && joursAvant(w.d) >= 0) L.push({ d: w.d, qui: 'Weezevent', quoi: 'versement de la billetterie', m: Number(w.montant) || 0, lien: '#/compta/bp2027' });
+    return L.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  }
+  function euros(n) { return fmt(n) + ' €'; }
+  function blocArgent(D) {
+    if (!peut('compta')) return '';
+    var B = bp.v;
+    if (!B) return bp.echec ? '<section class="tbx-argent"><a class="tbx-k" href="#/compta/bp2027"><span class="tbx-k-l">Chiffres du BP indisponibles' + FLECHE + '</span><small>Ouvrir le BP 2027</small></a></section>'
+      : '<section class="tbx-argent" aria-label="Chiffres clés">' + [0, 1, 2, 3].map(function () { return '<div class="tbx-k tbx-k-attente"><span class="tbx-k-l">Calcul du BP…</span><b>&nbsp;</b></div>'; }).join('') + '</section>';
+    var PL = B.paliers || [], suivant = PL.filter(function (x) { return x.n > B.vendus; })[0], idx = PL.indexOf(suivant);
+    var depuis = idx > 0 ? PL[idx - 1].n : 0, pct = suivant ? Math.max(3, Math.min(100, 100 * (B.vendus - depuis) / Math.max(1, suivant.n - depuis))) : 100;
+    var R = rentrees(D), avenir = R.filter(function (x) { return joursAvant(x.d) >= 0; }), retard = R.filter(function (x) { return joursAvant(x.d) < 0; });
+    var attendu = R.filter(function (x) { return x.ht; }).reduce(function (s, x) { return s + x.m; }, 0);
+    var pm = B.pointMort || {}, cible = B.cible || {};
+    var h = '<section class="tbx-argent" aria-label="Chiffres clés">';
+    // 1. Billets
+    h += '<a class="tbx-k tbx-k-nuit" href="#/compta/bp2027"><span class="tbx-k-l">Billets vendus' + FLECHE + '</span><b>' + fmt(B.vendus) + '</b>' +
+      '<small>au ' + esc(B.majVentes || '') + ' · ' + euros(B.encaisse) + ' TTC encaissés</small>' +
+      (suivant ? '<span class="tbx-k-barre"><i style="width:' + pct.toFixed(1) + '%"></i></span><small class="tbx-k-pal">Prochain palier : <b>' + esc(suivant.titre) + '</b> · encore ' + fmt(suivant.n - B.vendus) + ' billets</small>'
+        : '<small class="tbx-k-pal"><b>Tous les paliers sont atteints</b></small>') + '</a>';
+    // 2. Ce qui manque
+    var paye = !(pm.reste > 0);
+    h += '<a class="tbx-k ' + (paye ? 'tbx-k-vert' : 'tbx-k-orange') + '" href="#/compta/bp2027"><span class="tbx-k-l">' + (paye ? 'Point mort franchi' : 'Reste à vendre · point mort') + FLECHE + '</span>' +
+      '<b>' + (paye ? 'Atteint' : euros(pm.reste)) + '</b><small>' + (paye ? 'Le festival est payé' : 'de billets TTC, soit ' + fmt(pm.billets) + ' billets') + '</small>' +
+      '<small class="tbx-k-pal">Scénario cible : ' + (cible.reste > 0 ? 'encore <b>' + euros(cible.reste) + '</b> (' + fmt(cible.billets) + ' billets)' : '<b>atteint</b>') + '</small></a>';
+    // 3. Banque
+    h += '<a class="tbx-k" href="#/compta/bp2027"><span class="tbx-k-l">En banque' + FLECHE + '</span><b>' + euros(B.banque) + '</b>' +
+      '<small>' + (B.banqueLe ? 'au ' + dateCourte(B.banqueLe) + ' · ' : '') + '3 comptes</small>' +
+      (attendu ? '<small class="tbx-k-pal">+ <b>' + euros(attendu) + ' HT</b> attendus des partenaires</small>' : '') + '</a>';
+    // 4. Prochaine rentrée
+    var p1 = avenir[0];
+    h += '<div class="tbx-k tbx-k-lime"><span class="tbx-k-l">Prochaine rentrée d\'argent</span>' +
+      (p1 ? '<b>' + esc(dateCourte(p1.d)) + '</b><small>' + esc(quand(p1.d).split(' · ')[0]) + ' · ' + esc(p1.qui) + ' : ' + euros(p1.m) + (p1.ht ? ' HT' : '') + '</small>' : '<b>–</b><small>Aucune date connue</small>') +
+      '<ul class="tbx-k-liste">' + retard.map(function (x) { return '<li class="tbx-k-retard"><a href="' + x.lien + '"><span>' + esc(dateCourte(x.d)) + '</span>' + esc(x.qui) + '<b>' + euros(x.m) + '</b></a></li>'; }).join('') +
+      avenir.slice(1, 4).map(function (x) { return '<li><a href="' + x.lien + '"><span>' + esc(dateCourte(x.d)) + '</span>' + esc(x.qui) + '<b>' + euros(x.m) + '</b></a></li>'; }).join('') + '</ul></div>';
+    return h + '</section>';
+  }
+
+  // ---------------------------------------------------------------- Fil d'actualité : ce qui bouge, en continu
+  function blocFil(D, T, j) {
+    var F = [], B = bp.v;
+    var dm = window.QG_DEMANDES ? window.QG_DEMANDES.aTraiter() : [];
+    var NOMS = { exposant: 'exposant', partenaire: 'partenaire', equipe: 'équipe', presse: 'presse', benevole: 'bénévole', club: 'Club Influence' };
+    dm.slice(0, 4).forEach(function (x) { F.push({ t: 'Nouveau', c: 'lime', txt: 'Demande d\'accès ' + (NOMS[x.espace] || x.espace) + ' : ' + (x.structure ? x.structure + ' (' + x.nom + ')' : x.nom), lien: '#/demandes' }); });
+    if (D.messages) F.push({ t: 'Message', c: 'orange', txt: D.messages + (D.messages > 1 ? ' messages d\'exposants attendent une réponse' : ' message d\'exposant attend une réponse'), lien: '#/exposants/messages' });
+    if (B) {
+      F.push({ t: 'Billets', c: 'bleu', txt: fmt(B.vendus) + ' billets vendus au ' + B.majVentes, lien: '#/compta/bp2027' });
+      var sv = (B.paliers || []).filter(function (x) { return x.n > B.vendus; })[0];
+      if (sv) F.push({ t: 'Palier', c: 'bleu', txt: 'Encore ' + fmt(sv.n - B.vendus) + ' billets pour « ' + sv.titre + ' »', lien: '#/compta/bp2027' });
+    }
+    rentrees(D).filter(function (x) { var n = joursAvant(x.d); return n <= 45; }).forEach(function (x) {
+      var n = joursAvant(x.d);
+      F.push({ t: 'Argent', c: n < 0 ? 'rouge' : 'vert', txt: x.qui + (x.quoi ? ' (' + x.quoi + ')' : '') + ' : ' + euros(x.m) + (x.ht ? ' HT' : '') + (n < 0 ? ' attendus depuis le ' : ' attendus le ') + dateCourte(x.d), lien: x.lien });
+    });
+    echeancesPart(D).filter(function (e) { return e.sens === 'flore' && joursAvant(e.d) <= 14; }).forEach(function (e) {
+      F.push({ t: 'À faire', c: joursAvant(e.d) < 0 ? 'rouge' : 'orange', txt: e.nom + ' : ' + e.quoi + ' (' + quand(e.d) + ')', lien: '#/partenaires/fiches/' + e.slug });
+    });
+    if (D.expo) { var pay = D.expo.filter(function (x) { return ['paye', 'fiche_recue', 'conforme'].indexOf(x.etape) >= 0; }).length;
+      F.push({ t: 'Exposants', c: 'bleu', txt: D.expo.filter(function (x) { return x.etape !== 'refuse' && x.etape !== 'desiste'; }).length + ' exposants suivis, ' + pay + ' ont payé leur place', lien: '#/exposants' }); }
+    D.presse.forEach(function (x) { F.push({ t: 'Presse', c: 'orange', txt: 'Relance due : ' + x.nom + (x.prochaine_action ? ' · ' + x.prochaine_action : ''), lien: '#/presse' }); });
+    F.push({ t: 'J-' + j, c: 'lime', txt: 'avant FLORE, samedi 17 avril 2027 à Ainterexpo', lien: '' });
+    if (F.length < 2) return '';
+    var item = function (x) {
+      var tag = x.lien ? 'a' : 'span';
+      return '<' + tag + ' class="tbx-fil-i"' + (x.lien ? ' href="' + esc(x.lien) + '"' : '') + '><span class="tbx-fil-t tbx-fil-' + x.c + '">' + esc(x.t) + '</span>' + esc(x.txt) + '</' + tag + '>';
+    };
+    var duree = Math.max(30, F.length * 7);
+    return '<section class="tbx-fil" aria-label="Fil d\'actualité"><span class="tbx-fil-direct"><i></i>En direct</span><div class="tbx-fil-fen"><div class="tbx-fil-rail" style="animation-duration:' + duree + 's">' +
+      F.map(item).join('') + '<span class="tbx-fil-copie" aria-hidden="true">' + F.map(item).join('').replace(/<a /g, '<a tabindex="-1" ') + '</span></div></div></section>';
+  }
+
   function rendre(D) {
     var z = $('#tb-vue'); if (!z) return;
     var j = Math.ceil((JOUR_J - new Date()) / 86400000);
@@ -195,7 +301,8 @@
       '<p>' + (att ? '<b>' + att + '</b> chose' + (att > 1 ? 's attendent' : ' attend') + ' votre réponse' : 'Tout ce qui attend une réponse est traité') + (enRetard ? ' · <b class="tbx-alerte">' + enRetard + ' action' + (enRetard > 1 ? 's' : '') + ' en retard</b>' : '') + '.</p></div>' +
       '<div class="tbx-kpis"><div><b>' + att + '</b><span>à traiter</span></div><div' + (enRetard ? ' class="tbx-k-rouge"' : '') + '><b>' + enRetard + '</b><span>en retard</span></div>' +
       '<div><b>' + (D.actions || []).filter(function (x) { return !x.fait_le; }).length + '</b><span>actions ouvertes</span></div></div></section>' +
-      blocTuiles(T) + blocChiffres(D) + blocActions(D);
+      blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D);
+    chargerBP(false);
   }
 
   // ---------------------------------------------------------------- Écritures (admin complet : la base refuse sinon)

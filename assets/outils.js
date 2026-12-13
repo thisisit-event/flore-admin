@@ -479,6 +479,34 @@
       window.scrollTo(0, 0);
       afficher(o, onglet.id, seul);
     },
+    // Chiffres calculés par un outil (Tableau de bord : synthèse du BP 2027, une seule source de vérité).
+    // Si l'outil est déjà ouvert, on le questionne ; sinon il tourne un instant dans un cadre caché, puis le cadre est retiré.
+    calculer: async function (id, fonction) {
+      var o = liste.find(function (x) { return x.id === id; });
+      if (!o || !peut(o.rubrique, 'lecture', o.cible)) return null;
+      for (var k in cadres) if (k.indexOf(id + '@') === 0) {
+        try { var w0 = cadres[k].contentWindow; if (w0 && typeof w0[fonction] === 'function') { var v0 = w0[fonction](); if (v0) return v0; } } catch (e) { /* cadre en cours */ }
+      }
+      var html = await lireHtml(id); if (!html) return null;
+      var doc = await preparer(o, o.onglet, html);
+      return new Promise(function (ok) {
+        var f = document.createElement('iframe'), fini = false, essais = 0;
+        f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.title = 'Calcul';
+        f.style.cssText = 'position:fixed;left:-12000px;top:0;width:1280px;height:900px;border:0;visibility:hidden;pointer-events:none';
+        var finir = function (v) {
+          if (fini) return; fini = true; ok(v);
+          setTimeout(function () { try { if (f.contentWindow && f.contentWindow.FLORE_COMPAT) f.contentWindow.FLORE_COMPAT.fermer(); } catch (e) { /* rien */ } f.remove(); }, 0);
+        };
+        var tenter = function () {
+          try { var w = f.contentWindow; if (w && typeof w[fonction] === 'function') { var v = w[fonction](); if (v) return finir(v); } } catch (e) { /* pas encore prêt */ }
+          if (++essais > 60) return finir(null);
+          setTimeout(tenter, 250);
+        };
+        f.addEventListener('load', tenter);
+        document.body.appendChild(f);
+        f.srcdoc = doc;
+      });
+    },
     quitter: fermer,
     reinitialiser: function () {
       fermer(); toutJeter(); liste = []; cacheHtml = {}; locaux = null;
