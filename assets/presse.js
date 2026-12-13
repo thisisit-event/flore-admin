@@ -19,7 +19,7 @@
   var R_TYPES = [['article', 'Article'], ['reportage', 'Reportage'], ['interview', 'Interview'], ['podcast', 'Podcast'], ['post', 'Publication'], ['autre', 'Autre']];
   function lib(liste, v) { for (var i = 0; i < liste.length; i++) if (liste[i][0] === v) return liste[i][1]; return v || ''; }
 
-  var P = { ouverte: false, ctx: null, vue: 'strategie', filtre: '', type: '', q: '', portee: '', zone: '', vague: '', medias: null, echanges: [], cps: [], ret: [], vagues: [] };
+  var P = { ouverte: false, ctx: null, vue: 'jour', affichage: 'colonnes', colonne: '', passes: {}, filtre: '', type: '', q: '', portee: '', zone: '', vague: '', medias: null, echanges: [], cps: [], ret: [], vagues: [] };
   var V_STATUTS = [['prevue', 'Prévue'], ['en_cours', 'En cours'], ['terminee', 'Terminée']];
   function ecriture() { return !!(P.ctx && P.ctx.ecriture); }
 
@@ -63,13 +63,164 @@
     var h = '<div class="titre-vue"><h1>Relations presse</h1><p>' + a.c + ' média' + (a.c > 1 ? 's' : '') + ' contacté' + (a.c > 1 ? 's' : '') + ' sur ' + a.n +
       (a.chauds ? ' · ' + a.chauds + ' intéressé' + (a.chauds > 1 ? 's' : '') : '') + ' · ' + P.ret.length + ' retombée' + (P.ret.length > 1 ? 's' : '') + '</p></div>' +
       '<div class="pr-onglets" role="tablist">' +
-      [['demandes', 'Demandes du site'], ['kit', 'Kit presse'], ['strategie', 'Plan'], ['medias', 'Tous les médias'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
+      [['jour', 'Aujourd\'hui'], ['tableau', 'Tableau des médias'], ['strategie', 'Vagues'], ['demandes', 'Demandes du site'], ['kit', 'Kit presse'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
         var n = o[0] === 'demandes' ? (P.dem || []).filter(function (d) { return d.statut === 'nouvelle'; }).length : 0;
-        return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + (n ? ' <span class="prd-n">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>';
-    if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'kit') h += vueKit(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
+        return '<button role="tab" aria-selected="' + (P.vue === o[0] || (o[0] === 'jour' && P.vue === 'sprint') || (o[0] === 'tableau' && P.vue === 'medias')) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + (n ? ' <span class="prd-n">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>';
+    if (P.vue === 'medias') { P.vue = 'tableau'; P.affichage = 'liste'; }
+    if (P.vue === 'jour') h += vueJour(); else if (P.vue === 'sprint') h += vueSprint(); else if (P.vue === 'tableau') h += vueTableau(); else if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'kit') h += vueKit(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
     z.innerHTML = h;
     if (P.vue === 'demandes' && window.ESPACES) window.ESPACES.monter('presse', P.ctx);
   }
+  // ---------- Cockpit (refonte du 13/12/2026, « personne ne voudra travailler dessus ») ----------
+  // « Aujourd'hui » dit quoi faire, dans l'ordre ; le sprint fait trouver les contacts un média à la fois ;
+  // le tableau en colonnes se travaille au glisser-déposer ; « Écrire » prépare l'e-mail de la vague (Morgan l'envoie lui-même).
+  var COUL = { a_contacter: '#8FA6BE', contacte: '#4C8BD0', relance: '#E3A008', en_discussion: '#7B61C9', interesse: '#2F8F5B', publie: '#1B6332', sans_suite: '#B9C0C8' };
+  var JOUR_J = '2027-04-17';
+  function aContact(m) { return !!(m.email || m.telephone || m.contact_nom); }
+  function vagueDe(m) { return P.vagues.filter(function (v) { return v.numero === m.vague; })[0]; }
+  function mailto(m) {
+    var v = vagueDe(m) || vagueCourante() || {}, prenom = String(m.contact_nom || '').trim().split(/\s+/)[0];
+    var corps = 'Bonjour' + (prenom ? ' ' + prenom : '') + ',\n\n' + (v.message || 'FLORE Festival, le premier festival sans gluten et sans lactose, a lieu le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.') +
+      (m.angle ? '\n\nPour ' + (m.emission || m.nom) + ' : ' + m.angle : '') +
+      '\n\nLe dossier de présentation : https://flore-festival.fr/dossier/\nVisuels, logos et communiqués : sur simple demande, nous vous ouvrons l\'espace presse.\n\nBien à vous,\nL\'équipe FLORE Festival\ncontact@flore-festival.fr';
+    return 'mailto:' + encodeURIComponent(m.email) + '?subject=' + encodeURIComponent('FLORE Festival · samedi 17 avril 2027 à Bourg-en-Bresse') + '&body=' + encodeURIComponent(corps);
+  }
+  function boutonEcrire(m) { return m.email ? '<a class="pr-res pr-ecrire" href="' + esc(mailto(m)) + '" title="Ouvre votre messagerie avec le message de la vague : vous relisez et envoyez vous-même">Écrire</a>' : ''; }
+
+  function vueJour() {
+    var M = P.medias || [], a = avance(M), n = M.length, avec = M.filter(aContact).length;
+    var rel = M.filter(enRetard), nv = (P.dem || []).filter(function (d) { return d.statut === 'nouvelle'; });
+    var v = vagueCourante(), dansV = v ? M.filter(function (m) { return m.vague === v.numero; }) : [];
+    var vSans = dansV.filter(function (m) { return !aContact(m); }), vPrets = dansV.filter(function (m) { return m.email && m.statut === 'a_contacter'; });
+    var aud = P.ret.reduce(function (s, r) { return s + (Number(r.audience) || 0); }, 0), jj = joursAvant(JOUR_J), jv = v && v.debut ? joursAvant(v.debut) : null;
+    var K = P.kit || [], kitManque = KITBASE.filter(function (c) { return !K.some(function (k) { return k.categorie === c && k.visible; }); });
+    var cp = v && P.cps.filter(function (c) { return c.titre.indexOf('Communiqué ' + v.numero + ' ') === 0; })[0];
+    var titre = rel.length ? rel.length + ' relance' + (rel.length > 1 ? 's t\'attendent' : ' t\'attend') + ' aujourd\'hui'
+      : nv.length ? nv.length + ' journaliste' + (nv.length > 1 ? 's ont' : ' a') + ' écrit depuis le site'
+      : vSans.length ? 'Trouve les contacts de la vague ' + v.numero + (jv > 0 ? ' : elle démarre dans ' + jv + ' jours' : '')
+      : vPrets.length ? vPrets.length + ' média' + (vPrets.length > 1 ? 's sont prêts' : ' est prêt') + ' à recevoir ton message'
+      : 'Tout est à jour. Prochaine étape : la vague suivante';
+    var h = '<section class="prj-hero"><div class="prj-hero-t"><small>Relations presse · J-' + jj + '</small><h2>' + esc(titre) + '</h2>' +
+      '<p>' + (v ? 'Vague ' + v.numero + ' · ' + esc(v.titre) + (v.debut ? ' · du ' + dateFr(v.debut).slice(0, 5) + (v.fin ? ' au ' + dateFr(v.fin).slice(0, 5) : '') : '') : 'Aucune vague prévue') + '</p></div>' +
+      '<div class="prj-score">' +
+        '<div class="prj-sc"><b>' + avec + '<small>/' + n + '</small></b><span>contacts trouvés</span><i style="width:' + (n ? Math.round(100 * avec / n) : 0) + '%"></i></div>' +
+        '<div class="prj-sc"><b>' + a.c + '<small>/' + n + '</small></b><span>médias contactés</span><i style="width:' + a.pct + '%"></i></div>' +
+        '<div class="prj-sc"><b>' + a.chauds + '</b><span>intéressés</span></div>' +
+        '<div class="prj-sc prj-sc-lime"><b>' + P.ret.length + '</b><span>retombée' + (P.ret.length > 1 ? 's' : '') + (aud ? ' · ' + NB.format(aud) + ' pers.' : '') + '</span></div>' +
+      '</div></section>';
+    // Le parcours des médias : une barre, un clic par étape
+    h += '<section class="prj-parcours" aria-label="Où en sont les médias">' + STATUTS.map(function (s) {
+      var c = M.filter(function (m) { return m.statut === s[0]; }).length;
+      return '<button class="prj-etape" data-pr="colonne" data-v="' + s[0] + '" style="flex:' + Math.max(c, n ? n * 0.06 : 1) + ';--c:' + COUL[s[0]] + '"><b>' + c + '</b><span>' + s[1] + '</span></button>';
+    }).join('') + '</section>';
+    // Missions, dans l'ordre
+    var Mi = [];
+    if (rel.length) Mi.push({ ton: 'rouge', t: 'Relancer ' + rel.length + ' média' + (rel.length > 1 ? 's' : ''), s: rel.slice(0, 4).map(function (m) { return m.nom; }).join(' · '), cta: 'Voir les relances', pr: 'vue', v: 'strategie' });
+    if (nv.length) Mi.push({ ton: 'rouge', t: 'Répondre à ' + nv.length + ' demande' + (nv.length > 1 ? 's' : '') + ' du site', s: nv.slice(0, 3).map(function (d) { return d.media || (d.prenom + ' ' + d.nom); }).join(' · '), cta: 'Ouvrir les demandes', pr: 'vue', v: 'demandes' });
+    var sans = M.filter(function (m) { return !aContact(m) && m.statut !== 'sans_suite'; });
+    if (sans.length) Mi.push({ ton: 'lime', t: 'Sprint contacts : ' + sans.length + ' média' + (sans.length > 1 ? 's' : '') + ' sans contact', s: (vSans.length ? vSans.length + ' dans la vague ' + v.numero + ', à faire en premier. ' : '') + 'Un média à la fois, recherche en un clic, environ 2 minutes chacun.', cta: 'Lancer le sprint', pr: 'sprint', v: '' });
+    if (vPrets.length) Mi.push({ ton: 'marine', t: 'Écrire aux ' + vPrets.length + ' média' + (vPrets.length > 1 ? 's' : '') + ' prêts de la vague ' + v.numero, s: 'Le message de la vague est déjà rédigé : vous relisez et envoyez.', cta: 'Ouvrir la vague', pr: 'vue', v: 'strategie' });
+    if (cp && cp.statut === 'brouillon') Mi.push({ ton: 'orange', t: 'Finaliser le communiqué de la vague ' + v.numero, s: cp.titre, cta: 'Ouvrir le communiqué', pr: 'cp', id: cp.id });
+    if (kitManque.length) Mi.push({ ton: 'orange', t: 'Compléter le kit presse', s: 'Manque : ' + kitManque.map(function (c) { return lib(KCAT, c); }).join(', '), cta: 'Ouvrir le kit', pr: 'vue', v: 'kit' });
+    h += '<section class="prj-missions"><h3>Tes missions <span>' + Mi.length + '</span></h3>' + (Mi.length ? '<ol>' + Mi.map(function (x, i) {
+      return '<li class="prj-m prj-m-' + x.ton + '"><span class="prj-m-n">' + (i + 1) + '</span><div><b>' + esc(x.t) + '</b><p>' + esc(x.s) + '</p></div>' +
+        '<button class="ui-btn ' + (i === 0 ? 'ui-btn-principal' : 'ui-btn-marine') + '" data-pr="' + x.pr + '" data-v="' + esc(x.v || '') + '"' + (x.id ? ' data-id="' + x.id + '"' : '') + '>' + esc(x.cta) + '</button></li>';
+    }).join('') + '</ol>' : '<p class="pr-vide">Rien à faire pour l\'instant. Bravo.</p>') + '</section>';
+    // Le calendrier en un coup d'œil
+    h += '<section class="prj-frise"><h3>Les vagues jusqu\'au 17 avril</h3><ol>' + P.vagues.map(function (x) {
+      var L = M.filter(function (m) { return m.vague === x.numero; }), ax = avance(L), ok = L.filter(aContact).length, enC = v && x.numero === v.numero;
+      return '<li><button class="prj-v' + (enC ? ' prj-v-ici' : '') + '" data-pr="voir-vague" data-v="' + x.numero + '"><span class="pr-vague-num">' + x.numero + '</span><b>' + esc(x.titre) + '</b>' +
+        '<small>' + esc(x.debut ? dateFr(x.debut).slice(0, 5) + (x.fin ? ' au ' + dateFr(x.fin).slice(0, 5) : '') : 'Dates à fixer') + '</small>' +
+        '<span class="prj-v-m"><span>' + ok + '/' + L.length + ' contacts</span><span>' + ax.c + '/' + L.length + ' contactés</span></span>' + barre(ax) + '</button></li>';
+    }).join('') + '</ol></section>';
+    return h;
+  }
+
+  // Sprint contacts : un média à la fois, sans quitter l'écran
+  function fileSprint() {
+    var M = (P.medias || []).filter(function (m) { return !aContact(m) && m.statut !== 'sans_suite' && !(P.passes || {})[m.id]; });
+    return M.sort(function (a, b) { return (a.vague || 99) - (b.vague || 99) || (a.priorite || 2) - (b.priorite || 2) || a.nom.localeCompare(b.nom); });
+  }
+  function vueSprint() {
+    var F = fileSprint(), tot = (P.medias || []).filter(function (m) { return m.statut !== 'sans_suite'; }).length, faits = (P.medias || []).filter(aContact).length;
+    var h = '<div class="prs-tete"><button class="ui-btn ui-btn-petit" data-pr="vue" data-v="jour">Terminer le sprint</button><div class="prs-prog"><b>' + faits + ' / ' + tot + '</b> contacts trouvés<span class="pr-avance"><i style="width:' + (tot ? Math.round(100 * faits / tot) : 0) + '%"></i></span></div></div>';
+    var m = F[0];
+    if (!m) return h + '<section class="prs-carte prs-fini"><h2>Sprint terminé</h2><p>' + (Object.keys(P.passes || {}).length ? 'Il reste ' + Object.keys(P.passes).length + ' média(s) passé(s) pour plus tard.' : 'Tous les médias ont un contact. Place aux messages.') + '</p>' +
+      (Object.keys(P.passes || {}).length ? '<button class="ui-btn ui-btn-marine" data-pr="sprint-reprendre">Reprendre les médias passés</button> ' : '') + '<button class="ui-btn ui-btn-principal" data-pr="vue" data-v="strategie">Écrire à la vague en cours</button></section>';
+    var q = function (t) { return encodeURIComponent(t); };
+    var v = vagueDe(m);
+    h += '<section class="prs-carte"><div class="prs-media"><small>' + (v ? 'Vague ' + v.numero + ' · ' + esc(v.titre) : 'Hors vague') + ' · encore ' + F.length + '</small><h2>' + esc(m.nom) + '</h2>' +
+      '<p>' + esc([m.emission, lib(TYPES, m.type), lib(PORTEES, m.portee), m.zone].filter(Boolean).join(' · ')) + '</p>' + (m.angle ? '<p class="prs-angle"><b>Angle</b> ' + esc(m.angle) + '</p>' : '') + '</div>' +
+      '<div class="prs-cherche"><span>1. Chercher</span>' +
+        '<a class="ui-btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + q(m.nom + ' ' + (m.emission || '') + ' contact rédaction') + '">Google : contact rédaction</a>' +
+        '<a class="ui-btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + q(m.nom + ' journaliste ' + (m.type === 'magazine' || m.type === 'web' ? 'food santé' : 'Bourg-en-Bresse Ain')) + '">Google : journalistes</a>' +
+        '<a class="ui-btn" target="_blank" rel="noopener" href="https://www.linkedin.com/search/results/people/?keywords=' + q(m.nom + ' journaliste') + '">LinkedIn</a>' +
+        (/^https:\/\//.test(m.reference || '') ? '<a class="ui-btn" target="_blank" rel="noopener" href="' + esc(m.reference) + '">Site du média</a>' : '') + '</div>' +
+      '<form class="prs-form" data-pr-sprint="' + m.id + '"><span>2. Coller ce que vous trouvez</span>' +
+        '<label>Nom du contact<input name="contact_nom" maxlength="120" autocomplete="off" placeholder="Prénom Nom ou « Rédaction »"></label>' +
+        '<label>Rôle<input name="contact_role" maxlength="120" autocomplete="off" placeholder="Journaliste, chef de rubrique…"></label>' +
+        '<label>E-mail<input name="email" type="email" maxlength="200" autocomplete="off" placeholder="prenom.nom@media.fr"></label>' +
+        '<label>Téléphone<input name="telephone" maxlength="40" autocomplete="off" placeholder="04 …"></label>' +
+        '<div class="prs-act"><button class="ui-btn ui-btn-principal">Enregistrer et suivant</button><button type="button" class="ui-btn" data-pr="sprint-passer" data-id="' + m.id + '">Passer</button>' +
+        '<button type="button" class="ui-btn ui-btn-lien" data-pr="media" data-id="' + m.id + '">Fiche complète</button></div></form></section>';
+    return h;
+  }
+  async function sprintEnregistrer(f) {
+    var id = f.dataset.prSprint, v = {};
+    ['contact_nom', 'contact_role', 'email', 'telephone'].forEach(function (k) { var x = f[k].value.trim(); if (x) v[k] = x; });
+    if (!v.contact_nom && !v.email && !v.telephone) return toast('Notez au moins un nom, un e-mail ou un téléphone, ou « Passer ».', 'erreur');
+    var b = f.querySelector('.ui-btn-principal'); b.disabled = true;
+    try { await enregistrer('presse_medias', id, v); var m = media(id); if (m) Object.assign(m, v); toast('Contact enregistré · ' + (P.medias || []).filter(aContact).length + ' trouvés.', 'ok'); rendre(); focusSprint(); }
+    catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
+  }
+  function focusSprint() { var i = document.querySelector('#pr-vue .prs-form input'); if (i) i.focus({ preventScroll: true }); }
+
+  // Tableau des médias en colonnes : glisser une carte change son statut
+  function carteMedia(m) {
+    var v = m.vague ? '<i class="pr-vague-tag">V' + m.vague + '</i>' : '';
+    return '<article class="prb-c" draggable="' + ecriture() + '" data-id="' + m.id + '"><button class="prb-n" data-pr="media" data-id="' + m.id + '">' + (m.priorite === 1 ? '<i class="pr-prio" title="Priorité haute"></i>' : '') + esc(m.nom) + '</button>' +
+      '<small>' + esc([m.emission, lib(TYPES, m.type)].filter(Boolean).join(' · ')) + '</small>' +
+      '<span class="prb-p">' + v + (aContact(m) ? '<span class="prb-ok">' + esc(m.contact_nom || m.email || m.telephone) + '</span>' : '<span class="prb-sans">Contact à trouver</span>') +
+      (enRetard(m) ? '<span class="pr-relance">Relance due</span>' : '') + '</span>' + (m.email && ecriture() ? '<span class="prb-a">' + boutonEcrire(m) + '</span>' : '') + '</article>';
+  }
+  function filtrer(L) {
+    var q = P.q.toLowerCase();
+    return L.filter(function (m) {
+      if (P.type && m.type !== P.type) return false;
+      if (P.portee && m.portee !== P.portee) return false;
+      if (P.vague && String(m.vague || '') !== P.vague) return false;
+      if (q && [m.nom, m.groupe, m.emission, m.contact_nom, m.zone, m.region].join(' ').toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+  }
+  function vueTableau() {
+    if (P.affichage === 'liste') return basculeAffichage() + vueMedias();
+    var L = filtrer(P.medias || []);
+    var h = basculeAffichage() + '<div class="pr-barre"><input type="search" class="pr-recherche" placeholder="Rechercher un média, une émission, un contact" value="' + esc(P.q) + '" aria-label="Rechercher">' +
+      '<select class="pr-type" aria-label="Type de média"><option value="">Tous les types</option>' + TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (P.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select>' +
+      (P.vagues.length ? '<select class="pr-vague" aria-label="Vague"><option value="">Toutes les vagues</option>' + P.vagues.map(function (v) { return '<option value="' + v.numero + '"' + (P.vague === String(v.numero) ? ' selected' : '') + '>Vague ' + v.numero + '</option>'; }).join('') + '</select>' : '') +
+      (ecriture() ? '<button class="ui-btn ui-btn-principal" data-pr="nouveau-media">Ajouter un média</button>' : '') + '</div>' +
+      (ecriture() ? '<p class="pr-astuce">Glissez une carte dans une autre colonne pour changer son statut. « Contacté » prévoit la relance dans 7 jours.</p>' : '');
+    h += '<div class="prb">' + STATUTS.map(function (s) {
+      var C = L.filter(function (m) { return m.statut === s[0]; }).sort(function (a, b) { return (a.priorite || 2) - (b.priorite || 2) || a.nom.localeCompare(b.nom); });
+      return '<section class="prb-col' + (P.colonne === s[0] ? ' prb-col-ici' : '') + '" data-statut="' + s[0] + '" style="--c:' + COUL[s[0]] + '"><h3>' + s[1] + ' <span>' + C.length + '</span></h3><div class="prb-zone">' +
+        (C.length ? C.map(carteMedia).join('') : '<p class="prb-vide">Déposez ici</p>') + '</div></section>';
+    }).join('') + '</div>';
+    return h;
+  }
+  function basculeAffichage() {
+    return '<div class="prb-bascule" role="group" aria-label="Affichage"><button data-pr="affichage" data-v="colonnes" aria-pressed="' + (P.affichage !== 'liste') + '">Colonnes</button><button data-pr="affichage" data-v="liste" aria-pressed="' + (P.affichage === 'liste') + '">Liste</button></div>';
+  }
+  var glisse = null;
+  document.addEventListener('dragstart', function (ev) { var c = ev.target.closest && ev.target.closest('#pr-vue .prb-c'); if (!c) return; glisse = c.dataset.id; c.classList.add('prb-glisse'); try { ev.dataTransfer.setData('text/plain', glisse); ev.dataTransfer.effectAllowed = 'move'; } catch (e) { /* rien */ } });
+  document.addEventListener('dragend', function (ev) { var c = ev.target.closest && ev.target.closest('#pr-vue .prb-c'); if (c) c.classList.remove('prb-glisse'); document.querySelectorAll('.prb-col-survol').forEach(function (x) { x.classList.remove('prb-col-survol'); }); });
+  document.addEventListener('dragover', function (ev) { var col = glisse && ev.target.closest && ev.target.closest('#pr-vue .prb-col'); if (!col) return; ev.preventDefault(); document.querySelectorAll('.prb-col-survol').forEach(function (x) { if (x !== col) x.classList.remove('prb-col-survol'); }); col.classList.add('prb-col-survol'); });
+  document.addEventListener('drop', function (ev) {
+    var col = glisse && ev.target.closest && ev.target.closest('#pr-vue .prb-col'); if (!col) return; ev.preventDefault();
+    var id = glisse, m = media(id); glisse = null; col.classList.remove('prb-col-survol');
+    if (m && m.statut !== col.dataset.statut) { P.colonne = col.dataset.statut; resultat(id, col.dataset.statut); }
+  });
+
   // ---------- Kit presse (table presse_kit) : ce que les journalistes acceptés trouvent dans leur espace ----------
   var KCAT = [['communique', 'Communiqués'], ['photos', 'Photos HD'], ['logos', 'Logos'], ['dossier', 'Dossier de présentation'], ['chiffres', 'Chiffres clés'], ['autre', 'Autres documents']];
   var KITBASE = ['communique', 'photos', 'logos'];
@@ -101,6 +252,7 @@
     toast(message, 'ok'); await lire(); rendre();
   }
   document.addEventListener('submit', function (ev) {
+    var fs = ev.target.closest('[data-pr-sprint]'); if (fs) { ev.preventDefault(); return sprintEnregistrer(fs); }
     var f = ev.target.closest('[data-pr-kit]'); if (!f) return; ev.preventDefault();
     if (!/^https:\/\//.test(f.url.value.trim())) return toast('Le lien doit commencer par https://', 'erreur');
     var max = (P.kit || []).reduce(function (m, k) { return Math.max(m, k.ordre || 0); }, 0);
@@ -173,7 +325,7 @@
     return '<li class="pr-appel pr-st-' + m.statut + '"><div class="pr-appel-qui"><button class="pr-appel-nom" data-pr="media" data-id="' + m.id + '"><b>' + esc(m.nom) + '</b>' + (m.emission ? '<small>' + esc(m.emission) + '</small>' : '') + '</button>' +
       '<span class="pr-appel-etat">' + esc(lib(STATUTS, m.statut)) + '</span>' + r + '</div>' +
       '<div class="pr-appel-contact">' + contactHtml(m) + '</div>' +
-      (ecriture() ? '<div class="pr-appel-act">' + RESULTATS.map(function (s) {
+      (ecriture() ? '<div class="pr-appel-act">' + boutonEcrire(m) + RESULTATS.map(function (s) {
         return '<button class="pr-res' + (m.statut === s[0] ? ' actif' : '') + '" data-pr="resultat" data-id="' + m.id + '" data-v="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' : '') + '</li>';
   }
   function vueStrategie() {
@@ -209,7 +361,7 @@
   async function resultat(id, statut) {
     var m = media(id); if (!m) return;
     var vals = { statut: statut };
-    if (statut === 'contacte' || statut === 'interesse') { vals.prochaine_le = plusJours(7); vals.prochaine_action = statut === 'contacte' ? 'Relancer' : 'Faire le point'; }
+    if (statut === 'contacte' || statut === 'interesse' || statut === 'relance' || statut === 'en_discussion') { vals.prochaine_le = plusJours(statut === 'en_discussion' ? 5 : 7); vals.prochaine_action = statut === 'contacte' || statut === 'relance' ? 'Relancer' : 'Faire le point'; }
     else { vals.prochaine_le = null; vals.prochaine_action = null; }
     try {
       await enregistrer('presse_medias', id, vals);
@@ -418,16 +570,21 @@
     if (a === 'vue') { P.vue = v; return rendre(); }
     if (a === 'voir-vague') { P.vagueVue = Number(v); P.vue = 'strategie'; rendre(); var s = document.querySelector('#pr-vue .pr-vague-en-cours'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (a === 'resultat') return resultat(b.dataset.id, v);
+    if (a === 'sprint') { P.vue = 'sprint'; rendre(); window.scrollTo(0, 0); return focusSprint(); }
+    if (a === 'sprint-passer') { P.passes[b.dataset.id] = 1; rendre(); return focusSprint(); }
+    if (a === 'sprint-reprendre') { P.passes = {}; rendre(); return focusSprint(); }
+    if (a === 'colonne') { P.vue = 'tableau'; P.affichage = 'colonnes'; P.colonne = v; rendre(); var cl = document.querySelector('#pr-vue .prb-col-ici'); if (cl) cl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); return; }
+    if (a === 'affichage') { P.affichage = v; return rendre(); }
     if (a === 'dem') return decider(b.dataset.id, v, b);
     if (a === 'portail') return basculerPortail(b);
     if (a === 'kit-vis') { var k = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k) kitEcrire(api.client.from('presse_kit').update({ visible: !k.visible }).eq('id', k.id).select('id'), k.visible ? 'Caché aux journalistes.' : 'Visible dans l\'espace presse.'); return; }
     if (a === 'kit-suppr') { var k2 = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k2 && window.confirm('Retirer « ' + k2.titre + ' » du kit presse ? Le fichier reste sur le CDN.')) kitEcrire(api.client.from('presse_kit').delete().eq('id', k2.id).select('id'), 'Retiré du kit.'); return; }
     if (a === 'copier') { try { navigator.clipboard.writeText(v || ''); toast('Message copié.', 'ok'); } catch (e) { toast('Copie impossible.', 'erreur'); } return; }
-    if (a === 'filtre') { P.vue = 'medias'; P.filtre = v; return rendre(); }
+    if (a === 'filtre') { P.vue = 'tableau'; P.affichage = 'liste'; P.filtre = v; return rendre(); }
     if (a === 'nouveau-media') return ficheMedia(null);
     if (a === 'nouvelle-vague') return ficheVague(null);
     if (a === 'vague') return ficheVague(P.vagues.filter(function (x) { return x.id === b.dataset.id; })[0]);
-    if (a === 'carte') { P.vue = 'medias'; P.filtre = ''; P.portee = b.dataset.portee || ''; P.zone = b.dataset.zone || ''; P.vague = ''; return rendre(); }
+    if (a === 'carte') { P.vue = 'tableau'; P.affichage = 'liste'; P.filtre = ''; P.portee = b.dataset.portee || ''; P.zone = b.dataset.zone || ''; P.vague = ''; return rendre(); }
     if (a === 'zone') { P.zone = ''; return rendre(); }
     if (a === 'nouveau-cp') return ficheCp(null);
     if (a === 'nouvelle-ret') return ficheRet(null);
@@ -460,5 +617,5 @@
     if (P.ouverte) rendre();
   }
   window.QG_PRESSE = { ouvrir: ouvrir, quitter: function () { P.ouverte = false; },
-    reinitialiser: function () { P.ouverte = false; P.medias = null; P.echanges = []; P.cps = []; P.ret = []; P.vagues = []; P.q = ''; P.filtre = ''; P.type = ''; P.portee = ''; P.zone = ''; P.vague = ''; P.vue = 'strategie'; } };
+    reinitialiser: function () { P.ouverte = false; P.medias = null; P.echanges = []; P.cps = []; P.ret = []; P.vagues = []; P.q = ''; P.filtre = ''; P.type = ''; P.portee = ''; P.zone = ''; P.vague = ''; P.vue = 'jour'; P.affichage = 'colonnes'; P.passes = {}; } };
 })();
