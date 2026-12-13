@@ -249,6 +249,7 @@
   // ================================================================== Rendu
   function depuisHash() {
     var p = location.hash.replace(/^#\/partenaires\/fiches\/?/, '').split('/');
+    vue.prosp = p[0] === 'prospection'; if (vue.prosp) p = [''];
     vue.slug = p[0] || null; vue.doc = null;
     if (!p[1]) vue.onglet = 'synthese';
     else if (ONGLETS.indexOf(p[1]) >= 0) vue.onglet = p[1];
@@ -259,7 +260,7 @@
     depuisHash();
     var z = $('#part-vue'); if (!z) return;
     var p = vue.slug && D.partenaires.find(function (x) { return x.slug === vue.slug; });
-    z.innerHTML = navigation(p) + (p ? fiche(p) : (vue.slug ? '<div class="vide">Ce partenaire n\'existe pas ou n\'est pas ouvert avec vos accès.</div>' : globale()));
+    z.innerHTML = navigation(p) + (vue.prosp ? prospection() : p ? fiche(p) : (vue.slug ? '<div class="vide">Ce partenaire n\'existe pas ou n\'est pas ouvert avec vos accès.</div>' : globale()));
     if (p && vue.onglet === 'documents') { afficherDoc(p); afficherSigne(); }
     // Barres d'onglets défilantes (téléphone) : l'onglet actif reste visible
     ['.part-nav', '.part-tete .bascule'].forEach(function (sel) {
@@ -272,7 +273,8 @@
   // Barre d'onglets : vue d'ensemble, puis un onglet par partenaire visible (même ordre que la barre latérale)
   function navigation(p) {
     return '<nav class="part-nav" aria-label="Partenaires">' +
-      '<a href="' + lien() + '"' + (!p && !vue.slug ? ' aria-current="page"' : '') + '>Vue d\'ensemble</a>' +
+      '<a href="' + lien() + '"' + (!p && !vue.slug && !vue.prosp ? ' aria-current="page"' : '') + '>Vue d\'ensemble</a>' +
+      '<a href="' + lien('prospection') + '"' + (vue.prosp ? ' aria-current="page"' : '') + '>Prospection' + (nbARelancer() ? ' <span class="pro-nb">' + nbARelancer() + '</span>' : '') + '</a>' +
       parPalier().map(function (x) {
         return '<a href="' + lien(x.slug) + '"' + (p && p.id === x.id ? ' aria-current="page"' : '') + '><i class="part-pt" style="background:' + esc(x.couleur || '#15395B') + '"></i>' + esc(x.nom) + '</a>';
       }).join('') + '</nav>';
@@ -481,7 +483,7 @@
 
   // Sous-menu de la barre latérale : tous les partenaires, puis chacun (triés par palier), avant les outils de l'onglet
   function ordrePalier(p) { var i = ORDRE_PALIER.indexOf(p.palier); return i < 0 ? 99 : i; }
-  function parPalier() { return D.partenaires.slice().sort(function (a, b) { return ordrePalier(a) - ordrePalier(b) || (a.ordre || 0) - (b.ordre || 0); }); }
+  function parPalier() { return D.partenaires.filter(function (p) { return p.statut !== 'prospect' && p.statut !== 'decline'; }).sort(function (a, b) { return ordrePalier(a) - ordrePalier(b) || (a.ordre || 0) - (b.ordre || 0); }); }
   function sousMenu() {
     if (!window.QG || !window.QG.complementSous) return;
     window.QG.complementSous('partenaires', function (reste) {
@@ -489,10 +491,90 @@
       var m = /^fiches(?:\/([^/]+))?/.exec(reste || ''), actif = m ? (m[1] || '') : null;
       var L = parPalier();
       return '<a href="' + lien() + '"' + (actif === '' ? ' aria-current="page"' : '') + '><span>Tous les partenaires</span></a>' +
+        '<a href="' + lien('prospection') + '"' + (actif === 'prospection' ? ' aria-current="page"' : '') + '><span>Prospection</span>' + (nbARelancer() ? '<span class="nb">' + nbARelancer() + '</span>' : '') + '</a>' +
         '<div class="qg-sous-partenaires">' + L.map(function (p) {
           return '<a href="' + lien(p.slug, 'synthese') + '"' + (actif === p.slug ? ' aria-current="page"' : '') + '><i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i><span>' + esc(p.nom) + '</span></a>';
         }).join('') + '</div>';
     });
+  }
+
+  // ---------------------------------------------------------------- Prospection : trouver l'argent, relancer au bon moment
+  // Un prospect est une ligne de « partenaires » (statut prospect, proposition, négociation ou décliné), jamais annoncée.
+  // Suivi dans donnees : prochaine (date de relance), contacts [{ le, note }], site, potentiel_ht, sans_gluten (Schär à prévenir).
+  // montant_ht reste vide tant que rien n'est signé : le BP ne bouge pas. Les e-mails sont à copier : rien ne part tout seul.
+  var COLONNES = [['prospect', 'À contacter'], ['proposition', 'Proposition envoyée'], ['negociation', 'En négociation'], ['decline', 'Déclinés']];
+  var POTENTIEL = { digital: 1000, officiel: 4000, majeur: 6000 };
+  var DELAI = { prospect: 7, proposition: 7, negociation: 5 };
+  function prospects() { return D.partenaires.filter(function (p) { return ['prospect', 'proposition', 'negociation', 'decline'].indexOf(p.statut) >= 0; }); }
+  function aRelancer(p) { var d = p.donnees || {}; return p.statut !== 'decline' && !!d.prochaine && d.prochaine <= aujourdhui(); }
+  function nbARelancer() { return prospects().filter(aRelancer).length; }
+  function potentielDe(p) { var d = p.donnees || {}; return Number(d.potentiel_ht != null ? d.potentiel_ht : POTENTIEL[p.palier] || 0); }
+  function mailRelance(p) {
+    var d = p.donnees || {}, prenom = String(p.contact_nom || '').trim().split(/\s+/)[0] || '', dernier = (d.contacts || []).slice(-1)[0];
+    var bj = 'Bonjour' + (prenom ? ' ' + prenom : '') + ',\n\n', sig = '\n\nBelle journée,\nL\'équipe FLORE\nhttps://flore-festival.fr';
+    var corps = p.statut === 'prospect'
+      ? 'FLORE, le premier festival sans gluten et sans lactose, aura lieu le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.\n\n' +
+        'Nous aimerions beaucoup vous compter parmi nos partenaires : votre univers parle exactement à notre public. Notre dossier de présentation est ici : https://flore-festival.fr/dossier/\n\n' +
+        'Auriez-vous quinze minutes cette semaine ou la suivante pour en parler ?'
+      : p.statut === 'proposition'
+        ? 'Je reviens vers vous au sujet de la proposition de partenariat' + (dernier ? ' envoyée le ' + dateCourte(dernier.le) : '') + ' pour FLORE, le samedi 17 avril 2027.\n\n' +
+          'Avez-vous pu la parcourir ? Je peux l\'adapter à vos objectifs et à votre calendrier, et vous l\'expliquer de vive voix si c\'est plus simple.'
+        : 'Je me permets de revenir vers vous pour avancer sur notre partenariat pour FLORE.\n\nY a-t-il un point qui reste à préciser de votre côté ? Je peux vous envoyer une version ajustée dès que vous me le dites.';
+    return { objet: p.statut === 'prospect' ? 'FLORE 2027 · Partenariat avec ' + p.nom : 'FLORE 2027 · Notre partenariat', texte: bj + corps + sig };
+  }
+  function carteProspect(p, ecr) {
+    var d = p.donnees || {}, t = aujourdhui(), dernier = (d.contacts || []).slice(-1)[0], du = aRelancer(p);
+    var fiche = p.statut === 'proposition' || p.statut === 'negociation';
+    return '<article class="pro-carte' + (du ? ' pro-du' : '') + '" data-pro="' + esc(p.id) + '">' +
+      '<div class="pro-tete"><b>' + (fiche ? '<a href="' + lien(p.slug) + '">' + esc(p.nom) + '</a>' : esc(p.nom)) + '</b>' +
+        (p.palier ? '<span class="pro-palier pro-' + esc(p.palier) + '">' + esc(PALIERS[p.palier] || p.palier) + '</span>' : '') + '</div>' +
+      (p.contact_nom || p.contact_email ? '<p class="pro-contact">' + esc([p.contact_nom, p.contact_email].filter(Boolean).join(' · ')) + '</p>' : '') +
+      (d.sans_gluten ? '<p class="pro-schar">Marque sans gluten : prévenir Schär avant de signer</p>' : '') +
+      (p.note ? '<p class="pro-note">' + esc(p.note) + '</p>' : '') +
+      '<p class="pro-quand">' + (dernier ? 'Dernier contact le ' + esc(dateCourte(dernier.le)) : 'Jamais contacté') +
+        (p.statut !== 'decline' ? ' · <span class="' + (du ? 'pro-alerte' : '') + '">' + (d.prochaine ? (d.prochaine < t ? 'relance en retard (' + esc(dateCourte(d.prochaine)) + ')' : d.prochaine === t ? 'à relancer aujourd\'hui' : 'relance le ' + esc(dateCourte(d.prochaine))) : 'pas de relance prévue') + '</span>' : '') + '</p>' +
+      (ecr ? '<div class="pro-actions">' +
+        (p.statut !== 'decline' ? '<button type="button" class="btn petit pro-fait" data-pro-contact="' + esc(p.id) + '">Contact fait</button>' +
+          '<button type="button" class="btn petit sec" data-pro-mail="' + esc(p.id) + '">E-mail</button>' : '') +
+        '<select class="pro-statut" data-pro-statut="' + esc(p.id) + '" aria-label="Étape">' + COLONNES.concat([['signe', 'Signé']]).map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === p.statut ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select>' +
+        (p.statut !== 'decline' ? '<label class="pro-date">Relance <input type="date" data-pro-date="' + esc(p.id) + '" value="' + esc(d.prochaine || '') + '"></label>' : '') +
+      '</div>' : '') + '</article>';
+  }
+  function prospection() {
+    var L = prospects(), ecr = ecrOutil();
+    var dus = L.filter(aRelancer), cours = L.filter(function (p) { return p.statut === 'proposition' || p.statut === 'negociation'; });
+    var pot = cours.reduce(function (a, p) { return a + potentielDe(p); }, 0);
+    var h = '<div class="part-kpis pro-kpis">' +
+      kpi('À relancer', '<span class="chiffre">' + dus.length + '</span>', dus.length ? 'aujourd\'hui ou en retard' : 'personne en attente', dus.length > 0) +
+      kpi('À contacter', '<span class="chiffre">' + L.filter(function (p) { return p.statut === 'prospect'; }).length + '</span>', 'premier contact') +
+      kpi('En discussion', '<span class="chiffre">' + cours.length + '</span>', 'proposition ou négociation') +
+      kpi('Potentiel en discussion', '<span class="chiffre">' + fmt(pot) + '</span><small> € HT</small>', 'si tout signe', false, 'pro-pot') + '</div>';
+    if (ecr) h += '<details class="pro-ajout"' + (L.length ? '' : ' open') + '><summary class="btn lime">Ajouter un prospect</summary>' +
+      '<form class="pro-form" data-pro-form><div class="pro-grille">' +
+        '<label>Marque<input name="nom" required maxlength="160"></label>' +
+        '<label>Offre visée<select name="palier"><option value="digital">Digital</option><option value="officiel">Officiel</option><option value="majeur">Majeur</option><option value="media">Média</option><option value="autre">Autre</option></select></label>' +
+        '<label>Contact<input name="contact_nom" maxlength="160" placeholder="Prénom Nom"></label>' +
+        '<label>E-mail<input name="contact_email" type="email" maxlength="200"></label>' +
+        '<label>Site<input name="site" maxlength="200" placeholder="https://"></label>' +
+        '<label>Pourquoi eux<input name="note" maxlength="500" placeholder="Une phrase"></label></div>' +
+        '<label class="pro-sg"><input type="checkbox" name="sans_gluten"> Marque de produits sans gluten (le contrat Schär impose de les prévenir avant de signer)</label>' +
+        '<div class="pro-form-bas"><button type="submit" class="btn">Ajouter</button><span class="pro-form-msg doux"></span></div></form></details>';
+    h += '<div class="pro-colonnes">' + COLONNES.map(function (c) {
+      var C = L.filter(function (p) { return p.statut === c[0]; }).sort(function (a, b) {
+        return (aRelancer(b) - aRelancer(a)) || String((a.donnees || {}).prochaine || '9').localeCompare(String((b.donnees || {}).prochaine || '9'));
+      });
+      return '<section class="pro-col pro-col-' + c[0] + '"><h3>' + esc(c[1]) + ' <small>' + C.length + '</small></h3>' +
+        (C.length ? C.map(function (p) { return carteProspect(p, ecr); }).join('') : '<p class="doux pro-vide">Personne pour l\'instant.</p>') + '</section>';
+    }).join('') + '</div>' +
+      '<p class="doux pro-pied">Aucun e-mail ne part tout seul : « E-mail » prépare le texte, vous l\'envoyez depuis contact@. Les prix restent dans le dossier des offres, jamais dans un premier message. Un prospect passé à « Signé » rejoint la liste des partenaires.</p>';
+    return h;
+  }
+  async function majProspect(id, patch, donnees, msg) {
+    var p = partenaire(id); if (!p) return;
+    if (donnees) patch.donnees = Object.assign({}, p.donnees || {}, donnees);
+    var r = await api.client.from('partenaires').update(patch).eq('id', id).select('id');
+    if (r.error || !r.data.length) { window.QG.toast(erreurTexte(r.error || { code: '42501' })); return; }
+    window.QG.toast(msg); await lire(); rendre();
   }
 
   // ---------------------------------------------------------------- Synthèse / event manager
@@ -832,6 +914,20 @@
   function courant() { return D.partenaires.find(function (x) { return x.slug === vue.slug; }); }
   document.addEventListener('click', async function (ev) {
     if (!vue.ouverte) return;
+    var pc = ev.target.closest('[data-pro-contact]');
+    if (pc) {
+      var pp = partenaire(pc.getAttribute('data-pro-contact')); if (!pp) return; pc.disabled = true;
+      var dd = pp.donnees || {}, n = DELAI[pp.statut] || 7;
+      await majProspect(pp.id, {}, { contacts: (dd.contacts || []).concat([{ le: aujourdhui() }]), prochaine: dansJours(n) }, 'Contact noté, relance dans ' + n + ' jours'); return;
+    }
+    var pm = ev.target.closest('[data-pro-mail]');
+    if (pm) {
+      var pq = partenaire(pm.getAttribute('data-pro-mail')); if (!pq) return;
+      var m = mailRelance(pq);
+      try { await navigator.clipboard.writeText('Objet : ' + m.objet + '\n\n' + m.texte); window.QG.toast('E-mail copié : collez-le dans contact@'); } catch (e) { window.QG.toast('Copie impossible'); }
+      if (pq.contact_email) window.open('mailto:' + encodeURIComponent(pq.contact_email) + '?subject=' + encodeURIComponent(m.objet) + '&body=' + encodeURIComponent(m.texte), '_self');
+      return;
+    }
     var tr = ev.target.closest('tr[data-part]');
     if (tr && !ev.target.closest('a')) { location.hash = lien(tr.getAttribute('data-part')); return; }
     var sg = ev.target.closest('[data-part-signe]');
@@ -898,6 +994,20 @@
   });
   document.addEventListener('submit', async function (ev) {
     if (!vue.ouverte) return;
+    var pf = ev.target.closest('form[data-pro-form]');
+    if (pf) {
+      ev.preventDefault();
+      var el = pf.elements, nom = el.nom.value.trim(), out = pf.querySelector('.pro-form-msg');
+      if (!nom) { out.textContent = 'Indiquez la marque.'; return; }
+      if (D.partenaires.some(function (x) { return norm(x.nom) === norm(nom); })) { out.textContent = 'Cette marque est déjà dans la liste.'; return; }
+      var slug = (norm(nom).replace(/ /g, '-').slice(0, 50) || 'prospect') + '-' + Math.random().toString(36).slice(2, 6);
+      var btn = pf.querySelector('[type="submit"]'); btn.disabled = true;
+      var r = await api.client.from('partenaires').insert({ slug: slug, nom: nom, palier: el.palier.value, statut: 'prospect', annonce_publique: false,
+        contact_nom: el.contact_nom.value.trim() || null, contact_email: el.contact_email.value.trim() || null, note: el.note.value.trim() || null,
+        donnees: { site: el.site.value.trim() || null, sans_gluten: el.sans_gluten.checked, prochaine: aujourdhui(), contacts: [], source: 'QG' } }).select('id');
+      if (r.error) { out.textContent = erreurTexte(r.error); btn.disabled = false; return; }
+      window.QG.toast('Prospect ajouté : à contacter aujourd\'hui'); await lire(); rendre(); return;
+    }
     var f = ev.target.closest('form.part-form'); if (!f) return;
     ev.preventDefault();
     var quoi = f.getAttribute('data-part-form'), pid = f.getAttribute('data-pid'), msg = f.querySelector('.part-form-msg');
@@ -952,6 +1062,13 @@
       if (r.error || !r.data.length) { window.QG.toast(erreurTexte(r.error || { code: '42501' })); t.checked = !t.checked; }
       t.disabled = false; return;
     }
+    if (t.hasAttribute('data-pro-statut')) {
+      var ps = partenaire(t.getAttribute('data-pro-statut')), v = t.value;
+      if (ps && v === 'signe' && (ps.donnees || {}).sans_gluten && !confirm('Marque sans gluten : Schär a-t-il bien été prévenu, comme le prévoit son contrat ?')) { t.value = ps.statut; return; }
+      t.disabled = true;
+      await majProspect(t.getAttribute('data-pro-statut'), Object.assign({ statut: v }, v === 'signe' ? { signe_le: aujourdhui() } : {}), v === 'decline' ? { prochaine: null } : null, v === 'signe' ? 'Signé : il rejoint la liste des partenaires' : 'Étape enregistrée'); return;
+    }
+    if (t.hasAttribute('data-pro-date')) { await majProspect(t.getAttribute('data-pro-date'), {}, { prochaine: t.value || null }, t.value ? 'Relance prévue le ' + dateCourte(t.value) : 'Relance retirée'); return; }
     if (t.hasAttribute('data-part-statut')) {
       var p = courant();
       var s = await api.client.from('partenaires').update({ statut: t.value }).eq('id', p.id).select('id');

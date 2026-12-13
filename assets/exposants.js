@@ -654,7 +654,9 @@ window.QG_EXPOSANTS = (function () {
   }
   function signaux(e) {
     var x = e.x, tags = [];
-    if (e.prochaine) tags.push('<span class="tag prochaine" title="Prochaine action FLORE">' + esc(e.prochaine.t) + '</span>');
+    // Accès fermé avec une adresse de connexion : on l'ouvre d'ici, sans entrer dans la fiche (aucun e-mail ne part)
+    if (e.prochaine && e.prochaine.k === 'acces' && estAdmin() && (x.emails_acces || []).length) tags.push('<button type="button" class="btn petit acces-1clic" data-acces-liste="' + e.id + '" title="Ouvre son espace exposant. Aucun e-mail ne part : prévenez-le vous-même.">Ouvrir l\'accès</button>');
+    else if (e.prochaine) tags.push('<span class="tag prochaine" title="Prochaine action FLORE">' + esc(e.prochaine.t) + '</span>');
     if (e.demOuvertes && !(e.prochaine && e.prochaine.ancre === 'echanges')) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'message') + ' à traiter</span>');
     if (e.relOuvertes.length) tags.push('<span class="tag manque" title="Demandes de complément pas encore traitées par l\'exposant">' + pluriel(e.relOuvertes.length, 'demande ouverte', 'demandes ouvertes') + '</span>');
     if (etat.filtre === 'a-signer' && SIG) { var n = SIG.aSigner(e.id).length; if (n) tags.push('<span class="tag manque">' + pluriel(n, 'document') + ' à signer</span>'); }
@@ -1582,6 +1584,7 @@ window.QG_EXPOSANTS = (function () {
     var ds = t.dataset;
 
     if (ds.copier !== undefined) { copier(ds.copier, ds.msg); return; }
+    if (ds.accesListe) { t.disabled = true; if (!(await majStructure(ds.accesListe, { acces_ouvert: true }, 'Accès ouvert : prévenez l\'exposant'))) t.disabled = false; return; }
     if (ds.temps) { etat.etape = etat.etape === ds.temps ? '' : ds.temps; etat.plusOuvert = false; vueSuivi(); return; }
     // Paiements : la base vérifie tout (droits, chemin de la facture, états), l'écran ne fait que proposer
     if (ds.paieAutoriser) {

@@ -520,3 +520,5 @@ p.ech-form { margin: 0; }
 .verif-btns .btn.verif-oui { background: #2F9E52; border-color: #2F9E52; color: #fff; font-weight: 600; }
 .verif-btns .btn.verif-oui:hover { background: #25843F; }
 .verif-btns .btn.verif-non { color: #B3261E; border-color: #E8B4B0; font-weight: 600; }
+.qg-tags .btn.acces-1clic { background: #2F9E52; border-color: #2F9E52; color: #fff; font-weight: 600; padding: 4px 10px; }
+.qg-tags .btn.acces-1clic:hover { background: #25843F; }
