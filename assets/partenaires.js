@@ -164,6 +164,13 @@
       var iv = await c.from('invites').select('id,partenaire_id,places,confirme').not('partenaire_id', 'is', null);
       D.invites = iv.error ? [] : (iv.data || []);
     } else D.invites = [];
+    // Pack Digital : demandes venues de la page /partenaires/ du site (lecture partenaires) et interrupteur de l'offre
+    var pd = await Promise.all([
+      c.from('partenaires_digital').select('*').order('cree_le', { ascending: false }),
+      c.from('parametres').select('pack_digital_ouvert').limit(1)
+    ]);
+    D.digital = pd[0].error ? [] : (pd[0].data || []);
+    D.digitalOuvert = !pd[1].error && pd[1].data && pd[1].data[0] ? !!pd[1].data[0].pack_digital_ouvert : false;
     sousMenu();
     await lireSignes();
   }
@@ -205,7 +212,7 @@
   function ecouter() {
     var c = api.client, m = null;
     var relire = function () { clearTimeout(m); m = setTimeout(function () { if (vue.form) { vue.aRelire = true; return; } relireMaintenant(); }, 400); };
-    ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs', 'budget_lignes'].forEach(function (t) {
+    ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs', 'budget_lignes', 'partenaires_digital'].forEach(function (t) {
       var f = { event: '*', schema: 'public', table: t }; if (t === 'outils_docs') f.filter = 'outil=eq.' + OUTIL;
       var ch = c.channel('qg-part-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', f, relire).subscribe();
       vue.desabonner.push(function () { try { c.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
@@ -249,7 +256,7 @@
   // ================================================================== Rendu
   function depuisHash() {
     var p = location.hash.replace(/^#\/partenaires\/fiches\/?/, '').split('/');
-    vue.prosp = p[0] === 'prospection'; if (vue.prosp) p = [''];
+    vue.prosp = p[0] === 'prospection'; vue.digital = p[0] === 'pack-digital'; if (vue.prosp || vue.digital) p = [''];
     vue.slug = p[0] || null; vue.doc = null;
     if (!p[1]) vue.onglet = 'synthese';
     else if (ONGLETS.indexOf(p[1]) >= 0) vue.onglet = p[1];
@@ -260,7 +267,7 @@
     depuisHash();
     var z = $('#part-vue'); if (!z) return;
     var p = vue.slug && D.partenaires.find(function (x) { return x.slug === vue.slug; });
-    z.innerHTML = navigation(p) + (vue.prosp ? prospection() : p ? fiche(p) : (vue.slug ? '<div class="vide">Ce partenaire n\'existe pas ou n\'est pas ouvert avec vos accès.</div>' : globale()));
+    z.innerHTML = navigation(p) + (vue.digital ? packDigital() : vue.prosp ? prospection() : p ? fiche(p) : (vue.slug ? '<div class="vide">Ce partenaire n\'existe pas ou n\'est pas ouvert avec vos accès.</div>' : globale()));
     if (p && vue.onglet === 'documents') { afficherDoc(p); afficherSigne(); }
     // Barres d'onglets défilantes (téléphone) : l'onglet actif reste visible
     ['.part-nav', '.part-tete .bascule'].forEach(function (sel) {
@@ -273,8 +280,9 @@
   // Barre d'onglets : vue d'ensemble, puis un onglet par partenaire visible (même ordre que la barre latérale)
   function navigation(p) {
     return '<nav class="part-nav" aria-label="Partenaires">' +
-      '<a href="' + lien() + '"' + (!p && !vue.slug && !vue.prosp ? ' aria-current="page"' : '') + '>Vue d\'ensemble</a>' +
+      '<a href="' + lien() + '"' + (!p && !vue.slug && !vue.prosp && !vue.digital ? ' aria-current="page"' : '') + '>Vue d\'ensemble</a>' +
       '<a href="' + lien('prospection') + '"' + (vue.prosp ? ' aria-current="page"' : '') + '>Prospection' + (nbARelancer() ? ' <span class="pro-nb">' + nbARelancer() + '</span>' : '') + '</a>' +
+      '<a href="' + lien('pack-digital') + '"' + (vue.digital ? ' aria-current="page"' : '') + '>Pack Digital' + (nbDigital() ? ' <span class="pro-nb">' + nbDigital() + '</span>' : '') + '</a>' +
       parPalier().map(function (x) {
         return '<a href="' + lien(x.slug) + '"' + (p && p.id === x.id ? ' aria-current="page"' : '') + '><i class="part-pt" style="background:' + esc(x.couleur || '#15395B') + '"></i>' + esc(x.nom) + '</a>';
       }).join('') + '</nav>';
@@ -487,11 +495,12 @@
   function sousMenu() {
     if (!window.QG || !window.QG.complementSous) return;
     window.QG.complementSous('partenaires', function (reste) {
-      if (!D.partenaires.length) return '';
+      if (!D.partenaires.length && !(D.digital || []).length) return '';
       var m = /^fiches(?:\/([^/]+))?/.exec(reste || ''), actif = m ? (m[1] || '') : null;
       var L = parPalier();
       return '<a href="' + lien() + '"' + (actif === '' ? ' aria-current="page"' : '') + '><span>Tous les partenaires</span></a>' +
         '<a href="' + lien('prospection') + '"' + (actif === 'prospection' ? ' aria-current="page"' : '') + '><span>Prospection</span>' + (nbARelancer() ? '<span class="nb">' + nbARelancer() + '</span>' : '') + '</a>' +
+        '<a href="' + lien('pack-digital') + '"' + (actif === 'pack-digital' ? ' aria-current="page"' : '') + '><span>Pack Digital</span>' + (nbDigital() ? '<span class="nb">' + nbDigital() + '</span>' : '') + '</a>' +
         '<div class="qg-sous-partenaires">' + L.map(function (p) {
           return '<a href="' + lien(p.slug, 'synthese') + '"' + (actif === p.slug ? ' aria-current="page"' : '') + '><i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i><span>' + esc(p.nom) + '</span></a>';
         }).join('') + '</div>';
@@ -568,6 +577,75 @@
     }).join('') + '</div>' +
       '<p class="doux pro-pied">Aucun e-mail ne part tout seul : « E-mail » prépare le texte, vous l\'envoyez depuis contact@. Les prix restent dans le dossier des offres, jamais dans un premier message. Un prospect passé à « Signé » rejoint la liste des partenaires.</p>';
     return h;
+  }
+  // ---------------------------------------------------------------- Pack Digital à 1 000 € HT : de la demande du site au partenaire livré
+  // Demande (page /partenaires/) → Accepter (crée le partenaire, garde Schär pour les marques d'aliments sans gluten) → lien de paiement
+  // de la facture Pennylane → Payée (partenaire signé, livrables datés, ligne de recette au BP). Aucun e-mail ne part tout seul.
+  var PD_CAT = { alimentaire_sg: 'Aliments sans gluten sous sa marque', alimentaire: 'Alimentaire', boisson: 'Boissons', sante: 'Santé, bien-être', cosmetique: 'Cosmétique', service: 'Service, appli, média', autre: 'Autre' };
+  var PD_ST = { nouvelle: ['À étudier', 'prd-p-new'], acceptee: ['Paiement attendu', ''], payee: ['Payé, à livrer', ''], refusee: ['Refusée', ''] };
+  function nbDigital() { return (D.digital || []).filter(function (d) { return d.statut === 'nouvelle' || (d.statut === 'acceptee' && !d.lien_paiement); }).length; }
+  function joursDepuis(s) { return s ? Math.floor((new Date(aujourdhui() + 'T12:00:00') - new Date(s + 'T12:00:00')) / 864e5) : null; }
+  function mailDigital(d) {
+    var objet = 'FLORE · votre Pack Partenaire Digital', bj = 'Bonjour ' + d.prenom + ',\n\n', sig = '\n\nBelle journée,\nL\'équipe FLORE\nhttps://flore-festival.fr';
+    var corps = d.statut === 'acceptee' && d.lien_paiement
+      ? 'Merci pour votre demande : nous sommes ravis d\'accueillir ' + d.marque + ' parmi les partenaires de FLORE.\n\nVoici le lien pour régler le Pack Partenaire Digital (1 000 € HT) : ' + d.lien_paiement + '\n\nDès le paiement reçu, nous préparons votre post d\'annonce. Pourriez-vous nous envoyer votre logo (SVG ou PNG en haute définition) et les liens à mettre en avant ?'
+      : d.statut === 'payee'
+        ? 'Votre paiement est bien reçu, merci. Bienvenue parmi les partenaires de FLORE !\n\nNous préparons votre post d\'annonce et votre place sur la page Partenaires. Si ce n\'est pas déjà fait, envoyez-nous votre logo (SVG ou PNG en haute définition) et les liens à mettre en avant.'
+        : d.statut === 'refusee'
+          ? 'Merci pour l\'intérêt que vous portez à FLORE. Nous ne pouvons pas donner suite à votre demande de Pack Partenaire Digital pour cette première édition, et nous gardons précieusement votre contact pour la suite.'
+          : 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '. Nous revenons vers vous très vite avec le lien de paiement.';
+    return { objet: objet, texte: bj + corps + sig };
+  }
+  function carteDigital(d, ecr) {
+    var st = PD_ST[d.statut] || PD_ST.nouvelle, sg = d.categorie === 'alimentaire_sg', j = joursDepuis(d.schar_prevenu_le), p = d.partenaire_id ? partenaire(d.partenaire_id) : null;
+    var h = '<article class="prd-carte pd-carte pd-' + d.statut + '"><header><div><h3>' + esc(d.marque) + '</h3><p>' + esc(d.prenom + ' ' + d.nom) + (d.fonction ? ' · ' + esc(d.fonction) : '') + '</p></div><span class="prd-pill ' + st[1] + '">' + st[0] + '</span></header>' +
+      '<div class="prd-objets"><span class="prd-obj' + (sg ? ' pd-sg' : '') + '">' + esc(PD_CAT[d.categorie] || d.categorie) + '</span>' +
+      (d.site ? '<a class="prd-obj pd-lien" href="' + esc(d.site) + '" target="_blank" rel="noopener">' + esc(d.site.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</a>' : '') +
+      (d.instagram ? '<a class="prd-obj pd-lien" href="https://www.instagram.com/' + encodeURIComponent(d.instagram) + '/" target="_blank" rel="noopener">@' + esc(d.instagram) + '</a>' : '') + '</div>';
+    if (d.message) h += '<p class="prd-sujet">' + esc(d.message).replace(/\n/g, '<br>') + '</p>';
+    h += '<p class="prd-coord"><a href="mailto:' + esc(d.email) + '">' + esc(d.email) + '</a>' + (d.telephone ? ' · <a href="tel:' + esc(d.telephone.replace(/[^0-9+]/g, '')) + '">' + esc(d.telephone) + '</a>' : '') + '</p>' +
+      '<p class="pd-fact"><b>Facturation</b> ' + esc(d.raison_sociale) + ' · ' + esc(d.adresse) + (d.siret ? ' · SIRET ' + esc(d.siret) : '') + (d.tva_intra ? ' · TVA ' + esc(d.tva_intra) : '') + '</p>';
+    if (sg && d.statut === 'nouvelle') {
+      h += '<div class="pd-schar' + (j !== null && j >= 14 ? ' ok' : '') + '"><b>' + (j === null ? 'Contrat Schär : prévenir Schär avant d\'accepter' : j >= 14 ? 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : vous pouvez accepter' : 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : acceptation possible dans ' + (14 - j) + ' jour' + (14 - j > 1 ? 's' : '')) + '</b>' +
+        '<small>Marque d\'aliments sans gluten : Schär doit être prévenu par écrit, 10 jours ouvrés avant la signature.</small>' +
+        (ecr && j === null ? '<button class="prd-btn" data-pd="schar" data-id="' + d.id + '">Schär prévenu aujourd\'hui</button>' : '') + '</div>';
+    }
+    if (d.statut === 'acceptee') {
+      h += '<div class="pd-etapes"><span class="fait">Acceptée</span><span class="' + (d.lien_paiement ? 'fait' : 'cours') + '">Lien de paiement</span><span>Payé</span></div>';
+      if (ecr) h += '<form class="pd-lien-form" data-pd-lien="' + d.id + '"><label>Lien de paiement de la facture Pennylane<input name="lien" type="url" required placeholder="https://…" value="' + esc(d.lien_paiement || '') + '"></label><button class="prd-btn" type="submit">' + (d.lien_paiement ? 'Remplacer' : 'Enregistrer') + '</button></form>' +
+        (d.lien_paiement ? '' : '<p class="pd-aide">Créez la facture de 1 000 € HT dans Pennylane (client : ' + esc(d.raison_sociale) + '), activez le paiement en ligne, puis collez son lien ici.</p>');
+    }
+    if (d.statut === 'payee') h += '<p class="prd-fait">Payé le ' + esc(dateCourte(d.paye_le)) + ' · partenaire signé à 1 000 € HT, livrables datés jusqu\'au festival et ligne de recette au BP' + (p ? ' · <a href="' + lien(p.slug, 'livrables') + '">Voir les livrables</a>' : '') + '</p>';
+    if (ecr) {
+      h += '<div class="prd-dec">';
+      if (d.statut === 'nouvelle') h += '<button class="prd-btn prd-oui" data-pd="accepter" data-id="' + d.id + '"' + (sg && (j === null || j < 14) ? ' disabled title="Prévenez Schär d\'abord"' : '') + '>Accepter</button><button class="prd-btn prd-non" data-pd="refuser" data-id="' + d.id + '">Refuser</button>';
+      else if (d.statut === 'acceptee') h += '<button class="prd-btn prd-oui" data-pd="payee" data-id="' + d.id + '">Paiement reçu</button><button class="prd-btn prd-non" data-pd="refuser" data-id="' + d.id + '">Refuser</button>';
+      else if (d.statut === 'refusee') h += '<button class="prd-btn" data-pd="rouvrir" data-id="' + d.id + '">Rouvrir</button>';
+      h += '<button class="prd-btn" data-pd-mail="' + d.id + '">E-mail</button><small>' + (d.source === 'site' ? 'Page Partenaires' : 'Dashboard') + ' · ' + esc(jour(d.cree_le)) + '</small></div>';
+    }
+    return h + '</article>';
+  }
+  function packDigital() {
+    var L = D.digital || [], ecr = ecrOutil(), payes = L.filter(function (d) { return d.statut === 'payee'; }), att = L.filter(function (d) { return d.statut === 'acceptee'; });
+    var h = '<div class="prd-kpis"><div><b>' + L.filter(function (d) { return d.statut === 'nouvelle'; }).length + '</b><span>à étudier</span></div>' +
+      '<div><b>' + att.length + '</b><span>paiement attendu</span></div><div><b>' + payes.length + '</b><span>partenaire' + (payes.length > 1 ? 's' : '') + ' Digital payé' + (payes.length > 1 ? 's' : '') + '</span></div>' +
+      '<div><b>' + fmt(payes.length * 1000) + '</b><span>€ HT encaissés · ' + fmt(att.length * 1000) + ' attendus</span></div></div>';
+    if (moi().admin) h += '<div class="prd-inter' + (D.digitalOuvert ? ' on' : '') + '"><span></span><div><b>Offre Pack Digital sur le site : ' + (D.digitalOuvert ? 'ouverte' : 'fermée') + '</b><small>' +
+      (D.digitalOuvert ? 'La page /partenaires/ enregistre les demandes ici.' : 'Fermée, le formulaire de la page /partenaires/ envoie les demandes par e-mail à contact@.') + '</small></div>' +
+      '<button class="prd-btn ' + (D.digitalOuvert ? '' : 'prd-oui') + '" data-pd="offre">' + (D.digitalOuvert ? 'Fermer' : 'Ouvrir l\'offre') + '</button></div>';
+    var ordre = L.slice().sort(function (a, b) { var o = { nouvelle: 0, acceptee: 1, payee: 2, refusee: 3 }; return (o[a.statut] - o[b.statut]) || (a.cree_le < b.cree_le ? 1 : -1); });
+    h += ordre.length ? '<div class="prd-liste">' + ordre.map(function (d) { return carteDigital(d, ecr); }).join('') + '</div>'
+      : '<div class="prd-vide">Aucune demande pour l\'instant. Les marques qui demandent le Pack Digital sur la page Partenaires arriveront ici' + (D.digitalOuvert ? '.' : ' dès que l\'offre sera ouverte.') + '</div>';
+    return h + '<p class="doux pro-pied">Le pack : 1 post d\'annonce dédié, 1 story dédiée avec lien tous les 2 mois, la story à la une des partenaires, le logo et le lien sur la page Partenaires, un jeu concours de 2 invitations. La facture est toujours créée dans Pennylane. Aucun e-mail ne part tout seul : « E-mail » prépare le texte.</p>';
+  }
+  async function agirDigital(id, action, lienP, b) {
+    if (action === 'refuser' && !window.confirm('Refuser cette demande ? Aucun e-mail ne part.')) return;
+    if (action === 'payee' && !window.confirm('Paiement reçu sur le compte ? Le partenaire passe signé à 1 000 € HT, ses livrables et sa ligne au BP sont créés.')) return;
+    if (b) b.disabled = true;
+    var r = await api.client.rpc('partenaire_digital_agir', { p_id: id, p_action: action, p_lien: lienP || null });
+    if (r.error) { window.QG.toast(erreurTexte(r.error)); if (b) b.disabled = false; return; }
+    window.QG.toast({ accepter: 'Acceptée : partenaire créé, collez le lien de paiement', payee: 'Payé : partenaire signé, ' + r.data.livrables_crees + ' livrables créés, BP à jour', lien: 'Lien de paiement enregistré', schar: 'Noté : Schär prévenu aujourd\'hui', refuser: 'Demande refusée', rouvrir: 'Demande rouverte' }[action] || 'Enregistré');
+    relireMaintenant();
   }
   async function majProspect(id, patch, donnees, msg) {
     var p = partenaire(id); if (!p) return;
@@ -914,6 +992,27 @@
   function courant() { return D.partenaires.find(function (x) { return x.slug === vue.slug; }); }
   document.addEventListener('click', async function (ev) {
     if (!vue.ouverte) return;
+    var pdb = ev.target.closest('[data-pd]');
+    if (pdb) {
+      var act = pdb.getAttribute('data-pd');
+      if (act === 'offre') {
+        var o = !D.digitalOuvert;
+        if (o && !window.confirm('Ouvrir l\'offre Pack Digital ? La page /partenaires/ enregistrera les demandes ici (aucun e-mail automatique).')) return;
+        pdb.disabled = true;
+        var ro = await api.client.from('parametres').update({ pack_digital_ouvert: o }).eq('id', true).select('pack_digital_ouvert');
+        if (ro.error) { window.QG.toast(erreurTexte(ro.error)); pdb.disabled = false; return; }
+        D.digitalOuvert = o; window.QG.toast(o ? 'Offre ouverte' : 'Offre fermée'); rendre(); return;
+      }
+      await agirDigital(pdb.getAttribute('data-id'), act, null, pdb); return;
+    }
+    var pdm = ev.target.closest('[data-pd-mail]');
+    if (pdm) {
+      var dm = (D.digital || []).find(function (x) { return x.id === pdm.getAttribute('data-pd-mail'); }); if (!dm) return;
+      var mm = mailDigital(dm);
+      try { await navigator.clipboard.writeText('Objet : ' + mm.objet + '\n\n' + mm.texte); window.QG.toast('E-mail copié : collez-le dans contact@'); } catch (e) { window.QG.toast('Copie impossible'); }
+      window.open('mailto:' + encodeURIComponent(dm.email) + '?subject=' + encodeURIComponent(mm.objet) + '&body=' + encodeURIComponent(mm.texte), '_self');
+      return;
+    }
     var pc = ev.target.closest('[data-pro-contact]');
     if (pc) {
       var pp = partenaire(pc.getAttribute('data-pro-contact')); if (!pp) return; pc.disabled = true;
@@ -994,6 +1093,8 @@
   });
   document.addEventListener('submit', async function (ev) {
     if (!vue.ouverte) return;
+    var pl = ev.target.closest('form[data-pd-lien]');
+    if (pl) { ev.preventDefault(); await agirDigital(pl.getAttribute('data-pd-lien'), 'lien', pl.lien.value, pl.querySelector('button')); return; }
     var pf = ev.target.closest('form[data-pro-form]');
     if (pf) {
       ev.preventDefault();

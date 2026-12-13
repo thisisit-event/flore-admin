@@ -374,3 +374,27 @@ button.part-doc:disabled { cursor: default; opacity: .6; }
 .pro-pied { margin-top: 14px; font-size: var(--t3); }
 @media (max-width: 1100px) { .pro-colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pro-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .pro-colonnes, .pro-grille { grid-template-columns: 1fr; } }
+
+/* Pack Digital à 1 000 € HT : demandes de la page /partenaires/ (cartes prd-* de presse-portail.css) */
+.prd-carte.pd-acceptee > header { background: #2C5C8A; }
+.prd-carte.pd-payee > header { background: var(--ui-vert); }
+.prd-carte.pd-refusee > header { background: #5B6470; }
+.pd-sg { background: var(--ui-orange-bg); color: var(--ui-orange-fonce); }
+a.pd-lien { text-decoration: none; background: #fff; border: 1px solid var(--ui-trait-fort); color: var(--ui-ciel); }
+.pd-fact { margin: 0; font-size: 13px; color: var(--ui-texte); }
+.pd-fact b { margin-right: 4px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-marine); }
+.pd-schar { display: grid; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); }
+.pd-schar b { font-size: 14px; color: var(--ui-orange-fonce); }
+.pd-schar small { font-size: 12px; color: var(--ui-doux); }
+.pd-schar .prd-btn { justify-self: start; }
+.pd-schar.ok { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
+.pd-schar.ok b { color: var(--ui-vert); }
+.pd-etapes { display: flex; gap: 6px; }
+.pd-etapes span { flex: 1; padding: 6px 8px; border-radius: 6px; background: var(--ui-marine-voile); color: var(--ui-doux); font-size: 12px; font-weight: 700; text-align: center; }
+.pd-etapes .fait { background: var(--ui-vert); color: #fff; }
+.pd-etapes .cours { background: var(--ui-lime); color: var(--ui-nuit); }
+.pd-lien-form { display: flex; align-items: flex-end; gap: 8px; }
+.pd-lien-form label { flex: 1; display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ui-marine); }
+.pd-lien-form input { height: 36px; padding: 0 10px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; font: inherit; font-size: 14px; }
+.pd-aide { margin: 0; font-size: 12px; color: var(--ui-doux); }
+@media (max-width: 640px) { .pd-lien-form { flex-direction: column; align-items: stretch; } }
