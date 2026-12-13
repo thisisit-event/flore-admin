@@ -67,3 +67,23 @@
   .dm-ligne { grid-template-columns: 1fr auto; }
   .dm-ligne .dm-mail, .dm-ligne .dm-tag { display: none; }
 }
+
+/* Donner un accès à la main (13/12) */
+.dm-hero-d { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.dm-donner { height: 42px; padding: 0 18px; border-color: var(--ui-lime-fonce); background: var(--ui-lime); color: var(--ui-nuit); font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.dm-donner:hover { background: var(--ui-lime-fonce); }
+.dm-donner-p { display: flex; flex-direction: column; gap: 14px; }
+.dm-f-aide { margin: 0; font-size: 13.5px; color: var(--ui-doux); }
+.dm-f-esp { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
+.dm-f-esp button { height: 40px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-texte); cursor: pointer; }
+.dm-f-esp button[aria-checked="true"] { border-color: var(--ui-marine); background: var(--ui-marine); color: #fff; }
+.dm-f { display: flex; flex-direction: column; gap: 10px; }
+.dm-f label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--ui-doux); }
+.dm-f :is(input, select) { height: 40px; padding: 0 10px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14.5px; color: var(--ui-texte); background: #fff; min-width: 0; }
+.dm-f-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dm-f-act { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.dm-f-act .dm-btn { height: 44px; }
+@media (max-width: 700px) { .dm-hero-d { align-items: stretch; width: 100%; } }
+.dm-donner-p .dm-f-act .dm-btn { min-height: 44px; height: auto; padding: 10px 14px; }
+.dm-donner-p .dm-f-act .dm-oui { flex: none; }
+.dm-f-esp { grid-template-columns: repeat(4, minmax(0, 1fr)); } @media (max-width: 520px) { .dm-f-esp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

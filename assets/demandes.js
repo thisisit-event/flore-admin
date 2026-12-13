@@ -79,7 +79,7 @@
     function recent(d) { return d && new Date(d).getTime() > mois; }
     r[1].forEach(function (d) {
       items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
-        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le });
+        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par });
     });
     var coord = {}; r[3].forEach(function (x) { coord[x.personne_id] = x; });
     r[2].forEach(function (p) {
@@ -151,7 +151,8 @@
     var ouvertes = !!S.param.demandes_acces_ouvertes;
     var h = '<section class="dm-hero"><div><p class="dm-sur">Accès aux espaces</p><h1>Demandes d\'accès</h1>' +
       '<p>Chacun laisse son adresse sur la page de connexion de son espace. Vous validez ici : l\'accès s\'ouvre et son code de connexion part aussitôt.</p></div>' +
-      '<div class="dm-kpis"><div><b>' + aT.length + '</b><span>à traiter</span></div><div><b>' + fait.filter(function (i) { return i.etat === 'validee'; }).length + '</b><span>validées en 30 j</span></div></div></section>';
+      '<div class="dm-hero-d">' + (espacesDonnables().length ? '<button class="dm-btn dm-donner" data-dm="donner">+ Donner un accès</button>' : '') +
+      '<div class="dm-kpis"><div><b>' + aT.length + '</b><span>à traiter</span></div><div><b>' + fait.filter(function (i) { return i.etat === 'validee'; }).length + '</b><span>validées en 30 j</span></div></div></div></section>';
     h += '<div class="dm-inter' + (ouvertes ? ' dm-on' : '') + '"><span class="dm-pt"></span><div><b>Fenêtre « Demander l\'accès » ' + (ouvertes ? 'ouverte' : 'fermée') + '</b><small>' +
       (ouvertes ? 'Les pages de connexion acceptent les demandes. Rien ne part sans votre clic.' : 'Les pages de connexion affichent seulement « Écrivez-nous à contact@ ».') + '</small></div>' +
       (moi().admin && !moi().apercu ? '<button class="dm-btn ' + (ouvertes ? '' : 'dm-marine') + '" data-dm="inter">' + (ouvertes ? 'Fermer' : 'Ouvrir la fenêtre') + '</button>' : '') + '</div>';
@@ -164,7 +165,7 @@
       h += '<h2 class="dm-h2">Traitées ces 30 derniers jours</h2><div class="dm-table">' + faits.map(function (i) {
         var k = ESP[i.espace];
         return '<div class="dm-ligne"><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
-          '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + '</span>' +
+          '<span class="dm-etat dm-' + i.etat + '">' + (i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + '</span>' +
           (i.etat === 'validee' && i.email && ecrit(k.rub) ? '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>' : '<span></span>') + '</div>';
       }).join('') + '</div>';
     }
@@ -195,6 +196,62 @@
     delete S.occupe[it.cle];
     await recharger();
   }
+  // ------------------------------------------------------------ Donner un accès à la main (même circuit, base : espace_acces_donner)
+  var DONNER = [['exposant', 'Exposant'], ['partenaire', 'Partenaire'], ['equipe', 'Équipe'], ['presse', 'Presse']];
+  function espacesDonnables() {
+    return DONNER.filter(function (d) { return ecrit(ESP[d[0]].rub) && (d[0] !== 'partenaire' || moi().admin) && !moi().apercu; });
+  }
+  function champsDonner(esp) {
+    var struct = esp === 'presse' ? 'Média' : esp === 'exposant' ? 'Structure (nouvelle fiche)' : '';
+    var h = '<div class="dm-f-ligne"><label>Prénom<input name="prenom" maxlength="80" autocomplete="off"></label><label>Nom<input name="nom" maxlength="80" autocomplete="off"></label></div>' +
+      '<label>E-mail<input name="email" type="email" maxlength="200" required autocomplete="off" placeholder="prenom@structure.fr"></label>';
+    if (esp === 'exposant') h += '<label>Fiche exposant<select name="cible"><option value="">Nouvelle fiche</option>' + S.exposants.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nom_affiche) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</select></label>';
+    if (esp === 'partenaire') h += '<label>Partenaire<select name="cible" required><option value="">Choisir…</option>' + S.partenaires.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom) + ' (' + (p.emails_acces || []).length + '/5)</option>'; }).join('') + '</select></label>';
+    if (esp === 'equipe') h += '<label>Profil<select name="type">' + TYPES.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('') + '</select></label>';
+    if (struct) h += '<label>' + struct + '<input name="structure" maxlength="160" autocomplete="off"' + (esp === 'presse' ? ' required' : '') + '></label>';
+    var col = ESP[esp].col, ferme = col && !S.param[col];
+    h += ferme ? '<p class="dm-ferme">Espace ' + ESP[esp].titre.toLowerCase() + ' fermé : l\'accès sera prêt, le code partira quand vous l\'ouvrirez.</p>' : '';
+    h += '<div class="dm-f-act">' + (ferme ? '' : '<button class="dm-btn dm-oui" value="envoyer">Donner l\'accès et envoyer le code</button>') +
+      '<button class="dm-btn' + (ferme ? ' dm-oui' : '') + '" value="sans">Donner l\'accès sans envoyer</button></div>';
+    return h;
+  }
+  function panneauDonner() {
+    var E = espacesDonnables(); if (!E.length) return;
+    var el = document.createElement('div'); el.className = 'dm-donner-p';
+    var esp = (S.filtre === 'exposants' && 'exposant') || (S.filtre === 'partenaires' && 'partenaire') || (S.filtre === 'equipe' && 'equipe') || (S.filtre === 'presse' && 'presse') || E[0][0];
+    if (!E.some(function (d) { return d[0] === esp; })) esp = E[0][0];
+    el.innerHTML = '<p class="dm-f-aide">L\'accès passe par le même circuit que les demandes : il apparaît dans « Traitées » avec votre nom.</p>' +
+      '<div class="dm-f-esp" role="radiogroup" aria-label="Espace">' + E.map(function (d) { return '<button type="button" role="radio" data-esp="' + d[0] + '" aria-checked="' + (d[0] === esp) + '">' + d[1] + '</button>'; }).join('') + '</div>' +
+      '<form class="dm-f" novalidate></form>';
+    var f = el.querySelector('form');
+    function peindre() { f.innerHTML = champsDonner(esp); var i = f.querySelector('input[name=prenom]'); if (i) i.focus(); }
+    el.querySelector('.dm-f-esp').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-esp]'); if (!b) return; esp = b.dataset.esp;
+      el.querySelectorAll('[data-esp]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); }); peindre();
+    });
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var mode = ev.submitter && ev.submitter.value === 'envoyer' ? 'envoyer' : 'sans';
+      var email = f.email.value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Adresse e-mail invalide.', 'erreur');
+      if (esp === 'partenaire' && !f.cible.value) return toast('Choisissez le partenaire.', 'erreur');
+      if (esp === 'presse' && !f.structure.value.trim()) return toast('Indiquez le média.', 'erreur');
+      if (mode === 'envoyer' && !window.confirm('Ouvrir l\'accès et envoyer le code de connexion à ' + email + ' ?')) return;
+      f.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      try {
+        var r = await rpc('espace_acces_donner', { p_espace: esp, p_email: email, p_prenom: f.prenom.value.trim() || null, p_nom: f.nom.value.trim() || null,
+          p_structure: f.structure ? f.structure.value.trim() || null : null, p_cible: f.cible && f.cible.value ? f.cible.value : null, p_type: f.type ? f.type.value : null });
+        if (mode === 'envoyer' && r && r.espace_ouvert !== false) {
+          try { await window.FLORE_CODE.envoyer(email); toast('Accès ouvert. Code envoyé à ' + email, 'ok'); }
+          catch (e) { toast('Accès ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
+        } else toast('Accès prêt pour ' + email + '. Aucun code envoyé : « Renvoyer le code » dans Traitées.', 'ok');
+        UI.panneau.fermer(); await recharger();
+      } catch (e) { toast(erreurTexte(e), 'erreur'); f.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); }
+    });
+    UI.panneau.ouvrir({ titre: 'Donner un accès', contenu: el });
+    peindre();
+  }
+
   async function refuser(it) {
     if (!window.confirm('Refuser la demande de ' + it.nom + ' ? Aucun e-mail ne part.')) return;
     S.occupe[it.cle] = true; rendre();
@@ -226,6 +283,7 @@
         if (r.error) { toast(erreurTexte(r.error), 'erreur'); b.disabled = false; return; }
         S.param.demandes_acces_ouvertes = o; toast(o ? 'Fenêtre ouverte' : 'Fenêtre fermée', 'ok'); rendre(); return;
       }
+      if (a === 'donner') return panneauDonner();
       if (!it) return;
       if (a === 'valider') return valider(it);
       if (a === 'refuser') return refuser(it);
