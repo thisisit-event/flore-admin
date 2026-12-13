@@ -144,16 +144,79 @@ window.QG_EXPOSANTS = (function () {
       // Migration renforts_logistique : une personne ou un véhicule de plus, demandé avec une raison
       q(db.from('renforts').select('*').order('cree_le', { ascending: false })).catch(function () { return []; }),
       // Migration paiements (20261214070000)
-      q(db.from('paiements').select('*').order('cree_le')).catch(function () { return null; })
+      q(db.from('paiements').select('*').order('cree_le')).catch(function () { return null; }),
+      // Nouveautés (20261214100000) : ce que les exposants ont fait ces 60 derniers jours, et ce que j'ai déjà vu
+      q(db.from('journal').select('exposant_id,le,action,section').eq('qui', 'exposant').gte('le', new Date(Date.now() - 60 * 864e5).toISOString()).order('le', { ascending: false }).limit(3000)).catch(function () { return []; }),
+      q(db.from('exposants_vus').select('exposant_id,vu_le')).catch(function () { return null; })
     ]);
     var modifiees = null;
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
-      echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [], paiements: Array.isArray(r[14]) ? r[14] : [] };
-    CAP = { echanges: Array.isArray(r[11]), champ: r[12] === true, paiements: Array.isArray(r[14]), notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
+      echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [], paiements: Array.isArray(r[14]) ? r[14] : [], activite: Array.isArray(r[15]) ? r[15] : [], vus: Array.isArray(r[16]) ? r[16] : [] };
+    CAP = { vus: Array.isArray(r[16]), echanges: Array.isArray(r[11]), champ: r[12] === true, paiements: Array.isArray(r[14]), notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
     if (SIG) await SIG.charger();
     calculer();
+    calculerNouveautes();
     publier(D.demandes.filter(nonTraite).length);
+  }
+  // Nouveautés : ce que l'exposant a fait depuis MA dernière visite de sa fiche (jamais vue : les 7 derniers jours)
+  function calculerNouveautes() {
+    var vus = {}; (D.vus || []).forEach(function (v) { vus[v.exposant_id] = v.vu_le; });
+    var depuisDefaut = new Date(Date.now() - 7 * 864e5).toISOString();
+    E.forEach(function (e) { e.vuLe = vus[e.id] || null; e.nouv = []; });
+    (D.activite || []).forEach(function (j) {
+      var e = PAR_ID[j.exposant_id]; if (!e) return;
+      if (j.le > (e.vuLe || depuisDefaut)) e.nouv.push({ le: j.le, qui: 'exposant', action: j.action, section: j.section });
+    });
+  }
+  async function marquerVu(e) {
+    if (!CAP.vus || !e) return;
+    try { await q(db.from('exposants_vus').upsert({ exposant_id: e.id }, { onConflict: 'email,exposant_id' })); } catch (er) { return; }
+    var maintenant = new Date().toISOString();
+    D.vus = (D.vus || []).filter(function (v) { return v.exposant_id !== e.id; }).concat([{ exposant_id: e.id, vu_le: maintenant }]);
+  }
+  // Visuels : logo, photos, présentoir, à télécharger un par un ou tous d'un coup (nom de fichier propre)
+  var TYPES_VISUELS = ['logo', 'photo', 'presentoir'];
+  function nomFichier(e, d, k) {
+    var ext = (String(d.chemin).match(/\.([a-z0-9]{2,5})$/i) || [, 'jpg'])[1].toLowerCase();
+    var base = String(e.x.slug || e.nom).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return base + '-' + d.type + (k ? '-' + (k + 1) : '') + '.' + ext;
+  }
+  function blocVisuels(e) {
+    if (!e.exposant) return '';
+    var V = (e.docs || []).filter(function (d) { return TYPES_VISUELS.indexOf(d.type) >= 0; });
+    var parType = {};
+    return '<section class="bloc vis-bloc" id="visuels"><h3>Visuels <small>' + (V.length ? pluriel(V.length, 'fichier') : 'rien pour l\'instant') + '</small></h3>' +
+      (V.length ? '<div class="vis-grille">' + V.map(function (d) {
+        var k = parType[d.type] = (parType[d.type] === undefined ? 0 : parType[d.type] + 1);
+        return '<figure class="vis"><button type="button" class="vg" data-voir="' + esc(d.chemin) + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '" aria-label="Voir ' + esc(DOCS[d.type]) + '"></button>' +
+          '<figcaption>' + esc(DOCS[d.type]) + '<button type="button" class="vis-dl" data-telecharger="' + esc(d.chemin) + '" data-nom="' + esc(nomFichier(e, d, k)) + '" title="Télécharger" aria-label="Télécharger ' + esc(DOCS[d.type]) + '">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></figcaption></figure>';
+      }).join('') + '</div><button type="button" class="btn sec petit vis-tout" data-telecharger-tout="' + e.id + '">Tout télécharger (' + V.length + ')</button>'
+      : '<p class="doux">Le logo et les photos arrivent ici dès que l\'exposant les dépose dans « Ma communication ».</p>') + '</section>';
+  }
+  async function telecharger(chemin, nom) {
+    var r = await db.storage.from('exposants').createSignedUrl(chemin, 300, { download: nom });
+    if (r.error) throw r.error;
+    var a = document.createElement('a'); a.href = r.data.signedUrl; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+  }
+  // Décision : accepter (accès ouvert, il remplit son dossier) ou refuser, en deux clics, sans e-mail automatique
+  function blocDecision(e, lecture) {
+    var x = e.x;
+    if (lecture || !e.exposant || !estAdmin()) return '';
+    if (x.etape === 'refuse') return '<section class="bloc dec-bloc dec-refuse" id="decision"><h3>Décision <small>refusée</small></h3><p class="doux">Accès fermé. Rien n\'a été envoyé à l\'exposant.</p>' +
+      '<button type="button" class="lien" data-decision="revenir">Revenir sur le refus</button></section>';
+    if (x.acces_ouvert && x.etape !== 'prospect') return '';
+    return '<section class="bloc dec-bloc" id="decision"><h3>Décision <small>candidature à trier</small></h3>' +
+      '<p class="doux">SIRET actif, activité à sa place à FLORE ? Aucun e-mail ne part : vous prévenez l\'exposant vous-même.</p>' +
+      '<div class="dec-boutons"><button type="button" class="btn dec-oui" data-decision="accepter">Accepter</button><button type="button" class="btn sec dec-non" data-decision="refuser">Refuser</button></div></section>';
+  }
+  function blocNouveautes(e) {
+    if (!e.nouv || !e.nouv.length) return '';
+    var vu = {}, L = [];
+    e.nouv.forEach(function (j) { var t = phraseJournal(j); if (!vu[t]) { vu[t] = 1; L.push({ t: t, le: j.le }); } });
+    return '<section class="bloc nouv-bloc" id="nouveautes"><h3>Nouveau <small>' + esc(e.vuLe ? 'depuis votre visite du ' + dateC(e.vuLe) : 'ces 7 derniers jours') + '</small></h3>' +
+      '<ul class="nouv-liste">' + L.slice(0, 8).map(function (x) { return '<li><span>' + esc(x.t) + '</span><small>' + esc(dateH(x.le)) + '</small></li>'; }).join('') + '</ul></section>';
   }
   // Demande de changement d'espace : FLORE accepte (l'espace change) ou refuse
   function blocEspaceDemande(x, lecture) {
@@ -436,7 +499,7 @@ window.QG_EXPOSANTS = (function () {
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
   var RETOURS = { suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
-  var FILTRES = { 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
+  var FILTRES = { nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () { return VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); }); };
   // Anciennes adresses : remplacées sans entrée d'historique
   var ANCIENNES = { accueil: 'suivi', relances: 'suivi/a-relancer', messages: 'suivi/messages', demandes: 'suivi/messages', contacts: 'suivi', textes: 'reglages' };
@@ -507,6 +570,7 @@ window.QG_EXPOSANTS = (function () {
     return E.filter(function (e) {
       if (f === 'a-relancer' && !aRelancer(e)) return false;
       if (f === 'messages' && !e.demOuvertes) return false;
+      if (f === 'nouveautes' && !(e.nouv && e.nouv.length)) return false;
       if (f === 'sans-promo' && !sansCodePromo(e)) return false;
       if (f === 'prospects' && !e.prospect) return false;
       if (f === 'a-signer' && !(e.suivi && SIG && SIG.aSigner(e.id).length)) return false;
@@ -576,7 +640,7 @@ window.QG_EXPOSANTS = (function () {
     var sous = e.temps ? espace : [espace, libTemps(e)].filter(Boolean).join(' · ');
     return '<tr class="cl esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom + ', ' + e.raison) + '">' +
       '<td class="qg-pt"><i class="pt p-' + e.point + '" title="' + esc(e.raison) + '"></i></td>' +
-      '<td class="qg-nom"><b>' + esc(e.nom) + '</b><small>' + esc(sous) + '</small></td>' +
+      '<td class="qg-nom"><b>' + esc(e.nom) + (e.nouv && e.nouv.length ? ' <span class="nouv-pastille" title="' + esc(pluriel(e.nouv.length, 'nouveauté') + ' depuis votre dernière visite') + '">' + e.nouv.length + ' nouv.</span>' : '') + '</b><small>' + esc(sous) + '</small></td>' +
       '<td class="qg-m qg-dos">' + celluleDossier(e) + '</td>' +
       '<td class="qg-tags-c"><span class="qg-tags">' + signaux(e) + '</span></td>' +
       '<td class="qg-x num">' + (e.derniere ? '<span title="' + esc(dateC(e.derniere)) + '">' + (e.age === null ? esc(dateC(e.derniere)) : e.age === 0 ? 'aujourd\'hui' : e.age === 1 ? 'hier' : 'il y a ' + e.age + ' j') + '</span>' : '<span class="qg-zero">·</span>') + '</td></tr>';
@@ -766,13 +830,14 @@ window.QG_EXPOSANTS = (function () {
     $('#vue').innerHTML = '<div class="structure">' + teteFiche(e, null) +
       '<div class="fiche-grille">' +
         '<div class="fiche-manque">' + blocManque(e, lecture) + '</div>' +
-        '<aside class="fiche-ech">' + blocEchanges(e, lecture) + '</aside>' +
+        '<aside class="fiche-ech">' + blocDecision(e, lecture) + blocNouveautes(e) + blocEchanges(e, lecture) + blocVisuels(e) + '</aside>' +
         '<div class="fiche-blocs">' + blocsDossier(e, lecture) + blocPaiements(e, lecture) + blocSuiviInterne(e, lecture) +
           '<section class="bloc" id="historique"><h3>Historique</h3><div class="histo" id="historique-l">Chargement…</div></section>' +
         '</div>' +
       '</div>' + barreEnregistrer() + '</div>' +
       '<datalist id="liste-categories">' + CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
     plierSections();
+    if (e.nouv && e.nouv.length) setTimeout(function () { marquerVu(e).then(function () { e.vuLe = new Date().toISOString(); e.nouv = []; }); }, 1500); else marquerVu(e);
     memoriserChamps();
     chargerVignettes();
     chargerHistorique(e);
@@ -794,7 +859,7 @@ window.QG_EXPOSANTS = (function () {
   function blocManque(e, lecture) {
     var x = e.x;
     if (!e.exposant) return '<section class="bloc manque-bloc"><h3>Ce qui manque <small>suivi d\'un contact (' + esc(TYPES[x.type_contact].toLowerCase()) + ')</small></h3><p class="histo" style="margin:0">Pas de dossier exposant pour ce type de structure.</p></section>';
-    if (!e.engage) return '<section class="bloc manque-bloc"><h3>Ce qui manque <small>' + esc(ETAPES[x.etape]) + '</small></h3><p class="histo" style="margin:0">' + (e.prospect ? 'Prospect : pas encore de dossier. Passez l\'étape à « En contact » dans le suivi interne quand il est intéressé.' : 'Structure ' + esc(ETAPES[x.etape].toLowerCase()) + ' : plus rien à suivre.') + '</p></section>';
+    if (!e.engage) return '<section class="bloc manque-bloc"><h3>Ce qui manque <small>' + esc(ETAPES[x.etape]) + '</small></h3><p class="histo" style="margin:0">' + (e.prospect ? 'Candidature : pas encore de dossier. Acceptez-la ou refusez-la dans « Décision », à droite.' : 'Structure ' + esc(ETAPES[x.etape].toLowerCase()) + ' : plus rien à suivre.') + '</p></section>';
     var nE = e.manqExp.length, nF = e.manqFlore.length;
     var exp;
     if (!x.acces_ouvert) exp = '<p class="manque-rien">Son accès est fermé : il ne peut pas encore remplir son dossier.</p>';
@@ -1613,6 +1678,33 @@ window.QG_EXPOSANTS = (function () {
     if (ds.docRefaireOk) {
       var com = val('rf-' + ds.docRefaireOk); if (!com) { toast('Indiquez ce qu\'il faut refaire.'); return; }
       ecrire(async function () { var r = await q(db.from('documents').update({ etat: 'a_refaire', commentaire_flore: com }).eq('id', ds.docRefaireOk).select('id')); if (!r.length) throw new Error('Vous ne pouvez modifier que les structures qui vous sont attribuées.'); }, 'Document à refaire : l\'exposant le voit dans son espace'); return;
+    }
+    if (ds.telecharger) { try { await telecharger(ds.telecharger, ds.nom); } catch (er) { toast(erreurTexte(er)); } return; }
+    if (ds.telechargerTout) {
+      var eT = PAR_ID[ds.telechargerTout]; if (!eT) return;
+      var VT = eT.docs.filter(function (d) { return TYPES_VISUELS.indexOf(d.type) >= 0; }), cpt = {};
+      t.disabled = true;
+      for (var iT = 0; iT < VT.length; iT++) {
+        var kT = cpt[VT[iT].type] = (cpt[VT[iT].type] === undefined ? 0 : cpt[VT[iT].type] + 1);
+        try { await telecharger(VT[iT].chemin, nomFichier(eT, VT[iT], kT)); } catch (er) { toast(erreurTexte(er)); break; }
+        await new Promise(function (ok) { setTimeout(ok, 450); });
+      }
+      t.disabled = false; toast(pluriel(VT.length, 'visuel téléchargé', 'visuels téléchargés')); return;
+    }
+    if (ds.decision) {
+      var eD = PAR_ID[etat.fiche]; if (!eD) return;
+      if (ds.decision === 'accepter') {
+        if (!(eD.x.emails_acces || []).length) { toast('Ajoutez d\'abord une adresse de connexion (Mon profil), puis enregistrez.'); return; }
+        confirmerDansPage(t, 'Accepter ' + eD.nom + ' ? Son accès s\'ouvre : il pourra se connecter et remplir son dossier.', function () {
+          return majStructure(eD.id, { acces_ouvert: true, etape: eD.x.etape === 'prospect' ? 'appele' : eD.x.etape }, 'Accepté : accès ouvert, prévenez l\'exposant');
+        }); return;
+      }
+      if (ds.decision === 'refuser') {
+        confirmerDansPage(t, 'Refuser ' + eD.nom + ' ? Il passe en Refusé et son accès est fermé.', function () {
+          return majStructure(eD.id, { acces_ouvert: false, etape: 'refuse' }, 'Refusé : accès fermé');
+        }); return;
+      }
+      if (ds.decision === 'revenir') { majStructure(eD.id, { etape: 'prospect' }, 'Remis en candidature'); return; }
     }
     if (ds.voir) { var w = window.open('', '_blank'); try { var u = await api.urlSignee(ds.voir); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); toast(erreurTexte(er)); } return; }
     if (ds.acces) {

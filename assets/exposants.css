@@ -461,3 +461,39 @@ p.ech-form { margin: 0; }
 .qg-liste .tag.prochaine { background: none; border: 0; padding: 0; color: var(--marine); font-weight: 500; font-size: var(--t2); }
 .qg-liste .tag.prochaine::after { content: ' →'; }
 @media (max-width: 600px) { .bp-case { padding: 8px 10px; } .bp-case svg { display: none; } .bp-case b { font-size: 19px; } .bande-parcours { gap: 6px; } }
+
+/* Colonne de droite de la fiche : décision, nouveautés, échanges, visuels (en-têtes contrastés) */
+.fiche-ech { display: flex; flex-direction: column; gap: 12px; }
+.dec-bloc { border: 2px solid var(--marine); }
+.dec-bloc > h3 { background: var(--marine); color: #fff; }
+.dec-bloc > h3 small { color: var(--lime); }
+.dec-bloc p { margin: 0 0 10px; }
+.dec-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dec-oui { background: #2F9E52; border-color: #2F9E52; color: #fff; font-weight: 600; }
+.dec-oui:hover { background: #25843F; }
+.dec-non { color: #B3261E; border-color: #E8B4B0; font-weight: 600; }
+.dec-refuse { border-color: #E8B4B0; }
+.dec-refuse > h3 { background: #B3261E; }
+.dec-refuse > h3 small { color: #fff; }
+.nouv-pastille { display: inline-block; vertical-align: 1px; margin-left: 6px; background: var(--lime); color: var(--marine); font: 700 11px/1 var(--police); padding: 3px 7px; border-radius: 99px; }
+.nouv-bloc { border: 2px solid var(--lime); box-shadow: 0 6px 18px rgba(212, 243, 107, .35); }
+.nouv-bloc > h3 { background: var(--lime); color: var(--marine); }
+.nouv-bloc > h3 small { color: var(--marine); opacity: .75; }
+.nouv-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.nouv-liste li { display: flex; justify-content: space-between; gap: 10px; font-size: var(--t2); border-bottom: 1px solid var(--trait); padding-bottom: 6px; }
+.nouv-liste li:last-child { border-bottom: 0; padding-bottom: 0; }
+.nouv-liste small { color: var(--doux); white-space: nowrap; }
+.vis-bloc > h3 { background: var(--marine); color: #fff; }
+.vis-bloc > h3 small { color: rgba(255,255,255,.7); }
+.vis-grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.vis { margin: 0; border: 1px solid var(--trait); border-radius: 6px; overflow: hidden; background: #fff; }
+.vis .vg { display: block; width: 100%; aspect-ratio: 1; border: 0; background: #F1F1EE center / cover no-repeat; cursor: zoom-in; }
+.vis figcaption { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 6px; font-size: var(--t3); }
+.vis-dl { border: 0; background: var(--marine); color: #fff; width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; flex: none; }
+.vis-dl svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vis-dl:hover { background: var(--marine-fonce, #0E1E3D); }
+.vis-tout { width: 100%; }
+.fiche-ech { position: static; max-height: none; overflow: visible; }
+.fiche-grille { grid-template-rows: auto 1fr; }
+@media (max-width: 1100px) { .fiche-grille { grid-template-rows: none; } }
+.dec-boutons .confirmer { grid-column: 1 / -1; }
