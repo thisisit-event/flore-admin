@@ -444,6 +444,7 @@
     titre: titre,
     signal: signal,
     sousMenu: function (onglet) { return pour(onglet).length > 1; },
+    peindreSous: function (onglet) { sousMenu(onglet, pour(onglet), null); },
     ouvrir: function (reste, ctx, onglet) {
       var outils = pour(onglet.id);
       if (!outils.length) { fermer(); window.scrollTo(0, 0); return vide(onglet.titre); }

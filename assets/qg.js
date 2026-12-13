@@ -134,18 +134,20 @@
   // Compléments du sous-menu, posés par un onglet : QG.complementSous('partenaires', function (reste) { return html; })
   // Le HTML rendu passe en tête du sous-menu de l'onglet ouvert ; un lien des outils qui mène au même endroit est retiré.
   var complements = {};
+  function cleComplement() { return !courant ? null : complements[courant.id] ? courant.id : courant.horsMenu && complements[courant.horsMenu] ? courant.horsMenu : null; }
   function majComplement() {
-    if (!courant || !complements[courant.id]) return;
+    var cle = cleComplement(); if (!cle) return;
     var z = $('#sous-onglets');
     if (!z) { majMenu(); z = $('#sous-onglets'); if (!z) return; }
     var v = z.querySelector('.qg-sous-plus'); if (v) v.remove();
-    var C = complements[courant.id], h = ''; try { h = C.f(courantReste) || ''; } catch (e) { h = ''; }
+    var C = complements[cle], h = ''; try { h = C.f(cle === courant.id ? courantReste : '') || ''; } catch (e) { h = ''; }
     if (!h) return;
     // fin : le complément se range après les sous-onglets, comme un sous-onglet de plus (Espace comptable dans Compta)
     z.insertAdjacentHTML(C.fin ? 'beforeend' : 'afterbegin', '<div class="qg-sous-plus' + (C.fin ? ' qg-sous-fin' : '') + '">' + h + '</div>');
     z.querySelectorAll(':scope > a').forEach(function (a) { if (z.querySelector('.qg-sous-plus a[href="' + a.getAttribute('href') + '"]')) a.remove(); });
+    if (cle !== courant.id) z.querySelectorAll('.qg-sous-plus a[href^="#/' + courant.id + '"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
   }
-  function complementSous(id, f, opts) { complements[id] = { f: f, fin: !!(opts && opts.fin) }; if (courant && courant.id === id) majComplement(); }
+  function complementSous(id, f, opts) { complements[id] = { f: f, fin: !!(opts && opts.fin) }; if (courant && (courant.id === id || courant.horsMenu === id)) { if (!$('#sous-onglets')) majMenu(); peindreSousParent(); majComplement(); } }
 
   // Partagé avec les onglets
   window.QG = {
@@ -195,7 +197,9 @@
     var ici = courant && courant.id === o.id, actif = ici || (courant && courant.horsMenu === o.id);
     var m = module(o);
     var bientot = o.outils ? nbOutils(o) === 0 : !(o.module && window[o.module]);
-    var aSous = avecSousMenu(o, m) || !!complements[o.id], sous = ici && aSous, plie = sous && pref.plies[o.id] === true;
+    // Écran rangé sous cet onglet (Espace comptable sous Compta, Activations sous Partenaires…) : le sous-menu du parent reste ouvert
+    var parent = !ici && courant && courant.horsMenu === o.id && o.outils;
+    var aSous = avecSousMenu(o, m) || !!complements[o.id], sous = (ici || parent) && aSous, plie = sous && pref.plies[o.id] === true;
     return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + ' title="' + esc(o.titre) + '">' + icone(o.id) + '<span class="lat-t">' + esc(o.titre) + '</span>' +
       (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + (aSous && !sous ? '<span class="lat-fleche" title="Contient des sous-onglets">' + CHEVRON + '</span>' : '') + '</a>' +
       (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
@@ -410,8 +414,15 @@
     var mod = module(o);
     if (mod) mod.ouvrir(reste, window.QG.contexte(o.rubrique), o);
     else { window.scrollTo(0, 0); enConstruction(o); }
+    peindreSousParent();
     majComplement();
     majTitre();
+  }
+  // Sous-onglets du parent d'un écran rangé hors menu (les outils de Compta autour de l'Espace comptable)
+  function peindreSousParent() {
+    if (!courant || !courant.horsMenu || !window.QG_OUTILS || !QG_OUTILS.peindreSous) return;
+    var P = ONGLETS.find(function (x) { return x.id === courant.horsMenu; });
+    if (P && P.outils) QG_OUTILS.peindreSous(P.id);
   }
   window.addEventListener('hashchange', router);
 
