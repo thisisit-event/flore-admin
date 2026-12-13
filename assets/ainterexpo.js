@@ -246,10 +246,31 @@
       var o = O.catalogue[a.option_code], identique = Number(o.prix_ht) === p.prix;
       return '<div class="ax-expo" title="Option de l\'espace exposant : « ' + esc(o.libelle) + ' »' + (Number(a.option_part) !== 1 ? ' (coût x ' + String(a.option_part).replace('.', ',') + ')' : '') + '">' +
              '<div class="ax-expo-txt"><span>Prix exposant</span><b>' + (o.prix_ht != null ? eur(o.prix_ht) + ' HT' : 'pas encore fixé') + '</b></div>' +
-             (identique ? '<span class="ax-ok">À jour</span>' : '<button class="ui-btn ui-btn-marine ui-btn-petit" data-ax="valider">Passer à ' + eur(p.prix) + '</button>') + '</div>';
+             (identique ? '<span class="ax-ok">À jour</span>' : '<button class="ui-btn ui-btn-marine ui-btn-petit" data-ax="valider">Passer à ' + eur(p.prix) + '</button>') + '</div>' + interrupteur(o);
     }
     var compat = catExpo(a.categorie) && ['forfait', 'jour', 'piece'].indexOf(a.unite) >= 0;
     return compat ? '<div class="ax-expo"><div class="ax-expo-txt"><span>Espace exposant</span><b class="ax-muet">pas proposée</b></div><button class="ui-btn ui-btn-petit" data-ax="proposer">Proposer</button></div>' : '';
+  }
+  // Visible par l'exposant : l'option du catalogue s'affiche (ou non) dans « Mon stand » de l'espace exposant
+  function interrupteur(o) {
+    var on = !!o.actif, partage = O.articles.filter(function (z) { return z.option_code === o.code; }).length;
+    return '<button type="button" class="ax-visible' + (on ? ' on' : '') + '" data-ax="visible" data-option="' + esc(o.code) + '" role="switch" aria-checked="' + on + '"' +
+      ' title="' + esc('Option « ' + o.libelle + ' »' + (partage > 1 ? ', partagée par ' + partage + ' articles' : '')) + '">' +
+      '<span class="ax-rail" aria-hidden="true"></span><span>' + (on ? 'Visible par les exposants' : 'Masquée aux exposants') + '</span></button>';
+  }
+  async function basculerVisible(code, b) {
+    var o = O.catalogue[code]; if (!o) return;
+    var vers = !o.actif;
+    if (vers && o.prix_ht == null) throw new Error('Fixez d\'abord le prix exposant de cette option.');
+    var ok = await UI.confirmer(b, { texte: (vers ? 'Montrer' : 'Masquer') + ' « ' + o.libelle + ' » ' + (vers ? 'aux' : 'aux') + ' exposants ?',
+      consequence: vers ? 'Elle apparaît tout de suite dans « Mon stand », à ' + eur(o.prix_ht) + ' HT.' : 'Elle disparaît de « Mon stand ». Les exposants qui l\'ont déjà choisie la gardent.', ok: vers ? 'Montrer' : 'Masquer' });
+    if (!ok) return;
+    b.disabled = true;
+    var r = await api.client.from('options_catalogue').update({ actif: vers }).eq('code', code).select('code');
+    if (r.error) throw r.error;
+    if (!r.data || !r.data.length) throw new Error('Option exposant introuvable.');
+    toast(vers ? 'Visible par les exposants.' : 'Masquée aux exposants.');
+    return recharger();
   }
   function catExpo(c) { return { electricite: 'electricite', eau: 'eau', froid: 'froid', mobilier: 'mobilier', structure: 'separation' }[c] || null; }
 
@@ -291,6 +312,7 @@
       if (act === 'vu') { var r = await api.client.from('ainterexpo_articles').update({ vu_par_morgan_le: new Date().toISOString() }).eq('code', a.code); if (r.error) throw r.error; return recharger(); }
       if (act === 'valider') return valider(a, b);
       if (act === 'proposer') return proposer(a, b);
+      if (act === 'visible') return basculerVisible(b.dataset.option, b);
     } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
   }
 
@@ -330,16 +352,16 @@
   async function proposer(a, b) {
     var p = prixPropose(a);
     var ok = await UI.confirmer(b, { texte: 'Proposer « ' + a.libelle + ' » aux exposants à ' + eur(p.prix) + ' HT ?',
-      consequence: 'L\'option apparaîtra dans l\'espace exposant avec ce prix (coût ' + eur(p.cout) + ' HT).', ok: 'Je valide' });
+      consequence: 'L\'option est créée au prix de ' + eur(p.prix) + ' HT (coût ' + eur(p.cout) + ' HT), masquée : vous la rendez visible d\'un clic.', ok: 'Je valide' });
     if (!ok) return;
     var code = ('ax_' + a.code).slice(0, 60);
     var ordre = Object.keys(O.catalogue).length * 10 + 10;
     var r = await api.client.from('options_catalogue').insert({ code: code, libelle: a.libelle.slice(0, 200), categorie: catExpo(a.categorie), unite: a.unite,
-      cout_ht: p.cout, prix_ht: p.prix, quantite_max: 10, actif: true, ordre: ordre });
+      cout_ht: p.cout, prix_ht: p.prix, quantite_max: 10, actif: false, ordre: ordre });
     if (r.error) throw r.error;
     var l = await api.client.from('ainterexpo_articles').update({ option_code: code }).eq('code', a.code);
     if (l.error) throw l.error;
-    toast('Option proposée aux exposants.');
+    toast('Option créée, encore masquée aux exposants.');
     return recharger();
   }
 

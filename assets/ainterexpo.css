@@ -199,3 +199,14 @@
 .ax-masse-valid > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 6px 0; }
 .ax-masse-valid > summary span { color: var(--ui-t2, #555); font-weight: 400; margin-left: 6px; }
 @media (max-width: 720px) { .ax-masse { height: 62vh; min-height: 300px; } .ax-masse-outils { top: 8px; right: 8px; } }
+
+/* Interrupteur « Visible par les exposants » */
+.ax-visible { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--ui-trait, #E4E4DE); background: #F4F4F1; color: #5B5B55; font: 600 12px/1.2 inherit; cursor: pointer; text-align: left; }
+.ax-visible .ax-rail { position: relative; width: 30px; height: 17px; border-radius: 99px; background: #C9C9C2; flex: none; transition: background .15s; }
+.ax-visible .ax-rail::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.ax-visible.on { background: #E6F4EA; border-color: #9FD3AE; color: #1E6B35; }
+.ax-visible.on .ax-rail { background: #2F9E52; }
+.ax-visible.on .ax-rail::after { transform: translateX(13px); }
+.ax-visible:hover { border-color: #8A8A84; }
+.ax-visible:focus-visible { outline: 2px solid var(--marine, #15395B); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ax-visible .ax-rail, .ax-visible .ax-rail::after { transition: none; } }
