@@ -67,6 +67,7 @@
         return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + (n ? ' <span class="prd-n">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>';
     if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
     z.innerHTML = h;
+    if (P.vue === 'demandes' && window.ESPACES) window.ESPACES.monter('presse', P.ctx);
   }
   // ---------- Demandes du portail presse (page /presse/ du site) ----------
   var OBJETS = { accreditation: 'Accréditation', interview: 'Interview', question: 'Question', visuels: 'Visuels HD' };
@@ -101,6 +102,7 @@
     if (P.ctx && P.ctx.admin) h += '<div class="prd-inter' + (P.portail ? ' on' : '') + '"><span></span><div><b>Portail presse du site : ' + (P.portail ? 'ouvert' : 'fermé') + '</b><small>' +
       (P.portail ? 'La page /presse/ enregistre les demandes ici.' : 'Fermé, la page /presse/ envoie les demandes par e-mail à contact@, comme avant.') + '</small></div>' +
       '<button class="prd-btn ' + (P.portail ? '' : 'prd-oui') + '" data-pr="portail">' + (P.portail ? 'Fermer' : 'Ouvrir le portail') + '</button></div>';
+    if (window.ESPACES) h += window.ESPACES.html('presse');
     var ordre = D.slice().sort(function (a, b) { return (a.statut !== 'nouvelle') - (b.statut !== 'nouvelle') || (a.cree_le < b.cree_le ? 1 : -1); });
     return h + (ordre.length ? '<div class="prd-liste">' + ordre.map(carteDemande).join('') + '</div>' :
       '<div class="prd-vide">Aucune demande pour l\'instant. Les accréditations, interviews et questions des journalistes arriveront ici' + (P.portail ? '.' : ' dès que le portail sera ouvert.') + '</div>');

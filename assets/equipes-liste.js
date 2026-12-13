@@ -127,7 +127,8 @@
     var z = document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
     var foc = document.activeElement && document.activeElement.classList.contains('eq-q');
     z.innerHTML = '<div class="eq"><div class="titre-vue"><h1>Équipes</h1><p>La liste de tout le monde. Qui fait quoi et qui encadre qui : <a href="#/organigramme">l\'Organigramme</a>.</p></div>' +
-      blocCandidatures() + blocListe() + blocRadios() + '</div>';
+      blocCandidatures() + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocListe() + blocRadios() + '</div>';
+    if (window.ESPACES) window.ESPACES.monter('benevole', E.ctx);
     if (foc) { var q = z.querySelector('.eq-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   }
 
