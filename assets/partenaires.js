@@ -642,7 +642,7 @@
     var ordre = L.slice().sort(function (a, b) { var o = { nouvelle: 0, acceptee: 1, payee: 2, refusee: 3 }; return (o[a.statut] - o[b.statut]) || (a.cree_le < b.cree_le ? 1 : -1); });
     h += ordre.length ? '<div class="prd-liste">' + ordre.map(function (d) { return carteDigital(d, ecr); }).join('') + '</div>'
       : '<div class="prd-vide">Aucune demande pour l\'instant. Les marques qui demandent le Pack Digital sur la page Partenaires arriveront ici' + (D.digitalOuvert ? '.' : ' dès que l\'offre sera ouverte.') + '</div>';
-    return h + '<p class="doux pro-pied">Le pack : 1 post d\'annonce dédié, 1 story dédiée avec lien tous les 2 mois, la story à la une des partenaires, le logo et le lien sur la page Partenaires, un jeu concours de 2 invitations. La facture est toujours créée dans Pennylane. Aucun e-mail ne part tout seul : « E-mail » prépare le texte.</p>';
+    return h + '<p class="doux pro-pied">Le pack : 1 post d\'annonce dédié, 3 stories dédiées avec lien réparties jusqu\'au festival, la story à la une des partenaires, le logo et le lien sur la page Partenaires, un jeu concours de 2 invitations, la mention « Partenaire Digital FLORE 2027 », un bilan chiffré après le festival. La facture est toujours créée dans Pennylane. Aucun e-mail ne part tout seul : « E-mail » prépare le texte.</p>';
   }
   async function agirDigital(id, action, lienP, b) {
     if (action === 'refuser' && !window.confirm('Refuser cette demande ? Aucun e-mail ne part.')) return;
