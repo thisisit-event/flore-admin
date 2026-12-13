@@ -34,7 +34,7 @@
   }
   window.FLORE_EQ_PHOTOS = { charger: chargerPhotos, url: function (id) { return PH.urls[id] || ''; }, avatar: avatarHtml };
 
-  var E = { ouverte: false, ctx: null, cat: '', q: '', pers: [], eq: [], coord: {}, ouvertes: false, desab: null };
+  var E = { ouverte: false, ctx: null, cat: '', q: '', pers: [], eq: [], coord: {}, ouvertes: false, desab: null, zone: null };
   function ecriture() { return !!(E.ctx && E.ctx.ecriture); }
   function nomP(p) { return [p.prenom, p.nom].filter(Boolean).join(' '); }
   function fonction(p) { var m = String(p.competences || '').split('·')[0].trim(); return m && m.length <= 42 ? m : ''; }
@@ -124,7 +124,13 @@
   }
 
   function rendre() {
-    var z = document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
+    var z = E.zone || document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
+    if (E.zone) {   // dans l'Organigramme (13/12) : candidatures, espace équipe, talkies ; la liste, c'est l'Organigramme
+      var cand = E.pers.filter(function (p) { return p.statut === 'candidat' || p.statut === 'en_attente'; }).length;
+      z.innerHTML = '<div class="eq eq-integre">' + (cand || E.ouvertes ? blocCandidatures() : '') + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocRadios() + '</div>';
+      if (window.ESPACES) window.ESPACES.monter('benevole', E.ctx);
+      return;
+    }
     var foc = document.activeElement && document.activeElement.classList.contains('eq-q');
     z.innerHTML = '<div class="eq"><div class="titre-vue"><h1>Équipes</h1><p>La liste de tout le monde. Qui fait quoi et qui encadre qui : <a href="#/organigramme">l\'Organigramme</a>.</p></div>' +
       blocCandidatures() + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocListe() + blocRadios() + '</div>';
@@ -157,6 +163,7 @@
   function ouvrirFiche(id) {
     var p = E.pers.filter(function (x) { return x.id === id; })[0];
     if (!p && id) return;
+    if (id && window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.profilId) { window.QG_ORGANIGRAMME.profilId(id); return; }
     if (!ecriture()) { location.hash = '#/organigramme'; return; }
     UI.panneau.ouvrir({ titre: p ? nomP(p) : 'Ajouter une personne', contenu: formulaire(p) });
   }
@@ -180,6 +187,7 @@
     UI.panneau.fermer && UI.panneau.fermer();
     toast(id ? 'Fiche enregistrée.' : 'Personne ajoutée.', 'ok');
     await recharger();
+    if (window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.rafraichir) window.QG_ORGANIGRAMME.rafraichir();
   }
   async function changerStatut(id, v, btn) {
     var p = E.pers.filter(function (x) { return x.id === id; })[0]; if (!p) return;
@@ -187,6 +195,7 @@
       var r = await api.client.from('personnes').update({ statut: v }).eq('id', id);
       if (r.error) { toast(r.error.message || 'Refusé par la base.', 'erreur'); return; }
       UI.panneau.fermer && v === 'retire' && UI.panneau.fermer();
+      if (window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.rafraichir) setTimeout(window.QG_ORGANIGRAMME.rafraichir, 50);
       toast(v === 'accepte' ? nomP(p) + ' rejoint l\'équipe.' : v === 'refuse' ? 'Candidature refusée.' : v === 'retire' ? nomP(p) + ' est retiré de la liste.' : 'Candidature mise en attente.', 'ok');
       await recharger();
     };
@@ -220,7 +229,7 @@
       if (r.error) throw r.error;
       await chargerPhotos(true, true);
       toast('Photo enregistrée.', 'ok');
-      rendre(); ouvrirFiche(id);
+      rendre(); if (window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.rafraichir) await window.QG_ORGANIGRAMME.rafraichir(id); else ouvrirFiche(id);
     } catch (e) { toast('Photo refusée : ' + (e.message || e), 'erreur'); }
   }
   async function recharger() { try { await lire(); rendre(); } catch (e) { toast('Lecture impossible : ' + (e.message || e), 'erreur'); } }
@@ -239,7 +248,7 @@
 
   async function ouvrir(reste, ctx) {
     E.ouverte = true; E.ctx = ctx || {};
-    var v = document.getElementById('vue'); if (v) v.innerHTML = '<div id="eq-vue" class="pr-vue"><div class="vide">Chargement…</div></div>';
+    if (!E.zone) { var v = document.getElementById('vue'); if (v) v.innerHTML = '<div id="eq-vue" class="pr-vue"><div class="vide">Chargement…</div></div>'; }
     document.addEventListener('click', clic); document.addEventListener('input', saisie); document.addEventListener('submit', envoi); document.addEventListener('change', changement);
     await recharger();
     try {
@@ -252,5 +261,17 @@
     document.removeEventListener('click', clic); document.removeEventListener('input', saisie); document.removeEventListener('submit', envoi); document.removeEventListener('change', changement);
     if (E.desab) { E.desab(); E.desab = null; }
   }
-  window.QG_EQUIPES = { ouvrir: ouvrir, quitter: quitter, reinitialiser: function () { E.cat = ''; E.q = ''; } };
+  async function monter(zone, ctx) {
+    if (E.ouverte) quitter();
+    E.zone = zone; await ouvrir(null, ctx);
+  }
+  function modifier(id) {
+    if (!ecriture()) return toast('Il faut l\'écriture sur Équipes.', 'erreur');
+    var p = id ? E.pers.filter(function (x) { return x.id === id; })[0] : null;
+    if (id && !p) return;
+    UI.panneau.ouvrir({ titre: p ? nomP(p) : 'Ajouter une personne', contenu: formulaire(p) });
+  }
+  window.QG_EQUIPES = { ouvrir: function () { location.replace('#/organigramme'); }, quitter: function () { quitter(); E.zone = null; }, monter: monter, modifier: modifier,
+    recharger: function () { return E.ouverte ? recharger() : null; }, coord: function (id) { return E.coord[id] || null; },
+    reinitialiser: function () { E.cat = ''; E.q = ''; } };
 })();

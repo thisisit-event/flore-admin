@@ -39,7 +39,8 @@
     { id: 'club', titre: 'Club Influence', rubrique: 'club', module: 'QG_CLUB', groupe: 'festival' },
     // Organigramme (assets/organigramme.js) : qui est qui, par équipe ou par zone, annuaire triable et profils (11/12/2026)
     { id: 'organigramme', titre: 'Organigramme', rubrique: 'equipes', module: 'QG_ORGANIGRAMME', groupe: 'organisation' },
-    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', module: 'QG_EQUIPES', groupe: 'organisation' },
+    // Équipes fusionné dans l'Organigramme (13/12) : l'adresse #/equipes reste valable, hors du menu
+    { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', module: 'QG_EQUIPES', groupe: 'organisation', horsMenu: 'organigramme' },
     { id: 'recrutement', titre: 'Recrutement', rubrique: 'equipes', module: 'QG_RECRUTEMENT', groupe: 'organisation' },
     // Opérations jour J (assets/operations.js) : missions par espace et lieu précis, qui est où, pointage des arrivées
     { id: 'operations', titre: 'Opérations jour J', rubrique: 'equipes', module: 'QG_OPERATIONS', groupe: 'organisation', horsMenu: 'organigramme' },

@@ -195,6 +195,16 @@
       var r = await api.client.from('postes').delete().eq('id', p.id); if (r.error) return toast(erreurTexte(r.error), 'erreur');
       toast('Mission supprimée.'); UI.panneau.fermer(); recharger();
     });
+    // Qui est libre : la base croise le calendrier de chacun et ses autres missions (13/12)
+    var sel = el.querySelector('.op-qui');
+    if (sel && p) rpc('equipes_disponibles', { p_poste: p.id }).then(function (m) {
+      if (!m) return;
+      var G = [['dispo', 'Disponibles'], ['inconnu', 'Sans calendrier'], ['hors', 'Hors de leurs disponibilités'], ['occupe', 'Déjà sur une autre mission à ce moment']];
+      sel.innerHTML = '<option value="">Choisir une personne</option>' + G.map(function (g) {
+        var L = dispo.filter(function (q) { return m[q.id] === g[0]; });
+        return L.length ? '<optgroup label="' + g[1] + ' (' + L.length + ')">' + L.map(function (q) { return '<option value="' + q.id + '"' + (g[0] === 'occupe' ? ' disabled' : '') + '>' + esc(nomP(q)) + ' · ' + lib(TYPES, q.type) + '</option>'; }).join('') + '</optgroup>' : '';
+      }).join('');
+    }).catch(function () { /* la liste simple reste */ });
     var pl = el.querySelector('[data-placer]');
     if (pl) pl.addEventListener('click', async function () {
       var qui = el.querySelector('.op-qui').value; if (!qui) return toast('Choisis une personne.', 'erreur');
