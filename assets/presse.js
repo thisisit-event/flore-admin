@@ -32,10 +32,11 @@
       c.from('presse_retombees').select('*').order('le', { ascending: false, nullsFirst: false }).limit(2000),
       c.from('presse_vagues').select('*').order('numero').limit(50),
       c.from('presse_demandes').select('*').order('cree_le', { ascending: false }).limit(1000),
-      c.from('parametres').select('presse_portail_ouvert').maybeSingle()
+      c.from('parametres').select('presse_portail_ouvert').maybeSingle(),
+      c.from('presse_kit').select('*').order('ordre').order('cree_le').limit(200)
     ]);
     r.slice(0, 5).forEach(function (x) { if (x.error) throw x.error; });
-    P.dem = r[5].error ? [] : (r[5].data || []); P.portail = !!(r[6].data && r[6].data.presse_portail_ouvert);
+    P.kit = r[7] && !r[7].error ? (r[7].data || []) : []; P.dem = r[5].error ? [] : (r[5].data || []); P.portail = !!(r[6].data && r[6].data.presse_portail_ouvert);
     P.medias = r[0].data || []; P.echanges = r[1].data || []; P.cps = r[2].data || []; P.ret = r[3].data || []; P.vagues = r[4].data || [];
   }
   function media(id) { return (P.medias || []).filter(function (m) { return m.id === id; })[0]; }
@@ -62,13 +63,50 @@
     var h = '<div class="titre-vue"><h1>Relations presse</h1><p>' + a.c + ' média' + (a.c > 1 ? 's' : '') + ' contacté' + (a.c > 1 ? 's' : '') + ' sur ' + a.n +
       (a.chauds ? ' · ' + a.chauds + ' intéressé' + (a.chauds > 1 ? 's' : '') : '') + ' · ' + P.ret.length + ' retombée' + (P.ret.length > 1 ? 's' : '') + '</p></div>' +
       '<div class="pr-onglets" role="tablist">' +
-      [['demandes', 'Demandes du site'], ['strategie', 'Plan'], ['medias', 'Tous les médias'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
+      [['demandes', 'Demandes du site'], ['kit', 'Kit presse'], ['strategie', 'Plan'], ['medias', 'Tous les médias'], ['communiques', 'Communiqués'], ['retombees', 'Retombées']].map(function (o) {
         var n = o[0] === 'demandes' ? (P.dem || []).filter(function (d) { return d.statut === 'nouvelle'; }).length : 0;
         return '<button role="tab" aria-selected="' + (P.vue === o[0]) + '" data-pr="vue" data-v="' + o[0] + '">' + o[1] + (n ? ' <span class="prd-n">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>';
-    if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
+    if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'kit') h += vueKit(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
     z.innerHTML = h;
     if (P.vue === 'demandes' && window.ESPACES) window.ESPACES.monter('presse', P.ctx);
   }
+  // ---------- Kit presse (table presse_kit) : ce que les journalistes acceptés trouvent dans leur espace ----------
+  var KCAT = [['communique', 'Communiqués'], ['photos', 'Photos HD'], ['logos', 'Logos'], ['dossier', 'Dossier de présentation'], ['chiffres', 'Chiffres clés'], ['autre', 'Autres documents']];
+  var KITBASE = ['communique', 'photos', 'logos'];
+  function vueKit() {
+    var K = P.kit || [], w = ecriture();
+    var manque = KITBASE.filter(function (c) { return !K.some(function (k) { return k.categorie === c && k.visible; }); });
+    var h = '<div class="prk-tete"><div><h2>Kit presse</h2><p>Ce que chaque journaliste accepté trouve dans son espace presse. Les fichiers restent sur le CDN : collez ici leur lien.</p></div>' +
+      '<a class="prd-btn" href="https://exposants.flore-festival.fr/presse/?demo" target="_blank" rel="noopener">Voir l\'espace presse</a></div>';
+    if (manque.length) h += '<div class="prk-manque"><b>À compléter</b><span>' + manque.map(function (c) { return lib(KCAT, c); }).join(' · ') + '</span></div>';
+    h += '<div class="prk-grille">' + KCAT.map(function (c) {
+      var L = K.filter(function (k) { return k.categorie === c[0]; });
+      return '<section class="prk-cat"><h3>' + c[1] + ' <span>' + L.length + '</span></h3>' + (L.length ? L.map(function (k) {
+        return '<div class="prk-l' + (k.visible ? '' : ' prk-cache') + '"><div><a href="' + esc(k.url) + '" target="_blank" rel="noopener"><b>' + esc(k.titre) + '</b></a><small>' + esc([k.format, k.description].filter(Boolean).join(' · ')) + '</small></div>' +
+          (w ? '<span class="prk-act"><button class="prd-btn prk-p" data-pr="kit-vis" data-id="' + k.id + '">' + (k.visible ? 'Visible' : 'Caché') + '</button><button class="prd-btn prk-p prd-non" data-pr="kit-suppr" data-id="' + k.id + '" aria-label="Supprimer ' + esc(k.titre) + '">×</button></span>' : '') + '</div>';
+      }).join('') : '<p class="prk-vide">Rien pour l\'instant.</p>') + '</section>';
+    }).join('') + '</div>';
+    if (w) h += '<form class="prk-ajout" data-pr-kit><h3>Ajouter au kit</h3><div class="prk-champs">' +
+      '<label>Catégorie<select name="categorie">' + KCAT.map(function (c) { return '<option value="' + c[0] + '">' + c[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label>Titre<input name="titre" maxlength="120" required placeholder="Communiqué de lancement"></label>' +
+      '<label>Lien du fichier<input name="url" type="url" maxlength="500" required placeholder="https://enjoylife.b-cdn.net/Flore/…"></label>' +
+      '<label>Format<input name="format" maxlength="40" placeholder="PDF, SVG…"></label>' +
+      '<label class="prk-large">Description<input name="description" maxlength="300" placeholder="Une ligne pour le journaliste (facultatif)"></label></div>' +
+      '<button class="prd-btn prd-oui">Ajouter</button></form>';
+    return h;
+  }
+  async function kitEcrire(promesse, message) {
+    var r = await promesse;
+    if (r.error) { toast(r.error.message && r.error.message.length < 160 ? r.error.message : 'Enregistrement refusé.', 'erreur'); return; }
+    toast(message, 'ok'); await lire(); rendre();
+  }
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target.closest('[data-pr-kit]'); if (!f) return; ev.preventDefault();
+    if (!/^https:\/\//.test(f.url.value.trim())) return toast('Le lien doit commencer par https://', 'erreur');
+    var max = (P.kit || []).reduce(function (m, k) { return Math.max(m, k.ordre || 0); }, 0);
+    kitEcrire(api.client.from('presse_kit').insert({ categorie: f.categorie.value, titre: f.titre.value.trim(), url: f.url.value.trim(), format: f.format.value.trim() || null, description: f.description.value.trim() || null, ordre: max + 10 }).select('id'), 'Ajouté au kit presse.');
+  });
+
   // ---------- Demandes du portail presse (page /presse/ du site) ----------
   var OBJETS = { accreditation: 'Accréditation', interview: 'Interview', question: 'Question', visuels: 'Visuels HD' };
   var FONCTIONS = { journaliste: 'Journaliste', redaction_chef: 'Rédaction en chef', photographe: 'Photographe', cadreur: 'Cadreur, vidéaste', animateur: 'Animateur, animatrice', createur: 'Créateur de contenu', pigiste: 'Pigiste', autre: 'Autre' };
@@ -382,6 +420,8 @@
     if (a === 'resultat') return resultat(b.dataset.id, v);
     if (a === 'dem') return decider(b.dataset.id, v, b);
     if (a === 'portail') return basculerPortail(b);
+    if (a === 'kit-vis') { var k = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k) kitEcrire(api.client.from('presse_kit').update({ visible: !k.visible }).eq('id', k.id).select('id'), k.visible ? 'Caché aux journalistes.' : 'Visible dans l\'espace presse.'); return; }
+    if (a === 'kit-suppr') { var k2 = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k2 && window.confirm('Retirer « ' + k2.titre + ' » du kit presse ? Le fichier reste sur le CDN.')) kitEcrire(api.client.from('presse_kit').delete().eq('id', k2.id).select('id'), 'Retiré du kit.'); return; }
     if (a === 'copier') { try { navigator.clipboard.writeText(v || ''); toast('Message copié.', 'ok'); } catch (e) { toast('Copie impossible.', 'erreur'); } return; }
     if (a === 'filtre') { P.vue = 'medias'; P.filtre = v; return rendre(); }
     if (a === 'nouveau-media') return ficheMedia(null);

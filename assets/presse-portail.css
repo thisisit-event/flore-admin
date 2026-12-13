@@ -39,3 +39,31 @@
 .prd-non { border-color: var(--ui-rouge-trait); color: var(--ui-rouge); }
 .prd-vide { padding: 40px 20px; border: 1px dashed var(--ui-trait-fort); border-radius: 10px; background: #fff; text-align: center; color: var(--ui-doux); }
 @media (max-width: 640px) { .prd-kpis { grid-template-columns: repeat(2, 1fr); } .prd-liste { grid-template-columns: 1fr; } .prd-inter { flex-wrap: wrap; } .prd-inter .prd-btn { width: 100%; } }
+
+/* Kit presse (13/12/2026) */
+.prk-tete { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 6px 0 14px; }
+.prk-tete h2 { margin: 0; font-size: 20px; color: var(--ui-marine); }
+.prk-tete p { margin: 4px 0 0; font-size: 14px; color: var(--ui-doux); }
+.prk-manque { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); font-size: 14px; }
+.prk-manque b { color: var(--ui-orange); }
+.prk-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.prk-cat { border: 1px solid var(--ui-trait); border-radius: 10px; background: #fff; overflow: hidden; box-shadow: 0 2px 8px rgba(14, 30, 61, .06); }
+.prk-cat h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; background: var(--ui-marine); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.prk-cat h3 span { padding: 0 7px; border-radius: 9px; background: rgba(255, 255, 255, .22); font-size: 12px; }
+.prk-l { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--ui-trait); }
+.prk-l:first-of-type { border-top: 0; }
+.prk-l a { color: var(--ui-texte); text-decoration: none; }
+.prk-l a:hover b { text-decoration: underline; }
+.prk-l small { display: block; font-size: 12px; color: var(--ui-doux); }
+.prk-cache { opacity: .55; }
+.prk-act { display: flex; gap: 6px; flex: none; }
+.prk-p { height: 30px; padding: 0 10px; font-size: 13px; }
+.prk-vide { margin: 0; padding: 12px 14px; font-size: 13px; color: var(--ui-doux); }
+.prk-ajout { margin-top: 18px; padding: 16px 18px; border: 1px dashed var(--ui-trait-fort); border-radius: 10px; background: #fff; }
+.prk-ajout h3 { margin: 0 0 10px; font-size: 15px; color: var(--ui-marine); }
+.prk-champs { display: grid; grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1.4fr) 130px; gap: 10px; margin-bottom: 12px; }
+.prk-champs label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ui-doux); }
+.prk-champs label { min-width: 0; }
+.prk-champs :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; height: 36px; padding: 0 10px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14px; color: var(--ui-texte); }
+.prk-large { grid-column: 1 / -1; }
+@media (max-width: 900px) { .prk-champs { grid-template-columns: 1fr; } }

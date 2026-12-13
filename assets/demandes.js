@@ -62,7 +62,7 @@
 
   async function sur(p) { try { var r = await p; return r && !r.error ? (r.data || []) : []; } catch (e) { return []; } }
   async function lire() {
-    var c = api.client, A = peut('exposants') || peut('partenaires') || peut('equipes');
+    var c = api.client, A = peut('exposants') || peut('partenaires') || peut('equipes') || peut('presse');
     var r = await Promise.all([
       c.from('parametres').select('*').maybeSingle(),
       A ? sur(c.from('demandes_acces').select('*').order('cree_le', { ascending: false }).limit(500)) : [],
