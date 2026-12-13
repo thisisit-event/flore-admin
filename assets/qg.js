@@ -35,6 +35,8 @@
     { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true, groupe: 'festival' },
     { id: 'technique', titre: 'Technique', rubrique: 'technique', outils: true, groupe: 'festival' },
     { id: 'presse', titre: 'Relations presse', rubrique: 'presse', module: 'QG_PRESSE', groupe: 'festival' },
+    // Club Influence (assets/club.js) : candidatures des créatrices et créateurs de contenu, Accepter / Refuser (13/12/2026)
+    { id: 'club', titre: 'Club Influence', rubrique: 'club', module: 'QG_CLUB', groupe: 'festival' },
     // Organigramme (assets/organigramme.js) : qui est qui, par équipe ou par zone, annuaire triable et profils (11/12/2026)
     { id: 'organigramme', titre: 'Organigramme', rubrique: 'equipes', module: 'QG_ORGANIGRAMME', groupe: 'organisation' },
     { id: 'equipes', titre: 'Équipes', rubrique: 'equipes', module: 'QG_EQUIPES', groupe: 'organisation' },
@@ -145,7 +147,7 @@
   // Partagé avec les onglets
   window.QG = {
     moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
-    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo', 'presse', 'comptable'],
+    rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo', 'presse', 'comptable', 'club'],
     contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique), apercu: !!moi.apercu }; },
     // Profil de la personne connectée (ou de la personne vue en aperçu) : { nom, fonction, prenom }
     profil: function () { return { nom: profil.nom, fonction: profil.fonction, prenom: profil.prenom }; },
@@ -162,6 +164,7 @@
   var IC = {
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+    club: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
     presse: '<path d="M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M16 8h3a1 1 0 0 1 1 1v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
     compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
     comptable: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 14h2M12 14h2M8 17h2M12 17h4"/>',
