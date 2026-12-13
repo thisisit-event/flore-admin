@@ -44,7 +44,7 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le,radio').in('statut', ['candidat', 'en_attente', 'accepte']).order('prenom').limit(5000),
+      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le,maj_le,radio').in('statut', ['candidat', 'en_attente', 'accepte']).order('prenom').limit(5000),
       c.from('equipes').select('id,nom,ordre,canal').order('ordre').limit(200),
       c.from('parametres').select('benevoles_candidatures_ouvertes').maybeSingle()
     ]);
@@ -177,8 +177,10 @@
     var fct = String(d.get('fonction') || '').trim().replace(/·/g, '-');
     var comp = [fct].concat(reste).filter(Boolean).join(' · ') || null;
     var ligneP = { prenom: String(d.get('prenom') || '').trim(), nom: String(d.get('nom') || '').trim() || null, type: d.get('type'), equipe_id: d.get('equipe') || null, competences: comp, radio: d.get('radio') || null };
-    var r = id ? await c.from('personnes').update(ligneP).eq('id', id).select('id').single()
+    // Écriture conditionnelle (maj_le lu à l'ouverture) : une fiche modifiée entre-temps par quelqu'un d'autre n'est pas écrasée
+    var r = id ? await (ancien && ancien.maj_le ? c.from('personnes').update(ligneP).eq('id', id).eq('maj_le', ancien.maj_le) : c.from('personnes').update(ligneP).eq('id', id)).select('id').maybeSingle()
       : await c.from('personnes').insert(Object.assign({ statut: 'accepte', source: 'qg' }, ligneP)).select('id').single();
+    if (!r.error && !r.data) { toast('Rien n\'est enregistré : quelqu\'un a modifié cette fiche entre-temps (ou vos droits ne le permettent pas). Rechargez pour voir sa version, puis refaites votre modification.', 'erreur'); return; }
     if (r.error) { toast(/personnes_radio_unique/.test(r.error.message || '') ? 'Cet appareil est déjà attribué à quelqu\'un.' : (r.error.message || 'Enregistrement refusé.'), 'erreur'); return; }
     var em = String(d.get('email') || '').trim().toLowerCase() || null, tel = String(d.get('telephone') || '').trim() || null;
     var k = E.coord[r.data.id] || {};

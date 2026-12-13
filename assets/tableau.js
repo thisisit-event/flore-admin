@@ -307,9 +307,11 @@
   }
 
   // ---------------------------------------------------------------- Écritures (admin complet : la base refuse sinon)
-  async function ecrire(id, champs, message) {
-    var r = await api.client.from('actions').update(champs).eq('id', id).select('id');
-    if (r.error || !(r.data || []).length) { toast('Enregistrement refusé.', 'erreur'); await actualiser(); return false; }
+  async function ecrire(id, champs, message, depuis) {
+    // depuis : maj_le lu à l'ouverture de la fiche ; si quelqu'un l'a modifiée entre-temps, rien n'est écrasé
+    var qy = api.client.from('actions').update(champs).eq('id', id); if (depuis) qy = qy.eq('maj_le', depuis);
+    var r = await qy.select('id');
+    if (r.error || !(r.data || []).length) { toast(r.error || !depuis ? 'Enregistrement refusé.' : 'Rien n\'est enregistré : quelqu\'un a modifié cette fiche entre-temps (ou vos droits ne le permettent pas). Rechargez pour voir sa version, puis refaites votre modification.', 'erreur'); await actualiser(); return false; }
     if (message) toast(message); await actualiser(); return true;
   }
   function trouver(id) { return ((dernier && dernier.actions) || []).filter(function (x) { return x.id === id; })[0]; }
@@ -326,7 +328,7 @@
       ev.preventDefault(); var f = ev.target, b = f.querySelector('button'); b.disabled = true;
       var v = { titre: f.titre.value.trim(), detail: f.detail.value.trim() || null, echeance: f.echeance.value || null, lien: f.lien.value.trim() || null };
       if (v.lien && !/^(#\/[a-z0-9_/-]{0,80}|https:\/\/\S{4,})$/.test(v.lien)) { b.disabled = false; return toast('Le lien doit commencer par #/ ou https://', 'erreur'); }
-      if (await ecrire(x.id, v, 'Action enregistrée.')) UI.panneau.fermer(); else b.disabled = false;
+      if (await ecrire(x.id, v, 'Action enregistrée.', x.maj_le)) UI.panneau.fermer(); else b.disabled = false;
     });
   }
 

@@ -503,10 +503,12 @@ window.QG_EXPOSANTS = (function () {
     try { await fn(); if (ok) toast(ok); await rafraichir(); return true; }
     catch (e) { toast(erreurTexte(e)); return false; }
   }
-  async function majStructure(id, patch, ok) {
+  async function majStructure(id, patch, ok, depuis) {
     return ecrire(async function () {
-      var r = await q(db.from('exposants').update(patch).eq('id', id).select('id'));
-      if (!r.length) throw new Error('Vous ne pouvez modifier que les structures qui vous sont attribuées.');
+      // depuis : maj_le lu à l'ouverture de la fiche ; si quelqu'un l'a modifiée entre-temps, rien n'est écrasé
+      var qy = db.from('exposants').update(patch).eq('id', id); if (depuis) qy = qy.eq('maj_le', depuis);
+      var r = await q(qy.select('id'));
+      if (!r.length) throw new Error(depuis ? 'Rien n\'est enregistré : quelqu\'un a modifié cette fiche entre-temps (ou vos droits ne le permettent pas). Rechargez pour voir sa version, puis refaites votre modification.' : 'Vous ne pouvez modifier que les structures qui vous sont attribuées.');
     }, ok || 'Enregistré');
   }
   // Relance par e-mail : notée au clic, annulable 10 secondes (la base permet à l'auteur de la retirer pendant une heure)
@@ -1617,7 +1619,7 @@ window.QG_EXPOSANTS = (function () {
     if (!code && note) { toast('Indiquez le code promo, ou videz aussi sa note.'); return; }
     if (patch.emails_acces && f.x.acces_ouvert && !patch.emails_acces.length) { toast('Gardez au moins une adresse de connexion, ou fermez d\'abord l\'accès.'); return; }
     var b = document.querySelector('[data-action="enr"]'); if (b) b.disabled = true;
-    var ok = await majStructure(f.id, patch, 'Fiche enregistrée');
+    var ok = await majStructure(f.id, patch, 'Fiche enregistrée', f.x.maj_le);
     if (!ok && b) b.disabled = false;
   }
 

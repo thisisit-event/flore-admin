@@ -139,8 +139,11 @@
       ev.preventDefault(); var b = f.querySelector('button'); b.disabled = true;
       var v = {}; ['pu_ht', 'q_objectif', 'deja'].forEach(function (k) { if (f[k] && f[k].value !== '') v[k] = Number(f[k].value); });
       if (Object.keys(v).some(function (k) { return !isFinite(v[k]); })) { b.disabled = false; return toast('Un nombre est attendu.', 'erreur'); }
-      var res = await api.client.from('budget_lignes').update(v).eq('code', code).select('code');
-      if (res.error || !(res.data || []).length) { b.disabled = false; return toast('Enregistrement refusé.', 'erreur'); }
+      // Écriture conditionnelle : si quelqu'un a modifié la ligne depuis l'ouverture, rien n'est écrasé
+      var qy = api.client.from('budget_lignes').update(v).eq('code', code); if (l.maj_le) qy = qy.eq('maj_le', l.maj_le);
+      var res = await qy.select('code');
+      if (res.error) { b.disabled = false; return toast('Enregistrement refusé.', 'erreur'); }
+      if (!(res.data || []).length) { b.disabled = false; return toast('Rien n\'est enregistré : quelqu\'un a modifié cette fiche entre-temps (ou vos droits ne le permettent pas). Rechargez pour voir sa version, puis refaites votre modification.', 'erreur'); }
       toast('Ligne ' + code + ' enregistrée.', 'ok'); UI.panneau.fermer(); await recharger();
     });
   }
