@@ -42,7 +42,7 @@
     var n = S.ctx.admin ? S.liste.filter(nouveau).length : S.liste.filter(ONGLETS[1].f).length;
     if (S.ctx.admin) { // l'espace est rangé dans Compta : pastille sur Compta et sur le lien du sous-menu
       QG.pastille('compta', n, n > 1 ? n + ' réponses de la comptable à lire' : 'Une réponse de la comptable à lire');
-      var l = document.querySelector('.qg-sous-plus a[href="#/comptable"] .cpt-sous-n'); if (l) l.textContent = n ? String(n) : '';
+      var l = document.querySelector('.qg-sous-plus a[href="/comptable"] .cpt-sous-n, .qg-sous-plus a[href="#/comptable"] .cpt-sous-n'); if (l) l.textContent = n ? String(n) : '';
       return;
     }
     QG.pastille('comptable', n, S.ctx.admin ? (n > 1 ? n + ' réponses à lire' : 'Une réponse à lire') : (n > 1 ? n + ' questions urgentes' : 'Une question urgente'));

@@ -74,13 +74,15 @@
         (p.statut === 'candidat' ? '<button type="button" class="btn sec petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="en_attente">Mettre en attente</button>' : '') +
         '<button type="button" class="btn lime petit" data-eq="statut" data-id="' + esc(p.id) + '" data-v="accepte">Accepter</button></div>' : '') + '</li>';
   }
+  // Les candidatures se traitent à un seul endroit : l'onglet Bénévoles (13/12). Ici, un renvoi avec le nombre à traiter.
   function blocCandidatures() {
     var C = E.pers.filter(function (p) { return p.statut === 'candidat' || p.statut === 'en_attente'; });
     var etat = E.ouvertes ? '<span class="tag vert">Ouvertes</span>' : '<span class="tag">Fermées</span>';
     return '<section class="eq-bloc"><div class="eq-bloc-t"><h2>Candidatures bénévoles</h2>' + etat + '</div>' +
-      (C.length ? '<ul class="eq-cands">' + C.map(candidature).join('') + '</ul><p class="eq-note">Accepter ou refuser n\'envoie aucun e-mail. La personne acceptée rejoint la liste et l\'Organigramme.</p>'
-        : '<p class="eq-vide">' + (E.ouvertes ? 'Aucune candidature en attente.' : 'Les candidatures sont fermées. Dès l\'ouverture de la page bénévoles du site, elles arriveront ici.') + '</p>') + '</section>';
+      '<p class="eq-vide">' + (C.length ? '<b>' + C.length + ' candidature' + (C.length > 1 ? 's' : '') + ' à traiter.</b> ' : (E.ouvertes ? 'Aucune candidature en attente. ' : 'Les candidatures du site sont fermées. ')) +
+      '<a class="btn sec petit" href="/benevoles">Ouvrir l\'onglet Bénévoles</a></p></section>';
   }
+
 
   // ---------- Talkies et casques ----------
   var RADIOS = [];
@@ -192,8 +194,8 @@
   async function changerStatut(id, v, btn) {
     var p = E.pers.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var go = async function () {
-      var r = await api.client.from('personnes').update({ statut: v }).eq('id', id).select('id');
-      if (r.error || !(r.data || []).length) { toast(r.error ? (r.error.message || 'Refusé par la base.') : 'Rien n\'a été enregistré : élément introuvable ou droits insuffisants.', 'erreur'); return; }
+      var r = await api.client.rpc('benevole_decider', { p_personne: id, p_statut: v });
+      if (r.error || !r.data) { toast(r.error ? (r.error.message || 'Refusé par la base.') : 'Rien n\'a été enregistré : élément introuvable ou droits insuffisants.', 'erreur'); return; }
       UI.panneau.fermer && v === 'retire' && UI.panneau.fermer();
       if (window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.rafraichir) setTimeout(window.QG_ORGANIGRAMME.rafraichir, 50);
       toast(v === 'accepte' ? nomP(p) + ' rejoint l\'équipe.' : v === 'refuse' ? 'Candidature refusée.' : v === 'retire' ? nomP(p) + ' est retiré de la liste.' : 'Candidature mise en attente.', 'ok');

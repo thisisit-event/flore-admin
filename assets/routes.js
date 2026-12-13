@@ -65,5 +65,19 @@
     history.replaceState(null, '', propre(location.hash));
     annoncer();
   });
+  // Les écrans écrivent encore leurs liens en « #/… » : on les réécrit en adresses propres dès qu'ils apparaissent,
+  // pour que le survol, « Copier le lien » et le clic du milieu donnent toujours admin.flore-festival.fr/onglet, jamais un #.
+  function nettoyer(racine) {
+    if (!racine || !racine.querySelectorAll) return;
+    if (racine.matches && racine.matches('a[href^="#/"]')) racine.setAttribute('href', propre(racine.getAttribute('href')));
+    racine.querySelectorAll('a[href^="#/"]').forEach(function (a) { a.setAttribute('href', propre(a.getAttribute('href'))); });
+  }
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) {
+      if (m.type === 'attributes') nettoyer(m.target);
+      else m.addedNodes.forEach(function (x) { if (x.nodeType === 1) nettoyer(x); });
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+  document.addEventListener('DOMContentLoaded', function () { nettoyer(document); });
   window.FLORE_ROUTE = { hash: hash, lien: propre, aller: aller };
 })();

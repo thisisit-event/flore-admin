@@ -136,7 +136,7 @@
     if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
     return 'Opération impossible pour l\'instant.';
   }
-  function lien(slug, suite) { return '#/partenaires/fiches' + (slug ? '/' + slug + (suite ? '/' + suite : '') : ''); }
+  function lien(slug, suite) { return '/partenaires/fiches' + (slug ? '/' + slug + (suite ? '/' + suite : '') : ''); }
   function partenaire(id) { return D.partenaires.find(function (x) { return x.id === id; }); }
   function de(liste, pid) { return liste.filter(function (x) { return x.donnees.partenaire === pid; }); }
 
@@ -655,8 +655,8 @@
     return h + '<p class="doux pro-pied">Le pack : 1 post d\'annonce dédié, 3 stories dédiées avec lien réparties jusqu\'au festival, la story à la une des partenaires, le logo et le lien sur la page Partenaires, un jeu concours de 2 invitations, la mention « Partenaire Digital FLORE 2027 », un bilan chiffré après le festival. La facture est toujours créée dans Pennylane. Aucun e-mail ne part tout seul : « E-mail » prépare le texte.</p>';
   }
   async function agirDigital(id, action, lienP, b) {
-    if (action === 'refuser' && !window.confirm('Refuser cette demande ? Aucun e-mail ne part.')) return;
-    if (action === 'payee' && !window.confirm('Paiement reçu sur le compte ? Le partenaire passe signé à 1 000 € HT, ses livrables et sa ligne au BP sont créés.')) return;
+    if (action === 'refuser' && !(await window.FLORE_UI.confirmer(b, { texte: 'Refuser cette demande ?', consequence: 'Aucun e-mail ne part. Elle reste rouvrable.', danger: true, ok: 'Refuser' }))) return;
+    if (action === 'payee' && !(await window.FLORE_UI.confirmer(b, { texte: 'Paiement reçu sur le compte ?', consequence: 'Le partenaire passe signé à 1 000 € HT, ses livrables et sa ligne au BP sont créés.', ok: 'Oui, paiement reçu' }))) return;
     if (b) b.disabled = true;
     var r = await api.client.rpc('partenaire_digital_agir', { p_id: id, p_action: action, p_lien: lienP || null });
     if (r.error) { window.QG.toast(erreurTexte(r.error)); if (b) b.disabled = false; return; }
@@ -1064,7 +1064,7 @@
       var act = pdb.getAttribute('data-pd');
       if (act === 'offre') {
         var o = !D.digitalOuvert;
-        if (o && !window.confirm('Ouvrir l\'offre Pack Digital ? La page /partenaires/ enregistrera les demandes ici (aucun e-mail automatique).')) return;
+        if (o && !(await window.FLORE_UI.confirmer(pdb, { texte: 'Ouvrir l\'offre Pack Digital ?', consequence: 'La page Devenir partenaire enregistrera les demandes ici. Aucun e-mail automatique.', ok: 'Ouvrir l\'offre' }))) return;
         pdb.disabled = true;
         var ro = await api.client.from('parametres').update({ pack_digital_ouvert: o }).eq('id', true).select('pack_digital_ouvert');
         if (ro.error) { window.QG.toast(erreurTexte(ro.error)); pdb.disabled = false; return; }
@@ -1085,7 +1085,7 @@
     var pde = ev.target.closest('[data-pd-espace]');
     if (pde) {
       var dE = (D.digital || []).find(function (x) { return x.id === pde.getAttribute('data-pd-espace'); }); if (!dE) return;
-      if (!window.confirm('Ouvrir l\'espace partenaire de ' + dE.marque + ' pour ' + dE.email + ' ? Aucun e-mail ne part.')) return;
+      if (!(await window.FLORE_UI.confirmer(pde, { texte: 'Ouvrir l\'espace partenaire de ' + dE.marque + ' ?', consequence: 'Pour ' + dE.email + '. Aucun e-mail ne part.', ok: 'Ouvrir' }))) return;
       pde.disabled = true;
       var rE = await api.client.rpc('espace_acces_donner', { p_espace: 'partenaire', p_email: dE.email, p_prenom: dE.prenom, p_nom: dE.nom, p_structure: dE.marque, p_cible: dE.partenaire_id, p_type: null });
       if (rE.error) { window.QG.toast(erreurTexte(rE.error)); pde.disabled = false; return; }
@@ -1094,7 +1094,7 @@
     var pdc = ev.target.closest('[data-pd-code]');
     if (pdc) {
       var dC = (D.digital || []).find(function (x) { return x.id === pdc.getAttribute('data-pd-code'); }); if (!dC || !window.FLORE_CODE) return;
-      if (!window.confirm('Envoyer maintenant un code de connexion à ' + dC.email + ' ? L\'e-mail part de contact@.')) return;
+      if (!(await window.FLORE_UI.confirmer(pdc, { texte: 'Envoyer un code de connexion à ' + dC.email + ' ?', consequence: 'L\'e-mail part maintenant de contact@.', ok: 'Envoyer' }))) return;
       pdc.disabled = true;
       try { await window.FLORE_CODE.envoyer(dC.email); window.QG.toast('Code envoyé à ' + dC.email); } catch (e) { window.QG.toast(erreurTexte(e)); }
       pdc.disabled = false; return;

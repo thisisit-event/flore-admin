@@ -99,8 +99,9 @@
       var id = b.closest('[data-id]').dataset.id, v = b.dataset.v, p = S.pers.filter(function (x) { return x.id === id; })[0]; if (!p) return;
       if (v === 'refuse' && !(await UI.confirmer(b, { texte: 'Refuser la candidature de ' + nomP(p) + ' ?', consequence: 'Aucun e-mail n\'est envoyé.', danger: true, ok: 'Refuser' }))) return;
       b.disabled = true;
-      var r2 = await api.client.from('personnes').update({ statut: v }).eq('id', id).select('id');
-      if (r2.error || !(r2.data || []).length) { b.disabled = false; return toast((r2.error && r2.error.message) || 'Refusé par la base.', 'erreur'); }
+      // Même règle que Demandes d'accès et l'Organigramme : la base retire les créneaux d'une personne refusée et vérifie la majorité
+      var r2 = await api.client.rpc('benevole_decider', { p_personne: id, p_statut: v });
+      if (r2.error || !r2.data) { b.disabled = false; return toast((r2.error && r2.error.message) || 'Refusé par la base.', 'erreur'); }
       toast(v === 'accepte' ? nomP(p) + ' rejoint l\'équipe : placez-le dans l\'Organigramme.' : v === 'refuse' ? 'Candidature refusée.' : 'Mise en attente.', 'ok');
       recharger();
     }
