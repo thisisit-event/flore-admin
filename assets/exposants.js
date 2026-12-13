@@ -446,7 +446,7 @@ window.QG_EXPOSANTS = (function () {
     if (ANCIENNES[v]) { location.replace(lien(ANCIENNES[v])); return false; }
     if (v === 'structure' && /^[0-9a-f-]{36}$/.test(m[1] || '')) {
       etat.vue = 'structure'; etat.mode = m[2] === 'exposant' ? 'exposant' : null;
-      if (etat.fiche !== m[1]) { etat.histoTout = false; etat.filTout = false; etat.ech = null; }
+      if (etat.fiche !== m[1]) { etat.histoTout = false; etat.filTout = false; etat.ech = null; etat.plis = {}; }
       etat.fiche = m[1]; return true;
     }
     etat.fiche = null; etat.mode = null;
@@ -548,7 +548,13 @@ window.QG_EXPOSANTS = (function () {
 
   function celluleDossier(e) {
     if (!e.exposant || e.inactif) return '<span class="dos-ferme">' + (e.inactif ? 'Inactive' : 'Sans stand') + '</span>';
-    if (!e.suivi) return '<span class="dos-ferme">' + (e.prospect ? 'Prospect' : 'Accès fermé') + '</span>';
+    if (e.prospect) return '<span class="dos-ferme">Prospect</span>';
+    if (e.temps) {
+      var n = e.manqExp.length, b = e.bilan;
+      return '<span class="mini-parc" title="' + esc('Temps ' + e.temps + ' sur 5 : ' + TEMPS[e.temps]) + '"><span class="mp-seg" aria-hidden="true">' + [1, 2, 3, 4, 5].map(function (k) { return '<i class="' + (k < e.temps ? 'fait' : k === e.temps ? 'ici' : '') + '"></i>'; }).join('') + '</span>' +
+        '<b>' + esc(TEMPS[e.temps]) + '</b><small>' + (!e.suivi ? 'accès fermé' : !b ? '' : n ? 'dossier ' + b.pourcent + ' %' : 'dossier complet') + '</small></span>';
+    }
+    if (!e.suivi) return '<span class="dos-ferme">Accès fermé</span>';
     return '<span class="dos-cel"><span class="dos-tag d-' + e.dossier + '">' + (e.dossier === 'confirmee' ? 'Confirmée' : 'À confirmer') + '</span>' +
       '<span class="dos-ligne">' + avancement(e) + (e.manqExp.length ? '<small>' + e.manqExp.length + ' manquante' + (e.manqExp.length > 1 ? 's' : '') + '</small>' : '') + '</span></span>';
   }
@@ -567,15 +573,15 @@ window.QG_EXPOSANTS = (function () {
   function ligneHtml(e) {
     var x = e.x;
     var espace = e.esp !== 'nd' ? ESPACES[e.esp] : (e.exposant ? 'Espace à définir' : TYPES[x.type_contact]);
-    var sous = [espace, libTemps(e)].filter(Boolean).join(' · ');
+    var sous = e.temps ? espace : [espace, libTemps(e)].filter(Boolean).join(' · ');
     return '<tr class="cl esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom + ', ' + e.raison) + '">' +
       '<td class="qg-pt"><i class="pt p-' + e.point + '" title="' + esc(e.raison) + '"></i></td>' +
       '<td class="qg-nom"><b>' + esc(e.nom) + '</b><small>' + esc(sous) + '</small></td>' +
       '<td class="qg-m qg-dos">' + celluleDossier(e) + '</td>' +
       '<td class="qg-tags-c"><span class="qg-tags">' + signaux(e) + '</span></td>' +
-      '<td class="qg-x num">' + (e.derniere ? esc(dateC(e.derniere)) + (e.age !== null ? ' <span class="doux">' + e.age + ' j</span>' : '') : '<span class="qg-zero">·</span>') + '</td></tr>';
+      '<td class="qg-x num">' + (e.derniere ? '<span title="' + esc(dateC(e.derniere)) + '">' + (e.age === null ? esc(dateC(e.derniere)) : e.age === 0 ? 'aujourd\'hui' : e.age === 1 ? 'hier' : 'il y a ' + e.age + ' j') + '</span>' : '<span class="qg-zero">·</span>') + '</td></tr>';
   }
-  var ENTETE = '<thead><tr><th></th><th>Structure</th><th>Place et dossier</th><th>À faire</th><th class="qg-x num">Dernière nouvelle</th></tr></thead>';
+  var ENTETE = '<thead><tr><th></th><th>Structure</th><th>Parcours</th><th>Prochaine action</th><th class="qg-x num">Dernière nouvelle</th></tr></thead>';
   function groupeHtml(titre, n, aide, lignes) {
     return '<tr class="qg-groupe"><td colspan="5"><b>' + esc(titre) + '</b><span class="mono">' + n + '</span>' + (aide ? ' · ' + esc(aide) : '') + '</td></tr>' + lignes;
   }
@@ -615,6 +621,16 @@ window.QG_EXPOSANTS = (function () {
         (peutEcrire() ? '<button type="button" class="btn petit" data-groupe="' + k + '">Noter la relance groupée</button>' : '') + '</div></div>';
     }).join('') + '</div>';
   }
+  // Bande du parcours : combien de structures à chaque temps, un clic filtre la liste
+  var ICO_TEMPS = { prospect: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v4l2.5 2.5', t1: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6', t2: 'M3 10l2-6h14l2 6M3 10h18M5 10v10h14V10', t3: 'M9 12l2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', t4: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', t5: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z' };
+  function bandeParcours(actifs) {
+    var cases = [['prospect', 'Prospects'], ['t1', TEMPS[1]], ['t2', TEMPS[2]], ['t3', TEMPS[3]], ['t4', TEMPS[4]], ['t5', TEMPS[5]]];
+    return '<div class="bande-parcours" role="group" aria-label="Parcours des exposants">' + cases.map(function (c, i) {
+      var nb = actifs.filter(function (e) { return e.codeTemps === c[0]; }).length, on = etat.etape === c[0];
+      return '<button type="button" class="bp-case' + (on ? ' on' : '') + (nb ? '' : ' vide') + '" data-temps="' + c[0] + '" aria-pressed="' + on + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICO_TEMPS[c[0]] + '"/></svg><b class="mono">' + nb + '</b><span>' + (i ? '<small>' + i + '</small> ' : '') + esc(c[1]) + '</span></button>';
+    }).join('') + '</div>';
+  }
   function vueSuivi() {
     var actifs = E.filter(function (e) { return !e.inactif; });
     var n = function (f) { return actifs.filter(f).length; };
@@ -624,9 +640,10 @@ window.QG_EXPOSANTS = (function () {
     var puce = function (k) {
       var nb = compteFiltre(k), on = etat.filtre === k;
       if (k === 'a-signer' && !(SIG && SIG.disponible())) return '';
+      if (k === 'prospects') return ''; // déjà dans la bande du parcours
       return '<a class="puce' + (on ? ' on' : '') + '" href="' + lien(on ? 'suivi' : 'suivi/' + k) + '" aria-current="' + (on ? 'true' : 'false') + '">' + esc(FILTRES[k]) + ' <span class="mono">' + nb + '</span></a>';
     };
-    var nbPlus = ['espace', 'etape', 'type', 'acces', 'membre', 'place'].filter(function (k) { return etat[k]; }).length + (etat.inactifs ? 1 : 0);
+    var nbPlus = ['espace', 'type', 'acces', 'membre', 'place'].filter(function (k) { return etat[k]; }).length + (etat.inactifs ? 1 : 0);
     var stats = [
       pluriel(actifs.length, 'structure'),
       n(function (e) { return ['appele', 'devis_envoye'].indexOf(e.x.etape) >= 0; }) + ' en contact',
@@ -636,12 +653,13 @@ window.QG_EXPOSANTS = (function () {
     ];
     var D3 = dates();
     $('#vue').innerHTML =
-      '<div class="titre-vue expo-tete"><h1>Exposants</h1><p class="expo-stats">' + stats.map(esc).join(' · ') +
+      '<div class="titre-vue expo-tete"><h1>Exposants</h1><p class="expo-stats">' + esc(stats[0]) +
         (D3.prochaine ? ' · <span title="Les trois dates se règlent dans Réglages">prochaine date : ' + esc(D3.prochaine.quand.replace(/^À partir du /, '').replace(/ \d{4}$/, '')) + ', ' + esc(D3.prochaine.titre.toLowerCase()) + '</span>' : '') + '</p>' +
         '<div class="expo-tete-actions">' +
           '<button type="button" class="btn sec" id="copier-adresses" data-copier="' + esc(mails.join(', ')) + '" data-msg="' + mails.length + ' adresses copiées"' + (mails.length ? '' : ' disabled') + '>Copier les adresses (' + mails.length + ')</button>' +
           (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
         '</div></div>' +
+      bandeParcours(actifs) +
       '<div class="filtres expo-filtres">' +
         '<input type="search" id="recherche" placeholder="Nom, e-mail, téléphone, ville" value="' + esc(etat.recherche) + '" aria-label="Rechercher dans la liste">' +
         '<div class="puces expo-puces" role="group" aria-label="Filtres rapides">' + Object.keys(FILTRES).map(puce).join('') + '</div>' +
@@ -700,6 +718,39 @@ window.QG_EXPOSANTS = (function () {
       '</div>' + MODES(e.id, mode) + '</div>';
   }
 
+  // Fiche en sommaire : chaque partie est une barre (icône, titre, état) qui s'ouvre au clic, comme dans l'espace exposant
+  var ICO_SECTION = {
+    'bloc-coordonnees': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6',
+    'bloc-stand': 'M3 10l2-6h14l2 6M3 10h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 14v7h14v-7',
+    'bloc-produits': 'M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2',
+    'bloc-communication': 'M4 10v4h3l6 4V6L7 10zM17 9a4 4 0 0 1 0 6',
+    'bloc-documents': 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    'bloc-logistique': 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+    'bloc-engagements': 'M9 12l2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+    'bloc-paiements': 'M3 6h18v12H3zM3 10h18M7 15h4',
+    'bloc-suivi': 'M4 6h16M4 12h10M4 18h7',
+    'historique': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'
+  };
+  var CHEVRON = '<svg class="pli-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  function plierSections() {
+    etat.plis = etat.plis || {};
+    document.querySelectorAll('.fiche-blocs > section.bloc').forEach(function (sec) {
+      var h = sec.querySelector(':scope > h3'); if (!h || !sec.id) return;
+      sec.classList.add('pli');
+      var ico = ICO_SECTION[sec.id];
+      h.insertAdjacentHTML('afterbegin', ico ? '<svg class="pli-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ico + '"/></svg>' : '');
+      h.insertAdjacentHTML('beforeend', CHEVRON);
+      h.setAttribute('role', 'button'); h.tabIndex = 0;
+      basculerSection(sec, !!etat.plis[sec.id]);
+    });
+  }
+  function basculerSection(sec, ouvert) {
+    sec.classList.toggle('ferme', !ouvert);
+    var h = sec.querySelector(':scope > h3'); if (h) h.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+    etat.plis = etat.plis || {}; etat.plis[sec.id] = ouvert;
+  }
+  function ouvrirSection(el) { var sec = el && el.closest && el.closest('section.pli'); if (sec && sec.classList.contains('ferme')) basculerSection(sec, true); }
+
   function vueStructure() {
     var id = etat.fiche, e = PAR_ID[id];
     if (!e) { $('#vue').innerHTML = '<div class="vide">Cette structure n\'existe plus. <a href="' + lien('suivi') + '">Retour à la liste</a></div>'; return; }
@@ -721,6 +772,7 @@ window.QG_EXPOSANTS = (function () {
         '</div>' +
       '</div>' + barreEnregistrer() + '</div>' +
       '<datalist id="liste-categories">' + CATEGORIES.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
+    plierSections();
     memoriserChamps();
     chargerVignettes();
     chargerHistorique(e);
@@ -729,6 +781,7 @@ window.QG_EXPOSANTS = (function () {
     if (etat.ancre) {
       var a = document.getElementById(etat.ancre); etat.ancre = null;
       if (a) {
+        ouvrirSection(a);
         a.scrollIntoView({ block: 'start' });
         var foc = a.id === 'bloc-communication' ? document.getElementById('f-code_promo') : a.id === 'echanges' ? a.querySelector('.ech-message.ouvert textarea') : null;
         if (foc && !foc.readOnly) foc.focus({ preventScroll: true });
@@ -822,7 +875,7 @@ window.QG_EXPOSANTS = (function () {
     var etape = function (pg) { return b ? b.etapes.find(function (t) { return t.id === pg; }) : null; };
     var tete = function (pg, extra) {
       var t = etape(pg), n = e.manqExp.filter(function (m) { return m.page === pg; }).length;
-      var info = !t ? '' : t.sans ? 'sans objet pour cet espace' : n ? t.ok + '/' + t.total + ' · ' + pluriel(n, 'manquante', 'manquantes') : 'complet';
+      var info = !t ? '' : t.sans ? 'sans objet pour cet espace' : n ? n + ' à compléter' : 'Complet';
       return '<h3><span class="bloc-num mono">' + (BILAN.ETAPES.find(function (p) { return p.id === pg; }) || {}).num + '</span>' + esc(TITRES_PAGE[pg]) +
         ' <small class="' + (n ? 'bloc-manque' : t && !t.sans ? 'bloc-ok' : '') + '">' + esc(info) + '</small>' + (extra || '') + '</h3>';
     };
@@ -1416,6 +1469,14 @@ window.QG_EXPOSANTS = (function () {
   }
 
   // ================================================================== Actions
+  // Ouvrir ou fermer une partie de la fiche (clic ou Entrée sur sa barre, hors boutons et liens qu'elle contient)
+  function clicPli(ev) {
+    var h = ev.target.closest && ev.target.closest('section.pli > h3'); if (!h || !actif) return false;
+    if (ev.target.closest('button, a, input, select, label') && ev.target.closest('button, a, input, select, label') !== h) return false;
+    var sec = h.parentNode; basculerSection(sec, sec.classList.contains('ferme')); return true;
+  }
+  document.addEventListener('click', function (ev) { clicPli(ev); });
+  document.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('section.pli > h3')) { ev.preventDefault(); clicPli(ev); } });
   document.addEventListener('click', async function (ev) {
     if (!actif) return;
     var t = ev.target.closest('button, a, tr.cl, label');
@@ -1426,6 +1487,7 @@ window.QG_EXPOSANTS = (function () {
     var ds = t.dataset;
 
     if (ds.copier !== undefined) { copier(ds.copier, ds.msg); return; }
+    if (ds.temps) { etat.etape = etat.etape === ds.temps ? '' : ds.temps; etat.plusOuvert = false; vueSuivi(); return; }
     // Paiements : la base vérifie tout (droits, chemin de la facture, états), l'écran ne fait que proposer
     if (ds.paieAutoriser) {
       var eA = PAR_ID[etat.fiche]; if (!eA) return;
@@ -1487,7 +1549,7 @@ window.QG_EXPOSANTS = (function () {
       location.hash = lien('structure/' + ds.fiche); return;
     }
     if (ds.chercherTout !== undefined) { var cR = document.getElementById('expo-cherche'); etat.recherche = cR ? cR.value : ''; etat.filtre = ''; if (cR) { cR.value = ''; majResultats(); } if (etat.vue === 'suivi') rendre(); return; }
-    if (ds.ancre) { ev.preventDefault(); var cible = document.getElementById(ds.ancre); if (cible) cible.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (ds.ancre) { ev.preventDefault(); var cible = document.getElementById(ds.ancre); ouvrirSection(cible); if (cible) cible.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (ds.promoSuivante !== undefined) { etat.ancre = 'bloc-communication'; return; }
     if (ds.export) { exporter(ds.export); return; }
     if (ds.groupe) {
