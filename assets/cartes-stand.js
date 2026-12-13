@@ -34,7 +34,7 @@
       Promise.all(MOTS.map(function (m) { return manuscrit(m, m === 'horaires' ? SOLEIL : '#FFFFFF'); }))
     ]).then(function (r) {
       var mots = {}; MOTS.forEach(function (m, i) { mots[m] = r[4][i]; });
-      return { logo: teinter(r[2], SOLEIL), fond: r[3], mots: mots };
+      return { logo: teinter(r[2], SOLEIL), logoNuit: teinter(r[2], NUIT), fond: r[3], mots: mots };
     });
     pret.catch(function () { pret = null; });
     return pret;
@@ -90,8 +90,12 @@
       if (!enLigne) manque.push('fiche pas encore en ligne');
       if (!x.numero_emplacement) manque.push('pas d\'emplacement');
       if (!nom) manque.push('pas de nom affiché');
+      // Feuille allergènes : uniquement la fiche PUBLIÉE (jamais le brouillon), comme le site
+      var produits = enLigne && Array.isArray(p.produits) ? p.produits : [];
+      var manqueF = manque.slice(); if (enLigne && !produits.length) manqueF.push('aucun produit publié');
       return { id: e.id, nom: nom || 'Sans nom', emplacement: x.numero_emplacement || '', url: SITE + (adresse[e.id] || slugPublic(nom) || x.slug) + '/',
-               enLigne: enLigne, pret: !manque.length, manque: manque };
+               enLigne: enLigne, pret: !manque.length, manque: manque,
+               produits: produits, maj: x.fiche_publique_le || '', pretF: !manqueF.length, manqueF: manqueF };
     }).sort(function (a, b) {
       return String(a.emplacement).localeCompare(String(b.emplacement), 'fr', { numeric: true }) || a.nom.localeCompare(b.nom, 'fr');
     });
@@ -190,6 +194,114 @@
   function espace(g, texte, x, y, pas) {
     for (var i = 0; i < texte.length; i++) { g.fillText(texte[i], x, y); x += g.measureText(texte[i]).width + pas; }
   }
+  // ------------------------------------------------------------------ Feuille « Allergènes » (A5 portrait, noir sur blanc)
+  // Le filet de sécurité de la carte : lisible sans téléphone ni réseau (hall plein, réseau saturé), et trace écrite
+  // des allergènes sur le lieu de vente. Registre « étiquette pro » : noir sur blanc, allergènes présents en gras.
+  // Tirée de la fiche PUBLIÉE (fiche_publique), comme le site : rien à saisir, jamais une version non validée.
+  var ALLERG = { gluten: 'gluten', crustaces: 'crustacés', oeufs: 'œufs', poissons: 'poisson', arachides: 'arachides', soja: 'soja', lait: 'lait',
+    fruits_a_coque: 'fruits à coque', celeri: 'céleri', moutarde: 'moutarde', sesame: 'sésame', sulfites: 'sulfites', lupin: 'lupin', mollusques: 'mollusques' };
+  var A5 = { l: 148, h: 210 }, MF = 12, NOIR = '#111418', GRIS = '#525A66', TRAIT = '#CDD3DA';
+
+  // Texte à plusieurs styles avec retour à la ligne. Ne dessine que si dessine est vrai ; renvoie toujours la hauteur.
+  function paragraphe(g, runs, x, y, largeur, taille, inter, dessine) {
+    var mots = [];
+    runs.forEach(function (r) { String(r.t).split(/(\s+)/).forEach(function (m) { if (m) mots.push({ t: m, p: r.p || '400', c: r.c || NOIR }); }); });
+    var lignes = [[]], lx = 0;
+    mots.forEach(function (m) {
+      g.font = m.p + ' ' + taille + 'px Telegraf'; var w = g.measureText(m.t).width, blanc = /^\s+$/.test(m.t);
+      if (blanc && lx === 0) return;
+      if (!blanc && lx > 0 && lx + w > largeur) { lignes.push([]); lx = 0; }
+      lignes[lignes.length - 1].push({ m: m, x: lx }); lx += w;
+    });
+    if (dessine) {
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      lignes.forEach(function (l, i) {
+        l.forEach(function (e) { g.font = e.m.p + ' ' + taille + 'px Telegraf'; g.fillStyle = e.m.c; g.fillText(e.m.t, x + e.x, y + (i + 1) * taille * inter - taille * .28); });
+      });
+    }
+    return lignes.length * taille * inter;
+  }
+  function produitBloc(g, p, x, y, L, dessine) {
+    var h = 0;
+    h += paragraphe(g, [{ t: p.nom || 'Produit', p: '800' }], x, y + h, L, 4.4, 1.2, dessine);
+    var mentions = [p.sans_gluten && 'Sans gluten', p.sans_lactose && 'Sans lactose', p.vegan && 'Vegan', p.emballe && 'Produit emballé : voir aussi son étiquette'].filter(Boolean);
+    if (mentions.length) h += paragraphe(g, [{ t: mentions.join('  ·  '), c: GRIS }], x, y + h, L, 3.1, 1.35, dessine);
+    var al = (p.allergenes || []).filter(function (k) { return ALLERG[k]; }).map(function (k) { return ALLERG[k]; });
+    if (p.avoine) al.push('avoine');
+    h += .8;
+    h += paragraphe(g, al.length ? [{ t: 'Contient : ' }, { t: al.join(', '), p: '800' }] : [{ t: 'Aucun des 14 allergènes réglementaires' }], x, y + h, L, 3.8, 1.3, dessine);
+    if (p.composition) { h += .6; h += paragraphe(g, [{ t: 'Composition : ', p: '800', c: GRIS }, { t: p.composition, c: GRIS }], x, y + h, L, 3, 1.38, dessine); }
+    return h;
+  }
+  function dateFr(d) { var x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; }
+  // Pages de la feuille d'un stand : [[indices des produits de la page 1], [page 2], ...]
+  var F_HAUT1 = 62, F_HAUT2 = 34, F_PIED = 36;
+  function paginer(c) {
+    var g = document.createElement('canvas').getContext('2d'), L = A5.l - 2 * MF, pages = [[]], y = F_HAUT1, bas = A5.h - F_PIED;
+    c.produits.forEach(function (p, i) {
+      var h = produitBloc(g, p, 0, 0, L, false) + 6;
+      if (pages[pages.length - 1].length && y + h > bas) { pages.push([]); y = F_HAUT2; }
+      pages[pages.length - 1].push(i); y += h;
+    });
+    return pages;
+  }
+  function dessinerFeuille(cv, c, res, page, pages, pxmm) {
+    var k = pxmm, L = A5.l - 2 * MF;
+    cv.width = Math.round(A5.l * k); cv.height = Math.round(A5.h * k);
+    var g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0);
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, A5.l, A5.h);
+    var lh = page ? 5.5 : 7.5, lw = lh * res.logoNuit.width / res.logoNuit.height;
+    g.drawImage(res.logoNuit, MF, MF, lw, lh);
+    g.textBaseline = 'alphabetic'; g.textAlign = 'right'; g.fillStyle = GRIS; g.font = '400 3.1px Telegraf';
+    g.fillText('Samedi 17 avril 2027 · Ainterexpo', A5.l - MF, MF + lh * .72);
+    var y;
+    if (!page) {
+      g.textAlign = 'left'; g.fillStyle = NOIR; g.font = '800 13px Telegraf'; g.fillText('Allergènes', MF, 38);
+      var id = (c.emplacement ? 'Stand ' + c.emplacement + '  ·  ' : '') + c.nom;
+      paragraphe(g, [{ t: id, p: '800', c: MARINE }], MF, 41, L, 5, 1.15, true);
+      g.fillStyle = GRIS; g.font = '400 3px Telegraf'; g.fillText('Allergènes présents écrits en gras : les 14 allergènes réglementaires, plus l\'avoine.', MF, 55.5);
+      g.fillStyle = NOIR; g.fillRect(MF, 58.5, L, .5); y = F_HAUT1;
+    } else {
+      g.textAlign = 'left'; g.fillStyle = NOIR; g.font = '800 5px Telegraf';
+      g.fillText('Allergènes (suite)', MF, 27);
+      g.fillStyle = MARINE; g.font = '800 3.4px Telegraf'; g.textAlign = 'right';
+      g.fillText((c.emplacement ? 'Stand ' + c.emplacement + ' · ' : '') + c.nom, A5.l - MF, 27);
+      g.fillStyle = NOIR; g.fillRect(MF, 30.5, L, .5); y = F_HAUT2;
+    }
+    pages[page].forEach(function (i, n) {
+      var h = produitBloc(g, c.produits[i], MF, y, L, true);
+      y += h + 3;
+      if (n < pages[page].length - 1) { g.fillStyle = TRAIT; g.fillRect(MF, y - .1, L, .25); }
+      y += 3;
+    });
+    // Pied : avertissement, date de la fiche publiée, QR code de la fiche complète
+    var qc = 22, qx = A5.l - MF - qc, qy = A5.h - MF - qc, yp = A5.h - F_PIED + 4;
+    g.fillStyle = NOIR; g.fillRect(MF, yp - 2, L, .35);
+    var tl = L - qc - 6;
+    var h1 = paragraphe(g, [{ t: 'Informations déclarées par l\'exposant' + (c.maj ? ', fiche publiée le ' + dateFr(c.maj) : '') + '. ' }, { t: 'En cas d\'allergie sévère, parlez-en à l\'exposant avant de commander.', p: '800' }], MF, yp + 1, tl, 3, 1.4, true);
+    paragraphe(g, [{ t: 'Fiche complète, photos et prix : scannez le QR code.', c: GRIS }], MF, yp + 1 + h1 + 1.5, tl, 3, 1.4, true);
+    if (pages.length > 1) { g.textAlign = 'right'; g.fillStyle = NOIR; g.font = '800 3.1px Telegraf'; g.fillText('Page ' + (page + 1) + ' sur ' + pages.length, A5.l - MF, MF + lh * .72 + 4.6); }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    window.FLORE_QR.dessiner(g, c.url, Math.round(qx * k), Math.round(qy * k), Math.round(qc * k), NOIR, null);
+    g.restore();
+  }
+  async function pdfFeuilles(liste, res, progression) {
+    await chargerJsPdf();
+    var doc = new window.jspdf.jsPDF({ unit: 'mm', format: [A5.l, A5.h], orientation: 'portrait', compress: true });
+    var cv = document.createElement('canvas'), n = 0;
+    for (var i = 0; i < liste.length; i++) {
+      var pages = paginer(liste[i]);
+      for (var pg = 0; pg < pages.length; pg++) {
+        if (n++) doc.addPage([A5.l, A5.h], 'portrait');
+        dessinerFeuille(cv, liste[i], res, pg, pages, PX_MM);
+        doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, A5.l, A5.h, undefined, 'FAST');
+      }
+      if (progression) progression(i + 1, liste.length);
+      if (i % 3 === 2) await new Promise(function (ok) { setTimeout(ok, 0); });
+    }
+    return doc.output('blob');
+  }
+
   // ------------------------------------------------------------------ PDF pour l'imprimeur
   async function pdf(liste, fmt, res, progression) {
     await chargerJsPdf();
@@ -223,43 +335,61 @@
 
   // ------------------------------------------------------------------ Vue
   async function rendre(zone, E) {
-    var fmt = localStorage.getItem('flore-cartes-format');
-    if (!FORMATS[fmt]) fmt = 'a6';
-    var liste = cartes(E), prets = liste.filter(function (c) { return c.pret; });
-    zone.innerHTML = '<div class="titre-vue"><h1>Cartes de stand</h1><p>Une carte par exposant : le QR code de sa fiche, son nom, l\'univers FLORE. ' +
-      'Tout vient de la base au moment où vous ouvrez cette page : faites le PDF au dernier moment, il sera à jour.</p></div>' +
+    var fmt = localStorage.getItem('flore-cartes-format'); if (!FORMATS[fmt]) fmt = 'a6';
+    var docu = localStorage.getItem('flore-cartes-doc') === 'feuille' ? 'feuille' : 'carte', F = docu === 'feuille';
+    var liste = cartes(E), prets = liste.filter(function (c) { return F ? c.pretF : c.pret; });
+    var pl = function (n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); };
+    zone.innerHTML = '<div class="titre-vue"><h1>Cartes de stand</h1><p>' + (F
+        ? 'Une feuille A5 par stand : les allergènes de chaque produit, en clair. Elle se lit sans téléphone ni réseau et sert de trace écrite sur le lieu de vente. Tirée de la fiche publiée, comme le site.'
+        : 'Une carte par exposant : le QR code de sa fiche (allergènes, composition, prix), son nom, l\'univers FLORE.') +
+      ' Tout vient de la base au moment où vous ouvrez cette page : faites le PDF au dernier moment, il sera à jour.</p></div>' +
       (liste.length ? '<section class="bloc cartes-barre">' +
-        '<div class="cartes-etat"><b>' + prets.length + ' carte' + (prets.length > 1 ? 's' : '') + ' prête' + (prets.length > 1 ? 's' : '') + ' sur ' + liste.length + '</b>' +
-          '<span class="histo">Prête = fiche en ligne sur le site et emplacement attribué. Les autres mèneraient à une page vide ou n\'auraient pas de numéro de stand.</span></div>' +
-        '<div class="cartes-actions"><label class="histo" for="cartes-format">Format</label><select id="cartes-format">' +
-          Object.keys(FORMATS).map(function (k) { return '<option value="' + k + '"' + (k === fmt ? ' selected' : '') + '>' + esc(FORMATS[k].nom) + '</option>'; }).join('') + '</select>' +
-          '<button type="button" class="btn" id="cartes-pdf"' + (prets.length ? '' : ' disabled') + '>PDF des cartes prêtes (' + prets.length + ')</button>' +
+        '<div class="cartes-etat"><b>' + pl(prets.length, F ? 'feuille' : 'carte') + ' prête' + (prets.length > 1 ? 's' : '') + ' sur ' + liste.length + '</b>' +
+          '<span class="histo">' + (F ? 'Prête = fiche en ligne, emplacement attribué et au moins un produit publié.' : 'Prête = fiche en ligne sur le site et emplacement attribué. Les autres mèneraient à une page vide ou n\'auraient pas de numéro de stand.') + '</span></div>' +
+        '<div class="cartes-actions"><label class="histo" for="cartes-doc">Document</label><select id="cartes-doc">' +
+          '<option value="carte"' + (F ? '' : ' selected') + '>Cartes QR code</option><option value="feuille"' + (F ? ' selected' : '') + '>Feuilles allergènes</option></select>' +
+          (F ? '' : '<label class="histo" for="cartes-format">Format</label><select id="cartes-format">' +
+            Object.keys(FORMATS).map(function (k) { return '<option value="' + k + '"' + (k === fmt ? ' selected' : '') + '>' + esc(FORMATS[k].nom) + '</option>'; }).join('') + '</select>') +
+          '<button type="button" class="btn" id="cartes-pdf"' + (prets.length ? '' : ' disabled') + '>PDF des prêtes (' + prets.length + ')</button>' +
           '<button type="button" class="btn sec" id="cartes-pdf-tout">PDF de toutes (' + liste.length + ')</button></div>' +
-        '<p class="histo" id="cartes-msg" aria-live="polite">Pour l\'imprimeur : une carte par page, format fini ' + FORMATS[fmt].l + ' × ' + FORMATS[fmt].h + ' mm + 3 mm de fond perdu, QR code vectoriel. Pelliculage mat conseillé.</p></section>' +
-        '<div class="cartes-grille ' + fmt + '">' + liste.map(function (c, i) {
-          return '<figure class="carte-stand' + (c.pret ? '' : ' a-finir') + '"><canvas data-i="' + i + '" aria-label="Carte de ' + esc(c.nom) + '"></canvas>' +
-            '<figcaption><b>' + esc(c.nom) + '</b>' + (c.pret ? '<span class="tag vert">Prête</span>' : '<span class="tag manque">' + esc(c.manque.join(', ')) + '</span>') +
+        '<p class="histo" id="cartes-msg" aria-live="polite">' + (F
+          ? 'Pour l\'imprimeur ou une imprimante de bureau : A5 portrait, noir sur blanc, une ou plusieurs pages par stand selon le nombre de produits.'
+          : 'Pour l\'imprimeur : une carte par page, format fini ' + FORMATS[fmt].l + ' × ' + FORMATS[fmt].h + ' mm + 3 mm de fond perdu, QR code vectoriel. Pelliculage mat conseillé.') + '</p></section>' +
+        '<div class="cartes-grille ' + (F ? 'feuille' : fmt) + '">' + liste.map(function (c, i) {
+          var ok = F ? c.pretF : c.pret, manque = F ? c.manqueF : c.manque;
+          return '<figure class="carte-stand' + (ok ? '' : ' a-finir') + '"><canvas data-i="' + i + '" aria-label="' + (F ? 'Feuille allergènes de ' : 'Carte de ') + esc(c.nom) + '"></canvas>' +
+            '<figcaption><b>' + esc(c.nom) + '</b>' + (ok ? '<span class="tag vert">Prête</span>' : '<span class="tag manque">' + esc(manque.join(', ')) + '</span>') +
+            (F && c.produits.length ? '<span class="histo">' + pl(c.produits.length, 'produit') + (paginer(c).length > 1 ? ', ' + paginer(c).length + ' pages' : '') + '</span>' : '') +
             '<a class="lien" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.url.replace(/^https:\/\//, '')) + '</a></figcaption></figure>';
         }).join('') + '</div>'
         : '<div class="vide">Aucun exposant dans le parcours pour le moment. Les cartes apparaîtront ici dès qu\'il y en aura.</div>');
     if (!liste.length) return;
-    var res;
-    try { res = await preparer(); } catch (e) { zone.querySelector('#cartes-msg').textContent = e.message; return; }
-    zone.querySelectorAll('canvas[data-i]').forEach(function (cv) { dessiner(cv, liste[+cv.dataset.i], fmt, res, true, 4); });
-    zone.querySelector('#cartes-format').addEventListener('change', function (ev) { localStorage.setItem('flore-cartes-format', ev.target.value); rendre(zone, E); });
-    var msg = zone.querySelector('#cartes-msg');
-    var lancer = async function (bouton, l, nom) {
+    var res, msg = zone.querySelector('#cartes-msg');
+    zone.querySelector('#cartes-doc').addEventListener('change', function (ev) { localStorage.setItem('flore-cartes-doc', ev.target.value); rendre(zone, E); });
+    var selF = zone.querySelector('#cartes-format');
+    if (selF) selF.addEventListener('change', function (ev) { localStorage.setItem('flore-cartes-format', ev.target.value); rendre(zone, E); });
+    try { res = await preparer(); } catch (e) { msg.textContent = e.message; return; }
+    zone.querySelectorAll('canvas[data-i]').forEach(function (cv) {
+      var c = liste[+cv.dataset.i];
+      if (!F) dessiner(cv, c, fmt, res, true, 4);
+      else if (c.produits.length) dessinerFeuille(cv, c, res, 0, paginer(c), 3);
+      else { cv.width = A5.l * 3; cv.height = A5.h * 3; }
+    });
+    var lancer = async function (l, nom) {
       var b = zone.querySelectorAll('.cartes-actions button'); b.forEach(function (x) { x.disabled = true; });
       try {
-        var blob = await pdf(l, fmt, res, function (n, t) { msg.textContent = 'Préparation : carte ' + n + ' sur ' + t + '…'; });
-        telecharger(blob, nom + '-' + fmt + '.pdf');
-        msg.textContent = 'PDF téléchargé : ' + l.length + ' carte' + (l.length > 1 ? 's' : '') + '. Envoyez-le tel quel à l\'imprimeur.';
+        if (F) l = l.filter(function (c) { return c.produits.length; });
+        if (!l.length) throw new Error('Aucune fiche publiée avec des produits pour le moment.');
+        var blob = F ? await pdfFeuilles(l, res, function (n, t) { msg.textContent = 'Préparation : feuille ' + n + ' sur ' + t + '…'; })
+                     : await pdf(l, fmt, res, function (n, t) { msg.textContent = 'Préparation : carte ' + n + ' sur ' + t + '…'; });
+        telecharger(blob, nom + (F ? '-a5' : '-' + fmt) + '.pdf');
+        msg.textContent = 'PDF téléchargé : ' + pl(l.length, F ? 'feuille' : 'carte') + '. Envoyez-le tel quel à l\'imprimeur.';
       } catch (e) { msg.textContent = e.message || 'Le PDF n\'a pas pu être fabriqué.'; }
       b.forEach(function (x) { x.disabled = false; }); if (!prets.length) zone.querySelector('#cartes-pdf').disabled = true;
     };
-    zone.querySelector('#cartes-pdf').addEventListener('click', function (ev) { lancer(ev.target, prets, 'flore-cartes-stand'); });
-    zone.querySelector('#cartes-pdf-tout').addEventListener('click', function (ev) { lancer(ev.target, liste, 'flore-cartes-stand-toutes'); });
+    zone.querySelector('#cartes-pdf').addEventListener('click', function () { lancer(prets, F ? 'flore-feuilles-allergenes' : 'flore-cartes-stand'); });
+    zone.querySelector('#cartes-pdf-tout').addEventListener('click', function () { lancer(liste, F ? 'flore-feuilles-allergenes-toutes' : 'flore-cartes-stand-toutes'); });
   }
 
-  window.FLORE_CARTES = { rendre: rendre, cartes: cartes, dessiner: dessiner, preparer: preparer, FORMATS: FORMATS };
+  window.FLORE_CARTES = { rendre: rendre, cartes: cartes, dessiner: dessiner, preparer: preparer, paginer: paginer, dessinerFeuille: dessinerFeuille, FORMATS: FORMATS };
 })();
