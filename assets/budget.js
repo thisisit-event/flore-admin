@@ -132,7 +132,7 @@
       (pilote ? '<p class="bp-f-info">Le montant prévu de cette ligne est calculé ou suit le simulateur : il se règle dans l\'onglet Simulateur.</p>' : '') +
       (ec ? '<form class="bp-f-form">' + (pilote ? '' : '<label>Prix unitaire HT<input name="pu_ht" type="number" step="0.01" value="' + esc(l.pu_ht) + '"></label><label>Quantité<input name="q_objectif" type="number" step="0.01" value="' + esc(l.q_objectif) + '"></label>') +
         '<label>' + (l.bloc === 'Recette' ? 'Déjà encaissé' : 'Déjà payé') + (l.categorie === 'Billetterie' ? ' (TTC vendu)' : ' (TTC)') + '<input name="deja" type="number" step="0.01" value="' + esc(l.deja) + '"></label>' +
-        '<button class="ui-btn ui-btn-principal">Enregistrer</button></form>' : '<p class="bp-f-info">Lecture seule.</p>');
+        '<div class="ui-actions"><button class="ui-btn ui-btn-principal">Enregistrer</button><button type="button" class="ui-btn" data-ui-p="fermer">Annuler</button></div></form>' : '<p class="bp-f-info">Lecture seule.</p>');
     UI.panneau.ouvrir({ titre: (l.donnees && l.donnees.nom) || l.poste, contenu: el });
     var f = el.querySelector('form'); if (!f) return;
     f.addEventListener('submit', async function (ev) {
@@ -198,7 +198,7 @@
       ['ca_depuis', 'CA billetterie TTC depuis l\'ouverture du 05/12 (€)', 'number', '0.01'], ['weez_le', 'Prochain versement Weezevent le', 'date'], ['weez_montant', 'Montant du versement (€)', 'number', '0.01']];
     el.innerHTML = '<p class="bp-f-info">Ces chiffres viennent de Pennylane et du tableau de bord Weezevent. Ils mettent à jour le BP et le Tableau de bord.</p><form class="bp-f-form">' +
       ch.map(function (c) { return '<label>' + c[1] + '<input name="' + c[0] + '" type="' + c[2] + '"' + (c[3] ? ' step="' + c[3] + '"' : '') + ' value="' + esc(E[c[0]] == null ? '' : E[c[0]]) + '"></label>'; }).join('') +
-      '<button class="ui-btn ui-btn-principal">Enregistrer</button></form>';
+      '<div class="ui-actions"><button class="ui-btn ui-btn-principal">Enregistrer</button><button type="button" class="ui-btn" data-ui-p="fermer">Annuler</button></div></form>';
     UI.panneau.ouvrir({ titre: 'Banque et ventes', contenu: el });
     var f = el.querySelector('form');
     f.addEventListener('submit', async function (ev) {
@@ -216,7 +216,7 @@
       '<label>Libellé<input name="libelle" maxlength="200" required></label><label>Montant (négatif pour une dépense)<input name="montant" type="number" step="0.01" required></label>' +
       '<label>Projet<select name="projet"><option>FLORE</option><option>Association</option><option>Interne</option><option>AINTERCOM</option></select></label>' +
       '<label>Ligne du BP<select name="ligne"><option value="">Aucune</option>' + codes + '</select></label><label>Poste<input name="poste" maxlength="200"></label><label>Commentaire<input name="commentaire" maxlength="1000"></label>' +
-      '<button class="ui-btn ui-btn-principal">Ajouter</button></form>';
+      '<div class="ui-actions"><button class="ui-btn ui-btn-principal">Ajouter</button><button type="button" class="ui-btn" data-ui-p="fermer">Annuler</button></div></form>';
     UI.panneau.ouvrir({ titre: 'Nouvelle opération', contenu: el });
     var f = el.querySelector('form');
     f.addEventListener('submit', async function (ev) {

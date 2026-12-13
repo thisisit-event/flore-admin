@@ -158,7 +158,7 @@
       '<label>E-mail<input name="email" type="email" maxlength="200" value="' + esc(k.email || '') + '"></label>' +
       '<label>Téléphone<input name="telephone" maxlength="30" value="' + esc(k.telephone || '') + '"></label>' +
       '<div class="eq-form-act">' + (p.id ? '<button type="button" class="btn sec" data-eq="retirer" data-id="' + esc(p.id) + '">Retirer de la liste</button>' : '') +
-      '<button type="submit" class="btn lime">Enregistrer</button></div></form>';
+      '<span class="eq-form-fin"><button type="button" class="btn sec" data-ui-p="fermer">Annuler</button><button type="submit" class="btn lime">Enregistrer</button></span></div></form>';
   }
   function ouvrirFiche(id) {
     var p = E.pers.filter(function (x) { return x.id === id; })[0];
@@ -192,8 +192,8 @@
   async function changerStatut(id, v, btn) {
     var p = E.pers.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var go = async function () {
-      var r = await api.client.from('personnes').update({ statut: v }).eq('id', id);
-      if (r.error) { toast(r.error.message || 'Refusé par la base.', 'erreur'); return; }
+      var r = await api.client.from('personnes').update({ statut: v }).eq('id', id).select('id');
+      if (r.error || !(r.data || []).length) { toast(r.error ? (r.error.message || 'Refusé par la base.') : 'Rien n\'a été enregistré : élément introuvable ou droits insuffisants.', 'erreur'); return; }
       UI.panneau.fermer && v === 'retire' && UI.panneau.fermer();
       if (window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.rafraichir) setTimeout(window.QG_ORGANIGRAMME.rafraichir, 50);
       toast(v === 'accepte' ? nomP(p) + ' rejoint l\'équipe.' : v === 'refuse' ? 'Candidature refusée.' : v === 'retire' ? nomP(p) + ' est retiré de la liste.' : 'Candidature mise en attente.', 'ok');

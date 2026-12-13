@@ -136,8 +136,8 @@
   async function changerBesoin(id, d) {
     var p = R.postes.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var v = Math.max(0, (p.besoin || 0) + d);
-    var r = await api.client.from('postes').update({ besoin: v }).eq('id', id);
-    if (r.error) return toast(r.error.message || 'Refusé par la base.', 'erreur');
+    var r = await api.client.from('postes').update({ besoin: v }).eq('id', id).select('id');
+    if (r.error || !(r.data || []).length) return toast(r.error ? (r.error.message || 'Refusé par la base.') : 'Rien n\'a été enregistré : élément introuvable ou droits insuffisants.', 'erreur');
     p.besoin = v; rendre();
   }
   function clic(ev) {

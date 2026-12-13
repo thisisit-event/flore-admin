@@ -175,11 +175,11 @@
   // ------------------------------------------------------------ Actions
   function trouver(cle) { return S.items.find(function (i) { return i.cle === cle; }); }
   async function rpc(nom, p) { var r = await api.client.rpc(nom, p); if (r.error) throw r.error; return r.data; }
-  async function valider(it) {
+  async function valider(it, ancre) {
     var k = ESP[it.espace], ch = S.choix[it.cle] || null;
     if (it.espace === 'partenaire' && !ch) { toast('Choisissez d\'abord le partenaire.', 'erreur'); return; }
     var envoyer = espaceOuvert(it) && !!it.email;
-    if (envoyer && !window.confirm('Ouvrir l\'accès de ' + it.nom + ' et envoyer son code de connexion à ' + it.email + ' ?')) return;
+    if (envoyer && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email + '.', ok: 'Ouvrir et envoyer' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
       if (it.src === 'acces') {
@@ -236,7 +236,7 @@
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Adresse e-mail invalide.', 'erreur');
       if (esp === 'partenaire' && !f.cible.value) return toast('Choisissez le partenaire.', 'erreur');
       if (esp === 'presse' && !f.structure.value.trim()) return toast('Indiquez le média.', 'erreur');
-      if (mode === 'envoyer' && !window.confirm('Ouvrir l\'accès et envoyer le code de connexion à ' + email + ' ?')) return;
+      if (mode === 'envoyer' && !(await UI.confirmer(ev.submitter, { texte: 'Ouvrir l\'accès ?', consequence: 'Le code de connexion part maintenant à ' + email + '.', ok: 'Ouvrir et envoyer' }))) return;
       f.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
       try {
         var r = await rpc('espace_acces_donner', { p_espace: esp, p_email: email, p_prenom: f.prenom.value.trim() || null, p_nom: f.nom.value.trim() || null,
@@ -252,8 +252,8 @@
     peindre();
   }
 
-  async function refuser(it) {
-    if (!window.confirm('Refuser la demande de ' + it.nom + ' ? Aucun e-mail ne part.')) return;
+  async function refuser(it, ancre) {
+    if (!(await UI.confirmer(ancre, { texte: 'Refuser la demande de ' + it.nom + ' ?', consequence: 'Aucun e-mail ne part.', danger: true, ok: 'Refuser' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
       if (it.src === 'acces') await rpc('espace_acces_refuser', { p_demande: it.id });
@@ -277,18 +277,18 @@
       var a = b.getAttribute('data-dm'), it = trouver(b.getAttribute('data-cle'));
       if (a === 'inter') {
         var o = !S.param.demandes_acces_ouvertes;
-        if (o && !window.confirm('Ouvrir la fenêtre « Demander l\'accès » sur les pages de connexion ? Les visiteurs pourront laisser leur adresse ; rien ne leur est envoyé sans votre clic.')) return;
+        if (o && !(await UI.confirmer(b, { texte: 'Ouvrir la fenêtre « Demander l\'accès » sur les pages de connexion ?', consequence: 'Les visiteurs pourront laisser leur adresse ; rien ne leur est envoyé sans votre clic.', ok: 'Ouvrir' }))) return;
         b.disabled = true;
         var r = await api.client.from('parametres').update({ demandes_acces_ouvertes: o }).eq('id', true).select('demandes_acces_ouvertes');
-        if (r.error) { toast(erreurTexte(r.error), 'erreur'); b.disabled = false; return; }
+        if (r.error || !(r.data || []).length) { toast(r.error ? erreurTexte(r.error) : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); b.disabled = false; return; }
         S.param.demandes_acces_ouvertes = o; toast(o ? 'Fenêtre ouverte' : 'Fenêtre fermée', 'ok'); rendre(); return;
       }
       if (a === 'donner') return panneauDonner();
       if (!it) return;
-      if (a === 'valider') return valider(it);
-      if (a === 'refuser') return refuser(it);
+      if (a === 'valider') return valider(it, b);
+      if (a === 'refuser') return refuser(it, b);
       if (a === 'code') {
-        if (!window.confirm('Renvoyer un code de connexion à ' + it.email + ' ?')) return;
+        if (!(await UI.confirmer(b, { texte: 'Renvoyer un code de connexion à ' + it.email + ' ?', consequence: 'L\'e-mail part maintenant de contact@.', ok: 'Envoyer' }))) return;
         b.disabled = true;
         try { await window.FLORE_CODE.envoyer(it.email); toast('Code envoyé à ' + it.email, 'ok'); } catch (e) { toast(erreurTexte(e), 'erreur'); }
         b.disabled = false;

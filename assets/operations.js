@@ -192,7 +192,8 @@
     var s = el.querySelector('[data-suppr]');
     if (s) s.addEventListener('click', async function () {
       if (!(await UI.confirmer(s, { texte: 'Supprimer « ' + p.nom + ' » ?' + (a.length ? ' Les ' + a.length + ' personnes placées seront libérées.' : ''), danger: true, ok: 'Supprimer' }))) return;
-      var r = await api.client.from('postes').delete().eq('id', p.id); if (r.error) return toast(erreurTexte(r.error), 'erreur');
+      var r = await api.client.from('postes').delete().eq('id', p.id).select('id'); if (r.error) return toast(erreurTexte(r.error), 'erreur');
+      if (!(r.data || []).length) return toast('Rien n\'a été supprimé : élément introuvable ou droits insuffisants.', 'erreur');
       toast('Mission supprimée.'); UI.panneau.fermer(); recharger();
     });
     // Qui est libre : la base croise le calendrier de chacun et ses autres missions (13/12)

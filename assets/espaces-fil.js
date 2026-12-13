@@ -57,10 +57,10 @@
       var t = ev.target.closest('[data-esp-inter]');
       if (t) {
         var esp = t.getAttribute('data-esp-inter'), k = CONF[esp], o = !C[esp].ouvert, u = {};
-        if (o && !window.confirm('Ouvrir l\'' + k.titre.toLowerCase() + ' ? ' + k.qui.charAt(0).toUpperCase() + k.qui.slice(1) + ' pourront se connecter par code. Aucun e-mail ne part tout seul.')) return;
+        if (o && !(await window.FLORE_UI.confirmer(t, { texte: 'Ouvrir l\'' + k.titre.toLowerCase() + ' ?', consequence: k.qui.charAt(0).toUpperCase() + k.qui.slice(1) + ' pourront se connecter par code. Aucun e-mail ne part tout seul.', ok: 'Ouvrir' }))) return;
         t.disabled = true; u[k.col] = o;
         var r = await api.client.from('parametres').update(u).eq('id', true).select(k.col);
-        if (r.error) { toast(r.error.message, 'erreur'); t.disabled = false; return; }
+        if (r.error || !(r.data || []).length) { toast(r.error ? r.error.message : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); t.disabled = false; return; }
         C[esp].ouvert = o; toast(o ? 'Espace ouvert' : 'Espace fermé', 'ok'); peindre(esp); return;
       }
       var f = ev.target.closest('[data-esp-fil]');

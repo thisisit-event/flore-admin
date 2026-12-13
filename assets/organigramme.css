@@ -168,6 +168,7 @@
 .eq-form input, .eq-form select { padding: 8px 10px; border: 1px solid var(--ui-trait, #E3E7EC); border-radius: 4px; font: inherit; font-size: 14px; color: var(--ui-marine); }
 .eq-form-act { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .eq-form-act .btn.lime:only-child { margin-left: auto; }
+.eq-form-fin { display: flex; gap: 8px; margin-left: auto; }
 @media (max-width: 700px) {
   .eq-bloc { padding: 14px; }
   .eq-q { margin-left: 0; width: 100%; min-width: 0; }

@@ -249,6 +249,7 @@
   async function kitEcrire(promesse, message) {
     var r = await promesse;
     if (r.error) { toast(r.error.message && r.error.message.length < 160 ? r.error.message : 'Enregistrement refusé.', 'erreur'); return; }
+    if (Array.isArray(r.data) && !r.data.length) { toast('Rien n\'a été enregistré : élément introuvable ou droits insuffisants.', 'erreur'); await lire(); rendre(); return; }
     toast(message, 'ok'); await lire(); rendre();
   }
   document.addEventListener('submit', function (ev) {
@@ -298,7 +299,7 @@
       '<div class="prd-vide">Aucune demande pour l\'instant. Les accréditations, interviews et questions des journalistes arriveront ici' + (P.portail ? '.' : ' dès que le portail sera ouvert.') + '</div>');
   }
   async function decider(id, statut, b) {
-    if (statut === 'refusee' && !window.confirm('Refuser cette demande ? Aucun e-mail ne part.')) return;
+    if (statut === 'refusee' && !(await UI.confirmer(b, { texte: 'Refuser cette demande ?', consequence: 'Aucun e-mail ne part.', danger: true, ok: 'Refuser' }))) return;
     if (b) b.disabled = true;
     var r = await api.client.rpc('presse_demande_decider', { p_id: id, p_statut: statut });
     if (r.error) { toast(erreurTexte(r.error), 'erreur'); if (b) b.disabled = false; return; }
@@ -307,10 +308,10 @@
   }
   async function basculerPortail(b) {
     var o = !P.portail;
-    if (o && !window.confirm('Ouvrir le portail presse ? La page /presse/ enregistrera les demandes ici (aucun e-mail automatique).')) return;
+    if (o && !(await UI.confirmer(b, { texte: 'Ouvrir le portail presse ?', consequence: 'La page /presse/ enregistrera les demandes ici. Aucun e-mail automatique.', ok: 'Ouvrir' }))) return;
     b.disabled = true;
     var r = await api.client.from('parametres').update({ presse_portail_ouvert: o }).eq('id', true).select('presse_portail_ouvert');
-    if (r.error) { toast(erreurTexte(r.error), 'erreur'); b.disabled = false; return; }
+    if (r.error || !(r.data || []).length) { toast(r.error ? erreurTexte(r.error) : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); b.disabled = false; return; }
     P.portail = o; toast(o ? 'Portail ouvert' : 'Portail fermé', 'ok'); rendre();
   }
 
@@ -462,7 +463,8 @@
   }
   async function supprimer(table, id, b, texte) {
     var ok = await UI.confirmer(b, { texte: texte, danger: true, ok: 'Supprimer' }); if (!ok) return false;
-    var r = await api.client.from(table).delete().eq('id', id); if (r.error) throw r.error; return true;
+    var r = await api.client.from(table).delete().eq('id', id).select('id'); if (r.error) throw r.error;
+    if (!(r.data || []).length) throw { message: 'Rien n\'a été supprimé : élément introuvable ou droits insuffisants.' }; return true;
   }
 
   function chMedia() { return [
@@ -497,7 +499,7 @@
   function panneauForm(titre, champs, obj, table, extra) {
     var el = document.createElement('div'); el.className = 'pr-fiche';
     el.innerHTML = '<form class="pr-form">' + champs.map(function (c) { return champ(c, obj ? obj[c.n] : c.def); }).join('') +
-      (ecriture() ? '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-principal">Enregistrer</button>' +
+      (ecriture() ? '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-principal">Enregistrer</button><button type="button" class="ui-btn" data-ui-p="fermer">Annuler</button>' +
         (obj ? '<button type="button" class="ui-btn ui-btn-danger ui-btn-petit" data-suppr>Supprimer</button>' : '') + '</div>' : '') + '</form>' + (extra || '');
     UI.panneau.ouvrir({ titre: titre, contenu: el });
     var form = el.querySelector('form');
@@ -578,7 +580,7 @@
     if (a === 'dem') return decider(b.dataset.id, v, b);
     if (a === 'portail') return basculerPortail(b);
     if (a === 'kit-vis') { var k = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k) kitEcrire(api.client.from('presse_kit').update({ visible: !k.visible }).eq('id', k.id).select('id'), k.visible ? 'Caché aux journalistes.' : 'Visible dans l\'espace presse.'); return; }
-    if (a === 'kit-suppr') { var k2 = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k2 && window.confirm('Retirer « ' + k2.titre + ' » du kit presse ? Le fichier reste sur le CDN.')) kitEcrire(api.client.from('presse_kit').delete().eq('id', k2.id).select('id'), 'Retiré du kit.'); return; }
+    if (a === 'kit-suppr') { var k2 = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k2) UI.confirmer(b, { texte: 'Retirer « ' + k2.titre + ' » du kit presse ?', consequence: 'Le fichier reste sur le CDN.', danger: true, ok: 'Retirer' }).then(function (ok) { if (ok) kitEcrire(api.client.from('presse_kit').delete().eq('id', k2.id).select('id'), 'Retiré du kit.'); }); return; }
     if (a === 'copier') { try { navigator.clipboard.writeText(v || ''); toast('Message copié.', 'ok'); } catch (e) { toast('Copie impossible.', 'erreur'); } return; }
     if (a === 'filtre') { P.vue = 'tableau'; P.affichage = 'liste'; P.filtre = v; return rendre(); }
     if (a === 'nouveau-media') return ficheMedia(null);

@@ -209,29 +209,29 @@
       if (a === 'voir-demandes') { S.onglet = 'demandes'; rendre(); return; }
       if (a === 'espace') {
         var ouv = !S.espace;
-        if (ouv && !window.confirm('Ouvrir les espaces des membres du Club Influence ? Les membres acceptés pourront se connecter par code. Aucun e-mail ne part tout seul.')) return;
+        if (ouv && !(await UI.confirmer(t, { texte: 'Ouvrir les espaces des membres du Club Influence ?', consequence: 'Les membres acceptés pourront se connecter par code. Aucun e-mail ne part tout seul.', ok: 'Ouvrir' }))) return;
         t.disabled = true;
         var re = await api.client.from('parametres').update({ club_espace_ouvert: ouv }).eq('id', true).select('club_espace_ouvert');
-        if (re.error) { toast(erreurTexte(re.error), 'erreur'); t.disabled = false; return; }
+        if (re.error || !(re.data || []).length) { toast(re.error ? erreurTexte(re.error) : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); t.disabled = false; return; }
         S.espace = ouv; toast(ouv ? 'Espaces ouverts' : 'Espaces fermés', 'ok'); rendre(); return;
       }
       if (a === 'fiche' && id) {
         var mf = S.liste.filter(function (x) { return x.id === id; })[0]; t.disabled = true;
         var rf = await api.client.from('club_membres').update({ fiche_flore: !mf.fiche_flore }).eq('id', id).select('id');
-        if (rf.error) { toast(erreurTexte(rf.error), 'erreur'); t.disabled = false; return; }
+        if (rf.error || !(rf.data || []).length) { toast(rf.error ? erreurTexte(rf.error) : 'Rien n\'a été enregistré : membre introuvable ou droits insuffisants.', 'erreur'); t.disabled = false; return; }
         mf.fiche_flore = !mf.fiche_flore; toast(mf.fiche_flore ? 'Fiche validée' : 'Accord retiré', 'ok'); rendre(); return;
       }
       if (a === 'interrupteur') {
         var ouvrir = !S.ouvertes;
-        if (ouvrir && !window.confirm('Ouvrir les candidatures du Club Influence ? La page publique enregistrera les candidatures ici (aucun e-mail automatique).')) return;
+        if (ouvrir && !(await UI.confirmer(t, { texte: 'Ouvrir les candidatures du Club Influence ?', consequence: 'La page publique enregistrera les candidatures ici. Aucun e-mail automatique.', ok: 'Ouvrir' }))) return;
         t.disabled = true;
         var r = await api.client.from('parametres').update({ club_candidatures_ouvertes: ouvrir }).eq('id', true).select('club_candidatures_ouvertes');
-        if (r.error) { toast(erreurTexte(r.error), 'erreur'); t.disabled = false; return; }
+        if (r.error || !(r.data || []).length) { toast(r.error ? erreurTexte(r.error) : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); t.disabled = false; return; }
         S.ouvertes = ouvrir; toast(ouvrir ? 'Candidatures ouvertes' : 'Candidatures fermées', 'ok'); rendre(); return;
       }
       if (id && (a === 'refuse' || a === 'retire')) {
         var m = S.liste.filter(function (x) { return x.id === id; })[0];
-        if (!window.confirm((a === 'refuse' ? 'Refuser @' : 'Retirer du club @') + (m ? m.pseudo : '') + ' ? Aucun e-mail ne part.')) return;
+        if (!(await UI.confirmer(t, { texte: (a === 'refuse' ? 'Refuser @' : 'Retirer du club @') + (m ? m.pseudo : '') + ' ?', consequence: 'Aucun e-mail ne part.', danger: true, ok: a === 'refuse' ? 'Refuser' : 'Retirer' }))) return;
       }
       if (id && STATUT[a]) decider(id, a, t);
     });

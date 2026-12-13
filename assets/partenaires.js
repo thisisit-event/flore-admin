@@ -130,6 +130,7 @@
   function visible() { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'partenaires'; }); }
   function erreurTexte(e) {
     var m = (e && e.message) || '';
+    if (e && e.conflit) return m;
     if ((e && e.code === '23503') || /outils_docs_outil_fkey|foreign key/i.test(m)) return 'Rangement pas encore ouvert dans la base : l\'outil « partenaires » doit y être créé.';
     if (/row-level security|permission|42501/i.test(m) || (e && e.code === '42501')) return 'Modification refusée : accès en lecture seule.';
     if (/fetch|network|load failed/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau et réessayez.';
@@ -884,21 +885,31 @@
   }
 
   // ---------------------------------------------------------------- Écritures dans outils_docs (format claude-compat)
+  // Jamais d'écrasement silencieux : un élément existant n'est réécrit que sur la version lue (même règle que claude-compat.js).
+  function conflit(msg) { vue.aRelire = true; if (!vue.form) { vue.aRelire = false; relireMaintenant(); } return { conflit: true, message: msg }; }
   async function ecrire(lignes) {
-    var r = await api.client.from('outils_docs').upsert(lignes.map(function (l) { return { outil: OUTIL, chemin: l.chemin, doc_id: l.doc_id, donnees: l.donnees }; }), { onConflict: 'outil,chemin,doc_id' }).select('doc_id,version');
-    if (r.error) throw r.error;
-    if (!r.data || !r.data.length) throw { code: '42501' };
-    var vers = {}; r.data.forEach(function (x) { vers[x.doc_id] = x.version; });
-    lignes.forEach(function (l) {
-      var liste = l.chemin === CH.mep ? D.mep : D.conf;
-      var i = liste.findIndex(function (y) { return y.doc_id === l.doc_id; });
-      var n = { doc_id: l.doc_id, chemin: l.chemin, donnees: l.donnees, version: vers[l.doc_id] || 1 };
+    for (var j = 0; j < lignes.length; j++) {
+      var l = lignes[j], liste = l.chemin === CH.mep ? D.mep : D.conf;
+      var i = liste.findIndex(function (y) { return y.doc_id === l.doc_id; }), connue = i >= 0 ? liste[i].version : null, r;
+      if (connue) r = await api.client.from('outils_docs').update({ donnees: l.donnees }).eq('outil', OUTIL).eq('chemin', l.chemin).eq('doc_id', l.doc_id).eq('version', connue).select('doc_id,version');
+      else r = await api.client.from('outils_docs').insert({ outil: OUTIL, chemin: l.chemin, doc_id: l.doc_id, donnees: l.donnees }).select('doc_id,version');
+      if (r.error) throw r.error;
+      if (!r.data || !r.data.length) {
+        if (connue) {
+          var ex = await api.client.from('outils_docs').select('version').eq('outil', OUTIL).eq('chemin', l.chemin).eq('doc_id', l.doc_id).maybeSingle();
+          if (!ex.error && !ex.data) throw conflit('Cet élément a été supprimé entre-temps par un collègue. Rien n\'a été enregistré.');
+          if (ex.data && ex.data.version !== connue) throw conflit('Un collègue a modifié cet élément pendant votre saisie. Rien n\'a été enregistré : fermez pour voir sa version, puis refaites votre modification.');
+        }
+        throw { code: '42501' };
+      }
+      var n = { doc_id: l.doc_id, chemin: l.chemin, donnees: l.donnees, version: r.data[0].version || 1 };
       if (i >= 0) liste[i] = n; else liste.push(n);
-    });
+    }
   }
   async function supprimer(quoi, id) {
-    var r = await api.client.from('outils_docs').delete().eq('outil', OUTIL).eq('chemin', CH[quoi]).eq('doc_id', id);
+    var r = await api.client.from('outils_docs').delete().eq('outil', OUTIL).eq('chemin', CH[quoi]).eq('doc_id', id).select('doc_id');
     if (r.error) throw r.error;
+    if (!r.data || !r.data.length) throw { code: '42501' };
     var liste = { mep: D.mep, conf: D.conf }[quoi], i = liste.findIndex(function (y) { return y.doc_id === id; });
     if (i >= 0) liste.splice(i, 1);
   }
@@ -1065,7 +1076,7 @@
     if (po) {
       var pp0 = partenaire(po.getAttribute('data-pe-ouvrir')); if (!pp0) return;
       var ouvrir = !pp0.acces_ouvert;
-      if (ouvrir && !window.confirm('Ouvrir l\'espace de ' + pp0.nom + ' ? Ses adresses pourront se connecter par code. Aucun e-mail ne part : prévenez-le vous-même.')) return;
+      if (ouvrir && !(await window.FLORE_UI.confirmer(po, { texte: 'Ouvrir l\'espace de ' + pp0.nom + ' ?', consequence: 'Ses adresses pourront se connecter par code. Aucun e-mail ne part : prévenez-le vous-même.', ok: 'Ouvrir' }))) return;
       po.disabled = true;
       var ro2 = await api.client.from('partenaires').update({ acces_ouvert: ouvrir }).eq('id', pp0.id).select('id');
       if (ro2.error || !ro2.data.length) { window.QG.toast(erreurTexte(ro2.error || { code: '42501' })); po.disabled = false; return; }
@@ -1126,7 +1137,7 @@
     var sp = ev.target.closest('[data-part-suppr]');
     if (sp) {
       var quoi = sp.getAttribute('data-part-suppr'), id = sp.getAttribute('data-id');
-      if (!window.confirm({ mep: 'Supprimer cet élément de mise en place ?', conf: 'Supprimer cette conférence ?' }[quoi])) return;
+      if (!(await window.FLORE_UI.confirmer(sp, { texte: { mep: 'Supprimer cet élément de mise en place ?', conf: 'Supprimer cette conférence ?' }[quoi], consequence: 'Suppression définitive.', danger: true, ok: 'Supprimer' }))) return;
       sp.disabled = true;
       try { await supprimer(quoi, id); window.QG.toast('Supprimé'); if (vue.form && vue.form.id === id) vue.form = null; rendre(); }
       catch (e) { window.QG.toast(erreurTexte(e)); sp.disabled = false; }
@@ -1273,7 +1284,7 @@
     }
     if (t.hasAttribute('data-pro-statut')) {
       var ps = partenaire(t.getAttribute('data-pro-statut')), v = t.value;
-      if (ps && v === 'signe' && (ps.donnees || {}).sans_gluten && !confirm('Marque sans gluten : Schär a-t-il bien été prévenu, comme le prévoit son contrat ?')) { t.value = ps.statut; return; }
+      if (ps && v === 'signe' && (ps.donnees || {}).sans_gluten && !(await window.FLORE_UI.confirmer(t, { texte: 'Marque sans gluten : Schär a-t-il bien été prévenu ?', consequence: 'Son contrat l\'exige avant tout autre partenaire sans gluten.', ok: 'Oui, passer en signé' }))) { t.value = ps.statut; return; }
       t.disabled = true;
       await majProspect(t.getAttribute('data-pro-statut'), Object.assign({ statut: v }, v === 'signe' ? { signe_le: aujourdhui() } : {}), v === 'decline' ? { prochaine: null } : null, v === 'signe' ? 'Signé : il rejoint la liste des partenaires' : 'Étape enregistrée'); return;
     }

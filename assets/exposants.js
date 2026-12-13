@@ -74,6 +74,8 @@ window.QG_EXPOSANTS = (function () {
   var peutEcrire = function () { return moi.role === 'admin' || moi.role === 'ecriture'; };
   var droitCompta = function () { var m = window.QG && window.QG.moi; return !!(m && (m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'compta'; }))); };
   async function q(p) { var r = await p; if (r.error) throw r.error; return r.data; }
+  // Écriture qui doit toucher au moins une ligne : un filtre de droits (RLS) renvoie 0 ligne sans erreur, on le dit.
+  async function q1(p) { var d = await q(p); if (!d || !d.length) throw { message: 'Rien n\'a été enregistré : élément introuvable ou droits insuffisants.' }; return d; }
   function toast(t) { var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2400); }
   // Toast avec une action (Annuler), 10 secondes
   function toastAction(t, libelle, action) {
@@ -516,7 +518,7 @@ window.QG_EXPOSANTS = (function () {
       await rafraichir();
       var t = ids.length > 1 ? pluriel(ids.length, 'relance notée', 'relances notées') : 'Relance notée';
       if (CAP.echanges && faits.length) toastAction(t, 'Annuler', async function () {
-        try { await q(db.from('relances').delete().in('id', faits)); toast('Relance retirée'); await rafraichir(); } catch (e) { toast(erreurTexte(e)); }
+        try { await q1(db.from('relances').delete().in('id', faits).select('id')); toast('Relance retirée'); await rafraichir(); } catch (e) { toast(erreurTexte(e)); }
       });
       else toast(t);
     } catch (e) { toast(erreurTexte(e)); }
@@ -1676,7 +1678,7 @@ window.QG_EXPOSANTS = (function () {
       var ok = await ecrire(async function () {
         var chemin = null;
         if (fic) { chemin = pD.exposant_id + '/facture/' + num.replace(/[^A-Za-z0-9._-]+/g, '-') + '-' + Date.now().toString(36) + '.pdf'; await api.envoyerFichier(chemin, fic, 'application/pdf'); }
-        await q(db.from('paiements').update({ statut: 'a_regler', facture_numero: num, facture_chemin: chemin, lien_paiement: lienP || null, lien_expire_le: exp }).eq('id', pD.id));
+        await q1(db.from('paiements').update({ statut: 'a_regler', facture_numero: num, facture_chemin: chemin, lien_paiement: lienP || null, lien_expire_le: exp }).eq('id', pD.id).select('id'));
       }, 'Déposé : l\'exposant voit sa facture et le bouton Payer');
       if (!ok) { t.disabled = false; t.textContent = 'Réessayer'; }
       return;
@@ -1689,7 +1691,7 @@ window.QG_EXPOSANTS = (function () {
       zoneL.querySelector('.btn').addEventListener('click', function (ev) {
         ev.stopPropagation(); var u = zoneL.querySelectorAll('input')[0].value.trim(), d = zoneL.querySelectorAll('input')[1].value || null;
         if (!/^https:\/\/\S+$/.test(u)) { toast('Le lien doit commencer par https://'); return; }
-        ecrire(async function () { await q(db.from('paiements').update({ lien_paiement: u, lien_expire_le: d }).eq('id', pL.id)); }, 'Lien remplacé');
+        ecrire(async function () { await q1(db.from('paiements').update({ lien_paiement: u, lien_expire_le: d }).eq('id', pL.id).select('id')); }, 'Lien remplacé');
       });
       zoneL.querySelector('.lien').addEventListener('click', function (ev) { ev.stopPropagation(); zoneL.replaceWith(t); });
       return;
@@ -1697,7 +1699,7 @@ window.QG_EXPOSANTS = (function () {
     if (ds.paieStatut) {
       var patchP = { statut: ds.paieStatut }; if (ds.moyen) patchP.moyen = ds.moyen;
       var msgP = { paye: 'Payé : ' + (ds.moyen === 'carte' ? 'place confirmée' : 'place confirmée'), annule: 'Annulé', rembourse: 'Noté remboursé' }[ds.paieStatut];
-      var faire = function () { return ecrire(async function () { await q(db.from('paiements').update(patchP).eq('id', ds.id)); }, msgP); };
+      var faire = function () { return ecrire(async function () { await q1(db.from('paiements').update(patchP).eq('id', ds.id).select('id')); }, msgP); };
       if (ds.paieStatut === 'annule' || ds.confirmer) { confirmerDansPage(t, ds.confirmer || 'Annuler ce paiement ? La facture Pennylane, elle, reste à annuler par un avoir si elle a été émise.', faire); return; }
       t.disabled = true; faire(); return;
     }
@@ -1764,10 +1766,10 @@ window.QG_EXPOSANTS = (function () {
     if (ds.clore) {
       ecrire(async function () { var r = await q(db.from('relances').update({ traitee_le: new Date().toISOString() }).eq('id', ds.clore).select('id')); if (!r.length) throw new Error('Vous ne pouvez pas modifier cet exposant.'); }, 'Demande close'); return;
     }
-    if (ds.relanceAnnuler) { ecrire(function () { return q(db.from('relances').delete().eq('id', ds.relanceAnnuler)); }, 'Relance retirée'); return; }
+    if (ds.relanceAnnuler) { ecrire(function () { return q1(db.from('relances').delete().eq('id', ds.relanceAnnuler).select('id')); }, 'Relance retirée'); return; }
     if (ds.echSuppr) {
       var idE = ds.echSuppr;
-      confirmerDansPage(t, 'Supprimer cet échange ?', async function () { await q(db.from('echanges').delete().eq('id', idE)); toast('Échange supprimé'); await rafraichir(); }); return;
+      confirmerDansPage(t, 'Supprimer cet échange ?', async function () { await q1(db.from('echanges').delete().eq('id', idE).select('id')); toast('Échange supprimé'); await rafraichir(); }); return;
     }
     if (ds.doc) {
       ecrire(async function () { var r = await q(db.from('documents').update({ etat: ds.doc, commentaire_flore: null }).eq('id', ds.id).select('id')); if (!r.length) throw new Error('Vous ne pouvez modifier que les structures qui vous sont attribuées.'); }, 'Document validé'); return;
@@ -1836,7 +1838,7 @@ window.QG_EXPOSANTS = (function () {
       try { var rc = await q(db.from('contenus').insert({ cle: cle, titre: ref.titre.replace(/\s*\(v1\)\s*$/i, ''), texte: ref.texte, statut: 'brouillon', visible_exposant: false }).select('id').single()); contenus = null; etat.texte = rc.id; toast('Brouillon créé'); majTextes(); }
       catch (er) { toast(erreurTexte(er)); } return;
     }
-    if (ds.texteSuppr) { confirmerDansPage(t, 'Supprimer ce texte ? Cette action est définitive.', async function () { await q(db.from('contenus').delete().eq('id', ds.texteSuppr)); contenus = null; etat.texte = null; toast('Texte supprimé'); majTextes(); }); return; }
+    if (ds.texteSuppr) { confirmerDansPage(t, 'Supprimer ce texte ? Cette action est définitive.', async function () { await q1(db.from('contenus').delete().eq('id', ds.texteSuppr).select('id')); contenus = null; etat.texte = null; toast('Texte supprimé'); majTextes(); }); return; }
 
     var a = ds.action; if (!a) return;
     var f = PAR_ID[etat.fiche];
@@ -1905,9 +1907,10 @@ window.QG_EXPOSANTS = (function () {
     if (a === 'supprimer-demande') {
       var bt = t;
       confirmerDansPage(bt, 'Supprimer ' + f.nom + ' ? Cette action est définitive.', async function () {
+        // La fiche d'abord : si la base refuse, les fichiers restent intacts
         var chemins = f.docs.map(function (d) { return d.chemin; });
+        await q1(db.from('exposants').delete().eq('id', f.id).select('id'));
         if (chemins.length) { try { await db.storage.from(C.bucket).remove(chemins); } catch (er) { /* fichiers déjà retirés */ } }
-        await q(db.from('exposants').delete().eq('id', f.id));
         toast('Structure supprimée'); await charger(); location.hash = lien(etat.retour || 'suivi');
       }); return;
     }

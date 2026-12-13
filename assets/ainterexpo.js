@@ -359,8 +359,9 @@
     var r = await api.client.from('options_catalogue').insert({ code: code, libelle: a.libelle.slice(0, 200), categorie: catExpo(a.categorie), unite: a.unite,
       cout_ht: p.cout, prix_ht: p.prix, quantite_max: 10, actif: false, ordre: ordre });
     if (r.error) throw r.error;
-    var l = await api.client.from('ainterexpo_articles').update({ option_code: code }).eq('code', a.code);
+    var l = await api.client.from('ainterexpo_articles').update({ option_code: code }).eq('code', a.code).select('code');
     if (l.error) throw l.error;
+    if (!(l.data || []).length) throw { message: 'Option créée, mais pas reliée à l\'article : droits insuffisants.' };
     toast('Option créée, encore masquée aux exposants.');
     return recharger();
   }

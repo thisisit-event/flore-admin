@@ -320,7 +320,7 @@
       '<div class="ui-champ pr-large"><label for="tb-f-d">Détail</label><textarea id="tb-f-d" name="detail" rows="6" maxlength="1500">' + esc(x.detail || '') + '</textarea></div>' +
       '<div class="ui-champ"><label for="tb-f-e">Échéance</label><input id="tb-f-e" name="echeance" type="date" value="' + esc(x.echeance || '') + '"></div>' +
       '<div class="ui-champ"><label for="tb-f-l">Lien</label><input id="tb-f-l" name="lien" maxlength="300" placeholder="#/compta ou https://…" value="' + esc(x.lien || '') + '"></div>' +
-      '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-principal">Enregistrer</button></div></form>';
+      '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-principal">Enregistrer</button><button type="button" class="ui-btn" data-ui-p="fermer">Annuler</button></div></form>';
     UI.panneau.ouvrir({ titre: 'Action', contenu: el });
     el.querySelector('form').addEventListener('submit', async function (ev) {
       ev.preventDefault(); var f = ev.target, b = f.querySelector('button'); b.disabled = true;

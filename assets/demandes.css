@@ -39,7 +39,8 @@
 .dm-t-presse { background: #3C4A5C; }
 .dm-choix { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--ui-doux); }
 .dm-choix select { height: 36px; padding: 0 8px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14px; color: var(--ui-texte); background: #fff; }
-.dm-actions { display: flex; gap: 8px; margin-top: 10px; }
+.dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dm-actions .ui-confirmer, .dm-f-act .ui-confirmer { flex: 1 1 100%; }
 .dm-btn { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 14px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-texte); cursor: pointer; }
 .dm-btn:disabled { opacity: .5; cursor: default; }
 .dm-oui { flex: 1; border-color: var(--ui-vert); background: var(--ui-vert); color: #fff; }
