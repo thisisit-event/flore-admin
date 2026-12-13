@@ -39,6 +39,8 @@
     { id: 'presse', titre: 'Relations presse', rubrique: 'presse', module: 'QG_PRESSE', groupe: 'festival' },
     // Club Influence (assets/club.js) : candidatures des créatrices et créateurs de contenu, Accepter / Refuser (13/12/2026)
     { id: 'club', titre: 'Club Influence', rubrique: 'club', module: 'QG_CLUB', groupe: 'festival' },
+    // Bénévoles (assets/benevoles.js) : candidatures du site en colonnes, Accepter / Refuser, interrupteur du formulaire (13/12/2026)
+    { id: 'benevoles', titre: 'Bénévoles', rubrique: 'equipes', module: 'QG_BENEVOLES', groupe: 'organisation' },
     // Organigramme (assets/organigramme.js) : qui est qui, par équipe ou par zone, annuaire triable et profils (11/12/2026)
     { id: 'organigramme', titre: 'Organigramme', rubrique: 'equipes', module: 'QG_ORGANIGRAMME', groupe: 'organisation' },
     // Équipes fusionné dans l'Organigramme (13/12) : l'adresse #/equipes reste valable, hors du menu
@@ -185,6 +187,7 @@
     invitations: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
     options: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
     questions: '<path d="M4 5h16v11H9l-4 4v-4H4z"/><path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.4M12 14h0"/>',
+    benevoles: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
     recrutement: '<path d="M4 20v-1a5 5 0 0 1 5-5h2"/><circle cx="10" cy="7" r="3.5"/><path d="M17 13v8M13 17h8"/>',
     exploitation: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h7v10M10 14h11M15 4v6"/>',
     association: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
