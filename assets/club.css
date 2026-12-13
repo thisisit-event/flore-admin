@@ -99,3 +99,21 @@
   .cl-qui { flex-basis: 100%; }
   .cl-chiffre { text-align: left; display: flex; align-items: baseline; gap: 6px; margin-right: auto; }
 }
+
+/* Espace membre (code promo, fiche, demandes) */
+.cl-espace { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; padding: 14px; border-radius: 6px; background: #EEF5D0; border: 1px solid #C9DE6A; }
+.cl-esp-l { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cl-esp-l b { font-size: 14px; color: #0E1E3D; }
+.cl-esp-l input { width: 100%; font: 600 14px/1.2 inherit; letter-spacing: .04em; text-transform: uppercase; padding: 8px 10px; border: 1px solid #0E1E3D33; border-radius: 4px; background: #fff; }
+.cl-bio, .cl-esp-d { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+.cl-bio .cl-lib, .cl-esp-d .cl-lib { display: block; margin-bottom: 4px; }
+.cl-esp-d .cl-tag { cursor: pointer; border: 0; margin-right: 6px; }
+.cl-dem-nouvelle { border-left: 4px solid #DAEF52; }
+.cl-gagnant { margin: 12px 0 0; padding: 10px 12px; border-radius: 4px; background: #0E1E3D; color: #fff; font-size: 14px; }
+.cl-gagnant b { color: #DAEF52; }
+.cl-gagnant-att { background: #FFF3D6; color: #6B4A00; }
+@media (max-width: 760px) { .cl-espace { grid-template-columns: 1fr; } }
+.cl-qui > div { min-width: 0; }
+.cl-tete .cl-pill { flex-shrink: 0; }
+.cl-dem .cl-qui h3 { white-space: normal; }
+.cl-esp-l .cl-pill { white-space: normal; border-radius: 4px; }
