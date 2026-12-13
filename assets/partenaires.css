@@ -398,3 +398,40 @@ a.pd-lien { text-decoration: none; background: #fff; border: 1px solid var(--ui-
 .pd-lien-form input { height: 36px; padding: 0 10px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; font: inherit; font-size: 14px; }
 .pd-aide { margin: 0; font-size: 12px; color: var(--ui-doux); }
 @media (max-width: 640px) { .pd-lien-form { flex-direction: column; align-items: stretch; } }
+
+/* Espace partenaire (onglet de la fiche) */
+.pe-nb { background: var(--ui-lime) !important; color: var(--ui-nuit) !important; }
+.pe-acces { border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); }
+.pe-acces.on { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
+.pe-acces-tete { display: flex; align-items: center; gap: 12px; }
+.pe-acces-tete > div { flex: 1; }
+.pe-acces-tete b { display: block; font-size: 15px; }
+.pe-acces-tete small { font-size: 13px; color: var(--ui-doux); }
+.pe-point { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-orange); box-shadow: 0 0 0 4px rgba(163, 74, 23, .18); }
+.pe-acces.on .pe-point { background: var(--ui-vert); box-shadow: 0 0 0 4px rgba(35, 121, 63, .18); }
+.pe-acces-form { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(0, 0, 0, .08); }
+.pe-acces-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ui-marine); }
+.pe-acces-form label small { font-weight: 400; color: var(--ui-doux); }
+.pe-acces-form textarea, .pe-rep textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; font: inherit; font-size: 14px; background: #fff; resize: vertical; }
+.pe-acces-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pe-ech .pe-fil { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; padding: 4px 2px 10px; }
+.pe-m { display: grid; gap: 3px; max-width: 80%; }
+.pe-m small { font-size: 11px; color: var(--ui-pale); }
+.pe-m-partenaire { justify-self: start; }
+.pe-m-flore { justify-self: end; text-align: right; }
+.pe-b { padding: 9px 13px; border-radius: 12px; font-size: 14px; line-height: 1.5; text-align: left; }
+.pe-m-partenaire .pe-b { background: #fff; border: 1px solid var(--ui-trait-fort); border-bottom-left-radius: 4px; }
+.pe-m-partenaire.nouveau .pe-b { border-color: var(--ui-lime); box-shadow: 0 0 0 3px var(--ui-lime); }
+.pe-m-flore .pe-b { background: var(--ui-marine); color: #fff; border-bottom-right-radius: 4px; }
+.pe-rep { display: flex; gap: 8px; align-items: flex-end; padding-top: 10px; border-top: 1px solid var(--ui-trait); }
+.pe-rep textarea { flex: 1; }
+.pe-docs-qg { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pe-docs-qg li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--ui-trait); border-radius: 8px; background: #fff; }
+.pe-docs-qg li > div { flex: 1; min-width: 0; }
+.pe-docs-qg b { display: block; font-size: 14px; }
+.pe-docs-qg small { font-size: 12px; color: var(--ui-doux); }
+.pe-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ui-doux); }
+.pe-switch input { width: 18px; height: 18px; accent-color: var(--ui-vert); }
+.pe-switch:has(input:checked) { color: var(--ui-vert); }
+.pe-texte { margin: 6px 0; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+@media (max-width: 640px) { .pe-acces-tete { flex-wrap: wrap; } .pe-rep { flex-direction: column; align-items: stretch; } .pe-m { max-width: 94%; } }

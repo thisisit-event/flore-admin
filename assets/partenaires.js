@@ -45,7 +45,7 @@
   var SENS = { encaissement: 'Encaissement', flore: 'À faire par FLORE', partenaire: 'À faire par le partenaire', info: 'Info' };
   var TAG_SENS = { encaissement: 'vert', flore: 'type', partenaire: 'manque', info: '' };
   var FENETRE = 60;   // jours affichés dans « Prochaines échéances » de la vue d'ensemble
-  var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'infos'];
+  var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'espace', 'infos'];
 
   var vue = { ouverte: false, desabonner: [], slug: null, onglet: 'synthese', doc: null, version: null, form: null, aRelire: false, sens: 'tout' };
   var dejaLu = false;
@@ -144,7 +144,7 @@
     var c = api.client;
     var r = await Promise.all([
       c.from('partenaires').select('*').order('ordre'),
-      c.from('partenaires_docs').select('id,partenaire_id,type,titre,statut,version,maj_le,maj_par').order('maj_le', { ascending: false }),
+      c.from('partenaires_docs').select('id,partenaire_id,type,titre,statut,version,maj_le,maj_par,partage').order('maj_le', { ascending: false }),
       c.from('livrables').select('id,partenaire_id,code,article,libelle,categorie,mois,echeance,statut,source,note,donnees,ordre').order('ordre')
     ]);
     r.forEach(function (x) { if (x.error) throw x.error; });
@@ -170,6 +170,10 @@
       c.from('parametres').select('pack_digital_ouvert').limit(1)
     ]);
     D.digital = pd[0].error ? [] : (pd[0].data || []);
+    // Espace partenaire : fil d'échanges (migration espace_partenaire), lu avec la rubrique partenaires
+    var pm = await c.from('partenaires_messages').select('id,partenaire_id,auteur,auteur_email,texte,lu_flore_le,lu_partenaire_le,cree_le').order('cree_le');
+    D.messages = pm.error ? [] : (pm.data || []);
+    if (window.QG && window.QG.pastille) { var nl = nonLus(); window.QG.pastille('partenaires', nl, nl > 1 ? nl + ' messages de partenaires à lire' : 'Un message de partenaire à lire'); }
     D.digitalOuvert = !pd[1].error && pd[1].data && pd[1].data[0] ? !!pd[1].data[0].pack_digital_ouvert : false;
     sousMenu();
     await lireSignes();
@@ -177,7 +181,7 @@
   // Défensif : table absente (PGRST205), colonne absente ou droits manquants → bloc vide, l'écran continue
   async function lireSignes() {
     try {
-      var r = await api.client.from('association_docs').select('id,partenaire_id,categorie,titre,date_doc,statut,chemin,type_mime,note,maj_le,maj_par')
+      var r = await api.client.from('association_docs').select('id,partenaire_id,categorie,titre,date_doc,statut,chemin,type_mime,note,maj_le,maj_par,partage')
         .not('partenaire_id', 'is', null).order('date_doc', { ascending: false, nullsFirst: false });
       if (r.error) throw r.error;
       D.signes = r.data || []; D.signesOk = true;
@@ -212,7 +216,7 @@
   function ecouter() {
     var c = api.client, m = null;
     var relire = function () { clearTimeout(m); m = setTimeout(function () { if (vue.form) { vue.aRelire = true; return; } relireMaintenant(); }, 400); };
-    ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs', 'budget_lignes', 'partenaires_digital'].forEach(function (t) {
+    ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs', 'budget_lignes', 'partenaires_digital', 'partenaires_messages'].forEach(function (t) {
       var f = { event: '*', schema: 'public', table: t }; if (t === 'outils_docs') f.filter = 'outil=eq.' + OUTIL;
       var ch = c.channel('qg-part-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', f, relire).subscribe();
       vue.desabonner.push(function () { try { c.removeChannel(ch); } catch (e) { /* déjà fermé */ } });
@@ -429,6 +433,7 @@
       conferences: 'Conférences' + (nConf ? ' <span class="nb">' + nConf + '</span>' : ''),
       livrables: 'Livrables' + (lv.total ? ' <span class="nb">' + (lv.total - lv.fait) + '</span>' : ''),
       documents: 'Documents' + (nDocs ? ' <span class="nb">' + nDocs + '</span>' : ''),
+      espace: 'Espace partenaire' + (nonLus(p.id) ? ' <span class="nb pe-nb">' + nonLus(p.id) + '</span>' : ''),
       infos: 'Infos'
     };
     var a = argent(p);
@@ -458,6 +463,7 @@
     if (vue.onglet === 'documents') corps = blocDocs(p, docs);
     if (vue.onglet === 'livrables') corps = blocLivrables(p);
     if (vue.onglet === 'infos') corps = blocInfos(p);
+    if (vue.onglet === 'espace') corps = blocEspace(p);
     if (!D.stockage && ['synthese', 'mise-en-place', 'conferences'].indexOf(vue.onglet) >= 0) corps = '<div class="msg info part-msg">La mise en place et les conférences ne sont pas lisibles avec vos accès.</div>' + corps;
     return '<div class="structure part-fiche">' + tete + corps + '</div>';
   }
@@ -975,6 +981,41 @@
       }).join('') + '</tbody></table></div></div>';
     }).join('');
   }
+  // ---------------------------------------------------------------- Espace partenaire (exposants.flore-festival.fr/partenaire/)
+  // Le partenaire y voit sa fiche, ses livrables, les documents partagés ici, ses invités et ce fil. Accès ouvert par l'admin seul.
+  var URL_ESPACE = 'https://exposants.flore-festival.fr/partenaire/';
+  function nonLus(pid) { return (D.messages || []).filter(function (m) { return m.auteur === 'partenaire' && !m.lu_flore_le && (!pid || m.partenaire_id === pid); }).length; }
+  function blocEspace(p) {
+    var ecr = peut('ecriture', p.slug), adm = moi().admin, M = (D.messages || []).filter(function (m) { return m.partenaire_id === p.id; });
+    var docs = D.docs.filter(function (d) { return d.partenaire_id === p.id; }), sg = signes(p.id).filter(function (d) { return d.chemin; });
+    var info = (p.donnees || {}).espace || {}, ouvert = !!p.acces_ouvert, emails = p.emails_acces || [];
+    if (nonLus(p.id)) setTimeout(function () { api.client.rpc('partenaire_messages_lus', { p_partenaire: p.id }).then(function (r) { if (!r.error) { D.messages.forEach(function (m) { if (m.partenaire_id === p.id && m.auteur === 'partenaire') m.lu_flore_le = m.lu_flore_le || new Date().toISOString(); }); if (window.QG && window.QG.pastille) window.QG.pastille('partenaires', nonLus()); } }); }, 600);
+    var h = '<section class="bloc pe-acces' + (ouvert ? ' on' : '') + '"><div class="pe-acces-tete"><span class="pe-point"></span><div><b>Espace partenaire : ' + (ouvert ? 'ouvert' : 'fermé') + '</b><small>' +
+      (ouvert ? 'Connexion par code sur <a href="' + URL_ESPACE + '" target="_blank" rel="noopener">exposants.flore-festival.fr/partenaire</a>. Aucun e-mail ne part tout seul : prévenez le partenaire vous-même.' : 'Le partenaire ne peut pas se connecter. Ajoutez ses adresses puis ouvrez l\'espace.') + '</small></div>' +
+      '<a class="btn petit sec" href="' + URL_ESPACE + '?demo" target="_blank" rel="noopener">Voir la démonstration</a></div>';
+    if (adm) h += '<form class="pe-acces-form" data-pe-acces="' + esc(p.id) + '"><label>Adresses de connexion <small>une par ligne, 5 au plus</small><textarea name="emails" rows="2" placeholder="prenom@marque.fr">' + esc(emails.join('\n')) + '</textarea></label>' +
+      '<div class="pe-acces-btns"><button type="submit" class="btn petit sec">Enregistrer les adresses</button><button type="button" class="btn petit ' + (ouvert ? 'sec' : 'lime') + '" data-pe-ouvrir="' + esc(p.id) + '"' + (!emails.length && !ouvert ? ' disabled title="Ajoutez une adresse d\'abord"' : '') + '>' + (ouvert ? 'Fermer l\'espace' : 'Ouvrir l\'espace') + '</button></div></form>';
+    else h += '<p class="doux">' + (emails.length ? esc(emails.join(', ')) : 'Aucune adresse.') + ' L\'ouverture se règle par l\'administrateur.</p>';
+    h += '</section>';
+    // Échanges
+    h += '<section class="bloc pe-ech"><h3>Échanges avec le partenaire <small>' + (M.length ? M.length + ' message' + (M.length > 1 ? 's' : '') : 'aucun message') + '</small></h3><div class="pe-fil">' +
+      (M.length ? M.map(function (m) {
+        return '<div class="pe-m pe-m-' + m.auteur + (m.auteur === 'partenaire' && !m.lu_flore_le ? ' nouveau' : '') + '"><div class="pe-b">' + esc(m.texte).replace(/\n/g, '<br>') + '</div><small>' + (m.auteur === 'flore' ? 'FLORE' + (m.auteur_email ? ' (' + esc(m.auteur_email) + ')' : '') : esc(m.auteur_email || p.nom)) + ' · ' + esc(jour(m.cree_le)) + (m.auteur === 'flore' && m.lu_partenaire_le ? ' · lu' : '') + '</small></div>';
+      }).join('') : '<p class="doux">Les messages du partenaire arriveront ici.' + (ouvert ? '' : ' Son espace est fermé pour l\'instant.') + '</p>') + '</div>' +
+      (ecr ? '<form class="pe-rep" data-pe-msg="' + esc(p.id) + '"><textarea name="texte" rows="2" maxlength="4000" placeholder="Répondre à ' + esc(p.nom) + '" required></textarea><button type="submit" class="btn lime petit">Envoyer</button></form>' : '') + '</section>';
+    // Documents partagés
+    var ligneDoc = function (d, table, sous) {
+      return '<li><div><b>' + esc(d.titre) + '</b><small>' + sous + '</small></div>' + (ecr ? '<label class="pe-switch"><input type="checkbox" data-pe-partage="' + table + '" data-id="' + esc(d.id) + '"' + (d.partage ? ' checked' : '') + '><span>' + (d.partage ? 'Partagé' : 'Non partagé') + '</span></label>' : '<span class="tag' + (d.partage ? ' vert' : '') + '">' + (d.partage ? 'Partagé' : 'Interne') + '</span>') + '</li>';
+    };
+    h += '<section class="bloc pe-partage"><h3>Ce que voit le partenaire <small>cochez les documents à lui montrer ; ses livrables et ses invités y sont toujours</small></h3>' +
+      (docs.length || sg.length ? '<ul class="pe-docs-qg">' + sg.map(function (d) { return ligneDoc(d, 'association_docs', 'PDF signé' + (d.date_doc ? ' · ' + dateCourte(d.date_doc) : '')); }).join('') +
+        docs.map(function (d) { return ligneDoc(d, 'partenaires_docs', esc(TYPES_DOC[d.type] || d.type) + ' · aperçu · v' + d.version); }).join('') + '</ul>' : '<p class="doux">Aucun document pour ce partenaire.</p>') + '</section>';
+    // Ce que le partenaire a renseigné
+    h += '<section class="bloc"><h3>Renseigné par le partenaire</h3>' + (info.site || info.instagram || info.texte ?
+      '<p>' + (info.site ? '<a href="' + esc(info.site) + '" target="_blank" rel="noopener">' + esc(info.site) + '</a>' : '') + (info.instagram ? ' · <a href="https://www.instagram.com/' + encodeURIComponent(info.instagram) + '/" target="_blank" rel="noopener">@' + esc(info.instagram) + '</a>' : '') + '</p>' +
+      (info.texte ? '<p class="pe-texte">' + esc(info.texte) + '</p>' : '') + (info.maj_le ? '<small class="doux">Mis à jour ' + esc(jour(info.maj_le)) + '</small>' : '') : '<p class="doux">Rien pour l\'instant : ses liens et sa présentation arriveront ici.</p>') + '</section>';
+    return h;
+  }
   function blocInfos(p) {
     var ecr = peut('ecriture', p.slug);
     var ligne = function (t, v) { return v ? '<tr><th>' + t + '</th><td>' + v + '</td></tr>' : ''; };
@@ -1004,6 +1045,16 @@
         D.digitalOuvert = o; window.QG.toast(o ? 'Offre ouverte' : 'Offre fermée'); rendre(); return;
       }
       await agirDigital(pdb.getAttribute('data-id'), act, null, pdb); return;
+    }
+    var po = ev.target.closest('[data-pe-ouvrir]');
+    if (po) {
+      var pp0 = partenaire(po.getAttribute('data-pe-ouvrir')); if (!pp0) return;
+      var ouvrir = !pp0.acces_ouvert;
+      if (ouvrir && !window.confirm('Ouvrir l\'espace de ' + pp0.nom + ' ? Ses adresses pourront se connecter par code. Aucun e-mail ne part : prévenez-le vous-même.')) return;
+      po.disabled = true;
+      var ro2 = await api.client.from('partenaires').update({ acces_ouvert: ouvrir }).eq('id', pp0.id).select('id');
+      if (ro2.error || !ro2.data.length) { window.QG.toast(erreurTexte(ro2.error || { code: '42501' })); po.disabled = false; return; }
+      window.QG.toast(ouvrir ? 'Espace ouvert' : 'Espace fermé'); relireMaintenant(); return;
     }
     var pdm = ev.target.closest('[data-pd-mail]');
     if (pdm) {
@@ -1093,6 +1144,21 @@
   });
   document.addEventListener('submit', async function (ev) {
     if (!vue.ouverte) return;
+    var pa = ev.target.closest('form[data-pe-acces]');
+    if (pa) {
+      ev.preventDefault();
+      var em = pa.emails.value.split(/[\s,;]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+      var ra = await api.client.from('partenaires').update({ emails_acces: em }).eq('id', pa.getAttribute('data-pe-acces')).select('id');
+      if (ra.error || !ra.data.length) window.QG.toast(erreurTexte(ra.error || { code: '42501' })); else { window.QG.toast('Adresses enregistrées'); relireMaintenant(); }
+      return;
+    }
+    var pmf = ev.target.closest('form[data-pe-msg]');
+    if (pmf) {
+      ev.preventDefault(); var bm = pmf.querySelector('button'); bm.disabled = true;
+      var rm = await api.client.rpc('partenaire_message_flore', { p_partenaire: pmf.getAttribute('data-pe-msg'), p_texte: pmf.texte.value });
+      if (rm.error) { window.QG.toast(erreurTexte(rm.error)); bm.disabled = false; return; }
+      window.QG.toast('Message envoyé dans son espace'); relireMaintenant(); return;
+    }
     var pl = ev.target.closest('form[data-pd-lien]');
     if (pl) { ev.preventDefault(); await agirDigital(pl.getAttribute('data-pd-lien'), 'lien', pl.lien.value, pl.querySelector('button')); return; }
     var pf = ev.target.closest('form[data-pro-form]');
@@ -1170,6 +1236,13 @@
       await majProspect(t.getAttribute('data-pro-statut'), Object.assign({ statut: v }, v === 'signe' ? { signe_le: aujourdhui() } : {}), v === 'decline' ? { prochaine: null } : null, v === 'signe' ? 'Signé : il rejoint la liste des partenaires' : 'Étape enregistrée'); return;
     }
     if (t.hasAttribute('data-pro-date')) { await majProspect(t.getAttribute('data-pro-date'), {}, { prochaine: t.value || null }, t.value ? 'Relance prévue le ' + dateCourte(t.value) : 'Relance retirée'); return; }
+    if (t.hasAttribute('data-pe-partage')) {
+      var tb = t.getAttribute('data-pe-partage'), idd = t.getAttribute('data-id');
+      var rp = await api.client.from(tb).update({ partage: t.checked }).eq('id', idd).select('id');
+      if (rp.error || !rp.data.length) { window.QG.toast(erreurTexte(rp.error || { code: '42501' })); t.checked = !t.checked; return; }
+      var Ls = tb === 'partenaires_docs' ? D.docs : D.signes, dx = Ls.find(function (x) { return x.id === idd; }); if (dx) dx.partage = t.checked;
+      window.QG.toast(t.checked ? 'Visible dans l\'espace du partenaire' : 'Retiré de son espace'); rendre(); return;
+    }
     if (t.hasAttribute('data-part-statut')) {
       var p = courant();
       var s = await api.client.from('partenaires').update({ statut: t.value }).eq('id', p.id).select('id');
