@@ -156,6 +156,10 @@
     h += '<div class="dm-inter' + (ouvertes ? ' dm-on' : '') + '"><span class="dm-pt"></span><div><b>Fenêtre « Demander l\'accès » ' + (ouvertes ? 'ouverte' : 'fermée') + '</b><small>' +
       (ouvertes ? 'Les pages de connexion acceptent les demandes. Rien ne part sans votre clic.' : 'Les pages de connexion affichent seulement « Écrivez-nous à contact@ ».') + '</small></div>' +
       (moi().admin && !moi().apercu ? '<button class="dm-btn ' + (ouvertes ? '' : 'dm-marine') + '" data-dm="inter">' + (ouvertes ? 'Fermer' : 'Ouvrir la fenêtre') + '</button>' : '') + '</div>';
+    var expoOuv = !!S.param.ouverture_exposants;
+    h += '<div class="dm-inter' + (expoOuv ? ' dm-on' : '') + '"><span class="dm-pt"></span><div><b>Espaces exposants ' + (expoOuv ? 'ouverts' : 'pas encore ouverts') + '</b><small>' +
+      (expoOuv ? 'Une demande validée ouvre l\'espace de l\'exposant et lui envoie son code.' : 'Une demande d\'exposant validée est refusée par la base tant que les espaces ne sont pas ouverts (fiches de test exceptées).') + '</small></div>' +
+      (moi().admin && !moi().apercu ? '<button class="dm-btn ' + (expoOuv ? '' : 'dm-marine') + '" data-dm="expo">' + (expoOuv ? 'Remettre en attente' : 'Ouvrir les espaces exposants') + '</button>' : '') + '</div>';
     h += '<nav class="dm-filtres">' + FILTRES.map(function (x) { var n = x[0] === 'tout' ? aT.length : (nb[x[0]] || 0);
       return '<button data-dm-filtre="' + x[0] + '" aria-selected="' + (S.filtre === x[0]) + '">' + x[1] + (n ? ' <span>' + n + '</span>' : '') + '</button>'; }).join('') + '</nav>';
     var liste = aT.filter(f);
@@ -282,6 +286,16 @@
         var r = await api.client.from('parametres').update({ demandes_acces_ouvertes: o }).eq('id', true).select('demandes_acces_ouvertes');
         if (r.error || !(r.data || []).length) { toast(r.error ? erreurTexte(r.error) : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); b.disabled = false; return; }
         S.param.demandes_acces_ouvertes = o; toast(o ? 'Fenêtre ouverte' : 'Fenêtre fermée', 'ok'); rendre(); return;
+      }
+      if (a === 'expo') {
+        var ox = !S.param.ouverture_exposants;
+        if (!(await UI.confirmer(b, ox
+          ? { texte: 'Ouvrir les espaces exposants ?', consequence: 'Chaque demande d\'exposant que vous validerez ouvrira son espace et lui enverra son code. Rien ne part sans votre clic.', ok: 'Ouvrir' }
+          : { texte: 'Remettre l\'ouverture en attente ?', consequence: 'Les espaces déjà ouverts le restent ; aucune nouvelle ouverture possible.', ok: 'Remettre en attente' }))) return;
+        b.disabled = true;
+        try { await rpc('ouverture_exposants_regler', { p_ouvert: ox }); S.param.ouverture_exposants = ox; toast(ox ? 'Espaces exposants ouverts' : 'Ouverture remise en attente', 'ok'); rendre(); }
+        catch (e) { toast(erreurTexte(e), 'erreur'); b.disabled = false; }
+        return;
       }
       if (a === 'donner') return panneauDonner();
       if (!it) return;
