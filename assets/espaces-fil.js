@@ -9,8 +9,8 @@
   function toast(m, t) { var U = window.FLORE_UI; if (U && U.toast) U.toast(m, { type: t }); }
   function quand(d) { var x = new Date(d); return x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
   var CONF = {
-    benevole: { col: 'benevole_espace_ouvert', titre: 'Espace équipe', url: 'https://exposants.flore-festival.fr/benevole/', qui: 'chaque membre accepté (bénévole, comité, bureau, production), avec l\'e-mail de sa fiche,' },
-    presse: { col: 'presse_espace_ouvert', titre: 'Espace presse', url: 'https://exposants.flore-festival.fr/presse/', qui: 'les journalistes dont une demande est acceptée' }
+    benevole: { col: 'benevole_espace_ouvert', titre: 'Espace équipe', url: 'https://espace.flore-festival.fr/benevole/', qui: 'chaque membre accepté (bénévole, comité, bureau, production), avec l\'e-mail de sa fiche,' },
+    presse: { col: 'presse_espace_ouvert', titre: 'Espace presse', url: 'https://espace.flore-festival.fr/presse/', qui: 'les journalistes dont une demande est acceptée' }
   };
   var C = {}, ctxs = {}, ouvert = {};
 

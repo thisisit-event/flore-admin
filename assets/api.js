@@ -1,7 +1,7 @@
 // FLORE 2027 · QG · Accès aux données (Supabase)
 // Reprend assets/api.js de flore-exposants, avec une seule session : celle de l'équipe.
 // Les clés de stockage sont celles de l'administration (« admin ») : la page apercu/ (vue exposant),
-// qui charge le code en ligne de exposants.flore-festival.fr, retrouve ainsi la même session.
+// qui charge le code en ligne de espace.flore-festival.fr, retrouve ainsi la même session.
 (function () {
   'use strict';
   var C = window.FLORE_CONFIG;
@@ -22,7 +22,7 @@
   function duree() { var d = Number(lireLocal(CLE_DUREE) || 0); return d > 0 ? Math.min(d, 365 * 864e5) : TRENTE_JOURS; }
   // Se déconnecter ne ferme que la session de cet appareil (scope « local »). Par défaut, supabase-js
   // ferme TOUTES les sessions de l'adresse (« global ») : une déconnexion sur le téléphone, sur
-  // exposants.flore-festival.fr ou dans une copie de test supprimait la session des autres appareils,
+  // espace.flore-festival.fr ou dans une copie de test supprimait la session des autres appareils,
   // et le Dashboard redemandait un code malgré « Rester connecté 30 jours ».
   function fermerCetteSession() { return client.auth.signOut({ scope: 'local' }); }
   function lireLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }

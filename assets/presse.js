@@ -228,7 +228,7 @@
     var K = P.kit || [], w = ecriture();
     var manque = KITBASE.filter(function (c) { return !K.some(function (k) { return k.categorie === c && k.visible; }); });
     var h = '<div class="prk-tete"><div><h2>Kit presse</h2><p>Ce que chaque journaliste accepté trouve dans son espace presse. Les fichiers restent sur le CDN : collez ici leur lien.</p></div>' +
-      '<a class="prd-btn" href="https://exposants.flore-festival.fr/presse/?demo" target="_blank" rel="noopener">Voir l\'espace presse</a></div>';
+      '<a class="prd-btn" href="https://espace.flore-festival.fr/presse/?demo" target="_blank" rel="noopener">Voir l\'espace presse</a></div>';
     if (manque.length) h += '<div class="prk-manque"><b>À compléter</b><span>' + manque.map(function (c) { return lib(KCAT, c); }).join(' · ') + '</span></div>';
     h += '<div class="prk-grille">' + KCAT.map(function (c) {
       var L = K.filter(function (k) { return k.categorie === c[0]; });

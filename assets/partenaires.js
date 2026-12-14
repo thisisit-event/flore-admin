@@ -595,13 +595,13 @@
   function mailDigital(d) {
     var objet = 'FLORE · votre Pack Partenaire Digital', bj = 'Bonjour ' + d.prenom + ',\n\n', sig = '\n\nBelle journée,\nL\'équipe FLORE\nhttps://flore-festival.fr';
     var corps = d.statut === 'acceptee' && d.lien_paiement
-      ? 'Merci pour votre demande : nous sommes ravis d\'accueillir ' + d.marque + ' parmi les partenaires de FLORE.\n\nVotre facture est prête dans votre espace partenaire (https://exposants.flore-festival.fr/partenaire/), ou directement ici : ' + d.lien_paiement + '\n\nDès le paiement reçu, nous préparons votre post d\'annonce. Pourriez-vous nous envoyer votre logo (SVG ou PNG en haute définition) et les liens à mettre en avant ?'
+      ? 'Merci pour votre demande : nous sommes ravis d\'accueillir ' + d.marque + ' parmi les partenaires de FLORE.\n\nVotre facture est prête dans votre espace partenaire (https://espace.flore-festival.fr/partenaire/), ou directement ici : ' + d.lien_paiement + '\n\nDès le paiement reçu, nous préparons votre post d\'annonce. Pourriez-vous nous envoyer votre logo (SVG ou PNG en haute définition) et les liens à mettre en avant ?'
       : d.statut === 'payee'
         ? 'Votre paiement est bien reçu, merci. Bienvenue parmi les partenaires de FLORE !\n\nNous préparons votre post d\'annonce et votre place sur la page Partenaires. Si ce n\'est pas déjà fait, envoyez-nous votre logo (SVG ou PNG en haute définition) et les liens à mettre en avant.'
         : d.statut === 'refusee'
           ? 'Merci pour l\'intérêt que vous portez à FLORE. Nous ne pouvons pas donner suite à votre demande de Pack Partenaire Digital pour cette première édition, et nous gardons précieusement votre contact pour la suite.'
           : d.statut === 'acceptee'
-            ? 'Bonne nouvelle : votre demande de Pack Partenaire Digital pour ' + d.marque + ' est acceptée, et votre espace partenaire est ouvert.\n\nConnectez-vous sur https://exposants.flore-festival.fr/partenaire/ avec cette adresse (' + d.email + ') : vous recevez un code à 6 chiffres, sans mot de passe. Complétez-y votre facturation, le lien de paiement en ligne apparaîtra ensuite au même endroit.'
+            ? 'Bonne nouvelle : votre demande de Pack Partenaire Digital pour ' + d.marque + ' est acceptée, et votre espace partenaire est ouvert.\n\nConnectez-vous sur https://espace.flore-festival.fr/partenaire/ avec cette adresse (' + d.email + ') : vous recevez un code à 6 chiffres, sans mot de passe. Complétez-y votre facturation, le lien de paiement en ligne apparaîtra ensuite au même endroit.'
             : 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '. Nous revenons vers vous très vite.';
     return { objet: objet, texte: bj + corps + sig };
   }
@@ -1007,9 +1007,9 @@
       }).join('') + '</tbody></table></div></div>';
     }).join('');
   }
-  // ---------------------------------------------------------------- Espace partenaire (exposants.flore-festival.fr/partenaire/)
+  // ---------------------------------------------------------------- Espace partenaire (espace.flore-festival.fr/partenaire/)
   // Le partenaire y voit sa fiche, ses livrables, les documents partagés ici, ses invités et ce fil. Accès ouvert par l'admin seul.
-  var URL_ESPACE = 'https://exposants.flore-festival.fr/partenaire/';
+  var URL_ESPACE = 'https://espace.flore-festival.fr/partenaire/';
   function nonLus(pid) { return (D.messages || []).filter(function (m) { return m.auteur === 'partenaire' && !m.lu_flore_le && (!pid || m.partenaire_id === pid); }).length; }
   function blocEspace(p) {
     var ecr = peut('ecriture', p.slug), adm = moi().admin, M = (D.messages || []).filter(function (m) { return m.partenaire_id === p.id; });
@@ -1017,7 +1017,7 @@
     var info = (p.donnees || {}).espace || {}, ouvert = !!p.acces_ouvert, emails = p.emails_acces || [];
     if (nonLus(p.id)) setTimeout(function () { api.client.rpc('partenaire_messages_lus', { p_partenaire: p.id }).then(function (r) { if (!r.error) { D.messages.forEach(function (m) { if (m.partenaire_id === p.id && m.auteur === 'partenaire') m.lu_flore_le = m.lu_flore_le || new Date().toISOString(); }); if (window.QG && window.QG.pastille) window.QG.pastille('partenaires', nonLus()); } }); }, 600);
     var h = '<section class="bloc pe-acces' + (ouvert ? ' on' : '') + '"><div class="pe-acces-tete"><span class="pe-point"></span><div><b>Espace partenaire : ' + (ouvert ? 'ouvert' : 'fermé') + '</b><small>' +
-      (ouvert ? 'Connexion par code sur <a href="' + URL_ESPACE + '" target="_blank" rel="noopener">exposants.flore-festival.fr/partenaire</a>. Aucun e-mail ne part tout seul : prévenez le partenaire vous-même.' : 'Le partenaire ne peut pas se connecter. Ajoutez ses adresses puis ouvrez l\'espace.') + '</small></div>' +
+      (ouvert ? 'Connexion par code sur <a href="' + URL_ESPACE + '" target="_blank" rel="noopener">espace.flore-festival.fr/partenaire</a>. Aucun e-mail ne part tout seul : prévenez le partenaire vous-même.' : 'Le partenaire ne peut pas se connecter. Ajoutez ses adresses puis ouvrez l\'espace.') + '</small></div>' +
       '<a class="btn petit sec" href="' + URL_ESPACE + '?demo" target="_blank" rel="noopener">Voir la démonstration</a></div>';
     if (adm) h += '<form class="pe-acces-form" data-pe-acces="' + esc(p.id) + '"><label>Adresses de connexion <small>une par ligne, 5 au plus</small><textarea name="emails" rows="2" placeholder="prenom@marque.fr">' + esc(emails.join('\n')) + '</textarea></label>' +
       '<div class="pe-acces-btns"><button type="submit" class="btn petit sec">Enregistrer les adresses</button><button type="button" class="btn petit ' + (ouvert ? 'sec' : 'lime') + '" data-pe-ouvrir="' + esc(p.id) + '"' + (!emails.length && !ouvert ? ' disabled title="Ajoutez une adresse d\'abord"' : '') + '>' + (ouvert ? 'Fermer l\'espace' : 'Ouvrir l\'espace') + '</button></div></form>';

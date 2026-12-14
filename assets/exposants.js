@@ -467,7 +467,7 @@ window.QG_EXPOSANTS = (function () {
     if (lignes.length) {
       return { motif: e.manqExp.length ? 'pieces_manquantes' : 'ticket_non_paye', objet: 'FLORE 2027 · Votre dossier exposant, il manque quelques éléments', corps: bj +
         'Merci pour votre participation à FLORE. Pour finaliser votre dossier, il nous manque encore :\n\n' + lignes.join('\n') +
-        '\n\nTout se complète dans votre espace exposant : https://exposants.flore-festival.fr, avec l\'adresse ' + ((x.emails_acces || [])[0] || e.mail) +
+        '\n\nTout se complète dans votre espace exposant : https://espace.flore-festival.fr, avec l\'adresse ' + ((x.emails_acces || [])[0] || e.mail) +
         '. Votre fiche reste modifiable jusqu\'au ' + dateFiche() + ' inclus.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,' + sig };
     }
     return { motif: 'sans_nouvelles', objet: 'FLORE 2027 · Des nouvelles de votre côté ?', corps: bj +
@@ -477,14 +477,14 @@ window.QG_EXPOSANTS = (function () {
     var x = e.x, p = prenom(x);
     return { motif: 'invitation', objet: 'FLORE 2027 · Votre espace exposant est ouvert', corps: 'Bonjour' + (p ? ' ' + p : '') + ',\n\n' +
       'Votre espace exposant FLORE est ouvert. Vous y renseignez tout ce qu\'il faut pour le festival : coordonnées, communication, produits, documents et logistique.\n\n' +
-      'Pour vous connecter : https://exposants.flore-festival.fr avec l\'adresse ' + (x.emails_acces || []).join(' ou ') + '. Vous recevrez un code par e-mail, sans mot de passe.\n\n' +
+      'Pour vous connecter : https://espace.flore-festival.fr avec l\'adresse ' + (x.emails_acces || []).join(' ou ') + '. Vous recevrez un code par e-mail, sans mot de passe.\n\n' +
       'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : vous pouvez compléter votre fiche jusqu\'au ' + dateFiche() + ' inclus. Votre place est confirmée par le paiement de l\'emplacement, sur devis, par virement, à partir du ' + jourL(D.p.date_paiement_emplacement || '2027-01-01') + '.\n\nAu plaisir de vous accueillir,\n\nL\'équipe FLORE' };
   }
   var GROUPES = {
     sans_nouvelles: { titre: 'Sans nouvelles depuis plus de ' + SANS_NOUVELLES + ' jours', objet: 'FLORE 2027 · Des nouvelles de votre côté ?',
       corps: function () { return 'Bonjour,\n\nNous revenons vers vous au sujet de FLORE, le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse. Où en êtes-vous ? Une question, répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
     pieces_manquantes: { titre: 'Dossier incomplet', objet: 'FLORE 2027 · Votre dossier exposant n\'est pas encore complet',
-      corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://exposants.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, jusqu\'au ' + dateFiche() + ' inclus.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
+      corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://espace.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, jusqu\'au ' + dateFiche() + ' inclus.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
     ticket_non_paye: { titre: 'Emplacement non payé (devis envoyé)', objet: 'FLORE 2027 · Votre devis d\'emplacement',
       corps: function () { return 'Bonjour,\n\nVotre devis d\'emplacement vous a été envoyé par e-mail. Son règlement par virement confirme votre place à FLORE. Si vous ne le retrouvez pas, répondez simplement à ce mail et nous vous le renvoyons.\n\nBelle journée,\n\nL\'équipe FLORE'; } }
   };
@@ -610,7 +610,7 @@ window.QG_EXPOSANTS = (function () {
     var liens = vuesVisibles().map(function (v) {
       var nb = v[0] === 'suivi' ? nbDem : 0;
       return '<a href="' + lien(v[0]) + '"' + (ici === v[0] ? ' aria-current="page"' : '') + '><span>' + esc(v[1]) + '</span>' + (nb ? '<span class="nb" title="' + esc(pluriel(nb, 'message') + ' à traiter') + '">' + nb + '</span>' : '') + '</a>';
-    }).join('') + '<a class="qg-externe" href="https://exposants.flore-festival.fr" target="_blank" rel="noopener"><span>Espace exposant</span><span aria-hidden="true">↗</span></a>';
+    }).join('') + '<a class="qg-externe" href="https://espace.flore-festival.fr" target="_blank" rel="noopener"><span>Espace exposant</span><span aria-hidden="true">↗</span></a>';
     var champ = document.getElementById('expo-cherche');
     if (champ && zone.contains(champ)) { zone.querySelectorAll(':scope > a').forEach(function (a) { a.remove(); }); zone.insertAdjacentHTML('beforeend', liens); return; }
     zone.innerHTML = '<div class="expo-cherche" role="search"><input type="search" id="expo-cherche" placeholder="Trouver un exposant" aria-label="Trouver un exposant (raccourci : /)" autocomplete="off">' +

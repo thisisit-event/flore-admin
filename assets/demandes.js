@@ -42,7 +42,7 @@
   };
 
   // ------------------------------------------------------------ Les espaces
-  var BASE = 'https://exposants.flore-festival.fr/';
+  var BASE = 'https://espace.flore-festival.fr/';
   var ESP = {
     exposant:   { titre: 'Exposant', groupe: 'exposants', rub: 'exposants', url: BASE, cls: 'dm-t-expo' },
     partenaire: { titre: 'Partenaire', groupe: 'partenaires', rub: 'partenaires', url: BASE + 'partenaire/', cls: 'dm-t-part' },

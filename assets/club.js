@@ -37,7 +37,7 @@
     { id: 'tout', titre: 'Tout', f: function () { return true; } }
   ];
   var COLONNES = 'id, statut, statut_le, statut_par, prenom, nom, pseudo, ville, reseaux, reseau_principal, abonnes_max, audience_france, liens, envies, contenu, message, notes, consentement_le, source, cree_le, maj_le, invite_id, code_promo, bio, fiche_membre, fiche_flore';
-  var URL_ESPACE = 'https://exposants.flore-festival.fr/club/';
+  var URL_ESPACE = 'https://espace.flore-festival.fr/club/';
   var DST = { nouvelle: ['À traiter', 'cl-p-etudier'], acceptee: ['Acceptée', 'cl-p-membre'], refusee: ['Refusée', 'cl-p-refus'] };
 
   var S = { ouverte: false, ctx: null, liste: [], coord: {}, demandes: [], espace: false, onglet: 'etudier', ouvertes: false, ajout: false, cherche: '' };
@@ -160,7 +160,7 @@
         '<small>' + (S.ouvertes ? 'La page /club-influence/ enregistre les candidatures ici.' : 'Fermées, la page du site envoie les candidatures par e-mail à contact@, comme avant.') + '</small></div>' +
         '<button class="cl-btn ' + (S.ouvertes ? 'cl-btn-l' : 'cl-btn-oui') + '" data-club="interrupteur">' + (S.ouvertes ? 'Fermer' : 'Ouvrir les candidatures') + '</button></div>';
       h += '<div class="cl-inter ' + (S.espace ? 'cl-inter-on' : '') + '"><span class="cl-inter-pt"></span><div><b>Espaces des membres : ' + (S.espace ? 'ouverts' : 'fermés') + '</b>' +
-        '<small>' + (S.espace ? 'Chaque membre accepté se connecte par code sur <a href="' + URL_ESPACE + '" target="_blank" rel="noopener">exposants.flore-festival.fr/club/</a>. Aucun e-mail ne part tout seul : à vous de leur donner le lien.' : 'Fermés : personne ne peut se connecter. Aperçu : <a href="' + URL_ESPACE + '?demo" target="_blank" rel="noopener">voir l\'espace d\'un membre</a>.') + '</small></div>' +
+        '<small>' + (S.espace ? 'Chaque membre accepté se connecte par code sur <a href="' + URL_ESPACE + '" target="_blank" rel="noopener">espace.flore-festival.fr/club/</a>. Aucun e-mail ne part tout seul : à vous de leur donner le lien.' : 'Fermés : personne ne peut se connecter. Aperçu : <a href="' + URL_ESPACE + '?demo" target="_blank" rel="noopener">voir l\'espace d\'un membre</a>.') + '</small></div>' +
         '<button class="cl-btn ' + (S.espace ? 'cl-btn-l' : 'cl-btn-oui') + '" data-club="espace">' + (S.espace ? 'Fermer' : 'Ouvrir les espaces') + '</button></div>';
     }
     h += '<div class="cl-barre"><div class="cl-onglets" role="tablist">' + ONGLETS.map(function (x) {
