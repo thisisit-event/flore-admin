@@ -44,7 +44,7 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le,maj_le,radio').in('statut', ['candidat', 'en_attente', 'accepte']).order('prenom').limit(5000),
+      c.from('personnes').select('id,prenom,nom,type,statut,statut_le,equipe_id,creneaux,missions,competences,experience,majeur,source,cree_le,maj_le,radio').in('statut', ['candidat', 'en_attente', 'accepte', 'retire']).order('prenom').limit(5000),
       c.from('equipes').select('id,nom,ordre,canal').order('ordre').limit(200),
       c.from('parametres').select('benevoles_candidatures_ouvertes').maybeSingle()
     ]);
@@ -83,6 +83,17 @@
       '<a class="btn sec petit" href="/benevoles">Ouvrir l\'onglet Bénévoles</a></p></section>';
   }
 
+
+  // ---------- Retirés (15/12) : « Retirer de la liste » a son retour, « Remettre dans l'équipe » ----------
+  function blocRetires() {
+    var R = E.pers.filter(function (p) { return p.statut === 'retire'; });
+    if (!R.length || !ecriture()) return '';
+    return '<details class="eq-bloc"><summary class="eq-bloc-t"><h2>Retirés de la liste</h2><span class="tag">' + R.length + '</span></summary>' +
+      '<ul class="eq-cands">' + R.map(function (p) {
+        return '<li class="eq-cand"><div class="eq-cand-t">' + avatarHtml(p, 'eq-av eq-av-' + esc(p.type)) + '<b>' + esc(nomP(p)) + '</b><small>' + esc(CAT1[p.type] || '') + (p.statut_le ? ' · retiré le ' + esc(dateCourte(p.statut_le)) : '') + '</small></div>' +
+          '<div class="eq-cand-act"><button type="button" class="btn lime petit" data-eq="remettre" data-id="' + esc(p.id) + '">Remettre dans l\'équipe</button></div></li>';
+      }).join('') + '</ul></details>';
+  }
 
   // ---------- Talkies et casques ----------
   var RADIOS = [];
@@ -129,13 +140,13 @@
     var z = E.zone || document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
     if (E.zone) {   // dans l'Organigramme (13/12) : candidatures, espace équipe, talkies ; la liste, c'est l'Organigramme
       var cand = E.pers.filter(function (p) { return p.statut === 'candidat' || p.statut === 'en_attente'; }).length;
-      z.innerHTML = '<div class="eq eq-integre">' + (cand || E.ouvertes ? blocCandidatures() : '') + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocRadios() + '</div>';
+      z.innerHTML = '<div class="eq eq-integre">' + (cand || E.ouvertes ? blocCandidatures() : '') + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocRadios() + blocRetires() + '</div>';
       if (window.ESPACES) window.ESPACES.monter('benevole', E.ctx);
       return;
     }
     var foc = document.activeElement && document.activeElement.classList.contains('eq-q');
     z.innerHTML = '<div class="eq"><div class="titre-vue"><h1>Équipes</h1><p>La liste de tout le monde. Qui fait quoi et qui encadre qui : <a href="#/organigramme">l\'Organigramme</a>.</p></div>' +
-      blocCandidatures() + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocListe() + blocRadios() + '</div>';
+      blocCandidatures() + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocListe() + blocRadios() + blocRetires() + '</div>';
     if (window.ESPACES) window.ESPACES.monter('benevole', E.ctx);
     if (foc) { var q = z.querySelector('.eq-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   }
@@ -200,10 +211,11 @@
       if (r.error || !r.data) { toast(r.error ? (r.error.message || 'Refusé par la base.') : 'Rien n\'a été enregistré : élément introuvable ou droits insuffisants.', 'erreur'); return; }
       UI.panneau.fermer && v === 'retire' && UI.panneau.fermer();
       if (window.QG_ORGANIGRAMME && window.QG_ORGANIGRAMME.rafraichir) setTimeout(window.QG_ORGANIGRAMME.rafraichir, 50);
-      toast(v === 'accepte' ? nomP(p) + ' rejoint l\'équipe.' : v === 'refuse' ? 'Candidature refusée.' : v === 'retire' ? nomP(p) + ' est retiré de la liste.' : 'Candidature mise en attente.', 'ok');
+      toast(v === 'accepte' ? nomP(p) + (p.statut === 'retire' ? ' est de nouveau dans l\'équipe : ses créneaux sont à réattribuer.' : ' rejoint l\'équipe.') : v === 'refuse' ? 'Candidature refusée.' : v === 'retire' ? nomP(p) + ' est retiré de la liste.' : 'Candidature mise en attente.', 'ok');
       await recharger();
     };
     if ((v === 'refuse' || v === 'retire') && !(await UI.confirmer(btn, { texte: v === 'refuse' ? 'Refuser la candidature de ' + nomP(p) + ' ?' : 'Retirer ' + nomP(p) + ' de la liste ?', consequence: 'Aucun e-mail n\'est envoyé. La fiche reste dans l\'historique.', ok: v === 'refuse' ? 'Refuser' : 'Retirer', danger: true }))) return;
+    if (v === 'accepte' && p.statut === 'retire' && !(await UI.confirmer(btn, { texte: 'Remettre ' + nomP(p) + ' dans l\'équipe ?', consequence: 'Son accès revient, mais ses créneaux et son rôle de responsable sont à réattribuer.', ok: 'Remettre' }))) return;
     await go();
   }
 
@@ -245,6 +257,7 @@
     else if (a === 'ajouter') ouvrirFiche('');
     else if (a === 'statut') changerStatut(b.getAttribute('data-id'), b.getAttribute('data-v'), b);
     else if (a === 'retirer') changerStatut(b.getAttribute('data-id'), 'retire', b);
+    else if (a === 'remettre') changerStatut(b.getAttribute('data-id'), 'accepte', b);
   }
   function changement(ev) { var i = ev.target.closest && ev.target.closest('[data-eq-photo]'); if (i && E.ouverte) envoyerPhoto(i.getAttribute('data-eq-photo'), i.files && i.files[0]); }
   function saisie(ev) { if (ev.target.classList && ev.target.classList.contains('eq-q')) { E.q = ev.target.value; rendre(); } }

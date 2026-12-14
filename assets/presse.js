@@ -263,7 +263,7 @@
   // ---------- Demandes du portail presse (page /presse/ du site) ----------
   var OBJETS = { accreditation: 'Accréditation', interview: 'Interview', question: 'Question', visuels: 'Visuels HD' };
   var FONCTIONS = { journaliste: 'Journaliste', redaction_chef: 'Rédaction en chef', photographe: 'Photographe', cadreur: 'Cadreur, vidéaste', animateur: 'Animateur, animatrice', createur: 'Créateur de contenu', pigiste: 'Pigiste', autre: 'Autre' };
-  var DST = { nouvelle: ['Nouvelle', 'prd-p-new'], acceptee: ['Acceptée', 'prd-p-ok'], refusee: ['Refusée', 'prd-p-non'], traitee: ['Traitée', 'prd-p-fait'] };
+  var DST = { nouvelle: ['Nouvelle', 'prd-p-new'], acceptee: ['Acceptée', 'prd-p-ok'], refusee: ['Refusée', 'prd-p-non'], traitee: ['Traitée', 'prd-p-fait'], retiree: ['Accès retiré', 'prd-p-non'] };
   function carteDemande(d) {
     var st = DST[d.statut] || DST.nouvelle, w = ecriture(), m = d.media_id ? media(d.media_id) : null;
     var h = '<article class="prd-carte prd-' + d.statut + '"><header><div><h3>' + esc(d.media) + '</h3><p>' + esc(d.prenom + ' ' + d.nom) + (d.fonction ? ' · ' + esc(FONCTIONS[d.fonction] || d.fonction) : '') +
@@ -281,7 +281,10 @@
       if (d.statut === 'nouvelle') h += '<button class="prd-btn prd-oui" data-pr="dem" data-id="' + d.id + '" data-v="acceptee">Accepter' + (d.objets.indexOf('accreditation') >= 0 ? ' et accréditer' : '') + '</button>' +
         '<button class="prd-btn prd-non" data-pr="dem" data-id="' + d.id + '" data-v="refusee">Refuser</button>';
       else if (d.statut === 'acceptee') h += '<button class="prd-btn" data-pr="dem" data-id="' + d.id + '" data-v="traitee">Marquer traitée</button>';
+      else if (d.statut === 'retiree') h += '<button class="prd-btn prd-oui" data-pr="acces-rendre" data-id="' + d.id + '">Rendre l\'accès</button>';
       else h += '<button class="prd-btn" data-pr="dem" data-id="' + d.id + '" data-v="nouvelle">Rouvrir</button>';
+      // Accès ouvert (acceptée ou traitée) : le couper d'un geste, sans passer par Rouvrir puis Refuser (15/12)
+      if (d.statut === 'acceptee' || d.statut === 'traitee') h += '<button class="prd-btn prd-non" data-pr="acces-retirer" data-id="' + d.id + '">Retirer l\'accès</button>';
       h += '<small>' + (d.source === 'site' ? 'Portail du site' : 'Dashboard') + ' · ' + esc(dateFr(d.cree_le)) + '</small></div>';
     }
     return h + '</article>';
@@ -304,6 +307,17 @@
     var r = await api.client.rpc('presse_demande_decider', { p_id: id, p_statut: statut });
     if (r.error) { toast(erreurTexte(r.error), 'erreur'); if (b) b.disabled = false; return; }
     toast(statut === 'acceptee' ? (r.data.invite_id ? 'Acceptée : média rangé, invitation média créée' : 'Acceptée : média rangé') : statut === 'refusee' ? 'Demande refusée' : 'Enregistré', 'ok');
+    recharger();
+  }
+  async function accesPresse(id, rendre_, b) {
+    var d = (P.dem || []).filter(function (x) { return x.id === id; })[0]; if (!d) return;
+    if (!(await UI.confirmer(b, rendre_
+      ? { texte: 'Rendre l\'accès de ' + d.prenom + ' ' + d.nom + ' ?', consequence: 'Son espace presse se rouvre avec ses demandes d\'avant, sans aucun e-mail.', ok: 'Rendre l\'accès' }
+      : { texte: 'Retirer l\'accès de ' + d.prenom + ' ' + d.nom + ' ?', consequence: 'Son espace presse se ferme pour toutes ses demandes acceptées, sans aucun e-mail.', danger: true, ok: 'Retirer l\'accès' }))) return;
+    if (b) b.disabled = true;
+    var r = await api.client.rpc(rendre_ ? 'presse_acces_rendre' : 'presse_acces_retirer', { p_email: d.email });
+    if (r.error) { toast(erreurTexte(r.error), 'erreur'); if (b) b.disabled = false; return; }
+    toast(rendre_ ? 'Accès rendu' : 'Accès retiré. « Rendre l\'accès » le rouvre.', 'ok');
     recharger();
   }
   async function basculerPortail(b) {
@@ -578,6 +592,7 @@
     if (a === 'colonne') { P.vue = 'tableau'; P.affichage = 'colonnes'; P.colonne = v; rendre(); var cl = document.querySelector('#pr-vue .prb-col-ici'); if (cl) cl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); return; }
     if (a === 'affichage') { P.affichage = v; return rendre(); }
     if (a === 'dem') return decider(b.dataset.id, v, b);
+    if (a === 'acces-retirer' || a === 'acces-rendre') return accesPresse(b.dataset.id, a === 'acces-rendre', b);
     if (a === 'portail') return basculerPortail(b);
     if (a === 'kit-vis') { var k = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k) kitEcrire(api.client.from('presse_kit').update({ visible: !k.visible }).eq('id', k.id).select('id'), k.visible ? 'Caché aux journalistes.' : 'Visible dans l\'espace presse.'); return; }
     if (a === 'kit-suppr') { var k2 = (P.kit || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (k2) UI.confirmer(b, { texte: 'Retirer « ' + k2.titre + ' » du kit presse ?', consequence: 'Le fichier reste sur le CDN.', danger: true, ok: 'Retirer' }).then(function (ok) { if (ok) kitEcrire(api.client.from('presse_kit').delete().eq('id', k2.id).select('id'), 'Retiré du kit.'); }); return; }

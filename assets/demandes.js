@@ -79,29 +79,31 @@
     function recent(d) { return d && new Date(d).getTime() > mois; }
     r[1].forEach(function (d) {
       items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
-        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par });
+        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible });
+      // Demande réexaminée : la fiche d'avant reste proposée (pas de fiche en double)
+      if (d.statut === 'nouvelle' && d.cible && (d.espace === 'exposant' || d.espace === 'partenaire') && !('a' + d.id in S.choix)) S.choix['a' + d.id] = d.cible;
     });
     var coord = {}; r[3].forEach(function (x) { coord[x.personne_id] = x; });
     r[2].forEach(function (p) {
       if (p.source !== 'candidature') return;
       var a = p.statut === 'candidat' || p.statut === 'en_attente';
-      if (!a && !(p.statut === 'accepte' || p.statut === 'refuse')) return;
+      if (!a && !(p.statut === 'accepte' || p.statut === 'refuse' || p.statut === 'retire')) return;
       if (!a && !recent(p.statut_le)) return;
       items.push({ cle: 'b' + p.id, src: 'benevole', espace: 'benevole', id: p.id, nom: [p.prenom, p.nom].filter(Boolean).join(' '), email: (coord[p.id] || {}).email,
-        message: (coord[p.id] || {}).message, le: p.cree_le, etat: a ? 'a_traiter' : p.statut === 'accepte' ? 'validee' : 'refusee', traite_le: p.statut_le });
+        message: (coord[p.id] || {}).message, le: p.cree_le, etat: a ? 'a_traiter' : p.statut === 'accepte' ? 'validee' : p.statut === 'retire' ? 'retiree' : 'refusee', traite_le: p.statut_le });
     });
     var cc = {}; r[5].forEach(function (x) { cc[x.id] = x; });
     r[4].forEach(function (m) {
       var a = m.statut === 'candidat' || m.statut === 'en_attente';
-      if (!a && !((m.statut === 'accepte' || m.statut === 'refuse') && recent(m.statut_le))) return;
+      if (!a && !((m.statut === 'accepte' || m.statut === 'refuse' || m.statut === 'retire') && recent(m.statut_le))) return;
       items.push({ cle: 'c' + m.id, src: 'club', espace: 'club', id: m.id, nom: [m.prenom, m.nom].filter(Boolean).join(' '), structure: '@' + m.pseudo, email: (cc[m.id] || {}).email,
-        le: m.cree_le, etat: a ? 'a_traiter' : m.statut === 'accepte' ? 'validee' : 'refusee', traite_le: m.statut_le });
+        le: m.cree_le, etat: a ? 'a_traiter' : m.statut === 'accepte' ? 'validee' : m.statut === 'retire' ? 'retiree' : 'refusee', traite_le: m.statut_le });
     });
     r[6].forEach(function (d) {
       var a = d.statut === 'nouvelle';
-      if (!a && !((d.statut === 'acceptee' || d.statut === 'refusee') && recent(d.statut_le))) return;
+      if (!a && !((d.statut === 'acceptee' || d.statut === 'refusee' || d.statut === 'retiree') && recent(d.statut_le))) return;
       items.push({ cle: 'p' + d.id, src: 'presse', espace: 'presse', id: d.id, nom: d.prenom + ' ' + d.nom, structure: d.media, email: d.email, message: d.sujet,
-        le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'acceptee' ? 'validee' : 'refusee', traite_le: d.statut_le });
+        le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'acceptee' ? 'validee' : d.statut === 'retiree' ? 'retiree' : 'refusee', traite_le: d.statut_le });
     });
     items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
     items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
@@ -167,10 +169,14 @@
     var faits = fait.filter(f);
     if (faits.length) {
       h += '<h2 class="dm-h2">Traitées ces 30 derniers jours</h2><div class="dm-table">' + faits.map(function (i) {
-        var k = ESP[i.espace];
+        var k = ESP[i.espace], w = ecrit(k.rub) && !moi().apercu, occ = S.occupe[i.cle] ? ' disabled' : '', bt = '';
+        if (w && i.etat === 'validee') {
+          if (i.email) bt += '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>';
+          if (i.espace !== 'partenaire' || moi().admin) bt += '<button class="dm-btn dm-petit dm-non" data-dm="retirer" data-cle="' + i.cle + '"' + occ + '>Retirer l\'accès</button>';
+        } else if (w && (i.etat === 'refusee' || i.etat === 'retiree')) bt = '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
         return '<div class="dm-ligne"><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
-          '<span class="dm-etat dm-' + i.etat + '">' + (i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + '</span>' +
-          (i.etat === 'validee' && i.email && ecrit(k.rub) ? '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>' : '<span></span>') + '</div>';
+          '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'retiree' ? 'Accès retiré' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + '</span>' +
+          '<span class="dm-l-act">' + bt + '</span></div>';
       }).join('') + '</div>';
     }
     v.innerHTML = h;
@@ -269,6 +275,41 @@
     delete S.occupe[it.cle];
     await recharger();
   }
+  // ------------------------------------------------------------ Revenir en arrière (15/12) : réexaminer un refus, retirer un accès
+  async function reexaminer(it, ancre) {
+    if (!(await UI.confirmer(ancre, { texte: 'Réexaminer la demande de ' + it.nom + ' ?', consequence: 'Elle revient dans « À traiter », sans aucun e-mail.', ok: 'Réexaminer' }))) return;
+    S.occupe[it.cle] = true; rendre();
+    try {
+      if (it.src === 'acces') await rpc('espace_acces_reexaminer', { p_demande: it.id });
+      else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'candidat' });
+      else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'candidat' });
+      else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'nouvelle' });
+      toast('Demande remise à traiter', 'ok');
+    } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    delete S.occupe[it.cle];
+    await recharger();
+  }
+  var RETIRER = {
+    exposant: 'Son adresse quitte la fiche exposant (fermée si c\'était la dernière), sans aucun e-mail.',
+    partenaire: 'Son adresse quitte la fiche partenaire (fermée si c\'était la dernière), sans aucun e-mail.',
+    equipe: 'La personne quitte l\'équipe avec ses créneaux et son rôle de responsable, sans aucun e-mail.',
+    benevole: 'La personne quitte l\'équipe avec ses créneaux et son rôle de responsable, sans aucun e-mail.',
+    club: 'Le membre quitte le Club Influence et son espace se ferme, sans aucun e-mail.',
+    presse: 'Son espace presse se ferme (toutes ses demandes acceptées), sans aucun e-mail.'
+  };
+  async function retirerAcces(it, ancre) {
+    if (!(await UI.confirmer(ancre, { texte: 'Retirer l\'accès de ' + it.nom + ' ?', consequence: RETIRER[it.espace], danger: true, ok: 'Retirer l\'accès' }))) return;
+    S.occupe[it.cle] = true; rendre();
+    try {
+      if (it.src === 'acces') await rpc('espace_acces_retirer', { p_demande: it.id });
+      else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'retire' });
+      else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'retire' });
+      else await rpc('presse_acces_retirer', { p_email: it.email });
+      toast('Accès retiré. « Réexaminer » le rend possible.', 'ok');
+    } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    delete S.occupe[it.cle];
+    await recharger();
+  }
   async function recharger() { try { await lire(); } catch (e) { /* garder l'écran */ } rendre(); }
 
   var lie = false;
@@ -301,6 +342,8 @@
       if (!it) return;
       if (a === 'valider') return valider(it, b);
       if (a === 'refuser') return refuser(it, b);
+      if (a === 'reexaminer') return reexaminer(it, b);
+      if (a === 'retirer') return retirerAcces(it, b);
       if (a === 'code') {
         if (!(await UI.confirmer(b, { texte: 'Renvoyer un code de connexion à ' + it.email + ' ?', consequence: 'L\'e-mail part maintenant de contact@.', ok: 'Envoyer' }))) return;
         b.disabled = true;

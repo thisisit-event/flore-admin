@@ -15,7 +15,7 @@
 .prd-carte { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 14px; border: 1px solid var(--ui-trait); border-radius: 10px; background: #fff; box-shadow: 0 2px 10px rgba(14, 36, 64, .07); overflow: hidden; }
 .prd-carte > header { display: flex; align-items: center; gap: 12px; margin: 0 -16px; padding: 14px 16px; background: var(--ui-marine); color: #fff; }
 .prd-acceptee > header, .prd-traitee > header { background: var(--ui-vert); }
-.prd-refusee > header { background: #5B6470; }
+.prd-refusee > header, .prd-retiree > header { background: #5B6470; }
 .prd-carte > header > div { flex: 1; min-width: 0; }
 .prd-carte h3 { margin: 0; font-size: 16px; color: #fff; }
 .prd-carte header p { margin: 2px 0 0; font-size: 13px; color: var(--ui-nuit-clair); }

@@ -27,6 +27,28 @@ window.QG_ACCES = (function () {
     if (/fetch|network/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau.';
     return 'Erreur : ' + m;
   }
+  // Espaces publics (exposant, partenaire, club, équipe, presse) où une adresse a encore un accès (15/12) :
+  // la désactivation d'un membre ne coupe que le Dashboard, ces accès se coupent à part.
+  var ESPACES_LIB = { exposant: 'Exposant', partenaire: 'Partenaire', club: 'Club Influence', equipe: 'Équipe', presse: 'Presse' };
+  async function espacesDe(email) { try { return (await api.rpc('acces_espaces_de', { p_email: email })) || []; } catch (e) { return null; } }
+  function listeEspaces(L) {
+    return L.map(function (e) { return '<li><b>' + esc(ESPACES_LIB[e.espace] || e.espace) + '</b> · ' + esc(e.nom || '') + (e.ouvert ? '' : ' <span class="histo">(espace fermé pour tous pour l\'instant)</span>') + '</li>'; }).join('');
+  }
+  async function peindreEspaces(email) {
+    var z = $('#a-espaces'); if (!z) return;
+    var L = await espacesDe(email);
+    if (!actif || ouverte !== email || !$('#a-espaces')) return;
+    z.innerHTML = L === null ? '<p class="histo">Lecture impossible pour le moment.</p>'
+      : !L.length ? '<p class="histo" style="margin:0">Son adresse n\'ouvre aucun espace public.</p>'
+      : '<p class="histo" style="margin:0 0 8px">Son adresse ouvre encore :</p><ul style="margin:0 0 10px;padding-left:18px">' + listeEspaces(L) + '</ul>' +
+        '<div><button type="button" class="btn rouge" data-a-action="espaces-couper">Couper ces accès</button></div>';
+  }
+  async function couperEspaces(email) {
+    var r = await api.rpc('acces_couper_espaces', { p_email: email });
+    var err = (r && r.erreurs) || [];
+    return err.length ? 'Pas coupé : ' + err.map(function (e) { return (ESPACES_LIB[e.espace] || e.espace) + ' (' + e.message + ')'; }).join(', ') : '';
+  }
+
   function rubriques() { return window.QG.rubriques; }
   function libelle(r) { return window.QG.libelles[r] || r; }
   var lien = function (email) { return '#/acces' + (email ? '/' + encodeURIComponent(email) : ''); };
@@ -140,6 +162,7 @@ window.QG_ACCES = (function () {
       '<section class="bloc"><h3>' + (m.actif ? 'Désactiver' : 'Réactiver') + '</h3>' +
         '<p class="histo" style="margin:0 0 10px">' + (m.actif ? 'Coupe tous ses accès tout de suite, sans effacer l\'historique ni la grille.' : 'Rend les accès de la grille ci-dessus.') + '</p>' +
         '<div id="a-zone-actif"><button type="button" class="btn ' + (m.actif ? 'rouge' : 'lime') + '" data-a-action="' + (m.actif ? 'desactiver' : 'reactiver') + '">' + (m.actif ? 'Désactiver' : 'Réactiver') + '</button></div></section>' +
+      '<section class="bloc"><h3>Espaces publics</h3><p class="histo" style="margin:0 0 10px">Exposant, partenaire, club, équipe, presse : ces accès ne dépendent pas du Dashboard.</p><div id="a-espaces"><p class="histo">Lecture…</p></div></section>' +
       '<details class="bloc"><summary class="lien">Historique</summary><div class="histo" style="margin-top:10px">' + (histo || 'Rien pour le moment.') + '</div></details>' +
       '</div>';
   }
@@ -166,6 +189,7 @@ window.QG_ACCES = (function () {
       catch (e) { D.journal = []; }
       if (!actif) return;
       vuePersonne(ouverte);
+      peindreEspaces(ouverte);
     } else vueListe();
   }
   async function recharger(msg) { await charger(); if (msg) toast(msg); await rendre(); }
@@ -249,7 +273,15 @@ window.QG_ACCES = (function () {
       if (!actifVoulu) {
         // Confirmation dans la page
         var zone = $('#a-zone-actif');
-        zone.innerHTML = '<div class="confirmer"><span>Couper tous les accès de ' + esc(email) + ' ?</span><button type="button" class="btn rouge petit" data-a-action="desactiver-ok">Confirmer</button><button type="button" class="lien" data-a-action="annuler">Annuler</button></div>';
+        t.disabled = true;
+        var L = await espacesDe(email);
+        if (!actif || ouverte !== email) return;
+        // Les espaces publics ne suivent pas le Dashboard : les nommer, et proposer de les couper du même geste
+        zone.innerHTML = '<div class="confirmer"><span>Couper tous les accès de ' + esc(email) + ' au Dashboard ?</span>' +
+          (L && L.length ? '<span style="flex-basis:100%;font-weight:400">Son adresse ouvre encore ces espaces publics, que la désactivation seule ne coupe pas :</span><ul style="flex-basis:100%;margin:0;padding-left:18px;font-weight:400">' + listeEspaces(L) + '</ul>'
+            + '<button type="button" class="btn rouge petit" data-a-action="desactiver-tout">Désactiver et couper les espaces</button><button type="button" class="btn sec petit" data-a-action="desactiver-ok">Dashboard seulement</button>'
+            : (L === null ? '<span style="flex-basis:100%;font-weight:400">Ses accès aux espaces publics n\'ont pas pu être lus : vérifiez-les ensuite dans « Espaces publics ».</span>' : '') + '<button type="button" class="btn rouge petit" data-a-action="desactiver-ok">Confirmer</button>') +
+          '<button type="button" class="lien" data-a-action="annuler">Annuler</button></div>';
         return;
       }
       try { await q(db.from('membres').update({ actif: true }).eq('email', email).select('email')); await recharger('Accès rendus'); }
@@ -260,6 +292,23 @@ window.QG_ACCES = (function () {
       t.disabled = true;
       try { await q(db.from('membres').update({ actif: false }).eq('email', email).select('email')); await recharger('Personne désactivée'); }
       catch (e) { toast(erreurTexte(e)); t.disabled = false; }
+      return;
+    }
+    if (a === 'desactiver-tout') {
+      t.disabled = true;
+      try {
+        await q(db.from('membres').update({ actif: false }).eq('email', email).select('email'));
+        var pas = await couperEspaces(email);
+        await recharger(pas ? 'Personne désactivée. ' + pas : 'Personne désactivée, espaces publics coupés');
+      } catch (e) { toast(erreurTexte(e)); await rendre(); }
+      return;
+    }
+    if (a === 'espaces-couper') {
+      var ok = await window.FLORE_UI.confirmer(t, { texte: 'Couper ses accès aux espaces publics ?', consequence: 'Ces espaces se ferment pour ' + email + ' tout de suite, sans aucun e-mail ; chacun se rend ensuite depuis son onglet.', danger: true, ok: 'Couper' });
+      if (!ok) return;
+      t.disabled = true;
+      try { var pas2 = await couperEspaces(email); toast(pas2 || 'Espaces publics coupés'); } catch (e) { toast(erreurTexte(e)); }
+      peindreEspaces(email);
       return;
     }
     if (a === 'annuler') { rendre(); }

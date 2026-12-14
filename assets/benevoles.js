@@ -17,7 +17,9 @@
 
   var CRENEAUX = { ven_installation: 'Ven. montage', sam_matin: 'Sam. matin', sam_apres_midi: 'Sam. après-midi', sam_soir: 'Sam. soir', dim_demontage: 'Dim. démontage' };
   var MISSIONS = { installation: 'Installation', accueil: 'Accueil', information: 'Information', bars: 'Bars', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté', indifferent: 'Peu importe' };
-  var COLS = [['candidat', 'À traiter', 'bv-c-neuf'], ['en_attente', 'En attente', 'bv-c-att'], ['accepte', 'Acceptés', 'bv-c-ok'], ['refuse', 'Refusés', 'bv-c-non']];
+  var COLS = [['candidat', 'À traiter', 'bv-c-neuf'], ['en_attente', 'En attente', 'bv-c-att'], ['accepte', 'Acceptés', 'bv-c-ok'], ['refuse', 'Refusés et retirés', 'bv-c-non']];
+  // La colonne « Refusés » reçoit aussi les retirés de l'équipe (15/12), avec « Remettre dans l'équipe »
+  function dansCol(p, col) { return p.statut === col || (col === 'refuse' && p.statut === 'retire'); }
   var S = { ouverte: false, pers: [], coord: {}, ouvertes: false, postes: [], aff: [], vue: 'site', q: '' };
 
   async function lire() {
@@ -48,13 +50,14 @@
     var puces = function (L, D) { return (L || []).map(function (x) { return '<span>' + esc(D[x] || x) + '</span>'; }).join(''); };
     return '<li class="bv-carte" data-id="' + esc(p.id) + '"><div class="bv-carte-t"><span class="bv-av">' + esc((p.prenom || '?').charAt(0).toUpperCase()) + '</span><div><b>' + esc(nomP(p)) + '</b>' +
       '<small>' + (p.source === 'candidature' ? 'Via le site' : 'Ajouté au QG') + ' · ' + esc(dCourte(p.cree_le)) + (k.ville ? ' · ' + esc(k.ville) : '') + '</small></div>' +
-      (p.majeur === false ? '<span class="bv-alerte">Mineur le jour J</span>' : '') + '</div>' +
+      (p.majeur === false ? '<span class="bv-alerte">Mineur le jour J</span>' : '') + (p.statut === 'retire' ? '<span class="bv-alerte">Retiré</span>' : '') + '</div>' +
       ((p.creneaux || []).length ? '<div class="bv-l"><em>Dispo</em><div class="bv-puces bv-p-dispo">' + puces(p.creneaux, CRENEAUX) + '</div></div>' : '') +
       ((p.missions || []).length ? '<div class="bv-l"><em>Envie</em><div class="bv-puces">' + puces(p.missions, MISSIONS) + '</div></div>' : '') +
       '<div class="bv-l"><em>Expérience</em><span>' + (p.experience === true ? 'Déjà bénévole' : p.experience === false ? 'Première fois' : 'Non précisé') + '</span></div>' +
       (k.message ? '<p class="bv-mot">« ' + esc(k.message) + ' »</p>' : '') +
       (k.email || k.telephone ? '<p class="bv-contact">' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join(' · ') + '</p>' : '') +
-      (ec && p.statut !== 'accepte' ? '<div class="bv-act">' +
+      (ec && p.statut === 'retire' ? '<div class="bv-act"><button type="button" class="bv-b bv-b-oui" data-bv="remettre">Remettre dans l\'équipe</button></div>' : '') +
+      (ec && p.statut !== 'accepte' && p.statut !== 'retire' ? '<div class="bv-act">' +
         (p.statut !== 'refuse' ? '<button type="button" class="bv-b bv-b-non" data-bv="statut" data-v="refuse">Refuser</button>' : '') +
         (p.statut === 'candidat' ? '<button type="button" class="bv-b" data-bv="statut" data-v="en_attente">En attente</button>' : '') +
         '<button type="button" class="bv-b bv-b-oui" data-bv="statut" data-v="accepte">Accepter</button></div>' : '') + '</li>';
@@ -74,7 +77,7 @@
     h += '<div class="bv-barre"><input type="search" class="bv-q" placeholder="Chercher un nom, une ville" value="' + esc(S.q) + '" aria-label="Chercher un bénévole">' +
       '<a class="bv-lien" href="#/recrutement">Visuels de recrutement</a><a class="bv-lien" href="#/organigramme">Organigramme et équipes</a></div>';
     h += '<div class="bv-cols">' + COLS.map(function (c) {
-      var L = P.filter(function (p) { return p.statut === c[0]; });
+      var L = P.filter(function (p) { return dansCol(p, c[0]); });
       return '<section class="bv-col ' + c[2] + '"><h2>' + c[1] + ' <span>' + L.length + '</span></h2>' +
         (L.length ? '<ul>' + L.slice(0, c[0] === 'accepte' || c[0] === 'refuse' ? 30 : 500).map(carte).join('') + '</ul>' + (L.length > 30 && (c[0] === 'accepte' || c[0] === 'refuse') ? '<p class="bv-plus">et ' + (L.length - 30) + ' de plus : voir l\'Organigramme</p>' : '')
           : '<p class="bv-vide">' + (c[0] === 'candidat' ? (S.ouvertes ? 'Aucune nouvelle candidature.' : 'Rien pour l\'instant : les candidatures du site sont fermées.') : 'Personne.') + '</p>') + '</section>';
@@ -94,6 +97,15 @@
       var r = await api.client.from('parametres').update({ benevoles_candidatures_ouvertes: o }).eq('id', true).select('benevoles_candidatures_ouvertes');
       if (r.error || !(r.data || []).length) return toast('Refusé par la base.', 'erreur');
       toast(o ? 'Candidatures ouvertes.' : 'Candidatures fermées.', 'ok'); return recharger();
+    }
+    if (a === 'remettre') {
+      var idr = b.closest('[data-id]').dataset.id, pr = S.pers.filter(function (x) { return x.id === idr; })[0]; if (!pr) return;
+      if (!(await UI.confirmer(b, { texte: 'Remettre ' + nomP(pr) + ' dans l\'équipe ?', consequence: 'Son accès revient, mais ses créneaux et son rôle de responsable sont à réattribuer.', ok: 'Remettre' }))) return;
+      b.disabled = true;
+      var r3 = await api.client.rpc('benevole_decider', { p_personne: idr, p_statut: 'accepte' });
+      if (r3.error || !r3.data) { b.disabled = false; return toast((r3.error && r3.error.message) || 'Refusé par la base.', 'erreur'); }
+      toast(nomP(pr) + ' est de nouveau dans l\'équipe : placez-le dans l\'Organigramme.', 'ok');
+      return recharger();
     }
     if (a === 'statut') {
       var id = b.closest('[data-id]').dataset.id, v = b.dataset.v, p = S.pers.filter(function (x) { return x.id === id; })[0]; if (!p) return;
