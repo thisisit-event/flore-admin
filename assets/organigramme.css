@@ -258,3 +258,11 @@
 .org-f-dispo { background: #DAEF52; }
 .org-f-barre .org-f-mission { top: 5px; bottom: 5px; background: #163657; }
 .org-f-heures { display: flex; justify-content: space-between; margin: 3px 0 0 78px; font-size: 11px; color: #8A96A3; }
+
+/* Par envie (espace équipe, 15/12/2026) */
+.org-envies { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+.org-envies .org-carte { padding-bottom: 8px; }
+.org-infos-f { display: grid; gap: 12px; }
+.org-infos-f label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+.org-infos-f label small { font-weight: 400; color: var(--ui-doux, #6B6B66); }
+.org-infos-f textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 4px; resize: vertical; }

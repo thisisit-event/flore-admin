@@ -15,18 +15,22 @@
                  ['auditorium', 'Auditorium'], ['parvis', 'Entrée 2'], ['parking', 'Parkings'], ['exterieur', 'Extérieur']];
   var CRENEAUX = { ven_installation: 'Vendredi, montage', sam_matin: 'Samedi matin', sam_apres_midi: 'Samedi après-midi', sam_soir: 'Samedi soir', dim_demontage: 'Dimanche, démontage' };
   var JOURS = { vendredi: 'Vendredi', samedi: 'Samedi', dimanche: 'Dimanche' };
+  // Envies de missions choisies dans l'espace équipe (droits.equipes_missions_liste, migration 20261215200000)
+  var ENVIES = [['accueil', 'Accueil du public'], ['billetterie', 'Billetterie et contrôle'], ['information', 'Point info'], ['bars', 'Bars'],
+                ['jardin', 'Jardin des Saveurs'], ['technique', 'Scène et technique'], ['coulisses', 'Artistes et coulisses'], ['logistique', 'Logistique'],
+                ['proprete', 'Propreté et tri'], ['photo', 'Presse et photo'], ['installation', 'Montage'], ['demontage', 'Démontage (samedi soir)'], ['indifferent', 'Peu importe']];
   var COULEURS = { bleu: '#2E7FB8', violet: '#6D4FC2', orange: '#D9761E', vert: '#2F8F5B', rouge: '#C0392E', jaune: '#B9A21B', rose: '#C2477F' };
   var MEMBRES_VISIBLES = 6;   // au-delà, « + N autres » ouvre la carte (utile quand les bénévoles arriveront)
 
   var O = { ouverte: false, ctx: null, vue: 'equipes', q: '', profil: '', tri: 'ordre', triListe: 'nom', sens: 1, ouvertes: {},
-            pers: null, eq: [], postes: [], aff: [], prof: {}, dispos: {}, convV: 1, cand: 0 };
+            pers: null, eq: [], postes: [], aff: [], prof: {}, dispos: {}, convV: 1, cand: 0, notes: {}, infos: null };
   function ecriture() { return !!(O.ctx && O.ctx.ecriture); }
   function lib(l, v) { for (var i = 0; i < l.length; i++) if (l[i][0] === v) return l[i][1]; return v || ''; }
 
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,competences,radio,taille,majeur').eq('statut', 'accepte').order('prenom').limit(5000),
+      c.from('personnes').select('id,prenom,nom,type,statut,equipe_id,creneaux,missions,competences,radio,taille,majeur').eq('statut', 'accepte').order('prenom').limit(5000),
       c.from('equipes').select('id,code,nom,couleur,canal,mission,responsable_id,ordre').order('ordre').limit(200),
       c.from('postes').select('id,nom,equipe_id,espace,lieu,jour,debut,fin,besoin,cle').order('jour').order('debut').limit(2000),
       c.from('affectations').select('id,poste_id,personne_id,arrive_le').limit(5000),
@@ -42,6 +46,14 @@
     if (ecriture()) {   // fiche complète : seulement avec l'écriture (la base refuse sinon)
       var f = await c.from('personnes_profils').select('personne_id,age,date_naissance,urgence_nom,urgence_tel,regime,allergies,instagram,metier,structure,fonction_affichee,photo_path,image_nom,image_photo,image_metier,image_instagram,image_signee_le,convention_version,convention_signee_le,convention_nom,convention_parent').limit(5000);
       (f.data || []).forEach(function (x) { O.prof[x.personne_id] = x; });
+    }
+    // Espace équipe (migration 20261215200000) : mot sur les envies et infos de l'espace ; absents tant que la migration n'est pas appliquée
+    O.notes = {}; O.infos = null;
+    if (ecriture()) {
+      var r2 = await Promise.all([c.from('personnes_profils').select('personne_id,envies_note').not('envies_note', 'is', null).limit(5000),
+                                  c.from('parametres').select('benevole_infos').maybeSingle()]);
+      if (!r2[0].error) (r2[0].data || []).forEach(function (x) { O.notes[x.personne_id] = x.envies_note; });
+      if (!r2[1].error && r2[1].data) O.infos = r2[1].data.benevole_infos || {};
     }
     if (window.FLORE_EQ_PHOTOS && ecriture()) { try { await window.FLORE_EQ_PHOTOS.charger(true); } catch (e) { /* initiales */ } }
   }
@@ -90,14 +102,17 @@
         '<div><span>Équipes</span><b>' + O.eq.length + '</b><small>' + O.eq.filter(function (e) { return e.canal; }).length + ' avec un canal radio</small></div>' +
         '<div' + (aDesigner.length ? ' class="org-a-voir"' : '') + '><span>Responsables à désigner</span><b>' + aDesigner.length + '</b><small>' + (aDesigner.length ? esc(aDesigner.map(function (e) { return e.nom; }).join(', ')) : 'Toutes les équipes ont un responsable') + '</small></div>' +
         '<div><span>Sans équipe</span><b>' + sansEq.length + '</b><small>' + (sansEq.length ? 'à rattacher à une équipe' : 'Tout le monde est rattaché') + '</small></div>' +
+        (function () { var n = O.postes.filter(function (p) { return p.jour === 'dimanche'; }).length;
+          return n ? '<div class="org-a-voir"><span>Missions le dimanche</span><b>' + n + '</b><small>à revoir : pas de dimanche, le démontage se fait le samedi de 22 h à minuit</small></div>' : ''; })() +
         (O.cand ? '<button type="button" class="org-a-voir org-chiffre-btn" data-org="candidatures"><span>Candidatures</span><b>' + O.cand + '</b><small>à accepter ou refuser</small></button>' : '') +
         (ecriture() ? (function () { var B = O.pers.filter(function (p) { return p.type !== 'pro'; }), n = B.filter(function (p) { return convSignee(p); }).length;
           return '<div' + (n < B.length ? ' class="org-a-voir"' : '') + '><span>Conventions signées</span><b>' + n + ' / ' + B.length + '</b><small>' + (n < B.length ? 'à faire signer dans leur espace' : 'Tout le monde a signé') + '</small></div>'; })() : '') +
       '</div>' +
       '<div class="org-barre">' +
-        '<div class="org-seg" role="tablist" aria-label="Lecture">' + [['equipes', 'Par équipe'], ['zones', 'Par zone']].map(function (o) {
+        '<div class="org-seg" role="tablist" aria-label="Lecture">' + [['equipes', 'Par équipe'], ['zones', 'Par zone'], ['envies', 'Par envie']].map(function (o) {
           return '<button role="tab" aria-selected="' + (O.vue === o[0]) + '" data-org="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
         (ecriture() ? '<button type="button" class="ui-btn ui-btn-marine ui-btn-petit org-ajout" data-org="ajouter">Ajouter une personne</button>' : '') +
+        (ecriture() && O.infos ? '<button type="button" class="ui-btn ui-btn-petit" data-org="infos">Infos de l\'espace équipe</button>' : '') +
         '<input type="search" class="org-q" placeholder="Nom, fonction, compétence" aria-label="Rechercher une personne" value="' + esc(O.q) + '">' +
         '<div class="org-puces" role="group" aria-label="Profil"><button data-org="profil" data-v="" aria-pressed="' + !O.profil + '">Tous</button>' +
           PROFILS.filter(function (x) { return compte[x[0]]; }).map(function (x) {
@@ -107,6 +122,7 @@
     if (!O.pers.length && !O.eq.length) h += '<p class="pr-vide">Personne pour l\'instant : ajoutez une personne ou acceptez une candidature.</p>';
     else if (O.vue === 'equipes') h += vueEquipes(sansEq);
     else if (O.vue === 'zones') h += vueZones();
+    else if (O.vue === 'envies') h += vueEnvies();
     else h += vueListe();
     z.innerHTML = h;
   }
@@ -168,6 +184,42 @@
       }));
   }
 
+  // Par envie : qui aimerait faire quoi (espace équipe), pour composer les équipes et placer sur les missions
+  function envieLib(m) { return lib(ENVIES, m); }
+  function vueEnvies() {
+    var B = O.pers.filter(function (p) { return p.type === 'benevole'; }), sans = B.filter(function (p) { return !(p.missions || []).length; });
+    var cartes = ENVIES.map(function (e) {
+      var L = B.filter(function (p) { return (p.missions || []).indexOf(e[0]) >= 0; });
+      return '<section class="org-carte org-envie' + (L.length ? '' : ' org-pale') + '"><div class="org-carte-t org-carte-t-fixe"><b>' + esc(e[1]) + '</b><span class="org-canal">' + L.length + '</span></div>' +
+        (L.length ? '<div class="org-membres">' + L.map(function (p) {
+          return '<button class="org-p" data-org="personne" data-id="' + p.id + '">' + avatar(p) + '<span class="org-p-t"><b>' + surligne(nomP(p)) + '</b><small>' + esc(dispoCourte(p)) + (equipe(p.equipe_id) ? ' · ' + esc(equipe(p.equipe_id).nom) : '') + '</small></span></button>';
+        }).join('') + '</div>' : '<p class="org-zone-vide">Personne pour l\'instant</p>') + '</section>';
+    }).join('');
+    return '<p class="org-note">Les envies que chaque bénévole choisit dans son espace équipe, avec ses moments du festival. Un clic sur une personne ouvre sa fiche.</p>' +
+      '<div class="org-envies">' + cartes + '</div>' +
+      (sans.length ? '<section class="org-banc"><h2>Sans envie indiquée <span>' + sans.length + '</span></h2><p>Ils choisissent leurs envies dans leur espace équipe.</p><div class="org-banc-l">' + sans.map(function (p) { return ligneP(p); }).join('') + '</div></section>' : '');
+  }
+
+  // Infos de l'espace équipe (accueil, repas, contreparties) : écrites ici, lues par chaque membre dans son espace
+  function ficheInfos() {
+    var I = O.infos || {}, el = document.createElement('div'); el.className = 'pr-fiche org-profil';
+    el.innerHTML = '<p class="org-note">Visible par chaque membre dans son espace équipe (Infos pratiques et accueil). Laissez vide : l\'espace affiche « À venir ». Aucun e-mail n\'est envoyé.</p>' +
+      '<form class="org-infos-f"><label>Accueil des bénévoles <small>(lieu et heure du rendez-vous, 600 caractères)</small><textarea name="accueil" rows="3" maxlength="600">' + esc(I.accueil || '') + '</textarea></label>' +
+      '<label>Repas <small>(400 caractères)</small><textarea name="repas" rows="3" maxlength="400">' + esc(I.repas || '') + '</textarea></label>' +
+      '<label>Ce que les bénévoles reçoivent <small>(une contrepartie par ligne, 8 au plus)</small><textarea name="contreparties" rows="5">' + esc((I.contreparties || []).join('\n')) + '</textarea></label>' +
+      '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-marine ui-btn-petit">Enregistrer</button></div></form>' +
+      (I.maj_le ? '<p class="org-nr">Dernière mise à jour le ' + esc(dateH(I.maj_le)) + '.</p>' : '');
+    UI.panneau.ouvrir({ titre: 'Infos de l\'espace équipe', contenu: el });
+    el.querySelector('form').addEventListener('submit', async function (ev) {
+      ev.preventDefault(); var f = ev.target, b = f.querySelector('button'); b.disabled = true;
+      var C = f.contreparties.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (C.length > 8) { b.disabled = false; return toast('8 contreparties au plus.', 'erreur'); }
+      var r = await api.client.rpc('benevole_infos_regler', { p: { accueil: f.accueil.value.trim(), repas: f.repas.value.trim(), contreparties: C } });
+      if (r.error) { b.disabled = false; return toast(/<|>/.test(f.accueil.value + f.repas.value + f.contreparties.value) ? 'Sans < ni >.' : (r.error.message || 'Enregistrement refusé.'), 'erreur'); }
+      O.infos = r.data || {}; toast('Infos enregistrées : visibles dans l\'espace équipe.'); UI.panneau.fermer && UI.panneau.fermer();
+    });
+  }
+
   function vueListe() {
     var cols = [['nom', 'Nom'], ['fonction', 'Fonction'], ['profil', 'Profil'], ['equipe', 'Équipe'], ['dispo', 'Disponibilités']];
     var cle = { nom: function (p) { return norm(nomP(p)); }, fonction: function (p) { return norm(fonction(p)); }, profil: function (p) { return PROFILS.map(function (x) { return x[0]; }).indexOf(p.type); },
@@ -186,7 +238,7 @@
     var L = [];
     if (c.indexOf('ven_installation') >= 0) L.push('Ven.');
     if (sam.length) L.push('Sam. ' + sam.join(', '));
-    if (c.indexOf('dim_demontage') >= 0) L.push('Dim.');
+    if (c.indexOf('dim_demontage') >= 0) L.push('Dim. (à revoir : pas de dimanche)');
     return L.join(' · ') || 'Non précisées';
   }
 
@@ -249,6 +301,8 @@
         '<div><dt>Droit à l\'image</dt><dd>' + (f.image_signee_le ? 'Signé le ' + esc(dateH(f.image_signee_le)) : '<span class="org-non">Pas signé</span>') + '</dd></div>' +
         (f.image_signee_le || f.image_photo != null ? '<div><dt>Nom</dt><dd>' + ouiNon(f.image_nom) + '</dd></div><div><dt>Photos et vidéos</dt><dd>' + ouiNon(f.image_photo) + '</dd></div><div><dt>Métier</dt><dd>' + ouiNon(f.image_metier) + '</dd></div><div><dt>Instagram</dt><dd>' + ouiNon(f.image_instagram) + '</dd></div>' : '') +
         '</dl></section>' : '') +
+      ((p.missions || []).length || O.notes[p.id] ? '<section class="pr-hist"><h3>Envies de missions</h3>' + ((p.missions || []).length ? '<p class="org-comp">' + p.missions.map(function (m) { return '<span>' + esc(envieLib(m)) + '</span>'; }).join('') + '</p>' : '') +
+        (O.notes[p.id] ? '<p class="org-nr" style="margin-top:6px">« ' + esc(O.notes[p.id]) + ' »</p>' : '') + '</section>' : (p.type === 'benevole' ? '<section class="pr-hist"><h3>Envies de missions</h3><p class="org-nr">Pas encore choisies dans son espace.</p></section>' : '')) +
       '<section class="pr-hist"><h3>Disponibilités du festival</h3>' + friseDispos(p, M) +
         (Dp.length ? '' : '<p class="org-nr" style="margin-top:6px">' + ((p.creneaux || []).length ? 'Indiquées à la candidature : ' + esc((p.creneaux || []).map(function (c) { return CRENEAUX[c] || c; }).join(', ')) : 'Pas encore de calendrier.') + '</p>') +
         (autres.length ? '<h4 class="org-jour">Avant le festival</h4><ul class="op-liste">' + autres.map(function (d) { return '<li><span><b>' + esc(jourLong(d.jour)) + '</b><small>' + hm(d.debut) + ' à ' + (String(d.fin).slice(0, 5) === '00:00' ? 'minuit' : hm(d.fin)) + (d.note ? ' · ' + esc(d.note) : '') + '</small></span></li>'; }).join('') + '</ul>' : '') + '</section>' +
@@ -322,6 +376,7 @@
     else if (a === 'trier') { if (O.triListe === v) O.sens = -O.sens; else { O.triListe = v; O.sens = 1; } rendre(); }
     else if (a === 'personne') { var p = personne(b.dataset.id); if (p) profil(p); }
     else if (a === 'equipe') { var e = equipe(b.dataset.id); if (e) ficheEquipe(e); }
+    else if (a === 'infos') ficheInfos();
     else if (a === 'ajouter') { if (window.QG_EQUIPES) window.QG_EQUIPES.modifier(''); }
     else if (a === 'candidatures') { var z = document.getElementById('org-equipes'); if (z) z.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }

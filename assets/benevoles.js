@@ -16,7 +16,7 @@
   function nomP(p) { return [p.prenom, p.nom].filter(Boolean).join(' '); }
 
   var CRENEAUX = { ven_installation: 'Ven. montage', sam_matin: 'Sam. matin', sam_apres_midi: 'Sam. après-midi', sam_soir: 'Sam. soir', dim_demontage: 'Dim. démontage' };
-  var MISSIONS = { installation: 'Installation', accueil: 'Accueil', information: 'Information', bars: 'Bars', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté', indifferent: 'Peu importe' };
+  var MISSIONS = { installation: 'Montage', accueil: 'Accueil', billetterie: 'Billetterie et contrôle', information: 'Point info', bars: 'Bars', jardin: 'Jardin des Saveurs', technique: 'Scène et technique', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté et tri', photo: 'Presse et photo', demontage: 'Démontage', indifferent: 'Peu importe' };
   var COLS = [['candidat', 'À traiter', 'bv-c-neuf'], ['en_attente', 'En attente', 'bv-c-att'], ['accepte', 'Acceptés', 'bv-c-ok'], ['refuse', 'Refusés et retirés', 'bv-c-non']];
   // La colonne « Refusés » reçoit aussi les retirés de l'équipe (15/12), avec « Remettre dans l'équipe »
   function dansCol(p, col) { return p.statut === col || (col === 'refuse' && p.statut === 'retire'); }

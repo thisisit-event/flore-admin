@@ -13,7 +13,7 @@
   var CATS = [['pro', 'Production'], ['benevole', 'Bénévoles'], ['comite', 'Comité'], ['bureau', 'Asso (bureau)']];
   var CAT1 = { pro: 'Production', benevole: 'Bénévole', comite: 'Comité', bureau: 'Asso (bureau)' };
   var CRENEAUX = { ven_installation: 'Ven. montage', sam_matin: 'Sam. matin', sam_apres_midi: 'Sam. après-midi', sam_soir: 'Sam. soir', dim_demontage: 'Dim. démontage' };
-  var MISSIONS = { installation: 'Installation', accueil: 'Accueil', information: 'Information', bars: 'Bars', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté', indifferent: 'Peu importe' };
+  var MISSIONS = { installation: 'Montage', accueil: 'Accueil', billetterie: 'Billetterie et contrôle', information: 'Point info', bars: 'Bars', jardin: 'Jardin des Saveurs', technique: 'Scène et technique', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté et tri', photo: 'Presse et photo', demontage: 'Démontage', indifferent: 'Peu importe' };
 
   // ---------- Photos de l'équipe (stockage privé « personnes », profils/<id>/…), partagées avec l'Organigramme ----------
   // Lues seulement avec l'écriture de la rubrique (la base refuse sinon) : sans elle, les initiales restent.
