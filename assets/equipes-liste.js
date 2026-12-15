@@ -10,8 +10,8 @@
   function toast(m, t) { if (UI && UI.toast) UI.toast(m, { type: t }); }
   function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
-  var CATS = [['pro', 'Production'], ['benevole', 'Bénévoles'], ['comite', 'Comité'], ['bureau', 'Asso (bureau)']];
-  var CAT1 = { pro: 'Production', benevole: 'Bénévole', comite: 'Comité', bureau: 'Asso (bureau)' };
+  var CATS = [['pro', 'Prestataires'], ['benevole', 'Bénévoles'], ['comite', 'Comité'], ['bureau', 'Asso (bureau)']];
+  var CAT1 = { pro: 'Prestataire', benevole: 'Bénévole', comite: 'Comité', bureau: 'Asso (bureau)' };
   var CRENEAUX = { ven_installation: 'Ven. montage', sam_matin: 'Sam. matin', sam_apres_midi: 'Sam. après-midi', sam_soir: 'Sam. soir', dim_demontage: 'Dim. démontage' };
   var MISSIONS = { installation: 'Montage', accueil: 'Accueil', billetterie: 'Billetterie et contrôle', information: 'Point info', bars: 'Bars', jardin: 'Jardin des Saveurs', technique: 'Scène et technique', coulisses: 'Coulisses', logistique: 'Logistique', proprete: 'Propreté et tri', photo: 'Presse et photo', demontage: 'Démontage', indifferent: 'Peu importe' };
 

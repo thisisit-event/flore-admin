@@ -10,7 +10,7 @@
   function toast(m, t) { if (UI && UI.toast) UI.toast(m, { type: t }); }
   function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
-  var PROFILS = [['bureau', 'Bureau', 'Bureau de l\'association'], ['comite', 'Comité', 'Comité d\'organisation'], ['benevole', 'Bénévole', 'Bénévoles'], ['pro', 'Production', 'Production']];
+  var PROFILS = [['bureau', 'Bureau', 'Bureau de l\'association'], ['comite', 'Comité', 'Comité d\'organisation'], ['benevole', 'Bénévole', 'Bénévoles'], ['pro', 'Prestataire', 'Prestataires (pros payés)']];
   var ESPACES = [['accueil', 'Accueil et entrée'], ['hall_a', 'Hall A'], ['hall_b', 'Hall B'], ['scene', 'Scène'], ['backstage', 'Coulisses et loges'],
                  ['auditorium', 'Auditorium'], ['parvis', 'Entrée 2'], ['parking', 'Parkings'], ['exterieur', 'Extérieur']];
   var CRENEAUX = { ven_installation: 'Vendredi, montage', sam_matin: 'Samedi matin', sam_apres_midi: 'Samedi après-midi', sam_soir: 'Samedi soir', dim_demontage: 'Dimanche, démontage' };
