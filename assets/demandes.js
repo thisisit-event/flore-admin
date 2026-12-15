@@ -49,7 +49,9 @@
     equipe:     { titre: 'Équipe', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
     benevole:   { titre: 'Candidature bénévole', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
     club:       { titre: 'Club Influence', groupe: 'club', rub: 'club', url: BASE + 'club/', cls: 'dm-t-club', col: 'club_espace_ouvert' },
-    presse:     { titre: 'Presse', groupe: 'presse', rub: 'presse', url: BASE + 'presse/', cls: 'dm-t-presse', col: 'presse_espace_ouvert' }
+    presse:     { titre: 'Presse', groupe: 'presse', rub: 'presse', url: BASE + 'presse/', cls: 'dm-t-presse', col: 'presse_espace_ouvert' },
+    // Pack Digital (15/12/2026) : la demande arrive ici comme les autres ; on la traite dans Partenaires > Pack Digital (règle Schär, lien de paiement)
+    digital:    { titre: 'Annonceur · Pack Digital', groupe: 'partenaires', rub: 'partenaires', url: BASE + 'partenaire/', cls: 'dm-t-part' }
   };
   var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
   var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Production']];
@@ -72,7 +74,8 @@
       peut('club') && ecrit('club') ? sur(c.rpc('club_coordonnees')) : [],
       peut('presse') ? sur(c.from('presse_demandes').select('id,prenom,nom,email,media,sujet,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(1000)) : [],
       peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
-      moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : []
+      moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : [],
+      peut('partenaires') ? sur(c.from('partenaires_digital').select('id,marque,prenom,nom,email,categorie,message,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(500)) : []
     ]);
     S.param = (r[0] && r[0].data) || {};
     var items = [], mois = Date.now() - 30 * 864e5;
@@ -104,6 +107,12 @@
       if (!a && !((d.statut === 'acceptee' || d.statut === 'refusee' || d.statut === 'retiree') && recent(d.statut_le))) return;
       items.push({ cle: 'p' + d.id, src: 'presse', espace: 'presse', id: d.id, nom: d.prenom + ' ' + d.nom, structure: d.media, email: d.email, message: d.sujet,
         le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'acceptee' ? 'validee' : d.statut === 'retiree' ? 'retiree' : 'refusee', traite_le: d.statut_le });
+    });
+    (r[9] || []).forEach(function (d) {
+      var a = d.statut === 'nouvelle';
+      if (!a && !((d.statut === 'acceptee' || d.statut === 'payee' || d.statut === 'refusee') && recent(d.statut_le))) return;
+      items.push({ cle: 'd' + d.id, src: 'digital', espace: 'digital', id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.marque, email: d.email,
+        message: d.message, le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'refusee' ? 'refusee' : 'validee', traite_le: d.statut_le });
     });
     items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
     items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
@@ -147,7 +156,9 @@
       '<h3>' + esc(it.nom) + '</h3>' + (it.structure ? '<p class="dm-struct">' + esc(it.structure) + '</p>' : '') +
       '<p class="dm-mail">' + (it.email ? esc(it.email) : '<em>Adresse visible avec l\'écriture</em>') + '</p>' +
       (it.message ? '<blockquote>' + esc(it.message.length > 220 ? it.message.slice(0, 220) + '…' : it.message) + '</blockquote>' : '') +
-      (peutEcrire ? choixHtml(it) +
+      (it.src === 'digital' ? '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Traiter dans Pack Digital</a></div>' +
+        '<p class="dm-ferme">Accepter, règle Schär et lien de paiement se font dans Partenaires &gt; Pack Digital. L\'espace s\'ouvre à l\'acceptation.</p>'
+      : peutEcrire ? choixHtml(it) +
         '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>' + (ouvert ? 'Valider et envoyer le code' : 'Valider') + '</button>' +
         '<button class="dm-btn dm-non" data-dm="refuser" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Refuser</button></div>' +
         (ouvert ? '' : '<p class="dm-ferme">Espace ' + k.titre.toLowerCase() + ' fermé : le code partira quand vous l\'ouvrirez.</p>')
@@ -179,7 +190,8 @@
     if (faits.length) {
       h += '<h2 class="dm-h2">Traitées ces 30 derniers jours</h2><div class="dm-table">' + faits.map(function (i) {
         var k = ESP[i.espace], w = ecrit(k.rub) && !moi().apercu, occ = S.occupe[i.cle] ? ' disabled' : '', bt = '';
-        if (w && i.etat === 'validee') {
+        if (i.src === 'digital') bt = '<a class="dm-btn dm-petit" href="/partenaires/fiches/pack-digital">Voir dans Pack Digital</a>';
+        else if (w && i.etat === 'validee') {
           if (i.email) bt += '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>';
           if (i.espace !== 'partenaire' || moi().admin) bt += '<button class="dm-btn dm-petit dm-non" data-dm="retirer" data-cle="' + i.cle + '"' + occ + '>Retirer l\'accès</button>';
         } else if (w && (i.etat === 'refusee' || i.etat === 'retiree')) bt = '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
