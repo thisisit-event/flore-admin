@@ -33,13 +33,63 @@
       c.from('presse_vagues').select('*').order('numero').limit(50),
       c.from('presse_demandes').select('*').order('cree_le', { ascending: false }).limit(1000),
       c.from('parametres').select('presse_portail_ouvert').maybeSingle(),
-      c.from('presse_kit').select('*').order('ordre').order('cree_le').limit(200)
+      c.from('presse_kit').select('*').order('ordre').order('cree_le').limit(200),
+      c.from('presse_profils').select('*').limit(2000)
     ]);
     r.slice(0, 5).forEach(function (x) { if (x.error) throw x.error; });
-    P.kit = r[7] && !r[7].error ? (r[7].data || []) : []; P.dem = r[5].error ? [] : (r[5].data || []); P.portail = !!(r[6].data && r[6].data.presse_portail_ouvert);
+    P.kit = r[7] && !r[7].error ? (r[7].data || []) : [];
+    // Profils des journalistes (espace presse) : absents ou illisibles, l'écran fait sans
+    P.profils = {}; (r[8] && !r[8].error ? (r[8].data || []) : []).forEach(function (x) { if (x && x.email) P.profils[String(x.email).toLowerCase().trim()] = x; }); P.dem = r[5].error ? [] : (r[5].data || []); P.portail = !!(r[6].data && r[6].data.presse_portail_ouvert);
     P.medias = r[0].data || []; P.echanges = r[1].data || []; P.cps = r[2].data || []; P.ret = r[3].data || []; P.vagues = r[4].data || [];
   }
   function media(id) { return (P.medias || []).filter(function (m) { return m.id === id; })[0]; }
+  function dateHeure(ts) { if (!ts) return ''; var d = new Date(ts); if (isNaN(d)) return dateFr(ts); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); }
+
+  // ---------- Profil du journaliste (table presse_profils, rempli dans son espace presse) ----------
+  var SUJETS = { gastronomie: 'Gastronomie', sante: 'Santé', sans_gluten: 'Sans gluten', nutrition: 'Nutrition', musique: 'Musique', culture: 'Culture', lifestyle: 'Lifestyle',
+                 famille: 'Famille', economie: 'Économie', entrepreneuriat: 'Entrepreneuriat', tourisme: 'Tourisme', local: 'Local', environnement: 'Environnement', evenementiel: 'Événementiel' };
+  function profilDe(email) { return email ? (P.profils || {})[String(email).toLowerCase().trim()] || null : null; }
+  function lienSur(u) { return /^https:\/\/[^\s<>"]{4,}$/.test(u || ''); }
+  function carteProfil(p) {
+    if (!p) return '';
+    var nom = [p.prenom, p.nom].filter(Boolean).join(' '), logo = p.photo_type === 'logo';
+    var info = [p.fonction ? (FONCTIONS[p.fonction] || p.fonction) : '', p.media, p.type_media ? lib(TYPES, p.type_media) : '', p.portee ? lib(PORTEES, p.portee) : ''].filter(Boolean).join(' · ');
+    var liens = [['site', 'Site'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['autre_reseau', 'Autre réseau']].filter(function (l) { return lienSur(p[l[0]]); })
+      .map(function (l) { return '<a href="' + esc(p[l[0]]) + '" target="_blank" rel="noopener">' + l[1] + '</a>'; });
+    if (p.telephone) liens.unshift('<a href="tel:' + esc(String(p.telephone).replace(/[^0-9+]/g, '')) + '">' + esc(p.telephone) + '</a>');
+    var suj = (p.sujets || []).map(function (x) { return '<span class="prd-obj">' + esc(SUJETS[x] || x) + '</span>'; }).join('');
+    return '<div class="prp-profil"><span class="prp-photo' + (logo ? ' prp-logo' : '') + '">' + (p.photo_chemin ? '<img alt="' + esc(logo ? 'Logo ' + (p.media || '') : nom) + '" data-pr-photo="' + esc(p.photo_chemin) + '" hidden>' : '') +
+      '<i>' + esc(((p.prenom || p.media || '?').charAt(0) + (p.nom || '').charAt(0)).toUpperCase()) + '</i></span>' +
+      '<div class="prp-corps"><small>Profil de l\'espace presse' + (p.maj_le ? ' · mis à jour le ' + esc(dateHeure(p.maj_le)) : '') + '</small><b>' + esc(nom || p.email) + '</b>' + (info ? '<span>' + esc(info) + '</span>' : '') +
+      (liens.length ? '<span class="prp-liens">' + liens.join(' · ') + '</span>' : '') + (suj ? '<span class="prd-objets">' + suj + '</span>' : '') + '</div></div>';
+  }
+  // Photos : bucket privé « presse », adresses signées pour 1 heure, gardées en cache
+  var PHOTOS = {};
+  async function hydraterPhotos(racine) {
+    if (!racine) return;
+    var imgs = Array.prototype.slice.call(racine.querySelectorAll('img[data-pr-photo]')), manque = [];
+    imgs.forEach(function (i) { var c = PHOTOS[i.dataset.prPhoto]; if (!(c && c.jusqua > Date.now() + 60000) && manque.indexOf(i.dataset.prPhoto) < 0) manque.push(i.dataset.prPhoto); });
+    if (manque.length) {
+      try {
+        var r = await api.client.storage.from('presse').createSignedUrls(manque, 3600);
+        (r && !r.error ? (r.data || []) : []).forEach(function (x) { if (x && x.signedUrl && !x.error) PHOTOS[x.path] = { url: x.signedUrl, jusqua: Date.now() + 3600000 }; });
+      } catch (e) { /* sans photo, les initiales restent */ }
+    }
+    imgs.forEach(function (i) { var c = PHOTOS[i.dataset.prPhoto]; if (c) { i.src = c.url; i.hidden = false; i.onerror = function () { i.hidden = true; }; } });
+  }
+  (function stylesProfil() {
+    if (document.getElementById('pr-profil-css')) return;
+    var st = document.createElement('style'); st.id = 'pr-profil-css';
+    st.textContent = '.prp-profil{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;margin:8px 0;border:1px solid var(--ui-bord,#E3E3DE);border-radius:6px;background:#fff}' +
+      '.prp-photo{position:relative;flex:none;width:52px;height:52px;border-radius:50%;overflow:hidden;background:var(--ui-marine,#163657);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}' +
+      '.prp-photo.prp-logo{border-radius:6px;background:#fff;border:1px solid var(--ui-bord,#E3E3DE);color:var(--ui-marine,#163657)}' +
+      '.prp-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}.prp-photo.prp-logo img{object-fit:contain;padding:4px;box-sizing:border-box}' +
+      '.prp-corps{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:13px}.prp-corps small{color:var(--ui-doux,#6B6B66);font-size:12px}.prp-corps b{font-size:14px}' +
+      '.prp-liens a{color:var(--ui-ciel,#2F6DB5)}.prp-corps .prd-objets{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.prp-corps .prd-obj{font-size:12px;padding:2px 8px}' +
+      '.pr-carte .pr-masque{background:#FCE8D5;color:#8A3B00}' +
+      '.ui-champ > label.prp-case{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;font-weight:500;color:var(--ui-texte,#1A1A18);cursor:pointer}.prp-case input{width:18px;height:18px;accent-color:var(--ui-marine,#163657)}';
+    document.head.appendChild(st);
+  })();
   function enRetard(m) { return m.prochaine_le && m.prochaine_le <= aujourdhui() && m.statut !== 'publie' && m.statut !== 'sans_suite'; }
 
   // ---------- Vue (refonte du 12/12/2026) : une page « Plan » qui dit quoi faire maintenant ----------
@@ -69,6 +119,7 @@
     if (P.vue === 'medias') { P.vue = 'tableau'; P.affichage = 'liste'; }
     if (P.vue === 'jour') h += vueJour(); else if (P.vue === 'sprint') h += vueSprint(); else if (P.vue === 'tableau') h += vueTableau(); else if (P.vue === 'demandes') h += vueDemandes(); else if (P.vue === 'kit') h += vueKit(); else if (P.vue === 'strategie') h += vueStrategie(); else if (P.vue === 'medias') h += vueMedias(); else if (P.vue === 'communiques') h += vueCps(); else h += vueRet();
     z.innerHTML = h;
+    if (P.vue === 'demandes') hydraterPhotos(z);
     if (P.vue === 'demandes' && window.ESPACES) window.ESPACES.monter('presse', P.ctx);
   }
   // ---------- Cockpit (refonte du 13/12/2026, « personne ne voudra travailler dessus ») ----------
@@ -267,7 +318,7 @@
   function carteDemande(d) {
     var st = DST[d.statut] || DST.nouvelle, w = ecriture(), m = d.media_id ? media(d.media_id) : null;
     var h = '<article class="prd-carte prd-' + d.statut + '"><header><div><h3>' + esc(d.media) + '</h3><p>' + esc(d.prenom + ' ' + d.nom) + (d.fonction ? ' · ' + esc(FONCTIONS[d.fonction] || d.fonction) : '') +
-      (d.type_media ? ' · ' + esc(lib(TYPES, d.type_media)) : '') + '</p></div><span class="prd-pill ' + st[1] + '">' + st[0] + '</span></header>' +
+      (d.type_media ? ' · ' + esc(lib(TYPES, d.type_media)) : '') + '</p></div><span class="prd-pill ' + st[1] + '">' + st[0] + '</span></header>' + carteProfil(profilDe(d.email)) +
       '<div class="prd-objets">' + d.objets.map(function (o) { return '<span class="prd-obj prd-obj-' + o + '">' + esc(OBJETS[o] || o) + '</span>'; }).join('') +
       (d.accompagnants ? '<span class="prd-obj">+ ' + d.accompagnants + ' accompagnant' + (d.accompagnants > 1 ? 's' : '') + '</span>' : '') +
       (d.echeance ? '<span class="prd-ech">Bouclage le ' + esc(dateFr(d.echeance)) + '</span>' : '') + '</div>' +
@@ -425,7 +476,9 @@
     if (!P.cps.length) return h + '<p class="pr-vide">Aucun communiqué pour l\'instant.</p>';
     return h + '<div class="pr-cartes">' + P.cps.map(function (c) {
       return '<button class="pr-carte" data-pr="cp" data-id="' + c.id + '"><em class="pr-statut pr-cp-' + c.statut + '">' + lib(CP_STATUTS, c.statut) + '</em>' +
-        '<b>' + esc(c.titre) + '</b><small>' + esc([c.envoye_le ? 'Envoyé le ' + dateFr(c.envoye_le) : '', c.cible].filter(Boolean).join(' · ')) + '</small></button>';
+        (c.espace_visible === false ? '<em class="pr-statut pr-masque">Masqué dans l\'espace presse</em>' : '') +
+        '<b>' + esc(c.titre) + '</b><small>' + esc([c.publie_le ? 'Publié le ' + dateHeure(c.publie_le) : '', c.envoye_le ? 'Envoyé le ' + dateFr(c.envoye_le) : '', c.cible].filter(Boolean).join(' · ')) + '</small>' +
+        (c.resume ? '<small>' + esc(c.resume.length > 140 ? c.resume.slice(0, 140) + '…' : c.resume) + '</small>' : '') + '</button>';
     }).join('') + '</div>';
   }
 
@@ -444,16 +497,21 @@
   // ---------- Formulaires (panneau) ----------
   function champ(c, v) {
     var dis = ecriture() ? '' : ' disabled', val = v == null ? '' : v, id = 'pr-c-' + c.n;
+    if (c.t === 'case') return '<div class="ui-champ' + (c.large ? ' pr-large' : '') + '"><label class="prp-case" for="' + id + '"><input id="' + id + '" name="' + c.n + '" type="checkbox"' + (val === false ? '' : ' checked') + dis + '> ' + c.l + '</label>' +
+      (c.aide ? '<span class="ui-aide">' + esc(c.aide) + '</span>' : '') + '</div>';
     var h = '<div class="ui-champ' + (c.large ? ' pr-large' : '') + '"><label for="' + id + '">' + c.l + (c.req ? ' *' : '') + '</label>';
     if (c.t === 'select') h += '<select id="' + id + '" name="' + c.n + '"' + dis + '>' + (c.vide ? '<option value="">' + c.vide + '</option>' : '') + c.o.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
     else if (c.t === 'area') h += '<textarea id="' + id + '" name="' + c.n + '" rows="' + (c.rows || 3) + '" maxlength="' + (c.max || 2000) + '"' + dis + '>' + esc(val) + '</textarea>';
     else h += '<input id="' + id + '" name="' + c.n + '" type="' + (c.t || 'text') + '"' + (c.max ? ' maxlength="' + c.max + '"' : '') + (c.req ? ' required' : '') + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + (c.liste ? ' list="pr-l-' + c.liste + '"' : '') + ' value="' + esc(val) + '"' + dis + '>' +
       (c.liste ? '<datalist id="pr-l-' + c.liste + '">' + valeursDistinctes(c.liste).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' : '');
+    if (c.compteur) h += '<span class="ui-aide" data-pr-compte="' + c.n + '">' + String(val).length + ' / ' + c.max + '</span>';
+    if (c.aide) h += '<span class="ui-aide">' + esc(c.aide) + '</span>';
     return h + '</div>';
   }
   function valeurs(form, champs) {
     var o = {};
     champs.forEach(function (c) {
+      if (c.t === 'case') { o[c.n] = !!form.elements[c.n].checked; return; }
       var v = form.elements[c.n].value.trim();
       if (c.t === 'number') o[c.n] = v === '' ? null : Number(v.replace(/\s/g, '').replace(',', '.'));
       else if (c.n === 'priorite') o[c.n] = Number(v);
@@ -467,6 +525,7 @@
     if (/presse_vagues_numero_key|duplicate key/.test(m)) return 'Ce numéro de vague existe déjà.';
     if (/presse_vagues_check|fin >= debut/.test(m)) return 'La fin de la vague est avant son début.';
     if (/email_check|presse_medias_email/.test(m)) return 'Adresse e-mail invalide.';
+    if (/resume_check/.test(m)) return 'Résumé : 600 caractères au plus, sans < ni >.';
     if (/lien_check/.test(m)) return 'Le lien doit commencer par https://.';
     if (/row-level security|permission denied/.test(m)) return 'Tu n\'as pas le droit de modifier la presse.';
     return m || 'Enregistrement impossible.';
@@ -501,7 +560,9 @@
     { n: 'message', l: 'Message clé et angle', t: 'area', rows: 4, max: 2000, large: true }];
   var CH_ECH = [{ n: 'le', l: 'Date', t: 'date', req: true }, { n: 'canal', l: 'Par', t: 'select', o: CANAUX }, { n: 'resume', l: 'Ce qui s\'est dit', t: 'area', rows: 2, max: 2000, large: true }];
   var CH_CP = [{ n: 'titre', l: 'Titre', req: true, max: 200, large: true }, { n: 'statut', l: 'État', t: 'select', o: CP_STATUTS }, { n: 'envoye_le', l: 'Envoyé le', t: 'date' },
-    { n: 'cible', l: 'Envoyé à', max: 300, large: true, ph: 'Presse régionale, nationale, santé…' }, { n: 'lien', l: 'Lien du communiqué', t: 'url', max: 600, large: true, ph: 'https://' },
+    { n: 'cible', l: 'Envoyé à', max: 300, large: true, ph: 'Presse régionale, nationale, santé…' }, { n: 'lien', l: 'Lien du communiqué', t: 'url', max: 600, large: true, ph: 'https://', aide: 'En PDF : collez le lien du fichier .pdf, l\'espace presse affiche « Ouvrir le PDF ».' },
+    { n: 'resume', l: 'Résumé pour les journalistes', t: 'area', rows: 3, max: 600, large: true, compteur: true, ph: 'Deux ou trois phrases lues dans l\'espace presse.' },
+    { n: 'espace_visible', l: 'Visible dans l\'espace presse', t: 'case', large: true, aide: 'Paraît dans chaque espace presse dès l\'état « Envoyé ».' },
     { n: 'note', l: 'Notes', t: 'area', rows: 4, max: 4000, large: true }];
   function chRet() {
     return [{ n: 'titre', l: 'Titre ou sujet', req: true, max: 300, large: true },
@@ -517,10 +578,15 @@
         (obj ? '<button type="button" class="ui-btn ui-btn-danger ui-btn-petit" data-suppr>Supprimer</button>' : '') + '</div>' : '') + '</form>' + (extra || '');
     UI.panneau.ouvrir({ titre: titre, contenu: el });
     var form = el.querySelector('form');
+    form.addEventListener('input', function (ev) {
+      var n = ev.target && ev.target.name, cpt = n && form.querySelector('[data-pr-compte="' + n + '"]');
+      if (cpt) cpt.textContent = ev.target.value.length + ' / ' + ev.target.maxLength;
+    });
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault(); var b = form.querySelector('.ui-btn-principal'); b.disabled = true;
       try {
         var v = valeurs(form, champs);
+        if (v.resume && /[<>]/.test(v.resume)) throw new Error('Résumé : sans < ni >.');
         if (v.audience != null && (isNaN(v.audience) || v.audience < 0)) throw new Error('Audience : un nombre positif.');
         if (v.audience != null) v.audience = Math.round(v.audience);
         await enregistrer(table, obj && obj.id, v);
@@ -540,7 +606,11 @@
     var ret = m ? P.ret.filter(function (r) { return r.media_id === m.id; }) : [];
     var extra = '';
     if (m) {
-      extra = '<section class="pr-hist"><h3>Historique des échanges</h3>' +
+      // Journalistes de ce média : l'e-mail de la fiche et ceux des demandes rangées ici, s'ils ont un profil
+      var mails = [m.email].concat((P.dem || []).filter(function (d) { return d.media_id === m.id; }).map(function (d) { return d.email; })), vus = {};
+      var profs = mails.map(profilDe).filter(function (p) { if (!p || vus[p.id]) return false; vus[p.id] = 1; return true; });
+      if (profs.length) extra += '<section class="pr-hist"><h3>Journaliste' + (profs.length > 1 ? 's' : '') + ' de l\'espace presse</h3>' + profs.map(carteProfil).join('') + '</section>';
+      extra += '<section class="pr-hist"><h3>Historique des échanges</h3>' +
         (ecriture() ? '<form class="pr-form pr-form-ech">' + CH_ECH.map(function (c) { return champ(c, c.n === 'le' ? aujourdhui() : c.n === 'canal' ? 'email' : ''); }).join('') +
           '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-marine ui-btn-petit">Ajouter à l\'historique</button></div></form>' : '') +
         (hist.length ? '<ol>' + hist.map(function (e) {
@@ -549,6 +619,7 @@
     }
     var el = panneauForm(m ? m.nom : 'Nouveau média', chMedia(), m || { type: 'presse_ecrite', portee: 'national', statut: 'a_contacter', priorite: 2 }, 'presse_medias', extra);
     if (!m) return;
+    hydraterPhotos(el);
     var fe = el.querySelector('.pr-form-ech');
     if (fe) fe.addEventListener('submit', async function (ev) {
       ev.preventDefault(); var b = fe.querySelector('button'); b.disabled = true;
@@ -574,8 +645,9 @@
       v ? '<section class="pr-hist"><h3>Médias de cette vague (' + L.length + ')</h3>' + (L.length ? '<ul>' + L.map(function (m) { return '<li>' + esc(m.nom) + ' · ' + lib(STATUTS, m.statut) + '</li>'; }).join('') + '</ul>'
         : '<p class="pr-vide">Aucun média. Choisis la vague dans la fiche de chaque média.</p>') + '</section>' : '');
   }
-  function ficheCp(c) { panneauForm(c ? c.titre : 'Nouveau communiqué', CH_CP, c || { statut: 'brouillon' }, 'presse_communiques',
-    c && c.lien ? '<p><a class="ui-btn" href="' + esc(c.lien) + '" target="_blank" rel="noopener">Ouvrir le communiqué</a></p>' : ''); }
+  function ficheCp(c) { panneauForm(c ? c.titre : 'Nouveau communiqué', CH_CP, c || { statut: 'brouillon', espace_visible: true }, 'presse_communiques',
+    (c && c.publie_le ? '<p class="pr-astuce">Publié le ' + esc(dateHeure(c.publie_le)) + (c.espace_visible === false ? ' · masqué dans l\'espace presse' : ' · visible dans l\'espace presse') + '</p>' : '') +
+    (c && c.lien ? '<p><a class="ui-btn" href="' + esc(c.lien) + '" target="_blank" rel="noopener">' + (/\.pdf(\?|$)/i.test(c.lien) ? 'Ouvrir le PDF' : 'Ouvrir le communiqué') + '</a></p>' : '')); }
   function ficheRet(r) { panneauForm(r ? r.titre : 'Nouvelle retombée', chRet(), r || { type: 'article' }, 'presse_retombees',
     r && r.lien ? '<p><a class="ui-btn" href="' + esc(r.lien) + '" target="_blank" rel="noopener">Ouvrir la retombée</a></p>' : ''); }
 
