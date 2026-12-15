@@ -44,7 +44,7 @@
   // ------------------------------------------------------------ Les espaces
   var BASE = 'https://espace.flore-festival.fr/';
   var ESP = {
-    exposant:   { titre: 'Exposant', groupe: 'exposants', rub: 'exposants', url: BASE, cls: 'dm-t-expo' },
+    exposant:   { titre: 'Exposant', groupe: 'exposants', rub: 'exposants', url: BASE, cls: 'dm-t-expo', col: 'ouverture_exposants' },
     partenaire: { titre: 'Partenaire', groupe: 'partenaires', rub: 'partenaires', url: BASE + 'partenaire/', cls: 'dm-t-part' },
     equipe:     { titre: 'Équipe', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
     benevole:   { titre: 'Candidature bénévole', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
@@ -54,7 +54,7 @@
   var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
   var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Production']];
 
-  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, occupe: {} };
+  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, espaceChoisi: {}, occupe: {} };
   function moi() { return (window.QG && QG.moi) || { admin: false, acces: [] }; }
   function peut(rub) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === rub; }); }
   function ecrit(rub) { return window.QG ? QG.contexte(rub).ecriture : false; }
@@ -71,7 +71,7 @@
       peut('club') ? sur(c.from('club_membres').select('id,prenom,nom,pseudo,statut,statut_le,cree_le').limit(2000)) : [],
       peut('club') && ecrit('club') ? sur(c.rpc('club_coordonnees')) : [],
       peut('presse') ? sur(c.from('presse_demandes').select('id,prenom,nom,email,media,sujet,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(1000)) : [],
-      peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces').order('nom_affiche').limit(2000)) : [],
+      peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
       moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : []
     ]);
     S.param = (r[0] && r[0].data) || {};
@@ -108,6 +108,12 @@
     items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
     items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
     S.items = items; S.exposants = r[7]; S.partenaires = r[8];
+    // Exposant déjà connu par son adresse : sa fiche est proposée d'office (pas de fiche en double)
+    items.forEach(function (it) {
+      if (it.src !== 'acces' || it.espace !== 'exposant' || it.etat !== 'a_traiter' || !it.email || (it.cle in S.choix)) return;
+      var m = it.email.toLowerCase(), f = S.exposants.find(function (e) { return (e.email || '').toLowerCase() === m || (e.emails_acces || []).some(function (x) { return (x || '').toLowerCase() === m; }); });
+      if (f) S.choix[it.cle] = f.id;
+    });
     majPastille();
   }
   function aTraiter() { return S.items.filter(function (i) { return i.etat === 'a_traiter'; }); }
@@ -117,10 +123,13 @@
   function choixHtml(it) {
     var v = S.choix[it.cle];
     if (it.espace === 'exposant') {
-      var proches = S.exposants.filter(function (e) { return it.structure && e.nom_affiche && e.nom_affiche.toLowerCase().indexOf(it.structure.toLowerCase().slice(0, 6)) >= 0; });
+      var proches = S.exposants.filter(function (e) { return (v === e.id) || (it.structure && e.nom_affiche && e.nom_affiche.toLowerCase().indexOf(it.structure.toLowerCase().slice(0, 6)) >= 0); });
+      var fiche = v ? S.exposants.find(function (e) { return e.id === v; }) : null, ec = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || '';
+      var selEsp = '<label class="dm-choix"><span>Espace</span><select data-dm-espace="' + it.cle + '"><option value="">Choisir…</option>' +
+        [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique']].map(function (o) { return '<option value="' + o[0] + '"' + (ec === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
       return '<label class="dm-choix"><span>Structure</span><select data-dm-choix="' + it.cle + '"><option value="">Nouvelle fiche : ' + esc(it.structure || it.nom) + '</option>' +
-        (proches.length ? '<optgroup label="Nom proche">' + proches.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + '</option>'; }).join('') + '</optgroup>' : '') +
-        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</optgroup></select></label>';
+        (proches.length ? '<optgroup label="Fiche proposée">' + proches.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + '</option>'; }).join('') + '</optgroup>' : '') +
+        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</optgroup></select></label>' + selEsp;
     }
     if (it.espace === 'partenaire') {
       return '<label class="dm-choix"><span>Partenaire</span><select data-dm-choix="' + it.cle + '"><option value="">Choisir le partenaire…</option>' +
@@ -188,6 +197,8 @@
   async function valider(it, ancre) {
     var k = ESP[it.espace], ch = S.choix[it.cle] || null;
     if (it.espace === 'partenaire' && !ch) { toast('Choisissez d\'abord le partenaire.', 'erreur'); return; }
+    var fiche = ch ? S.exposants.find(function (e) { return e.id === ch; }) : null, esp = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || null;
+    if (it.espace === 'exposant' && !esp) { toast('Choisissez d\'abord l\'espace : Jardin des Saveurs ou Boutique.', 'erreur'); return; }
     var envoyer = espaceOuvert(it) && !!it.email;
     if (envoyer && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email + '.', ok: 'Ouvrir et envoyer' }))) return;
     S.occupe[it.cle] = true; rendre();
@@ -195,6 +206,13 @@
       if (it.src === 'acces') {
         var r = await rpc('espace_acces_valider', { p_demande: it.id, p_cible: it.espace === 'equipe' ? null : ch, p_type: it.espace === 'equipe' ? (ch || 'benevole') : null });
         if (r && r.espace_ouvert === false) envoyer = false;
+        // Exposant : son espace est fixé, et la fiche sort de « prospect » pour que le comité voie le dossier
+        if (it.espace === 'exposant' && r && r.cible) {
+          var f2 = S.exposants.find(function (e) { return e.id === r.cible; }), maj = { espace: esp };
+          if (!f2 || !f2.etape || f2.etape === 'prospect') maj.etape = 'appele';
+          var u = await api.client.from('exposants').update(maj).eq('id', r.cible);
+          if (u.error) toast('Accès ouvert, mais l\'espace n\'a pas été enregistré : ' + erreurTexte(u.error), 'erreur');
+        }
       } else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'accepte' });
       else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'accepte' });
       else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'acceptee' });
@@ -315,7 +333,7 @@
   var lie = false;
   function lier() {
     if (lie) return; lie = true;
-    document.addEventListener('change', function (ev) { var s = ev.target.closest('[data-dm-choix]'); if (s) S.choix[s.getAttribute('data-dm-choix')] = s.value || null; });
+    document.addEventListener('change', function (ev) { var s = ev.target.closest('[data-dm-choix]'); if (s) { S.choix[s.getAttribute('data-dm-choix')] = s.value || null; rendre(); } var e = ev.target.closest('[data-dm-espace]'); if (e) S.espaceChoisi[e.getAttribute('data-dm-espace')] = e.value || null; });
     document.addEventListener('click', async function (ev) {
       var fl = ev.target.closest('[data-dm-filtre]'); if (fl) { S.filtre = fl.getAttribute('data-dm-filtre'); rendre(); return; }
       var b = ev.target.closest('[data-dm]'); if (!b || !$('#dm-vue') || !$('#dm-vue').contains(b)) return;
