@@ -907,10 +907,24 @@ window.QG_EXPOSANTS = (function () {
     if (!e.exposant || e.inactif) return null;
     if (e.prospect) return estAdmin() && (e.x.emails_acces || []).length ? 'decider' : null;
     if (!e.engage) return null;
-    if (e.verif.length) return 'verifier';
-    if (e.docs.some(function (d) { return d.etat === 'a_refaire'; })) return 'corriger';
+    if (verifComite(e).length) return 'verifier';
+    if (e.docs.some(function (d) { return d.etat === 'a_refaire' && TYPES_SGSL.indexOf(d.type) >= 0; })) return 'corriger';
     if (e.x.produits_verifies_le || e.docs.some(function (d) { return d.etat === 'valide'; })) return 'fait';
     return null;   // rien déposé pour l'instant
+  }
+  // Le comité ne voit que les doutes sur le sans gluten et le sans lactose (décision de Morgan du 15/12/2026) :
+  // étiquettes et certifications sans avis « conforme » de Claude, et produits avec un signal rouge.
+  // L'administratif (assurance, Kbis, logo, photos, présentoir, hygiène, autres) reste dans « À faire » de l'admin.
+  var TYPES_SGSL = ['etiquette', 'certification'];
+  function produitsDoute(e) {
+    return (e.prods || []).some(function (p) { return !p.sans_gluten || (!p.sans_lactose && !p.emballe) || allergenesOublies(p).length; });
+  }
+  function verifComite(e) {
+    return (e.verif || []).filter(function (v) {
+      if (v.k === 'doc') return TYPES_SGSL.indexOf(v.doc.type) >= 0 && v.doc.avis_verdict !== 'conforme';
+      if (v.k === 'produits') return produitsDoute(e);
+      return false;
+    });
   }
   function attenteDepuis(e) {
     var d = e.docs.filter(function (z) { return z.etat === 'recu'; }).map(function (z) { return z.cree_le; }).concat([e.x.maj_le, e.x.cree_le]).filter(Boolean).sort();
@@ -929,9 +943,9 @@ window.QG_EXPOSANTS = (function () {
     return Q.sort(parUrgence);
   }
   // Ce qui est à vérifier, en 2 à 4 puces claires (rouge : à regarder de près ; vert : rien à signaler)
-  function pucesComite(e) {
+  function pucesComite(e, V) {
     var P = [], prods = e.prods || [];
-    var aRelire = e.verif.some(function (v) { return v.k === 'produits'; });
+    var aRelire = V.some(function (v) { return v.k === 'produits'; });
     if (aRelire) {
       var sg = prods.filter(function (p) { return !p.sans_gluten; }).length;
       var sl = prods.filter(function (p) { return !p.sans_lactose && !p.emballe; }).length;
@@ -942,11 +956,11 @@ window.QG_EXPOSANTS = (function () {
       prods.forEach(function (p) { var o = allergenesOublies(p); if (o.length) nO++; o.forEach(function (k) { oubl[NOMS_ALLERGENES[k] || k] = 1; }); });
       P.push(nO ? { c: 'rouge', t: 'Allergènes à vérifier : ' + Object.keys(oubl).slice(0, 3).join(', ').toLowerCase() } : { c: 'vert', t: 'Allergènes : cohérents avec les recettes' });
     }
-    var docs = e.verif.filter(function (v) { return v.k === 'doc'; }).map(function (v) { return v.doc; });
+    var docs = V.filter(function (v) { return v.k === 'doc'; }).map(function (v) { return v.doc; });
     var vis = docs.filter(function (d) { return TYPES_VISUELS.indexOf(d.type) >= 0; }).length, autres = docs.length - vis;
     if (vis) P.push({ c: 'orange', t: vis > 1 ? vis + ' photos ou logo à regarder' : (DOCS[docs.filter(function (d) { return TYPES_VISUELS.indexOf(d.type) >= 0; })[0].type] || 'Visuel') + ' à regarder' });
     if (autres) P.push({ c: 'orange', t: pluriel(autres, 'document') + ' à valider' });
-    e.verif.filter(function (v) { return v.k === 'lien'; }).forEach(function (v) { P.push({ c: 'orange', t: v.t }); });
+    V.filter(function (v) { return v.k === 'lien'; }).forEach(function (v) { P.push({ c: 'orange', t: v.t }); });
     return P.slice(0, 4);
   }
   function initiales(n) { return String(n || '?').replace(/[^A-Za-zÀ-ÿ0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map(function (m) { return m[0]; }).join('').toUpperCase() || '?'; }
@@ -980,10 +994,12 @@ window.QG_EXPOSANTS = (function () {
         '<ul class="cm-puces">' + R.slice(0, 3).map(function (d) { return '<li class="rouge">' + ICO(ICO_ATT) + '<span><b>' + esc(DOCS[d.type] || d.type) + '</b>' + (d.commentaire_flore ? ' : « ' + esc(d.commentaire_flore) + ' »' : '') + '</span></li>'; }).join('') +
         '<li class="gris">' + ICO(ICO_ATT) + 'En attente de l\'exposant</li></ul><div class="cm-pied">' + ouvrir + '</div></article>';
     }
-    var puces = pucesComite(e);
-    var docs = e.verif.filter(function (v) { return v.k === 'doc'; }).map(function (v) { return v.doc; });
-    var prod = e.verif.some(function (v) { return v.k === 'produits'; });
-    var liens = e.verif.filter(function (v) { return v.k === 'lien'; });
+    // V : ce que cette carte montre (comité : les seuls doutes sans gluten / sans lactose ; admin : tout ce qui est à vérifier)
+    var V = c.V || verifComite(e);
+    var puces = pucesComite(e, V);
+    var docs = V.filter(function (v) { return v.k === 'doc'; }).map(function (v) { return v.doc; });
+    var prod = V.some(function (v) { return v.k === 'produits'; });
+    var liens = V.filter(function (v) { return v.k === 'lien'; });
     var lignes = docs.map(function (d) {
       return '<li class="cm-doc" id="vdoc-' + d.id + '"><div class="cm-doc-l"><button type="button" class="vg cm-vg" data-voir="' + esc(d.chemin) + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '" aria-label="Ouvrir ' + esc(DOCS[d.type] || d.type) + '">' + (/pdf/.test(d.format || '') ? 'PDF' : '') + '</button>' +
         '<span class="cm-doc-t"><button type="button" class="lien cm-doc-ouvrir" data-voir="' + esc(d.chemin) + '"><b>' + esc(DOCS[d.type] || d.type) + '</b></button><small>Reçu ' + esc(dateC(d.cree_le)) + ' · cliquez pour l\'ouvrir</small>' +
@@ -1033,7 +1049,7 @@ window.QG_EXPOSANTS = (function () {
     var vide = '';
     if (!F.length) {
       vide = etat.cFiltre === 'moi' || etat.cFiltre === 'tous'
-        ? '<div class="cm-vide"><span class="cm-vide-ico">' + ICO(ICO_OK) + '</span><h2>' + (etat.cFiltre === 'moi' ? 'Vos dossiers sont vérifiés' : 'Tout est vérifié') + (prenomM ? ', bravo ' + esc(prenomM) : '') + ' !</h2><p>' + (etat.cFiltre === 'moi' && libres.length ? 'Il reste ' + pluriel(libres.length, 'dossier') + ' sans personne.' : 'Les prochains dossiers arriveront ici dès qu\'un exposant dépose quelque chose.') + '</p>' +
+        ? '<div class="cm-vide"><span class="cm-vide-ico">' + ICO(ICO_OK) + '</span><h2>' + (etat.cFiltre === 'moi' ? 'Vos dossiers sont vérifiés' : 'Tout est vérifié') + (prenomM ? ', bravo ' + esc(prenomM) : '') + ' !</h2><p>' + (etat.cFiltre === 'moi' && libres.length ? 'Il reste ' + pluriel(libres.length, 'dossier') + ' sans personne.' : 'Un dossier arrive ici seulement s\'il y a un doute sur le sans gluten ou le sans lactose.') + '</p>' +
           (etat.cFiltre === 'moi' && libres.length ? '<button type="button" class="btn lime cm-gros" data-cfiltre="tous">Voir tous les dossiers</button>' : '') + '</div>'
         : '<div class="cm-vide petit"><p>' + (etat.cFiltre === 'corriger' ? 'Aucun dossier en attente de correction.' : 'Aucun dossier vérifié pour l\'instant.') + '</p></div>';
     }
@@ -1063,7 +1079,7 @@ window.QG_EXPOSANTS = (function () {
     if (e.demOuvertes) return { k: 'messages', ordre: 0 };
     if (!x.acces_ouvert) return mails ? { k: 'ouvrir', ordre: 1 } : { k: 'adresse', ordre: 5 };
     if (!invite(e)) return { k: 'prevenir', ordre: 2 };
-    if (etatComite(e) === 'verifier') return { k: 'verifier', ordre: 3 };
+    if ((e.verif || []).length) return { k: 'verifier', ordre: 3 };
     if (e.prochaine) return { k: 'autre', ordre: 4 };
     return null;
   }
@@ -1083,7 +1099,7 @@ window.QG_EXPOSANTS = (function () {
   }
   function carteAdmin(c, i) {
     var e = c.e, x = e.x, k = c.t.k;
-    if (k === 'verifier') return carteComite({ e: e, s: 'verifier' }, i, false);
+    if (k === 'verifier') return carteComite({ e: e, s: 'verifier', V: e.verif }, i, false);
     var esp = e.esp === 'jardin' ? 'jardin' : e.esp === 'boutique' ? 'boutique' : 'nd';
     var tete = '<div class="cm-tete"><span class="cm-logo esp-' + esp + '" aria-hidden="true">' + esc(initiales(e.nom)) + '</span>' +
       '<span class="cm-nom"><b>' + esc(e.nom) + '</b><span class="cm-sous"><span class="cm-esp esp-' + esp + '">' + esc(esp === 'nd' ? 'Espace à définir' : ESPACES[esp]) + '</span>' + badgeQui(e) + payeTag(x) + '</span></span>' +
@@ -1174,7 +1190,7 @@ window.QG_EXPOSANTS = (function () {
     var Dc = function (n, ex, type, et, j, com) { return { id: id(70 + n), exposant_id: id(ex), type: type, etat: et, chemin: 'demo/' + n, format: 'application/pdf', cree_le: il(j), commentaire_flore: com || null }; };
     var Dd = [
       Dc(1, 1, 'assurance', 'recu', 6), Dc(2, 1, 'logo', 'recu', 6), Dc(3, 2, 'photo', 'recu', 2), Dc(4, 4, 'hygiene', 'recu', 4),
-      Dc(5, 6, 'assurance', 'a_refaire', 8, 'L\'attestation date de 2025, merci d\'envoyer celle de 2027.'), Dc(6, 7, 'assurance', 'valide', 12), Dc(7, 8, 'hygiene', 'valide', 10)
+      Dc(5, 6, 'assurance', 'a_refaire', 8, 'L\'attestation date de 2025, merci d\'envoyer celle de 2027.'), Dc(6, 7, 'assurance', 'valide', 12), Dc(7, 8, 'hygiene', 'valide', 10), Dc(8, 2, 'etiquette', 'recu', 3), Dc(9, 5, 'certification', 'recu', 2)
     ];
     return { exposants: X, produits: Pr, documents: Dd, options: [], catalogue: [], demandes: DEMO_ADMIN ? [{ id: id(90), exposant_id: id(3), texte: 'Peut-on avoir une prise 32 A ?', statut: 'nouvelle', cree_le: il(1) }] : [], relances: DEMO_ADMIN ? [1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return { id: id(60 + k), exposant_id: id(k), motif: 'invitation', le: il(20) }; }) : [], admins: [{ email: moiE, nom: 'Camille Démo', role: 'comite' }, { email: 'lea.demo@exemple.fr', nom: 'Léa', role: 'comite' }],
       p: { date_fiche_figee: '2027-03-31' }, membres: [], cgv: [], echanges: [], modifiees: [], renforts: [], paiements: [], activite: [], vus: [] };
