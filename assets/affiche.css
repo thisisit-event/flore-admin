@@ -1,0 +1,35 @@
+/* FLORE QG · Affiche officielle (assets/affiche.js) : registre « régie ». Fond clair, marine pour la structure, lime
+   seulement pour les actions, traits de 1 px, coins de 4 à 6 px. */
+.af-titre > div { display: flex; flex-direction: column; gap: 2px; }
+.af-haut { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ui-e3); margin-bottom: var(--ui-e4); }
+.af-bloc { background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); padding: 12px; box-shadow: 0 1px 2px rgba(14, 36, 64, .06); }
+.af-bloc h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--ui-e3); padding: 6px 10px; background: var(--ui-entete-fond); color: var(--ui-entete-texte); border-radius: var(--ui-r-p); font: 700 var(--ui-t3) var(--ui-police); text-transform: uppercase; letter-spacing: .06em; }
+.af-bloc h2 span { background: var(--ui-marine); color: #FFFFFF; border-radius: 3px; padding: 0 6px; line-height: 18px; letter-spacing: 0; }
+.af-bat { border-top: 3px solid var(--ui-orange); }
+.af-table { margin-bottom: var(--ui-e3); }
+.af-aide { margin: 0; color: var(--ui-doux); font-size: var(--ui-t2); }
+.af-case { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; font-size: var(--ui-t2); color: var(--ui-texte); cursor: pointer; }
+.af-case input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--ui-marine); flex: none; }
+.af-options { margin-bottom: var(--ui-e3); }
+.af-fp { display: inline-flex; margin: 0; padding: 8px 12px; background: var(--ui-carte); border: 1px solid var(--ui-trait-fort); border-radius: var(--ui-r-p); font-weight: 600; }
+.af-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--ui-e3); align-items: start; }
+.af-carte { display: flex; flex-direction: column; background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: var(--ui-r); overflow: hidden; box-shadow: 0 1px 2px rgba(14, 36, 64, .06); }
+.af-apercu { height: 300px; display: grid; place-items: center; background: var(--ui-marine-fonce); border-bottom: 1px solid var(--ui-trait); padding: 12px; }
+.af-canvas { max-width: 100%; max-height: 276px; width: auto; height: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.af-attente { color: #FFFFFF; font: 600 var(--ui-t2) var(--ui-police); opacity: .8; }
+.af-corps { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.af-corps > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.af-corps b { color: var(--ui-marine); font-size: var(--ui-t1, 14px); }
+.af-corps span { color: var(--ui-doux); font-size: var(--ui-t3); font-variant-numeric: tabular-nums; }
+.af-act { display: flex; gap: 6px; flex: none; }
+.af-version { margin: var(--ui-e4) 0 0; color: var(--ui-doux); font-size: var(--ui-t3); }
+@media (max-width: 760px) {
+  .af-haut { grid-template-columns: 1fr; }
+  .af-apercu { height: 240px; }
+  .af-canvas { max-height: 216px; }
+}
+.af-haut > * { min-width: 0; }
+.af-table { width: 100%; border-collapse: collapse; font-size: var(--ui-t2); }
+.af-table th { text-align: left; padding: 6px 10px; background: var(--ui-zone); color: var(--ui-doux); font: 600 var(--ui-t3) var(--ui-police); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--ui-trait); }
+.af-table td { padding: 8px 10px; border-bottom: 1px solid var(--ui-trait); color: var(--ui-texte); vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.af-table td b { color: var(--ui-marine); white-space: nowrap; }

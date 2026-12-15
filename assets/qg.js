@@ -42,6 +42,9 @@
     // Médiathèque (assets/mediatheque.js) : logos, affiche, dossiers, photos, gabarits, charte, rangés une fois et
     // affichés tout seuls dans les espaces cochés (15/12/2026). Admin complet seulement : le comité ne la voit pas.
     { id: 'mediatheque', titre: 'Médiathèque', admin: true, module: 'QG_MEDIATHEQUE', groupe: 'festival' },
+    // Affiche officielle (assets/affiche.js) : l'affiche FLORE 2027 composée par le code dans tous les formats, partenaires
+    // annoncés lus en base (15/12/2026). Admin complet seulement.
+    { id: 'affiche', titre: 'Affiche officielle', admin: true, module: 'QG_AFFICHE', groupe: 'festival' },
     // Bénévoles (assets/benevoles.js) : candidatures du site en colonnes, Accepter / Refuser, interrupteur du formulaire (13/12/2026)
     { id: 'benevoles', titre: 'Bénévoles', rubrique: 'equipes', module: 'QG_BENEVOLES', groupe: 'organisation' },
     // Organigramme (assets/organigramme.js) : qui est qui, par équipe ou par zone, annuaire triable et profils (11/12/2026)
@@ -197,6 +200,7 @@
     association: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
     acces: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/>',
     mediatheque: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',
+    affiche: '<rect x="5" y="2.5" width="14" height="19" rx="1"/><path d="M8 7h8M8 10.5h5M8 17h8"/>',
     archives: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>'
   };
   function icone(id) { return IC[id] ? '<svg class="lat-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + IC[id] + '</svg>' : ''; }
@@ -805,18 +809,22 @@
   // Démo locale de la Médiathèque (assets/mediatheque.js) : même garde (127.0.0.1 ou localhost ET ?demo-mediatheque),
   // l'onglet Médiathèque seul, données fictives en mémoire, aucune écriture ni lecture en base.
   var DEMO_MEDIATHEQUE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-mediatheque(?:[=&]|$)/.test(location.search);
-  async function demarrerDemoMediatheque() {
+  // Démo locale de l'Affiche officielle (assets/affiche.js) : même garde (127.0.0.1 ou localhost ET ?demo-affiche),
+  // l'onglet Affiche officielle seul, partenaires fictifs en mémoire, aucune lecture ni écriture en base.
+  var DEMO_AFFICHE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-affiche(?:[=&]|$)/.test(location.search);
+  async function demarrerDemoMediatheque(onglet) {
+    onglet = onglet || 'mediatheque';
     await pret;
     UI = window.FLORE_UI || UI;
-    if (!window.QG_MEDIATHEQUE) return ecranConnexion();
-    moi.email = 'morgan.demo@exemple.invalid'; moi.admin = false; moi.demo = true; moi.demoOnglet = 'mediatheque';
+    if (!window[onglet === 'affiche' ? 'QG_AFFICHE' : 'QG_MEDIATHEQUE']) return ecranConnexion();
+    moi.email = 'morgan.demo@exemple.invalid'; moi.admin = false; moi.demo = true; moi.demoOnglet = onglet;
     moi.acces = [];
     profil = { nom: 'Admin Démo', fonction: 'Démonstration', prenom: 'Admin' };
     moiPret = true;
     document.body.classList.remove('qg-sans-acces'); document.body.classList.add('connecte');
     $('#barre').classList.remove('cache');
     majMoi();
-    if (!/^\/mediatheque/.test(location.pathname)) history.replaceState(null, '', '/mediatheque' + location.search);
+    if (location.pathname.indexOf('/' + onglet) !== 0) history.replaceState(null, '', '/' + onglet + location.search);
     router();
   }
   async function demarrerDemo() {
@@ -834,7 +842,9 @@
     router();
   }
 
-  if (DEMO_MEDIATHEQUE && api) {
+  if (DEMO_AFFICHE && api) {
+    demarrerDemoMediatheque('affiche');
+  } else if (DEMO_MEDIATHEQUE && api) {
     demarrerDemoMediatheque();
   } else if (DEMO_COMITE && api) {
     demarrerDemo();
