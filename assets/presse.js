@@ -34,10 +34,13 @@
       c.from('presse_demandes').select('*').order('cree_le', { ascending: false }).limit(1000),
       c.from('parametres').select('presse_portail_ouvert').maybeSingle(),
       c.from('presse_kit').select('*').order('ordre').order('cree_le').limit(200),
-      c.from('presse_profils').select('*').limit(2000)
+      c.from('presse_profils').select('*').limit(2000),
+      c.from('mediatheque').select('id,titre,categorie,statut,format,url,fichier,description,public_vise,ordre,cree_le').is('corbeille_le', null).order('ordre').order('cree_le').limit(500)
     ]);
     r.slice(0, 5).forEach(function (x) { if (x.error) throw x.error; });
     P.kit = r[7] && !r[7].error ? (r[7].data || []) : [];
+    // Médiathèque (migration 20261215210000) : quand elle répond, le kit presse vient d'elle (éléments cochés « Presse »)
+    P.media = r[9] && !r[9].error ? (r[9].data || []).filter(function (x) { return (x.public_vise || []).indexOf('presse') >= 0; }) : null;
     // Profils des journalistes (espace presse) : absents ou illisibles, l'écran fait sans
     P.profils = {}; (r[8] && !r[8].error ? (r[8].data || []) : []).forEach(function (x) { if (x && x.email) P.profils[String(x.email).toLowerCase().trim()] = x; }); P.dem = r[5].error ? [] : (r[5].data || []); P.portail = !!(r[6].data && r[6].data.presse_portail_ouvert);
     P.medias = r[0].data || []; P.echanges = r[1].data || []; P.cps = r[2].data || []; P.ret = r[3].data || []; P.vagues = r[4].data || [];
@@ -144,7 +147,7 @@
     var v = vagueCourante(), dansV = v ? M.filter(function (m) { return m.vague === v.numero; }) : [];
     var vSans = dansV.filter(function (m) { return !aContact(m); }), vPrets = dansV.filter(function (m) { return m.email && m.statut === 'a_contacter'; });
     var aud = P.ret.reduce(function (s, r) { return s + (Number(r.audience) || 0); }, 0), jj = joursAvant(JOUR_J), jv = v && v.debut ? joursAvant(v.debut) : null;
-    var K = P.kit || [], kitManque = KITBASE.filter(function (c) { return !K.some(function (k) { return k.categorie === c && k.visible; }); });
+    var kitManque = manqueKit();
     var cp = v && P.cps.filter(function (c) { return c.titre.indexOf('Communiqué ' + v.numero + ' ') === 0; })[0];
     var titre = rel.length ? rel.length + ' relance' + (rel.length > 1 ? 's t\'attendent' : ' t\'attend') + ' aujourd\'hui'
       : nv.length ? nv.length + ' journaliste' + (nv.length > 1 ? 's ont' : ' a') + ' écrit depuis le site'
@@ -275,9 +278,36 @@
   // ---------- Kit presse (table presse_kit) : ce que les journalistes acceptés trouvent dans leur espace ----------
   var KCAT = [['communique', 'Communiqués'], ['photos', 'Photos HD'], ['logos', 'Logos'], ['dossier', 'Dossier de présentation'], ['chiffres', 'Chiffres clés'], ['autre', 'Autres documents']];
   var KITBASE = ['communique', 'photos', 'logos'];
+  // Médiathèque : ses catégories, rapportées aux manques du kit presse (communiqués à part : ils ont leur onglet)
+  var MCAT = [['logos', 'Logos'], ['affiche', 'Affiche'], ['dossiers', 'Dossiers'], ['photos', 'Photos HD'], ['gabarits', 'Gabarits réseaux'], ['charte', 'Charte']];
+  function manqueKit() {
+    if (P.media) return ['photos', 'logos'].filter(function (c) { return !P.media.some(function (k) { return k.categorie === c && k.statut === 'pret'; }); });
+    var K = P.kit || [];
+    return KITBASE.filter(function (c) { return !K.some(function (k) { return k.categorie === c && k.visible; }); });
+  }
+  function vueKitMedia() {
+    var L = P.media, prets = L.filter(function (k) { return k.statut === 'pret'; }), avenir = L.filter(function (k) { return k.statut !== 'pret'; });
+    var admin = !!(P.ctx && P.ctx.admin && !P.ctx.apercu);
+    var h = '<div class="prk-tete"><div><h2>Kit presse</h2><p>Il vient de la Médiathèque : chaque élément coché « Presse » y arrive tout seul.</p></div><span class="prk-act">' +
+      (admin ? '<a class="prd-btn prd-oui" href="#/mediatheque">Ouvrir la Médiathèque</a>' : '') +
+      '<a class="prd-btn" href="https://espace.flore-festival.fr/presse/?demo" target="_blank" rel="noopener">Voir l\'espace presse</a></span></div>';
+    var manque = manqueKit();
+    if (manque.length) h += '<div class="prk-manque"><b>À compléter</b><span>' + manque.map(function (c) { return lib(MCAT, c); }).join(' · ') + '</span></div>';
+    h += '<div class="prk-grille">' + MCAT.map(function (c) {
+      var T = prets.filter(function (k) { return k.categorie === c[0]; }); if (!T.length) return '';
+      return '<section class="prk-cat"><h3>' + c[1] + ' <span>' + T.length + '</span></h3>' + T.map(function (k) {
+        var lien = k.url && /^https:\/\//.test(k.url) ? '<a href="' + esc(k.url) + '" target="_blank" rel="noopener"><b>' + esc(k.titre) + '</b></a>' : '<b>' + esc(k.titre) + '</b>';
+        return '<div class="prk-l"><div>' + lien + '<small>' + esc([k.format, k.fichier ? 'fichier privé' : '', k.description].filter(Boolean).join(' · ')) + '</small></div></div>';
+      }).join('') + '</section>';
+    }).join('') + (avenir.length ? '<section class="prk-cat"><h3>Bientôt <span>' + avenir.length + '</span></h3>' + avenir.map(function (k) {
+      return '<div class="prk-l prk-cache"><div><b>' + esc(k.titre) + '</b><small>' + esc(k.description || '') + '</small></div></div>';
+    }).join('') + '</section>' : '') + '</div>';
+    return h;
+  }
   function vueKit() {
+    if (P.media) return vueKitMedia();
     var K = P.kit || [], w = ecriture();
-    var manque = KITBASE.filter(function (c) { return !K.some(function (k) { return k.categorie === c && k.visible; }); });
+    var manque = manqueKit();
     var h = '<div class="prk-tete"><div><h2>Kit presse</h2><p>Ce que chaque journaliste accepté trouve dans son espace presse. Les fichiers restent sur le CDN : collez ici leur lien.</p></div>' +
       '<a class="prd-btn" href="https://espace.flore-festival.fr/presse/?demo" target="_blank" rel="noopener">Voir l\'espace presse</a></div>';
     if (manque.length) h += '<div class="prk-manque"><b>À compléter</b><span>' + manque.map(function (c) { return lib(KCAT, c); }).join(' · ') + '</span></div>';
