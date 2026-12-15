@@ -805,7 +805,8 @@
 
   // Démo locale de la vue comité (assets/exposants.js) : seulement sur 127.0.0.1 ou localhost ET avec ?demo-comite.
   // Pas de connexion, pas de session : un faux compte comité en mémoire, l'onglet Exposants seul, données fictives, aucune écriture.
-  var DEMO_COMITE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-comite(?:[=&]|$)/.test(location.search);
+  var DEMO_COMITE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-(comite|admin)(?:[=&]|$)/.test(location.search);
+  var DEMO_ADMIN_EXPO = DEMO_COMITE && /[?&]demo-admin(?:[=&]|$)/.test(location.search);
   // Démo locale de la Médiathèque (assets/mediatheque.js) : même garde (127.0.0.1 ou localhost ET ?demo-mediatheque),
   // l'onglet Médiathèque seul, données fictives en mémoire, aucune écriture ni lecture en base.
   var DEMO_MEDIATHEQUE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-mediatheque(?:[=&]|$)/.test(location.search);
@@ -831,14 +832,15 @@
     await pret;
     UI = window.FLORE_UI || UI;
     if (!window.QG_EXPOSANTS) return ecranConnexion();
-    moi.email = 'camille.demo@exemple.fr'; moi.admin = false; moi.demo = true;
+    moi.email = DEMO_ADMIN_EXPO ? 'morgan.demo@exemple.invalid' : 'camille.demo@exemple.fr'; moi.admin = DEMO_ADMIN_EXPO; moi.demo = true;
     moi.acces = [{ rubrique: 'exposants', cible: null, niveau: 'ecriture' }];
-    profil = { nom: 'Camille Démo', fonction: 'Comité', prenom: 'Camille' };
+    profil = DEMO_ADMIN_EXPO ? { nom: 'Morgan Démo', fonction: 'Démonstration', prenom: 'Morgan' } : { nom: 'Camille Démo', fonction: 'Comité', prenom: 'Camille' };
     moiPret = true;
     document.body.classList.remove('qg-sans-acces'); document.body.classList.add('connecte');
     $('#barre').classList.remove('cache');
     majMoi();
-    if (!/^\/exposants\/comite/.test(location.pathname)) history.replaceState(null, '', '/exposants/comite' + location.search);
+    var dest = DEMO_ADMIN_EXPO ? '/exposants/afaire' : '/exposants/comite';
+    if (location.pathname.indexOf(dest) !== 0) history.replaceState(null, '', dest + location.search);
     router();
   }
 

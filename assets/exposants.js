@@ -81,7 +81,10 @@ window.QG_EXPOSANTS = (function () {
 
   var moi = { email: '', role: '' };   // role : 'admin', 'ecriture' ou 'lecture'
   // Démo locale de la vue comité : seulement sur 127.0.0.1 ou localhost ET avec ?demo-comite dans l'adresse (jamais en production)
-  var DEMO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-comite(?:[=&]|$)/.test(location.search);
+  var DEMO_ICI = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  // Démo locale de la vue admin « À faire » : même garde, avec ?demo-admin (faux compte admin, rien n'est écrit)
+  var DEMO_ADMIN = DEMO_ICI && /[?&]demo-admin(?:[=&]|$)/.test(location.search);
+  var DEMO = DEMO_ADMIN || (DEMO_ICI && /[?&]demo-comite(?:[=&]|$)/.test(location.search));
   var actif = false;
   var BASE = '#/exposants';
   var lien = function (v) { return BASE + (v && v !== 'suivi' ? '/' + v : ''); };
@@ -606,11 +609,14 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Navigation
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
-  var RETOURS = { comite: 'Ma file', suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
+  var RETOURS = { afaire: 'À faire', comite: 'Ma file', suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
   var FILTRES = { 'a-verifier': 'À vérifier', nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () {
+    if (DEMO_ADMIN) return [['afaire', 'À faire'], ['comite', 'Vue comité']];
     if (DEMO) return [['comite', 'Ma file']];
     var L = VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); });
+    // Admin : « À faire » en premier, une carte par exposant qui attend FLORE (15/12/2026)
+    if (estAdmin()) L = [['afaire', 'À faire']].concat(L);
     // Comité : ni chiffres ni argent (règle de Morgan du 15/12)
     return D && estComite() ? [['comite', 'Ma file']].concat(L.filter(function (v) { return v[0] !== 'argent'; })) : L;
   };
@@ -619,6 +625,8 @@ window.QG_EXPOSANTS = (function () {
   function lireHash(reste) {
     var partie = String(reste || '').split('#')[0].split('?')[0], m = partie.split('/').filter(Boolean), v = m[0] || 'suivi';
     etat.racine = !m[0];
+    if (DEMO_ADMIN && v !== 'comite') { etat.fiche = null; etat.mode = null; etat.vue = 'afaire'; etat.retour = 'afaire'; return true; }
+    if (v === 'afaire') { if (!estAdmin()) { FLORE_ROUTE.aller(lien('suivi'), true); return false; } etat.fiche = null; etat.mode = null; etat.vue = 'afaire'; etat.retour = 'afaire'; return true; }
     if (DEMO || v === 'comite') { etat.fiche = null; etat.mode = null; etat.vue = 'comite'; etat.retour = 'comite'; return true; }
     if (/^[0-9a-f-]{36}$/.test(m[1] || '') && v !== 'structure') { FLORE_ROUTE.aller(lien('structure/' + m[1]), true); return false; }
     if (ANCIENNES[v]) { FLORE_ROUTE.aller(lien(ANCIENNES[v]), true); return false; }
@@ -672,7 +680,8 @@ window.QG_EXPOSANTS = (function () {
     majOnglets();
     document.body.classList.remove('menu-ouvert');
     if (etat.vue === 'argent' && estComite()) etat.vue = 'comite';
-    var f = { comite: vueComite, suivi: vueSuivi, offre: vueOffre, argent: vueArgent, cartes: vueCartes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueSuivi;
+    if (etat.vue === 'afaire' && !estAdmin()) etat.vue = 'suivi';
+    var f = { afaire: vueAFaire, comite: vueComite, suivi: vueSuivi, offre: vueOffre, argent: vueArgent, cartes: vueCartes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueSuivi;
     if (!silencieux) window.scrollTo(0, 0);
     var r = f();
     if (r && r.then) return r.catch(function (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + '</div>'; });
@@ -973,7 +982,7 @@ window.QG_EXPOSANTS = (function () {
     var liens = e.verif.filter(function (v) { return v.k === 'lien'; });
     var lignes = docs.map(function (d) {
       return '<li class="cm-doc" id="vdoc-' + d.id + '"><div class="cm-doc-l"><button type="button" class="vg cm-vg" data-voir="' + esc(d.chemin) + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '" aria-label="Ouvrir ' + esc(DOCS[d.type] || d.type) + '">' + (/pdf/.test(d.format || '') ? 'PDF' : '') + '</button>' +
-        '<span class="cm-doc-t"><b>' + esc(DOCS[d.type] || d.type) + '</b><small>Reçu ' + esc(dateC(d.cree_le)) + '</small></span>' +
+        '<span class="cm-doc-t"><button type="button" class="lien cm-doc-ouvrir" data-voir="' + esc(d.chemin) + '"><b>' + esc(DOCS[d.type] || d.type) + '</b></button><small>Reçu ' + esc(dateC(d.cree_le)) + ' · cliquez pour l\'ouvrir</small></span>' +
         (lecture ? '' : '<span class="cm-doc-b"><button type="button" class="btn lime cm-gros" data-doc="valide" data-id="' + d.id + '">Valider</button><button type="button" class="btn sec cm-gros" data-doc-refaire="' + d.id + '" data-ou="v">À refaire</button></span>') + '</div></li>';
     }).join('');
     if (prod) lignes += '<li class="cm-doc"><div class="cm-doc-l"><span class="cm-vg cm-ico">' + ICO('M4 7h16l-1 13H5zM9 7V5a3 3 0 0 1 6 0v2') + '</span>' +
@@ -988,11 +997,11 @@ window.QG_EXPOSANTS = (function () {
       '<ul class="cm-docs">' + lignes + '</ul>' +
       '<div class="cm-pied">' + ouvrir + '<button type="button" class="lien" data-fiche="' + e.id + '" data-vers="echanges">Poser une question à l\'exposant</button></div></article>';
   }
-  function anneau(fait, total) {
+  function anneau(fait, total, libelle) {
     var p = total ? fait / total : 0, R = 34, L = 2 * Math.PI * R;
-    return '<svg class="cm-anneau" viewBox="0 0 84 84" role="img" aria-label="' + fait + ' dossiers vérifiés sur ' + total + '">' +
+    return '<svg class="cm-anneau" viewBox="0 0 84 84" role="img" aria-label="' + fait + ' dossiers ' + esc(libelle || 'vérifiés') + ' sur ' + total + '">' +
       '<circle cx="42" cy="42" r="' + R + '" class="fond"/><circle cx="42" cy="42" r="' + R + '" class="plein" stroke-dasharray="' + L.toFixed(1) + '" stroke-dashoffset="' + (L * (1 - p)).toFixed(1) + '" transform="rotate(-90 42 42)"/>' +
-      '<text x="42" y="40" text-anchor="middle" class="pc">' + Math.round(p * 100) + ' %</text><text x="42" y="55" text-anchor="middle" class="lib">vérifiés</text></svg>';
+      '<text x="42" y="40" text-anchor="middle" class="pc">' + Math.round(p * 100) + ' %</text><text x="42" y="55" text-anchor="middle" class="lib">' + esc(libelle || 'vérifiés') + '</text></svg>';
   }
   function vueComite() {
     var em = (moi.email || '').toLowerCase(), lecture = !peutEcrire();
@@ -1036,6 +1045,103 @@ window.QG_EXPOSANTS = (function () {
     else if (encore) { var cE = document.querySelector('.cm-carte[data-carte="' + dernier.id + '"]'); if (cE) cE.classList.add('cm-note'); }
     if (!DEMO) chargerVignettes();
   }
+  // ================================================================== Vue admin « À faire » : une carte par exposant qui attend FLORE (15/12/2026)
+  // Même style que « Ma file » du comité. Chaque carte = la prochaine action de FLORE et son bouton, rien d'autre.
+  // Les boutons passent par les gestionnaires existants (data-acces-liste, data-code-envoyer, data-relancer, data-fiche, data-doc…).
+  var FILTRES_A = { tout: 'À faire', ouvrir: 'Accès à ouvrir', verifier: 'À vérifier', messages: 'Messages', adresse: 'Sans adresse' };
+  function invite(e) { return (e.rel || []).some(function (r) { return r.motif === 'invitation'; }) || !!e.x.derniere_connexion; }
+  // La tâche FLORE d'un exposant, vue de l'admin (null : rien à faire de notre côté)
+  function tacheAdmin(e) {
+    if (e.inactif || e.prospect || !e.engage) return null;
+    var x = e.x, mails = (x.emails_acces || []).length;
+    if (e.demOuvertes) return { k: 'messages', ordre: 0 };
+    if (!x.acces_ouvert) return mails ? { k: 'ouvrir', ordre: 1 } : { k: 'adresse', ordre: 5 };
+    if (!invite(e)) return { k: 'prevenir', ordre: 2 };
+    if (etatComite(e) === 'verifier') return { k: 'verifier', ordre: 3 };
+    if (e.prochaine) return { k: 'autre', ordre: 4 };
+    return null;
+  }
+  function fileAdmin(filtre) {
+    var L = E.map(function (e) { return { e: e, t: tacheAdmin(e) }; }).filter(function (c) { return c.t; });
+    if (filtre === 'ouvrir') L = L.filter(function (c) { return c.t.k === 'ouvrir' || c.t.k === 'prevenir'; });
+    else if (filtre === 'verifier') L = L.filter(function (c) { return c.t.k === 'verifier'; });
+    else if (filtre === 'messages') L = L.filter(function (c) { return c.t.k === 'messages'; });
+    else if (filtre === 'adresse') L = L.filter(function (c) { return c.t.k === 'adresse'; });
+    else L = L.filter(function (c) { return c.t.k !== 'adresse'; });
+    return L.sort(function (a, b) { return a.t.ordre - b.t.ordre || String(attenteDepuis(a.e)).localeCompare(String(attenteDepuis(b.e))) || a.e.nom.localeCompare(b.e.nom, 'fr'); });
+  }
+  function payeTag(x) {
+    if (x.facture_ticket === 'payee') return '<span class="cm-qui moi">Emplacement payé</span>';
+    if (x.facture_ticket === 'envoyee') return '<span class="cm-qui">Facture envoyée</span>';
+    return '<span class="cm-qui libre">Pas encore payé</span>';
+  }
+  function carteAdmin(c, i) {
+    var e = c.e, x = e.x, k = c.t.k;
+    if (k === 'verifier') return carteComite({ e: e, s: 'verifier' }, i, false);
+    var esp = e.esp === 'jardin' ? 'jardin' : e.esp === 'boutique' ? 'boutique' : 'nd';
+    var tete = '<div class="cm-tete"><span class="cm-logo esp-' + esp + '" aria-hidden="true">' + esc(initiales(e.nom)) + '</span>' +
+      '<span class="cm-nom"><b>' + esc(e.nom) + '</b><span class="cm-sous"><span class="cm-esp esp-' + esp + '">' + esc(esp === 'nd' ? 'Espace à définir' : ESPACES[esp]) + '</span>' + badgeQui(e) + payeTag(x) + '</span></span>' +
+      (i === 0 ? '<span class="cm-prio">En premier</span>' : '') + '</div>';
+    var mail = (x.emails_acces || [])[0] || '';
+    var P = [], A = '';
+    if (k === 'messages') {
+      P.push({ c: 'rouge', t: pluriel(e.demOuvertes, 'message') + ' sans réponse' });
+      A = '<button type="button" class="btn lime cm-gros" data-fiche="' + e.id + '" data-vers="echanges">Répondre</button>';
+    } else if (k === 'ouvrir') {
+      P.push({ c: 'orange', t: 'Fiche reçue, accès encore fermé' }); P.push({ c: 'gris', t: 'Connexion : ' + mail });
+      A = '<button type="button" class="btn lime cm-gros" data-acces-liste="' + e.id + '" title="Ouvre son espace. Aucun e-mail ne part.">Ouvrir l\'accès</button>';
+    } else if (k === 'prevenir') {
+      var I = invitationDe(e);
+      P.push({ c: 'vert', t: 'Accès ouvert' }); P.push({ c: 'orange', t: 'L\'exposant n\'est pas encore prévenu' });
+      A = '<button type="button" class="btn lime cm-gros" data-code-envoyer="' + e.id + '" title="Supabase envoie le code et le lien de connexion depuis contact@">Envoyer le code de connexion</button>' +
+        '<a class="btn sec cm-gros" href="' + esc(mailto((x.emails_acces || []).join(','), I.objet, I.corps)) + '" data-relancer="' + e.id + '" data-motif="invitation" data-objet="' + esc(I.objet) + '">Écrire l\'invitation</a>';
+    } else if (k === 'adresse') {
+      P.push({ c: 'orange', t: 'Pas d\'adresse de connexion : impossible d\'ouvrir son espace' });
+      if (e.tel) P.push({ c: 'gris', t: 'Téléphone : ' + e.tel });
+      A = '<button type="button" class="btn lime cm-gros" data-fiche="' + e.id + '" data-vers="bloc-coordonnees">Ajouter son adresse</button>';
+    } else {
+      P.push({ c: 'orange', t: e.prochaine.t });
+      A = '<button type="button" class="btn lime cm-gros" data-fiche="' + e.id + '" data-vers="' + esc(e.prochaine.ancre || '') + '">' + esc(e.prochaine.t) + '</button>';
+    }
+    return '<article class="cm-carte' + (i === 0 ? ' cm-premiere' : '') + '" data-carte="' + e.id + '">' + tete +
+      '<ul class="cm-puces">' + P.map(function (p) { return '<li class="' + p.c + '">' + ICO(p.c === 'vert' ? ICO_OK : ICO_ATT) + '<span>' + esc(p.t) + '</span></li>'; }).join('') + '</ul>' +
+      '<div class="cm-actions">' + A + '</div>' +
+      '<div class="cm-pied"><button type="button" class="btn sec cm-gros" data-fiche="' + e.id + '">Ouvrir la fiche complète</button></div></article>';
+  }
+  function vueAFaire() {
+    if (!etat.aFiltre) etat.aFiltre = 'tout';
+    var tout = fileAdmin('tout'), F = fileAdmin(etat.aFiltre);
+    var n = function (k) { return fileAdmin(k).length; };
+    var engages = E.filter(function (e) { return e.engage; }), complets = engages.filter(function (e) { return e.point === 'vert'; }).length;
+    var prenomM = prenomMoi();
+    var detail = [[n('messages'), 'message sans réponse', 'messages sans réponse'], [n('ouvrir'), 'accès à ouvrir ou à prévenir', 'accès à ouvrir ou à prévenir'], [n('verifier'), 'dossier à vérifier', 'dossiers à vérifier'], [n('adresse'), 'exposant sans adresse', 'exposants sans adresse']]
+      .filter(function (d) { return d[0]; }).map(function (d) { return d[0] + ' ' + (d[0] > 1 ? d[2] : d[1]); }).join(' · ');
+    var pastille = function (k) {
+      var nb = k === 'tout' ? tout.length : n(k), on = etat.aFiltre === k;
+      if (!nb && !on && k !== 'tout') return '';
+      return '<button type="button" class="puce cm-filtre' + (on ? ' on' : '') + '" data-afiltre="' + k + '" aria-pressed="' + on + '">' + esc(FILTRES_A[k]) + ' <b class="mono">' + nb + '</b></button>';
+    };
+    var celeb = '', dernier = etat.cDernier && PAR_ID[etat.cDernier]; etat.cDernier = null;
+    if (dernier && !F.some(function (c) { return c.e.id === dernier.id; })) celeb = '<div class="cm-celeb" role="status">' + ICO(ICO_OK) + '<span><b>' + esc(dernier.nom) + '</b> : c\'est fait.</span></div>';
+    var vide = F.length ? '' : '<div class="cm-vide"><span class="cm-vide-ico">' + ICO(ICO_OK) + '</span><h2>Rien ne vous attend' + (prenomM ? ', ' + esc(prenomM) : '') + ' !</h2><p>Les exposants arrivent ici dès qu\'ils attendent quelque chose de FLORE.</p></div>';
+    $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
+      '<section class="cm-accueil">' +
+        '<div class="cm-bonjour"><p class="cm-salut">Bonjour' + (prenomM ? ' ' + esc(prenomM) : '') + '</p>' +
+          '<p class="cm-chiffre"><b class="mono">' + tout.length + '</b><span>' + (tout.length > 1 ? 'exposants attendent FLORE' : 'exposant attend FLORE') + '</span></p><p class="cm-sous-t">' + esc(detail || 'Tout est à jour.') + '</p></div>' +
+        '<div class="cm-prog">' + anneau(complets, engages.length, 'complets') + '<p class="cm-butoir"><b class="mono">' + engages.length + '</b><span>exposants engagés</span></p></div>' +
+      '</section>' +
+      '<p class="cm-retour"><a class="lien" href="' + lien('suivi') + '">Voir la liste complète (Suivi)</a></p>' +
+      '<div class="puces cm-filtres" role="group" aria-label="Filtrer">' + Object.keys(FILTRES_A).map(pastille).join('') + '</div>' +
+      celeb + (vide || '<div class="cm-file">' + F.map(function (c, i) { return carteAdmin(c, i); }).join('') + '</div>');
+    if (!DEMO) chargerVignettes();
+  }
+  document.addEventListener('click', function (ev) {
+    if (!actif || etat.vue !== 'afaire') return;
+    var c = ev.target.closest && ev.target.closest('[data-carte]'), b = ev.target.closest && ev.target.closest('button, a');
+    if (c && b && (b.dataset.doc || b.dataset.docRefaireOk || b.dataset.action || b.dataset.accesListe || b.dataset.relancer || b.closest('.confirmer'))) etat.cDernier = c.dataset.carte;
+    if (b && b.dataset.afiltre) { etat.aFiltre = b.dataset.afiltre; etat.cDernier = null; vueAFaire(); }
+  }, true);
+
   // Données fictives du mode démo local (127.0.0.1 ou localhost, avec ?demo-comite) : en mémoire, rien n'est lu ni écrit en base
   function donneesDemo() {
     var id = function (n) { return '00000000-0000-4000-8000-0000000000' + (n < 10 ? '0' : '') + n; };
@@ -1045,7 +1151,9 @@ window.QG_EXPOSANTS = (function () {
       [1, 'La Fournée des Sans', 'boutique', moiE], [2, 'Saveurs d\'Antan', 'jardin', moiE], [3, 'Pizzeria Bianca', 'jardin', ''],
       [4, 'Biscuiterie Lune', 'boutique', ''], [5, 'Thé et Racines', 'boutique', 'lea.demo@exemple.fr'], [6, 'Glaces Mira', 'jardin', moiE],
       [7, 'Épicerie Douce', 'boutique', moiE], [8, 'Crêperie Iris', 'jardin', '']
-    ].map(function (a) {
+    ].concat(DEMO_ADMIN ? [[9, 'Wibon Démo', 'boutique', '', 'ferme'], [10, 'Vieille Graine Démo', 'boutique', '', 'ferme'], [11, 'Listo Démo', 'jardin', '', 'ouvert'], [12, 'Croquis Démo', 'boutique', '', 'sansmail']] : []).map(function (a) {
+      if (a[4]) return { id: id(a[0]), slug: 'demo-' + a[0], nom_affiche: a[1], raison_sociale: a[1], type_contact: 'exposant', etape: 'fiche_recue', espace: a[2], acces_ouvert: a[4] === 'ouvert',
+        facture_ticket: null, membre_comite: null, cree_le: il(5), maj_le: il(5), emails_acces: a[4] === 'sansmail' ? [] : ['demo' + a[0] + '@exemple.fr'], telephone: a[4] === 'sansmail' ? '06 00 00 00 00' : '', responsable: 'Démo' };
       return { id: id(a[0]), slug: 'demo-' + a[0], nom_affiche: a[1], raison_sociale: a[1], type_contact: 'exposant', etape: 'paye', espace: a[2], acces_ouvert: true,
         facture_ticket: 'payee', membre_comite: a[3] || null, produits_verifies_le: a[0] >= 7 ? il(3) : null, cree_le: il(30 - a[0]), maj_le: il(9 - a[0]), emails_acces: ['demo' + a[0] + '@exemple.fr'], responsable: 'Démo' };
     });
@@ -1062,7 +1170,7 @@ window.QG_EXPOSANTS = (function () {
       Dc(1, 1, 'assurance', 'recu', 6), Dc(2, 1, 'logo', 'recu', 6), Dc(3, 2, 'photo', 'recu', 2), Dc(4, 4, 'hygiene', 'recu', 4),
       Dc(5, 6, 'assurance', 'a_refaire', 8, 'L\'attestation date de 2025, merci d\'envoyer celle de 2027.'), Dc(6, 7, 'assurance', 'valide', 12), Dc(7, 8, 'hygiene', 'valide', 10)
     ];
-    return { exposants: X, produits: Pr, documents: Dd, options: [], catalogue: [], demandes: [], relances: [], admins: [{ email: moiE, nom: 'Camille Démo', role: 'comite' }, { email: 'lea.demo@exemple.fr', nom: 'Léa', role: 'comite' }],
+    return { exposants: X, produits: Pr, documents: Dd, options: [], catalogue: [], demandes: DEMO_ADMIN ? [{ id: id(90), exposant_id: id(3), texte: 'Peut-on avoir une prise 32 A ?', statut: 'nouvelle', cree_le: il(1) }] : [], relances: DEMO_ADMIN ? [1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return { id: id(60 + k), exposant_id: id(k), motif: 'invitation', le: il(20) }; }) : [], admins: [{ email: moiE, nom: 'Camille Démo', role: 'comite' }, { email: 'lea.demo@exemple.fr', nom: 'Léa', role: 'comite' }],
       p: { date_fiche_figee: '2027-03-31' }, membres: [], cgv: [], echanges: [], modifiees: [], renforts: [], paiements: [], activite: [], vus: [] };
   }
   // Démo : les boutons de la carte agissent sur les données en mémoire, jamais sur la base
@@ -1077,6 +1185,8 @@ window.QG_EXPOSANTS = (function () {
       doc(ds.docRefaireOk).etat = 'a_refaire'; doc(ds.docRefaireOk).commentaire_flore = com; msg = 'Document à refaire : l\'exposant le voit dans son espace';
     }
     else if (ds.action === 'produits-verifies' && ds.pour && PAR_ID[ds.pour]) { PAR_ID[ds.pour].x.produits_verifies_le = new Date().toISOString(); msg = 'Produits vérifiés'; }
+    else if (ds.accesListe && PAR_ID[ds.accesListe]) { PAR_ID[ds.accesListe].x.acces_ouvert = true; msg = 'Accès ouvert'; }
+    else if (ds.codeEnvoyer || ds.relancer) { ev.preventDefault(); ev.stopImmediatePropagation(); if (ds.relancer) { D.relances.push({ id: 'r' + Date.now(), exposant_id: ds.relancer, motif: 'invitation', le: new Date().toISOString() }); calculer(); rendre(true); } toast('Démo : aucun e-mail ne part.'); return; }
     else if (ds.fiche || ds.voir || ds.telecharger || ds.decision) { ev.preventDefault(); ev.stopImmediatePropagation(); toast('Démo : la fiche complète s\'ouvre avec un vrai compte.'); return; }
     else return;
     ev.preventDefault(); ev.stopImmediatePropagation();
@@ -2280,7 +2390,8 @@ window.QG_EXPOSANTS = (function () {
         if (!actif) return;
       }
       // Compte comité : la première ouverture de l'onglet arrive sur sa file de cartes
-      if (!dejaAccueilli) { dejaAccueilli = true; if (etat.racine && estComite()) { FLORE_ROUTE.aller(lien('comite'), true); return; } }
+      // Admin : la première ouverture arrive sur « À faire » ; « Suivi » reste la liste complète
+      if (!dejaAccueilli) { dejaAccueilli = true; if (etat.racine && estComite()) { FLORE_ROUTE.aller(lien('comite'), true); return; } if (etat.racine && estAdmin()) { FLORE_ROUTE.aller(lien('afaire'), true); return; } }
       rendre();
     },
     quitter: function () { actif = false; },
