@@ -136,7 +136,7 @@
     var v = vagueDe(m) || vagueCourante() || {}, prenom = String(m.contact_nom || '').trim().split(/\s+/)[0];
     var corps = 'Bonjour' + (prenom ? ' ' + prenom : '') + ',\n\n' + (v.message || 'FLORE Festival, le premier festival sans gluten et sans lactose, a lieu le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.') +
       (m.angle ? '\n\nPour ' + (m.emission || m.nom) + ' : ' + m.angle : '') +
-      '\n\nLe dossier de présentation : https://flore-festival.fr/dossier/\nVisuels, logos et communiqués : sur simple demande, nous vous ouvrons l\'espace presse.\n\nBien à vous,\nL\'équipe FLORE Festival\ncontact@flore-festival.fr';
+      '\n\nLe dossier de présentation : https://espace.flore-festival.fr/presentation/\nVisuels, logos et communiqués : sur simple demande, nous vous ouvrons l\'espace presse.\n\nBien à vous,\nL\'équipe FLORE Festival\ncontact@flore-festival.fr';
     return 'mailto:' + encodeURIComponent(m.email) + '?subject=' + encodeURIComponent('FLORE Festival · samedi 17 avril 2027 à Bourg-en-Bresse') + '&body=' + encodeURIComponent(corps);
   }
   function boutonEcrire(m) { return m.email ? '<a class="pr-res pr-ecrire" href="' + esc(mailto(m)) + '" title="Ouvre votre messagerie avec le message de la vague : vous relisez et envoyez vous-même">Écrire</a>' : ''; }
@@ -436,7 +436,7 @@
       '<h2>' + esc(v.titre) + '</h2></div>' + (ecriture() ? '<button class="ui-btn ui-btn-petit" data-pr="vague" data-id="' + v.id + '">Modifier</button>' : '') + '</div>' +
       '<div class="pr-pitch"><div class="pr-pitch-t"><b>Ce qu\'on raconte</b><button class="ui-btn ui-btn-petit" data-pr="copier" data-v="' + esc(v.message || '') + '">Copier</button></div><p>' + esc(v.message || 'Message à écrire.') + '</p>' +
       '<div class="pr-kit">' + (cp ? '<button class="pr-kit-l" data-pr="cp" data-id="' + cp.id + '">' + esc(lib(CP_STATUTS, cp.statut)) + ' : ' + esc(cp.titre.replace(/^Communiqué \d+ · /, 'Communiqué : ')) + '</button>' : '') +
-        '<a class="pr-kit-l" href="https://flore-festival.fr/dossier/" target="_blank" rel="noopener">Dossier de présentation à envoyer</a>' +
+        '<a class="pr-kit-l" href="https://espace.flore-festival.fr/presentation/" target="_blank" rel="noopener">Dossier de présentation à envoyer</a>' +
         '<span class="pr-kit-l pr-kit-fixe">Contact presse : contact@flore-festival.fr</span></div></div>' +
       '<div class="pr-appels-t"><h3>' + L.length + ' média' + (L.length > 1 ? 's' : '') + ' à contacter</h3><span>' + a.c + ' fait' + (a.c > 1 ? 's' : '') + (sansContact ? ' · <b class="pr-manque">' + sansContact + ' sans contact</b>' : '') + '</span>' + barre(a) + '</div>' +
       (L.length ? '<ul class="pr-appels">' + L.map(ligneAppel).join('') + '</ul>' : '<p class="pr-vide">Aucun média dans cette vague. Rangez-en depuis « Tous les médias ».</p>') +

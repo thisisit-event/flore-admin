@@ -530,7 +530,7 @@
     var bj = 'Bonjour' + (prenom ? ' ' + prenom : '') + ',\n\n', sig = '\n\nBelle journée,\nL\'équipe FLORE\nhttps://flore-festival.fr';
     var corps = p.statut === 'prospect'
       ? 'FLORE, le premier festival sans gluten et sans lactose, aura lieu le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.\n\n' +
-        'Nous aimerions beaucoup vous compter parmi nos partenaires : votre univers parle exactement à notre public. Notre dossier de présentation est ici : https://flore-festival.fr/dossier/\n\n' +
+        'Nous aimerions beaucoup vous compter parmi nos partenaires : votre univers parle exactement à notre public. Notre dossier de présentation est ici : https://espace.flore-festival.fr/presentation/\n\n' +
         'Auriez-vous quinze minutes cette semaine ou la suivante pour en parler ?'
       : p.statut === 'proposition'
         ? 'Je reviens vers vous au sujet de la proposition de partenariat' + (dernier ? ' envoyée le ' + dateCourte(dernier.le) : '') + ' pour FLORE, le samedi 17 avril 2027.\n\n' +

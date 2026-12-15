@@ -35,14 +35,14 @@
       ['Logo FLORE noir', 'logos', 'pret', 'PNG', 'https://espace.flore-festival.fr/assets/logo-flore-noir.png', 'Pour les fonds clairs', 20, T],
       ['Logo FLORE blanc', 'logos', 'pret', 'PNG', 'https://espace.flore-festival.fr/assets/logo-flore-blanc.png', 'Pour les fonds foncés et les photos', 30, T],
       ['Affiche officielle 2027', 'affiche', 'a_venir', null, null, 'En haute définition, à imprimer et à partager', 10, T],
-      ['Dossier de présentation', 'dossiers', 'pret', 'PDF', 'https://flore-festival.fr/dossier/FLORE_2027_Presentation.pdf', 'Le festival en quelques pages, toujours à jour', 10, T],
+      ['Dossier de présentation', 'dossiers', 'pret', 'PDF', 'https://espace.flore-festival.fr/presentation/', 'Le festival en quelques pages, toujours à jour', 10, T],
       ['Dossier de presse', 'dossiers', 'a_venir', null, null, 'Le festival, ses chiffres et ses contacts presse', 20, ['presse', 'partenaire']],
       ['Photos HD', 'photos', 'a_venir', null, null, 'Ambiance, lieu et équipe, avec leurs crédits', 10, ['presse', 'partenaire', 'club']],
       ['Gabarits post et story', 'gabarits', 'a_venir', null, null, 'Aux couleurs de FLORE, prêts à publier', 10, ['exposant', 'partenaire', 'club', 'equipe']],
       ['Charte courte', 'charte', 'a_venir', null, null, 'Couleurs, typographie et usages du logo', 10, T]
     ];
     return L.map(function (x, i) {
-      var apercu = x[1] === 'logos' ? x[4] : x[1] === 'dossiers' && x[2] === 'pret' ? 'https://flore-festival.fr/dossier/pages/page-01.jpg' : null;
+      var apercu = x[1] === 'logos' ? x[4] : x[1] === 'dossiers' && x[2] === 'pret' ? 'https://espace.flore-festival.fr/presentation/pages/page-01.jpg' : null;
       return { id: 'demo-' + i, titre: x[0], categorie: x[1], statut: x[2], format: x[3], url: x[4], fichier: null, apercu: apercu, description: x[5], ordre: x[6],
                public_vise: x[7].slice(), credit: null, version: i === 4 ? 3 : 1, corbeille_le: null, cree_le: d, maj_le: d, maj_par: 'demo' };
     });
