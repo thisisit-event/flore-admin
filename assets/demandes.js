@@ -17,7 +17,8 @@
   }
   function quand(d) {
     if (!d) return '';
-    var x = new Date(d), j = Math.floor((Date.now() - x.getTime()) / 864e5);
+    var x = new Date(d), h = new Date(); h.setHours(0, 0, 0, 0);
+    var j = Math.ceil((h.getTime() - x.getTime()) / 864e5);
     if (j < 1) return 'aujourd\'hui ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     if (j < 2) return 'hier';
     return x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -107,7 +108,10 @@
       items.push({ cle: 'c' + m.id, src: 'club', espace: 'club', id: m.id, nom: [m.prenom, m.nom].filter(Boolean).join(' '), structure: '@' + m.pseudo, email: (cc[m.id] || {}).email,
         le: m.cree_le, etat: a ? 'a_traiter' : m.statut === 'accepte' ? 'validee' : m.statut === 'retire' ? 'retiree' : 'refusee', traite_le: m.statut_le });
     });
+    // Une demande d'accès presse validée crée sa ligne presse : on ne la montre qu'une fois
+    var cibles = {}; items.forEach(function (it) { if (it.cible) cibles[it.cible] = 1; });
     r[6].forEach(function (d) {
+      if (cibles[d.id]) return;
       var a = d.statut === 'nouvelle';
       if (!a && !((d.statut === 'acceptee' || d.statut === 'refusee' || d.statut === 'retiree') && recent(d.statut_le))) return;
       items.push({ cle: 'p' + d.id, src: 'presse', espace: 'presse', id: d.id, nom: d.prenom + ' ' + d.nom, structure: d.media, email: d.email, message: d.sujet,
