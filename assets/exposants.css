@@ -707,3 +707,10 @@ p.ech-form { margin: 0; }
   .cm-doc-b .btn, .cm-actions .btn, .cm-pied .btn { flex: 1 1 0; }
   .cm-filtre { padding: 0 11px; }
 }
+
+/* Avis de Claude sur une pièce reçue (15/12) */
+.cm-avis { display: block; margin-top: 4px; padding: 4px 8px; border-radius: var(--r-p); font-size: var(--t3); line-height: 1.35; }
+.cm-avis b { margin-right: 4px; }
+.cm-avis-conforme { background: var(--vert-bg, #E7F5EA); color: var(--ui-vert-fonce, #1E6B34); }
+.cm-avis-a_refaire { background: var(--rouge-bg, #FDECEC); color: var(--ui-rouge-fonce, #9B1C1C); }
+.cm-avis-doute { background: var(--orange-bg); color: var(--ui-orange-fonce); }

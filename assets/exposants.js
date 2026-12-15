@@ -192,8 +192,12 @@ window.QG_EXPOSANTS = (function () {
       q(db.from('paiements').select('*').order('cree_le')).catch(function () { return null; }),
       // Nouveautés (20261214100000) : ce que les exposants ont fait ces 60 derniers jours, et ce que j'ai déjà vu
       q(db.from('journal').select('exposant_id,le,action,section').eq('qui', 'exposant').gte('le', new Date(Date.now() - 60 * 864e5).toISOString()).order('le', { ascending: false }).limit(3000)).catch(function () { return []; }),
-      q(db.from('exposants_vus').select('exposant_id,vu_le')).catch(function () { return null; })
+      q(db.from('exposants_vus').select('exposant_id,vu_le')).catch(function () { return null; }),
+      // Avis de Claude sur les pièces (20261215220000_documents_avis) : table à part, jamais lue par l'exposant
+      q(db.from('documents_avis').select('document_id,verdict,avis')).catch(function () { return []; })
     ]);
+    var AV = {}; (Array.isArray(r[17]) ? r[17] : []).forEach(function (a) { AV[a.document_id] = a; });
+    (r[2] || []).forEach(function (d) { var a = AV[d.id]; if (a) { d.avis_claude = a.avis; d.avis_verdict = a.verdict; } });
     var modifiees = null;
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
@@ -982,7 +986,9 @@ window.QG_EXPOSANTS = (function () {
     var liens = e.verif.filter(function (v) { return v.k === 'lien'; });
     var lignes = docs.map(function (d) {
       return '<li class="cm-doc" id="vdoc-' + d.id + '"><div class="cm-doc-l"><button type="button" class="vg cm-vg" data-voir="' + esc(d.chemin) + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '" aria-label="Ouvrir ' + esc(DOCS[d.type] || d.type) + '">' + (/pdf/.test(d.format || '') ? 'PDF' : '') + '</button>' +
-        '<span class="cm-doc-t"><button type="button" class="lien cm-doc-ouvrir" data-voir="' + esc(d.chemin) + '"><b>' + esc(DOCS[d.type] || d.type) + '</b></button><small>Reçu ' + esc(dateC(d.cree_le)) + ' · cliquez pour l\'ouvrir</small></span>' +
+        '<span class="cm-doc-t"><button type="button" class="lien cm-doc-ouvrir" data-voir="' + esc(d.chemin) + '"><b>' + esc(DOCS[d.type] || d.type) + '</b></button><small>Reçu ' + esc(dateC(d.cree_le)) + ' · cliquez pour l\'ouvrir</small>' +
+        // Avis de Claude sur la pièce (colonnes avis_claude / avis_verdict, remplies quand Claude lit le document) : une aide, la décision reste au bouton
+        (d.avis_claude ? '<span class="cm-avis cm-avis-' + esc(d.avis_verdict || 'doute') + '"><b>Avis de Claude : ' + esc(d.avis_verdict === 'conforme' ? 'pièce valide' : d.avis_verdict === 'a_refaire' ? 'à refaire' : 'à regarder') + '</b> ' + esc(d.avis_claude) + '</span>' : '') + '</span>' +
         (lecture ? '' : '<span class="cm-doc-b"><button type="button" class="btn lime cm-gros" data-doc="valide" data-id="' + d.id + '">Valider</button><button type="button" class="btn sec cm-gros" data-doc-refaire="' + d.id + '" data-ou="v">À refaire</button></span>') + '</div></li>';
     }).join('');
     if (prod) lignes += '<li class="cm-doc"><div class="cm-doc-l"><span class="cm-vg cm-ico">' + ICO('M4 7h16l-1 13H5zM9 7V5a3 3 0 0 1 6 0v2') + '</span>' +
