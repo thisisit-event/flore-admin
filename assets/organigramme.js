@@ -187,7 +187,7 @@
   // Par envie : qui aimerait faire quoi (espace équipe), pour composer les équipes et placer sur les missions
   function envieLib(m) { return lib(ENVIES, m); }
   function vueEnvies() {
-    var B = O.pers.filter(function (p) { return p.type === 'benevole'; }), sans = B.filter(function (p) { return !(p.missions || []).length; });
+    var B = O.pers.filter(function (p) { return p.type === 'benevole' || p.type === 'comite'; }), sans = B.filter(function (p) { return !(p.missions || []).length; });
     var cartes = ENVIES.map(function (e) {
       var L = B.filter(function (p) { return (p.missions || []).indexOf(e[0]) >= 0; });
       return '<section class="org-carte org-envie' + (L.length ? '' : ' org-pale') + '"><div class="org-carte-t org-carte-t-fixe"><b>' + esc(e[1]) + '</b><span class="org-canal">' + L.length + '</span></div>' +
@@ -302,7 +302,7 @@
         (f.image_signee_le || f.image_photo != null ? '<div><dt>Nom</dt><dd>' + ouiNon(f.image_nom) + '</dd></div><div><dt>Photos et vidéos</dt><dd>' + ouiNon(f.image_photo) + '</dd></div><div><dt>Métier</dt><dd>' + ouiNon(f.image_metier) + '</dd></div><div><dt>Instagram</dt><dd>' + ouiNon(f.image_instagram) + '</dd></div>' : '') +
         '</dl></section>' : '') +
       ((p.missions || []).length || O.notes[p.id] ? '<section class="pr-hist"><h3>Envies de missions</h3>' + ((p.missions || []).length ? '<p class="org-comp">' + p.missions.map(function (m) { return '<span>' + esc(envieLib(m)) + '</span>'; }).join('') + '</p>' : '') +
-        (O.notes[p.id] ? '<p class="org-nr" style="margin-top:6px">« ' + esc(O.notes[p.id]) + ' »</p>' : '') + '</section>' : (p.type === 'benevole' ? '<section class="pr-hist"><h3>Envies de missions</h3><p class="org-nr">Pas encore choisies dans son espace.</p></section>' : '')) +
+        (O.notes[p.id] ? '<p class="org-nr" style="margin-top:6px">« ' + esc(O.notes[p.id]) + ' »</p>' : '') + '</section>' : (p.type === 'benevole' || p.type === 'comite' ? '<section class="pr-hist"><h3>Envies de missions</h3><p class="org-nr">Pas encore choisies dans son espace.</p></section>' : '')) +
       '<section class="pr-hist"><h3>Disponibilités du festival</h3>' + friseDispos(p, M) +
         (Dp.length ? '' : '<p class="org-nr" style="margin-top:6px">' + ((p.creneaux || []).length ? 'Indiquées à la candidature : ' + esc((p.creneaux || []).map(function (c) { return CRENEAUX[c] || c; }).join(', ')) : 'Pas encore de calendrier.') + '</p>') +
         (autres.length ? '<h4 class="org-jour">Avant le festival</h4><ul class="op-liste">' + autres.map(function (d) { return '<li><span><b>' + esc(jourLong(d.jour)) + '</b><small>' + hm(d.debut) + ' à ' + (String(d.fin).slice(0, 5) === '00:00' ? 'minuit' : hm(d.fin)) + (d.note ? ' · ' + esc(d.note) : '') + '</small></span></li>'; }).join('') + '</ul>' : '') + '</section>' +
