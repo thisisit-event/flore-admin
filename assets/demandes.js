@@ -207,6 +207,15 @@
       if (it.src === 'acces') {
         var r = await rpc('espace_acces_valider', { p_demande: it.id, p_cible: it.espace === 'equipe' ? null : ch, p_type: it.espace === 'equipe' ? (ch || 'benevole') : null });
         if (r && r.espace_ouvert === false) envoyer = false;
+        // Comité (décision du 15/12) : un seul onglet du Dashboard, Exposants en écriture, pour vérifier les dossiers.
+        // Ni chiffres, ni partenaires, ni organigramme. Seul l'admin complet le donne.
+        if (it.espace === 'equipe' && (ch || 'benevole') === 'comite' && it.email && moi().admin) {
+          var em = it.email.toLowerCase(), ex = await api.client.from('membres').select('email').eq('email', em).maybeSingle();
+          if (!ex.error && !ex.data) await api.client.from('membres').insert({ email: em, nom: it.nom || em, fonction: 'Comité' });
+          var ac = await api.client.from('acces').upsert({ email: em, rubrique: 'exposants', cible: null, niveau: 'ecriture' }, { onConflict: 'email,rubrique,cible' });
+          if (ac.error) toast('Accès équipe ouvert, mais l\'onglet Exposants du Dashboard n\'a pas été donné : ' + erreurTexte(ac.error), 'erreur');
+          else toast('Comité : onglet Exposants du Dashboard donné à ' + em + ' (admin.flore-festival.fr).', 'ok');
+        }
         // Exposant : son espace est fixé, et la fiche sort de « prospect » pour que le comité voie le dossier
         if (it.espace === 'exposant' && r && r.cible) {
           var f2 = S.exposants.find(function (e) { return e.id === r.cible; }), maj = { espace: esp };
