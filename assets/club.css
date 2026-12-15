@@ -117,3 +117,30 @@
 .cl-tete .cl-pill { flex-shrink: 0; }
 .cl-dem .cl-qui h3 { white-space: normal; }
 .cl-esp-l .cl-pill { white-space: normal; border-radius: 4px; }
+
+/* Fiche vitrine, mot de FLORE, gagnants, infos jour J (15/12) */
+.cl-decision > .cl-espace { flex: 1 1 100%; }
+.cl-esp-l input.cl-txt { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.cl-esp-l .cl-btn { height: 32px; padding: 0 12px; font-size: 13px; }
+.cl-apercu, .cl-mot { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.cl-apercu { padding: 12px; border-radius: 6px; background: #fff; border: 1px solid #0E1E3D22; }
+.cl-ap-tete { display: flex; align-items: center; gap: 10px; }
+.cl-ap-tete b { display: block; font-size: 15px; color: #0E1E3D; }
+.cl-ap-tete small, .cl-ap-date { font-size: 12px; color: var(--ui-doux); }
+.cl-ap-photo { flex: none; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
+.cl-ap-bio { margin: 0; font-size: 13px; line-height: 1.5; }
+.cl-ap-bio i { color: var(--ui-pale); }
+.cl-mot textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #0E1E3D33; border-radius: 4px; font: inherit; font-size: 13px; resize: vertical; background: #fff; }
+.cl-gagnants { display: flex; flex-direction: column; gap: 8px; }
+.cl-gag { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--ui-lime-fonce); background: var(--ui-lime-voile); }
+.cl-gag > div { flex: 1; min-width: 160px; }
+.cl-gag b { display: block; font-size: 14px; }
+.cl-gag small { font-size: 12px; color: var(--ui-doux); word-break: break-all; }
+.cl-gag-ok { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
+.cl-gag .cl-p-membre { background: var(--ui-vert); color: #fff; }
+.cl-gag .cl-btn { height: 32px; font-size: 13px; }
+.cl-aide { font-size: 12px; color: var(--ui-doux); }
+.cl-jeu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cl-infos { max-width: 760px; }
+.cl-infos .cl-message { margin: 0 0 10px; }
+.cl-infos .cl-notes { display: block; margin-top: 10px; }
