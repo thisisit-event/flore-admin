@@ -97,6 +97,7 @@
   function ecriture(rubrique) { if (moi.apercu) return false; return moi.admin || lignes(rubrique).some(function (a) { return a.niveau === 'ecriture' && !a.cible; }); }
   function nbOutils(o) { return o.outils && window.QG_OUTILS ? window.QG_OUTILS.pour(o.id).length : 0; }
   function visible(o) {
+    if (moi.demo) return o.id === 'exposants';
     if (o.admin) return moi.admin;
     if (moi.admin) return true;
     if (o.outils) return nbOutils(o) > 0;
@@ -794,7 +795,27 @@
   $('#jm').innerHTML = j > 0 ? '<b>J-' + j + '</b><span>Samedi 17 avril 2027<br>Ainterexpo</span>' : '<b>Festival passé</b>';
   $('#jm').setAttribute('aria-label', j > 0 ? 'Festival dans ' + j + ' jours, samedi 17 avril 2027 à Ainterexpo' : 'Festival');
 
-  if (!api) {
+  // Démo locale de la vue comité (assets/exposants.js) : seulement sur 127.0.0.1 ou localhost ET avec ?demo-comite.
+  // Pas de connexion, pas de session : un faux compte comité en mémoire, l'onglet Exposants seul, données fictives, aucune écriture.
+  var DEMO_COMITE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-comite(?:[=&]|$)/.test(location.search);
+  async function demarrerDemo() {
+    await pret;
+    UI = window.FLORE_UI || UI;
+    if (!window.QG_EXPOSANTS) return ecranConnexion();
+    moi.email = 'camille.demo@exemple.fr'; moi.admin = false; moi.demo = true;
+    moi.acces = [{ rubrique: 'exposants', cible: null, niveau: 'ecriture' }];
+    profil = { nom: 'Camille Démo', fonction: 'Comité', prenom: 'Camille' };
+    moiPret = true;
+    document.body.classList.remove('qg-sans-acces'); document.body.classList.add('connecte');
+    $('#barre').classList.remove('cache');
+    majMoi();
+    if (!/^\/exposants\/comite/.test(location.pathname)) history.replaceState(null, '', '/exposants/comite' + location.search);
+    router();
+  }
+
+  if (DEMO_COMITE && api) {
+    demarrerDemo();
+  } else if (!api) {
     $('#vue').innerHTML = '<div class="vide">Le Dashboard ne peut pas joindre la base (configuration manquante).</div>';
   } else {
     // Session expirée ou fermée dans un autre onglet

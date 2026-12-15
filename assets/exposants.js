@@ -50,6 +50,26 @@ window.QG_EXPOSANTS = (function () {
   var SALE = ['Restauration (plats sur place)', 'Traiteur et plats à emporter', 'Snacks salés et apéritif'];
   var PRISES = ['signe', 'paye', 'fiche_recue', 'conforme'];
   var BILAN = window.FLORE_BILAN;
+  // Allergènes (sortis de la fiche pour servir aussi la vue comité)
+  var NOMS_ALLERGENES = { gluten: 'Gluten', crustaces: 'Crustacés', oeufs: 'Œufs', poissons: 'Poissons', arachides: 'Arachides', soja: 'Soja', lait: 'Lait',
+    fruits_a_coque: 'Fruits à coque', celeri: 'Céleri', moutarde: 'Moutarde', sesame: 'Sésame', sulfites: 'Sulfites', lupin: 'Lupin', mollusques: 'Mollusques' };
+  // Allergènes écrits dans la composition mais non cochés par l'exposant : repère à vérifier (jamais corrigé tout seul)
+  var MOTS_ALLERG = {
+    oeufs: "œufs?|oeufs?|albumine",
+    fruits_a_coque: "noix de (?:cajou|p[ée]can|macadamia)|amandes?|noisettes?|noix(?! de (?:coco|muscade))|cajou|pistaches?|p[ée]cans?|macadamias?|pralin[ée]",
+    arachides: "arachides?|cacahu?[èe]tes?", soja: "soja", sesame: "s[ée]sames?|tahin[ié]?", moutarde: "moutardes?", celeri: "c[ée]leri", lupin: "lupin",
+    sulfites: "(?:m[ée]ta)?bisulfites?|sulfites?", poissons: "poissons?|anchois|thon|saumon|cabillaud|sardines?",
+    crustaces: "crevettes?|crabes?|homards?|langoustines?|crustac[ée]s", mollusques: "moules?|calmars?|poulpes?|hu[iî]tres?|seiches?|escargots?|mollusques?",
+    gluten: "bl[ée]|seigle|orge|[ée]peautre|kamut",
+    lait: "lait(?! (?:de (?:coco|riz|soja|amande|noisette|avoine|ch[aâ]taigne)|d'(?:avoine|amande)|v[ée]g[ée]tal))|beurre(?! (?:v[ée]g[ée]tal|de cacao|de cacahu))|cr[èe]me fra[iî]che|fromage|lactos[ée]rum"
+  };
+  function allergenesOublies(p) {
+    if (p.emballe) return [];
+    var t = ((p.composition || '') + ', ' + (p.ingredients || []).map(function (g) { return g.nom || ''; }).join(', ')).toLowerCase().replace(/[’']/g, "'");
+    return Object.keys(MOTS_ALLERG).filter(function (k) {
+      return (p.allergenes || []).indexOf(k) < 0 && new RegExp("(?<![\\wÀ-ÿ])(?:" + MOTS_ALLERG[k] + ")(?![\\wÀ-ÿ])", 'i').test(t);
+    });
+  }
   var PLACES = { a_confirmer: 'Place à confirmer', confirmee: 'Place confirmée', publication: 'Fiche publique modifiée depuis la publication' };
   // Section d'une demande de complément (relances.section) : l'étape de l'espace où elle s'affiche
   var SECTIONS = { general: 'Général', coordonnees: 'Mon profil', stand: 'Mon stand et mes options', produits: 'Mes produits',
@@ -60,6 +80,8 @@ window.QG_EXPOSANTS = (function () {
   var CORBEILLE = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M2 3.5h10M5.5 3.5V2h3v1.5M3.5 3.5l.6 8.5h5.8l.6-8.5M6 6v4M8 6v4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 
   var moi = { email: '', role: '' };   // role : 'admin', 'ecriture' ou 'lecture'
+  // Démo locale de la vue comité : seulement sur 127.0.0.1 ou localhost ET avec ?demo-comite dans l'adresse (jamais en production)
+  var DEMO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-comite(?:[=&]|$)/.test(location.search);
   var actif = false;
   var BASE = '#/exposants';
   var lien = function (v) { return BASE + (v && v !== 'suivi' ? '/' + v : ''); };
@@ -142,6 +164,10 @@ window.QG_EXPOSANTS = (function () {
 
   // ================================================================== Données
   async function charger() {
+    if (DEMO) {
+      if (!D) { D = donneesDemo(); CAP = { vus: false, echanges: false, champ: false, paiements: false, notifications: false }; }
+      calculer(); calculerNouveautes(); return;
+    }
     var r = await Promise.all([
       q(db.from('exposants').select('*')),
       q(db.from('produits').select('id,exposant_id,nom,sans_gluten,sans_lactose,vegan,source,allergenes,frais,ordre,composition,ingredients,emballe,etiquettes,fabrication,conservation,format_mini,prix_public,a_confirmer,modifie_flore_le,modifie_flore_par').order('ordre')),
@@ -580,13 +606,20 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Navigation
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
-  var RETOURS = { suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
+  var RETOURS = { comite: 'Ma file', suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
   var FILTRES = { 'a-verifier': 'À vérifier', nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
-  var vuesVisibles = function () { return VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); }); };
+  var vuesVisibles = function () {
+    if (DEMO) return [['comite', 'Ma file']];
+    var L = VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); });
+    // Comité : ni chiffres ni argent (règle de Morgan du 15/12)
+    return D && estComite() ? [['comite', 'Ma file']].concat(L.filter(function (v) { return v[0] !== 'argent'; })) : L;
+  };
   // Anciennes adresses : remplacées sans entrée d'historique
   var ANCIENNES = { accueil: 'suivi', relances: 'suivi/a-relancer', messages: 'suivi/messages', demandes: 'suivi/messages', contacts: 'suivi', textes: 'reglages' };
   function lireHash(reste) {
     var partie = String(reste || '').split('#')[0].split('?')[0], m = partie.split('/').filter(Boolean), v = m[0] || 'suivi';
+    etat.racine = !m[0];
+    if (DEMO || v === 'comite') { etat.fiche = null; etat.mode = null; etat.vue = 'comite'; etat.retour = 'comite'; return true; }
     if (/^[0-9a-f-]{36}$/.test(m[1] || '') && v !== 'structure') { FLORE_ROUTE.aller(lien('structure/' + m[1]), true); return false; }
     if (ANCIENNES[v]) { FLORE_ROUTE.aller(lien(ANCIENNES[v]), true); return false; }
     if (v === 'structure' && /^[0-9a-f-]{36}$/.test(m[1] || '')) {
@@ -638,7 +671,8 @@ window.QG_EXPOSANTS = (function () {
     if (!D) return;
     majOnglets();
     document.body.classList.remove('menu-ouvert');
-    var f = { suivi: vueSuivi, offre: vueOffre, argent: vueArgent, cartes: vueCartes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueSuivi;
+    if (etat.vue === 'argent' && estComite()) etat.vue = 'comite';
+    var f = { comite: vueComite, suivi: vueSuivi, offre: vueOffre, argent: vueArgent, cartes: vueCartes, exports: vueExports, reglages: vueReglages, nouvelle: vueNouvelle, structure: vueStructure }[etat.vue] || vueSuivi;
     if (!silencieux) window.scrollTo(0, 0);
     var r = f();
     if (r && r.then) return r.catch(function (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + '</div>'; });
@@ -806,6 +840,7 @@ window.QG_EXPOSANTS = (function () {
         (D3.prochaine ? ' · <span title="Les trois dates se règlent dans Réglages">prochaine date : ' + esc(D3.prochaine.quand.replace(/^À partir du /, '').replace(/ \d{4}$/, '')) + ', ' + esc(D3.prochaine.titre.toLowerCase()) + '</span>' : '') + '</p>' +
         '<div class="expo-tete-actions">' +
           '<button type="button" class="btn sec" id="copier-adresses" data-copier="' + esc(mails.join(', ')) + '" data-msg="' + mails.length + ' adresses copiées"' + (mails.length ? '' : ' disabled') + '>Copier les adresses (' + mails.length + ')</button>' +
+          (estComite() ? '' : '<a class="btn sec" href="' + lien('comite') + '" title="La file de cartes que voit un membre du comité">Vue comité</a>') +
           (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
         '</div></div>' +
       bandeParcours(actifs) +
@@ -834,6 +869,227 @@ window.QG_EXPOSANTS = (function () {
     });
     $('.plus-filtres').addEventListener('toggle', function (ev) { etat.plusOuvert = ev.target.open; });
   }
+
+  // ================================================================== Vue comité : une file de cartes, un dossier à la fois (15/12/2026)
+  // Pour le comité (vérifier la conformité des dossiers) : accueil personnel, progression, file triée par urgence,
+  // et les MÊMES actions que la case « À vérifier » de la fiche (data-doc, data-doc-refaire, produits-verifies, data-decision).
+  // Aucune écriture nouvelle : les boutons passent par les gestionnaires existants plus bas.
+  var FILTRES_C = { moi: 'À moi', tous: 'Tous', corriger: 'À corriger', faits: 'Faits' };
+  var dejaAccueilli = false;
+  function estComite() {
+    if (estAdmin()) return false;
+    var em = (moi.email || '').toLowerCase(), Q = window.QG || {};
+    if (D && (D.admins || []).some(function (a) { return a.role === 'comite' && String(a.email || '').toLowerCase() === em; })) return true;
+    var pf = Q.profil ? Q.profil() : {};
+    if (/comit/i.test(pf.fonction || '')) return true;
+    var ac = (Q.moi && Q.moi.acces) || [];
+    return ac.length > 0 && ac.every(function (a) { return a.rubrique === 'exposants'; });
+  }
+  function prenomMoi() {
+    var pf = window.QG && window.QG.profil ? window.QG.profil() : {};
+    return pf.prenom || (pf.nom || '').split(' ')[0] || '';
+  }
+  // Où en est un dossier, vu du comité
+  function etatComite(e) {
+    if (!e.exposant || e.inactif) return null;
+    if (e.prospect) return estAdmin() && (e.x.emails_acces || []).length ? 'decider' : null;
+    if (!e.engage) return null;
+    if (e.verif.length) return 'verifier';
+    if (e.docs.some(function (d) { return d.etat === 'a_refaire'; })) return 'corriger';
+    if (e.x.produits_verifies_le || e.docs.some(function (d) { return d.etat === 'valide'; })) return 'fait';
+    return null;   // rien déposé pour l'instant
+  }
+  function attenteDepuis(e) {
+    var d = e.docs.filter(function (z) { return z.etat === 'recu'; }).map(function (z) { return z.cree_le; }).concat([e.x.maj_le, e.x.cree_le]).filter(Boolean).sort();
+    return d[0] || '';
+  }
+  function qui(e) { return String(e.x.membre_comite || '').toLowerCase(); }
+  function fileComite(filtre) {
+    var em = (moi.email || '').toLowerCase();
+    var L = E.map(function (e) { return { e: e, s: etatComite(e) }; }).filter(function (c) { return c.s; });
+    var rang = function (c) { return qui(c.e) === em ? 0 : !qui(c.e) ? 1 : 2; };
+    var parUrgence = function (a, b) { return rang(a) - rang(b) || String(attenteDepuis(a.e)).localeCompare(String(attenteDepuis(b.e))) || a.e.nom.localeCompare(b.e.nom, 'fr'); };
+    if (filtre === 'faits') return L.filter(function (c) { return c.s === 'fait'; }).sort(function (a, b) { return a.e.nom.localeCompare(b.e.nom, 'fr'); });
+    if (filtre === 'corriger') return L.filter(function (c) { return c.s === 'corriger'; }).sort(parUrgence);
+    var Q = L.filter(function (c) { return c.s === 'verifier' || c.s === 'decider'; });
+    if (filtre === 'moi') Q = Q.filter(function (c) { return qui(c.e) === em; });
+    return Q.sort(parUrgence);
+  }
+  // Ce qui est à vérifier, en 2 à 4 puces claires (rouge : à regarder de près ; vert : rien à signaler)
+  function pucesComite(e) {
+    var P = [], prods = e.prods || [];
+    var aRelire = e.verif.some(function (v) { return v.k === 'produits'; });
+    if (aRelire) {
+      var sg = prods.filter(function (p) { return !p.sans_gluten; }).length;
+      var sl = prods.filter(function (p) { return !p.sans_lactose && !p.emballe; }).length;
+      P.push(sg ? { c: 'rouge', t: pluriel(sg, 'produit') + ' sans la case « sans gluten »' } : { c: 'vert', t: 'Sans gluten coché partout (' + pluriel(prods.length, 'produit') + ')' });
+      if (sl) P.push({ c: 'rouge', t: pluriel(sl, 'produit') + ' non emballé' + (sl > 1 ? 's' : '') + ' avec lactose' });
+      else P.push({ c: 'vert', t: 'Sans lactose : rien à signaler' });
+      var oubl = {}, nO = 0;
+      prods.forEach(function (p) { var o = allergenesOublies(p); if (o.length) nO++; o.forEach(function (k) { oubl[NOMS_ALLERGENES[k] || k] = 1; }); });
+      P.push(nO ? { c: 'rouge', t: 'Allergènes à vérifier : ' + Object.keys(oubl).slice(0, 3).join(', ').toLowerCase() } : { c: 'vert', t: 'Allergènes : cohérents avec les recettes' });
+    }
+    var docs = e.verif.filter(function (v) { return v.k === 'doc'; }).map(function (v) { return v.doc; });
+    var vis = docs.filter(function (d) { return TYPES_VISUELS.indexOf(d.type) >= 0; }).length, autres = docs.length - vis;
+    if (vis) P.push({ c: 'orange', t: vis > 1 ? vis + ' photos ou logo à regarder' : (DOCS[docs.filter(function (d) { return TYPES_VISUELS.indexOf(d.type) >= 0; })[0].type] || 'Visuel') + ' à regarder' });
+    if (autres) P.push({ c: 'orange', t: pluriel(autres, 'document') + ' à valider' });
+    e.verif.filter(function (v) { return v.k === 'lien'; }).forEach(function (v) { P.push({ c: 'orange', t: v.t }); });
+    return P.slice(0, 4);
+  }
+  function initiales(n) { return String(n || '?').replace(/[^A-Za-zÀ-ÿ0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map(function (m) { return m[0]; }).join('').toUpperCase() || '?'; }
+  function badgeQui(e) {
+    var em = (moi.email || '').toLowerCase(), q = qui(e);
+    if (q === em) return '<span class="cm-qui moi">Pour vous</span>';
+    if (!q) return '<span class="cm-qui libre">Non attribué</span>';
+    return '<span class="cm-qui">' + esc(quiRepond(e.x.membre_comite)) + '</span>';
+  }
+  var ICO = function (d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+  var ICO_OK = 'M5 12.5l4.5 4.5L19 7.5', ICO_ATT = 'M12 8v5M12 16v.5';
+  function carteComite(c, i, lecture) {
+    var e = c.e, x = e.x, esp = e.esp === 'jardin' ? 'jardin' : e.esp === 'boutique' ? 'boutique' : 'nd';
+    var tete = '<div class="cm-tete"><span class="cm-logo esp-' + esp + '" aria-hidden="true">' + esc(initiales(e.nom)) + '</span>' +
+      '<span class="cm-nom"><b>' + esc(e.nom) + '</b><span class="cm-sous"><span class="cm-esp esp-' + esp + '">' + esc(esp === 'nd' ? 'Espace à définir' : ESPACES[esp]) + '</span>' + badgeQui(e) + '</span></span>' +
+      (i === 0 && (c.s === 'verifier' || c.s === 'decider') ? '<span class="cm-prio">En premier</span>' : '') + '</div>';
+    var ouvrir = '<button type="button" class="btn sec cm-gros" data-fiche="' + e.id + '">Ouvrir la fiche complète</button>';
+    if (c.s === 'decider') {
+      return '<article class="cm-carte cm-decider" data-carte="' + e.id + '">' + tete +
+        '<ul class="cm-puces"><li class="orange">' + ICO(ICO_ATT) + 'Nouvelle demande de stand à trier</li><li class="gris">' + ICO(ICO_ATT) + 'SIRET actif, activité à sa place à FLORE ?</li></ul>' +
+        (lecture ? '' : '<div class="cm-actions"><button type="button" class="btn lime cm-gros" data-decision="accepter" data-pour="' + e.id + '">Accepter</button><button type="button" class="btn sec cm-gros" data-decision="refuser" data-pour="' + e.id + '">Refuser</button></div>') +
+        '<div class="cm-pied">' + ouvrir + '</div></article>';
+    }
+    if (c.s === 'fait') {
+      return '<article class="cm-carte cm-fait" data-carte="' + e.id + '">' + tete +
+        '<p class="cm-ok">' + ICO(ICO_OK) + 'Vérifié' + (x.produits_verifies_le ? ' le ' + esc(dateC(x.produits_verifies_le)) : '') + '</p><div class="cm-pied">' + ouvrir + '</div></article>';
+    }
+    if (c.s === 'corriger') {
+      var R = e.docs.filter(function (d) { return d.etat === 'a_refaire'; });
+      return '<article class="cm-carte cm-corriger" data-carte="' + e.id + '">' + tete +
+        '<ul class="cm-puces">' + R.slice(0, 3).map(function (d) { return '<li class="rouge">' + ICO(ICO_ATT) + '<span><b>' + esc(DOCS[d.type] || d.type) + '</b>' + (d.commentaire_flore ? ' : « ' + esc(d.commentaire_flore) + ' »' : '') + '</span></li>'; }).join('') +
+        '<li class="gris">' + ICO(ICO_ATT) + 'En attente de l\'exposant</li></ul><div class="cm-pied">' + ouvrir + '</div></article>';
+    }
+    var puces = pucesComite(e);
+    var docs = e.verif.filter(function (v) { return v.k === 'doc'; }).map(function (v) { return v.doc; });
+    var prod = e.verif.some(function (v) { return v.k === 'produits'; });
+    var liens = e.verif.filter(function (v) { return v.k === 'lien'; });
+    var lignes = docs.map(function (d) {
+      return '<li class="cm-doc" id="vdoc-' + d.id + '"><div class="cm-doc-l"><button type="button" class="vg cm-vg" data-voir="' + esc(d.chemin) + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '" aria-label="Ouvrir ' + esc(DOCS[d.type] || d.type) + '">' + (/pdf/.test(d.format || '') ? 'PDF' : '') + '</button>' +
+        '<span class="cm-doc-t"><b>' + esc(DOCS[d.type] || d.type) + '</b><small>Reçu ' + esc(dateC(d.cree_le)) + '</small></span>' +
+        (lecture ? '' : '<span class="cm-doc-b"><button type="button" class="btn lime cm-gros" data-doc="valide" data-id="' + d.id + '">Valider</button><button type="button" class="btn sec cm-gros" data-doc-refaire="' + d.id + '" data-ou="v">À refaire</button></span>') + '</div></li>';
+    }).join('');
+    if (prod) lignes += '<li class="cm-doc"><div class="cm-doc-l"><span class="cm-vg cm-ico">' + ICO('M4 7h16l-1 13H5zM9 7V5a3 3 0 0 1 6 0v2') + '</span>' +
+      '<span class="cm-doc-t"><b>' + esc(pluriel(e.prods.length, 'produit')) + '</b><button type="button" class="lien" data-fiche="' + e.id + '" data-vers="bloc-produits">Lire les recettes</button></span>' +
+      (lecture ? '' : '<span class="cm-doc-b"><button type="button" class="btn lime cm-gros" data-action="produits-verifies" data-v="1" data-pour="' + e.id + '">Produits conformes</button></span>') + '</div></li>';
+    lignes += liens.map(function (v) {
+      return '<li class="cm-doc"><div class="cm-doc-l"><span class="cm-vg cm-ico">' + ICO(ICO_ATT) + '</span><span class="cm-doc-t"><b>' + esc(v.t) + '</b></span>' +
+        '<span class="cm-doc-b"><button type="button" class="btn sec cm-gros" data-fiche="' + e.id + '" data-vers="' + esc(v.ancre) + '">' + esc(v.bouton || 'Répondre') + '</button></span></div></li>';
+    }).join('');
+    return '<article class="cm-carte' + (i === 0 ? ' cm-premiere' : '') + '" data-carte="' + e.id + '">' + tete +
+      '<ul class="cm-puces">' + puces.map(function (p) { return '<li class="' + p.c + '">' + ICO(p.c === 'vert' ? ICO_OK : ICO_ATT) + '<span>' + esc(p.t) + '</span></li>'; }).join('') + '</ul>' +
+      '<ul class="cm-docs">' + lignes + '</ul>' +
+      '<div class="cm-pied">' + ouvrir + '<button type="button" class="lien" data-fiche="' + e.id + '" data-vers="echanges">Poser une question à l\'exposant</button></div></article>';
+  }
+  function anneau(fait, total) {
+    var p = total ? fait / total : 0, R = 34, L = 2 * Math.PI * R;
+    return '<svg class="cm-anneau" viewBox="0 0 84 84" role="img" aria-label="' + fait + ' dossiers vérifiés sur ' + total + '">' +
+      '<circle cx="42" cy="42" r="' + R + '" class="fond"/><circle cx="42" cy="42" r="' + R + '" class="plein" stroke-dasharray="' + L.toFixed(1) + '" stroke-dashoffset="' + (L * (1 - p)).toFixed(1) + '" transform="rotate(-90 42 42)"/>' +
+      '<text x="42" y="40" text-anchor="middle" class="pc">' + Math.round(p * 100) + ' %</text><text x="42" y="55" text-anchor="middle" class="lib">vérifiés</text></svg>';
+  }
+  function vueComite() {
+    var em = (moi.email || '').toLowerCase(), lecture = !peutEcrire();
+    var tous = fileComite('tous'), aMoi = tous.filter(function (c) { return qui(c.e) === em; }), libres = tous.filter(function (c) { return !qui(c.e); });
+    var nFaits = fileComite('faits').length, nCorr = fileComite('corriger').length, total = nFaits + nCorr + tous.filter(function (c) { return c.s === 'verifier'; }).length;
+    if (!etat.cFiltre) etat.cFiltre = aMoi.length ? 'moi' : 'tous';
+    var F = fileComite(etat.cFiltre);
+    var fige = (D.p && D.p.date_fiche_figee) || '2027-03-31', jF = Math.ceil((new Date(fige + 'T23:59:00+01:00') - Date.now()) / 864e5);
+    var prenomM = prenomMoi();
+    var gros = aMoi.length || libres.length, quoi = aMoi.length ? (aMoi.length > 1 ? 'dossiers vous attendent' : 'dossier vous attend') : (libres.length > 1 ? 'dossiers sans personne' : 'dossier sans personne');
+    var sousTitre = aMoi.length ? (libres.length ? 'Et ' + pluriel(libres.length, 'dossier') + ' sans personne attribuée.' : 'Rien d\'autre en attente.') : libres.length ? 'Aucun ne vous est attribué : prenez ceux-là.' : 'Rien à vérifier pour l\'instant.';
+    // Retour d'action : le dossier qu'on vient de traiter
+    var celeb = '', dernier = etat.cDernier && PAR_ID[etat.cDernier]; etat.cDernier = null;
+    var encore = dernier && F.some(function (c) { return c.e.id === dernier.id; });
+    if (dernier && !encore) {
+      var s = etatComite(dernier);
+      celeb = '<div class="cm-celeb" role="status">' + ICO(ICO_OK) + '<span><b>' + esc(dernier.nom) + '</b> ' + (s === 'corriger' ? 'passe dans « À corriger » : l\'exposant voit la demande.' : s === 'fait' ? ': tout est vérifié. Merci !' : ': c\'est noté.') + '</span></div>';
+    }
+    var pastille = function (k) {
+      var n = k === 'moi' ? aMoi.length : k === 'tous' ? tous.length : k === 'corriger' ? nCorr : nFaits, on = etat.cFiltre === k;
+      return '<button type="button" class="puce cm-filtre' + (on ? ' on' : '') + '" data-cfiltre="' + k + '" aria-pressed="' + on + '">' + esc(FILTRES_C[k]) + ' <b class="mono">' + n + '</b></button>';
+    };
+    var vide = '';
+    if (!F.length) {
+      vide = etat.cFiltre === 'moi' || etat.cFiltre === 'tous'
+        ? '<div class="cm-vide"><span class="cm-vide-ico">' + ICO(ICO_OK) + '</span><h2>' + (etat.cFiltre === 'moi' ? 'Vos dossiers sont vérifiés' : 'Tout est vérifié') + (prenomM ? ', bravo ' + esc(prenomM) : '') + ' !</h2><p>' + (etat.cFiltre === 'moi' && libres.length ? 'Il reste ' + pluriel(libres.length, 'dossier') + ' sans personne.' : 'Les prochains dossiers arriveront ici dès qu\'un exposant dépose quelque chose.') + '</p>' +
+          (etat.cFiltre === 'moi' && libres.length ? '<button type="button" class="btn lime cm-gros" data-cfiltre="tous">Voir tous les dossiers</button>' : '') + '</div>'
+        : '<div class="cm-vide petit"><p>' + (etat.cFiltre === 'corriger' ? 'Aucun dossier en attente de correction.' : 'Aucun dossier vérifié pour l\'instant.') + '</p></div>';
+    }
+    $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
+      '<section class="cm-accueil">' +
+        '<div class="cm-bonjour"><p class="cm-salut">Bonjour' + (prenomM ? ' ' + esc(prenomM) : '') + '</p>' +
+          '<p class="cm-chiffre"><b class="mono">' + gros + '</b><span>' + esc(quoi) + '</span></p><p class="cm-sous-t">' + esc(sousTitre) + '</p></div>' +
+        '<div class="cm-prog">' + anneau(nFaits, total) + '<p class="cm-butoir"><b>' + (jF > 0 ? 'J-' + jF : 'Fiches figées') + '</b><span>Fiches figées le ' + esc(jourL(fige)) + '</span></p></div>' +
+      '</section>' +
+      (estAdmin() ? '<p class="cm-retour"><a class="lien" href="' + lien('suivi') + '">Revenir au suivi complet</a></p>' : '') +
+      '<div class="puces cm-filtres" role="group" aria-label="Filtrer la file">' + Object.keys(FILTRES_C).map(pastille).join('') + '</div>' +
+      celeb +
+      (vide || '<div class="cm-file">' + F.map(function (c, i) { return carteComite(c, i, lecture); }).join('') + '</div>');
+    if (celeb && F.length) { var c1 = document.querySelector('.cm-file .cm-carte'); if (c1) c1.classList.add('cm-arrive'); }
+    else if (encore) { var cE = document.querySelector('.cm-carte[data-carte="' + dernier.id + '"]'); if (cE) cE.classList.add('cm-note'); }
+    if (!DEMO) chargerVignettes();
+  }
+  // Données fictives du mode démo local (127.0.0.1 ou localhost, avec ?demo-comite) : en mémoire, rien n'est lu ni écrit en base
+  function donneesDemo() {
+    var id = function (n) { return '00000000-0000-4000-8000-0000000000' + (n < 10 ? '0' : '') + n; };
+    var il = function (j) { return new Date(Date.now() - j * 864e5).toISOString(); };
+    var moiE = (moi.email || '').toLowerCase();
+    var X = [
+      [1, 'La Fournée des Sans', 'boutique', moiE], [2, 'Saveurs d\'Antan', 'jardin', moiE], [3, 'Pizzeria Bianca', 'jardin', ''],
+      [4, 'Biscuiterie Lune', 'boutique', ''], [5, 'Thé et Racines', 'boutique', 'lea.demo@exemple.fr'], [6, 'Glaces Mira', 'jardin', moiE],
+      [7, 'Épicerie Douce', 'boutique', moiE], [8, 'Crêperie Iris', 'jardin', '']
+    ].map(function (a) {
+      return { id: id(a[0]), slug: 'demo-' + a[0], nom_affiche: a[1], raison_sociale: a[1], type_contact: 'exposant', etape: 'paye', espace: a[2], acces_ouvert: true,
+        facture_ticket: 'payee', membre_comite: a[3] || null, produits_verifies_le: a[0] >= 7 ? il(3) : null, cree_le: il(30 - a[0]), maj_le: il(9 - a[0]), emails_acces: ['demo' + a[0] + '@exemple.fr'], responsable: 'Démo' };
+    });
+    var P = function (n, ex, nom, sg, sl, all, compo, emb) { return { id: id(40 + n), exposant_id: id(ex), nom: nom, sans_gluten: sg, sans_lactose: sl, allergenes: all, composition: compo, emballe: !!emb, ordre: n }; };
+    var Pr = [
+      P(1, 1, 'Pain de riz', true, true, [], 'farine de riz, eau, sel'), P(2, 1, 'Brioche', true, false, ['oeufs'], 'farine de riz, œufs, beurre, sucre'), P(3, 1, 'Cookies', true, true, [], 'farine de sarrasin, noisettes, sucre', true),
+      P(4, 2, 'Gratin de légumes', true, true, [], 'pommes de terre, courgettes, crème d\'avoine'), P(5, 2, 'Tarte aux pommes', true, true, [], 'farine de riz, pommes, sucre'),
+      P(6, 3, 'Pizza margherita', true, true, [], 'pâte sans gluten, tomate, basilic'), P(7, 3, 'Pizza du moment', false, true, [], 'pâte maison, légumes'),
+      P(8, 5, 'Thé vert', true, true, [], 'thé vert', true), P(9, 5, 'Biscuit sésame', true, true, [], 'farine de riz, sésame, sucre'),
+      P(10, 7, 'Confiture', true, true, [], 'fruits, sucre', true), P(11, 8, 'Galette complète', true, true, ['oeufs'], 'sarrasin, œufs, jambon')
+    ];
+    var Dc = function (n, ex, type, et, j, com) { return { id: id(70 + n), exposant_id: id(ex), type: type, etat: et, chemin: 'demo/' + n, format: 'application/pdf', cree_le: il(j), commentaire_flore: com || null }; };
+    var Dd = [
+      Dc(1, 1, 'assurance', 'recu', 6), Dc(2, 1, 'logo', 'recu', 6), Dc(3, 2, 'photo', 'recu', 2), Dc(4, 4, 'hygiene', 'recu', 4),
+      Dc(5, 6, 'assurance', 'a_refaire', 8, 'L\'attestation date de 2025, merci d\'envoyer celle de 2027.'), Dc(6, 7, 'assurance', 'valide', 12), Dc(7, 8, 'hygiene', 'valide', 10)
+    ];
+    return { exposants: X, produits: Pr, documents: Dd, options: [], catalogue: [], demandes: [], relances: [], admins: [{ email: moiE, nom: 'Camille Démo', role: 'comite' }, { email: 'lea.demo@exemple.fr', nom: 'Léa', role: 'comite' }],
+      p: { date_fiche_figee: '2027-03-31' }, membres: [], cgv: [], echanges: [], modifiees: [], renforts: [], paiements: [], activite: [], vus: [] };
+  }
+  // Démo : les boutons de la carte agissent sur les données en mémoire, jamais sur la base
+  function actionDemo(ev) {
+    if (!actif) return;
+    var t = ev.target.closest && ev.target.closest('button, a, tr.cl'); if (!t || !t.closest('#vue, #sous-onglets')) return;
+    var ds = t.dataset, msg = null;
+    var doc = function (idD) { return D.documents.filter(function (d) { return d.id === idD; })[0]; };
+    if (ds.doc && ds.id && doc(ds.id)) { doc(ds.id).etat = ds.doc; doc(ds.id).commentaire_flore = null; msg = 'Document validé'; }
+    else if (ds.docRefaireOk && doc(ds.docRefaireOk)) {
+      var com = val('rf-' + ds.docRefaireOk); if (!com) { ev.stopImmediatePropagation(); toast('Indiquez ce qu\'il faut refaire.'); return; }
+      doc(ds.docRefaireOk).etat = 'a_refaire'; doc(ds.docRefaireOk).commentaire_flore = com; msg = 'Document à refaire : l\'exposant le voit dans son espace';
+    }
+    else if (ds.action === 'produits-verifies' && ds.pour && PAR_ID[ds.pour]) { PAR_ID[ds.pour].x.produits_verifies_le = new Date().toISOString(); msg = 'Produits vérifiés'; }
+    else if (ds.fiche || ds.voir || ds.telecharger || ds.decision) { ev.preventDefault(); ev.stopImmediatePropagation(); toast('Démo : la fiche complète s\'ouvre avec un vrai compte.'); return; }
+    else return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    calculer(); toast(msg + ' (démo)'); rendre(true);
+  }
+  // Mémorise le dossier sur lequel on vient d'agir, pour afficher « fait » et faire arriver le suivant
+  document.addEventListener('click', function (ev) {
+    if (!actif || etat.vue !== 'comite') return;
+    var c = ev.target.closest && ev.target.closest('[data-carte]'), b = ev.target.closest && ev.target.closest('button');
+    if (c && b && (b.dataset.doc || b.dataset.docRefaireOk || b.dataset.action || b.closest('.confirmer'))) etat.cDernier = c.dataset.carte;
+    if (b && b.dataset.cfiltre) { etat.cFiltre = b.dataset.cfiltre; etat.cDernier = null; vueComite(); }
+  }, true);
+  if (DEMO) document.addEventListener('click', actionDemo, true);
 
   // ================================================================== Fiche exposant
   // Frise des 5 temps : passés en marine, temps actuel en lime
@@ -1055,25 +1311,6 @@ window.QG_EXPOSANTS = (function () {
       (e.opts.length ? dl(e.opts.map(function (o) { var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {}; return [c.libelle || o.option_code, o.quantite + ' × ' + (sansPrix(o) ? 'prix à confirmer' : eur(prixOption(o)) + ' HT' + (o.prix_ht_fige !== null && o.prix_ht_fige !== undefined ? ' (figé)' : ''))]; })) : '') +
       reponses('stand') + '</section>';
 
-    var NOMS_ALLERGENES = { gluten: 'Gluten', crustaces: 'Crustacés', oeufs: 'Œufs', poissons: 'Poissons', arachides: 'Arachides', soja: 'Soja', lait: 'Lait',
-      fruits_a_coque: 'Fruits à coque', celeri: 'Céleri', moutarde: 'Moutarde', sesame: 'Sésame', sulfites: 'Sulfites', lupin: 'Lupin', mollusques: 'Mollusques' };
-    // Allergènes écrits dans la composition mais non cochés par l'exposant : repère à vérifier (jamais corrigé tout seul)
-    var MOTS_ALLERG = {
-      oeufs: "œufs?|oeufs?|albumine",
-      fruits_a_coque: "noix de (?:cajou|p[ée]can|macadamia)|amandes?|noisettes?|noix(?! de (?:coco|muscade))|cajou|pistaches?|p[ée]cans?|macadamias?|pralin[ée]",
-      arachides: "arachides?|cacahu?[èe]tes?", soja: "soja", sesame: "s[ée]sames?|tahin[ié]?", moutarde: "moutardes?", celeri: "c[ée]leri", lupin: "lupin",
-      sulfites: "(?:m[ée]ta)?bisulfites?|sulfites?", poissons: "poissons?|anchois|thon|saumon|cabillaud|sardines?",
-      crustaces: "crevettes?|crabes?|homards?|langoustines?|crustac[ée]s", mollusques: "moules?|calmars?|poulpes?|hu[iî]tres?|seiches?|escargots?|mollusques?",
-      gluten: "bl[ée]|seigle|orge|[ée]peautre|kamut",
-      lait: "lait(?! (?:de (?:coco|riz|soja|amande|noisette|avoine|ch[aâ]taigne)|d'(?:avoine|amande)|v[ée]g[ée]tal))|beurre(?! (?:v[ée]g[ée]tal|de cacao|de cacahu))|cr[èe]me fra[iî]che|fromage|lactos[ée]rum"
-    };
-    function allergenesOublies(p) {
-      if (p.emballe) return [];
-      var t = ((p.composition || '') + ', ' + (p.ingredients || []).map(function (g) { return g.nom || ''; }).join(', ')).toLowerCase().replace(/[’']/g, "'");
-      return Object.keys(MOTS_ALLERG).filter(function (k) {
-        return (p.allergenes || []).indexOf(k) < 0 && new RegExp("(?<![\\wÀ-ÿ])(?:" + MOTS_ALLERG[k] + ")(?![\\wÀ-ÿ])", 'i').test(t);
-      });
-    }
     var produits = '<section class="bloc" id="bloc-produits">' + tete('produits') +
       dl([['Atelier partagé', x.atelier_partage === null || x.atelier_partage === undefined ? '' : x.atelier_partage ? 'Oui' : 'Non'],
         ['Analyse ou certification', x.analyse_ou_certification ? 'Oui' : ''],
@@ -1799,7 +2036,7 @@ window.QG_EXPOSANTS = (function () {
       t.disabled = false; toast(pluriel(VT.length, 'visuel téléchargé', 'visuels téléchargés')); return;
     }
     if (ds.decision) {
-      var eD = PAR_ID[etat.fiche]; if (!eD) return;
+      var eD = PAR_ID[ds.pour || etat.fiche]; if (!eD) return;
       if (ds.decision === 'accepter') {
         if (!(eD.x.emails_acces || []).length) { toast('Ajoutez d\'abord une adresse de connexion (Mon profil), puis enregistrez.'); return; }
         confirmerDansPage(t, 'Accepter ' + eD.nom + ' ? Son accès s\'ouvre : il pourra se connecter et remplir son dossier.', function () {
@@ -1843,7 +2080,7 @@ window.QG_EXPOSANTS = (function () {
     if (ds.texteSuppr) { confirmerDansPage(t, 'Supprimer ce texte ? Cette action est définitive.', async function () { await q1(db.from('contenus').delete().eq('id', ds.texteSuppr).select('id')); contenus = null; etat.texte = null; toast('Texte supprimé'); majTextes(); }); return; }
 
     var a = ds.action; if (!a) return;
-    var f = PAR_ID[etat.fiche];
+    var f = PAR_ID[ds.pour || etat.fiche];
     if (a === 'enr') { if (etat.vue === 'reglages') enregistrerReglages(); else enregistrerFiche(); return; }
     if (a === 'enr-annuler') { champsModifies().forEach(function (el) { if (el.type === 'checkbox') el.checked = el.dataset.init === 'true'; else el.value = el.dataset.init; }); majBarre(); return; }
     if (a === 'ecrire') {
@@ -2042,6 +2279,8 @@ window.QG_EXPOSANTS = (function () {
         catch (e) { $('#vue').innerHTML = '<div class="vide">' + esc(erreurTexte(e)) + ' <button type="button" class="btn" onclick="location.reload()">Réessayer</button></div>'; return; }
         if (!actif) return;
       }
+      // Compte comité : la première ouverture de l'onglet arrive sur sa file de cartes
+      if (!dejaAccueilli) { dejaAccueilli = true; if (etat.racine && estComite()) { FLORE_ROUTE.aller(lien('comite'), true); return; } }
       rendre();
     },
     quitter: function () { actif = false; },
@@ -2050,7 +2289,7 @@ window.QG_EXPOSANTS = (function () {
     reinitialiser: function () {
       arreterVeille(); veille.n = null;
       if (window.QG && window.QG.pastille) window.QG.pastille('exposants', 0, '');
-      actif = false; D = null; E = []; PAR_ID = {}; contenus = null; etat = JSON.parse(ETAT_INITIAL);
+      actif = false; D = null; E = []; PAR_ID = {}; contenus = null; etat = JSON.parse(ETAT_INITIAL); dejaAccueilli = false;
       if (SIG) SIG.reinitialiser();
     }
   };
