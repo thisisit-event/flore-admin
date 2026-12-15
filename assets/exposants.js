@@ -2371,8 +2371,10 @@ window.QG_EXPOSANTS = (function () {
   async function compterMessages() {
     if (!db || document.hidden) return;
     try {
-      var r = await db.from('demandes').select('id').neq('statut', 'repondue');
-      if (!r.error && Array.isArray(r.data)) publier(r.data.length);
+      // Même périmètre que la liste : rien pour un exposant refusé ou désisté (invisible dans le suivi)
+      var r = await db.from('demandes').select('id,exposants(etape)').neq('statut', 'repondue');
+      if (r.error) r = await db.from('demandes').select('id').neq('statut', 'repondue');
+      if (!r.error && Array.isArray(r.data)) publier(r.data.filter(function (d) { var x = d.exposants || {}; return x.etape !== 'refuse' && x.etape !== 'desiste'; }).length);
     } catch (e) { /* réseau : prochain essai dans 60 s */ }
   }
   function surVisibilite() { if (!document.hidden && veille.minuterie) compterMessages(); }
