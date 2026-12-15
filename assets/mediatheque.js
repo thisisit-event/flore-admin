@@ -112,6 +112,8 @@
       var photo = ['dossiers', 'photos', 'affiche'].indexOf(x.categorie) >= 0;
       return '<div class="mt-vig' + (sombre ? ' mt-sombre' : '') + (photo ? ' mt-photo' : '') + '"><img src="' + esc(x.apercu) + '" alt="" loading="lazy"></div>';
     }
+    // Fichier privé en image (affiche, photo) : aperçu par lien signé, posé après l'affichage
+    if (x.fichier && /\.(png|jpe?g|webp)$/i.test(x.fichier)) return '<div class="mt-vig mt-photo" data-mt-signe="' + esc(x.fichier) + '"><img alt="" loading="lazy"></div>';
     if (x.statut !== 'pret') return '<div class="mt-vig mt-vig-avenir"><span>Bientôt</span></div>';
     return '<div class="mt-vig mt-vig-format' + (sombre ? ' mt-sombre' : '') + '"><span>' + esc((x.format || 'Fichier').slice(0, 6)) + '</span></div>';
   }
@@ -132,8 +134,8 @@
       '<button type="button" class="ui-btn ui-btn-petit ui-btn-icone" data-mt="monter" data-id="' + esc(x.id) + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Monter ' + esc(x.titre) + '" title="Monter">↑</button>' +
       '<button type="button" class="ui-btn ui-btn-petit ui-btn-icone" data-mt="descendre" data-id="' + esc(x.id) + '"' + (i === n - 1 ? ' disabled' : '') + ' aria-label="Descendre ' + esc(x.titre) + '" title="Descendre">↓</button>' +
       '<button type="button" class="ui-btn ui-btn-petit" data-mt="modifier" data-id="' + esc(x.id) + '">Modifier</button>' +
-      '<button type="button" class="ui-btn ui-btn-petit ui-btn-icone mt-corb" data-mt="corbeille" data-id="' + esc(x.id) + '" aria-label="Mettre « ' + esc(x.titre) + ' » à la corbeille" title="Corbeille">' +
-      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>';
+      '<button type="button" class="ui-btn ui-btn-petit" data-mt="modifier" data-id="' + esc(x.id) + '" title="Déposer un nouveau fichier à la place">Remplacer</button>' +
+      '<button type="button" class="ui-btn ui-btn-petit ui-btn-danger" data-mt="corbeille" data-id="' + esc(x.id) + '" title="Va dans la corbeille : récupérable">Supprimer</button></div>';
     if (w && corb) act = '<div class="mt-act"><button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-mt="restaurer" data-id="' + esc(x.id) + '">Restaurer</button>' +
       '<button type="button" class="ui-btn ui-btn-petit ui-btn-danger" data-mt="supprimer" data-id="' + esc(x.id) + '">Supprimer</button></div>';
     return '<article class="mt-carte' + (x.statut === 'pret' ? ' mt-pret' : ' mt-avenir') + '">' + vignette(x) +
@@ -172,6 +174,9 @@
       h += blocs || '<div class="ui-etat"><p>Aucun élément pour ce filtre.</p></div>';
     }
     v.innerHTML = h;
+    Array.prototype.forEach.call(v.querySelectorAll('[data-mt-signe]'), function (z) {
+      D.lienFichier(z.getAttribute('data-mt-signe')).then(function (u) { var i = z.querySelector('img'); if (i && SUR.test(u)) i.src = u; }, function () { /* aperçu facultatif */ });
+    });
   }
   function tete(w) {
     return '<div class="titre-vue mt-titre"><div><h1>Médiathèque</h1><p>Rangé une fois ici, affiché dans chaque espace coché.</p></div>' +
