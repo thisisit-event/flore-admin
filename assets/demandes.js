@@ -199,7 +199,8 @@
     if (it.espace === 'partenaire' && !ch) { toast('Choisissez d\'abord le partenaire.', 'erreur'); return; }
     var fiche = ch ? S.exposants.find(function (e) { return e.id === ch; }) : null, esp = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || null;
     if (it.espace === 'exposant' && !esp) { toast('Choisissez d\'abord l\'espace : Jardin des Saveurs ou Boutique.', 'erreur'); return; }
-    var envoyer = espaceOuvert(it) && !!it.email;
+    var paramLisible = Object.keys(S.param || {}).length > 0;
+    var envoyer = (espaceOuvert(it) || (!paramLisible && it.src === 'acces')) && !!it.email;
     if (envoyer && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email + '.', ok: 'Ouvrir et envoyer' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
