@@ -311,6 +311,8 @@
   function majRaccourcis(o) {
     var nav = document.getElementById('raccourcis');
     if (!nav) return;
+    // Démonstrations locales : aucune lecture en base, donc pas de raccourcis
+    if (RAC === null && moi.demo) RAC = [];
     if (RAC === null) {
       nav.hidden = true;
       if (!racEnCours) {

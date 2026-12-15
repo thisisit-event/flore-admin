@@ -308,3 +308,9 @@ body.ui-panneau-ouvert { overflow: hidden; }
 @media print {
   .ui-toasts, .ui-menu, .ui-voile, .ui-dialogue-voile { display: none !important; }
 }
+
+/* Au doigt : les liens-boutons gardent une zone de toucher de 44 px sur écran tactile, sans déplacer la mise en page */
+@media (pointer: coarse) {
+  button.lien { position: relative; }
+  button.lien::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+}

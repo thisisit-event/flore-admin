@@ -252,7 +252,7 @@
     // 4. Prochaine rentrée
     var p1 = avenir[0];
     h += '<div class="tbx-k tbx-k-lime"><span class="tbx-k-l">Prochaine rentrée d\'argent</span>' +
-      (p1 ? '<b>' + esc(dateCourte(p1.d)) + '</b><small>' + esc(quand(p1.d).split(' · ')[0]) + ' · ' + esc(p1.qui) + ' : ' + euros(p1.m) + (p1.ht ? ' HT' : '') + '</small>' : '<b>–</b><small>Aucune date connue</small>') +
+      (p1 ? '<b>' + esc(dateCourte(p1.d)) + '</b><small>' + esc(quand(p1.d).split(' · ')[0]) + ' · ' + esc(p1.qui) + ' : ' + euros(p1.m) + (p1.ht ? ' HT' : '') + '</small>' : '<b>Aucune</b><small>Pas de date connue pour l\'instant</small>') +
       '<ul class="tbx-k-liste">' + retard.map(function (x) { return '<li class="tbx-k-retard"><a href="' + x.lien + '"><span>' + esc(dateCourte(x.d)) + '</span>' + esc(x.qui) + '<b>' + euros(x.m) + '</b></a></li>'; }).join('') +
       avenir.slice(1, 4).map(function (x) { return '<li><a href="' + x.lien + '"><span>' + esc(dateCourte(x.d)) + '</span>' + esc(x.qui) + '<b>' + euros(x.m) + '</b></a></li>'; }).join('') + '</ul></div>';
     return h + '</section>';
