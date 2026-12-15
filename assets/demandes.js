@@ -85,6 +85,9 @@
         message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible });
       // Demande réexaminée : la fiche d'avant reste proposée (pas de fiche en double)
       if (d.statut === 'nouvelle' && d.cible && (d.espace === 'exposant' || d.espace === 'partenaire') && !('a' + d.id in S.choix)) S.choix['a' + d.id] = d.cible;
+      // Équipe : rôle demandé dans le formulaire (« Rôle demandé : Membre du comité ») → profil présélectionné, à confirmer
+      var rd = d.espace === 'equipe' && /R[ôo]le demand[ée] : Membre du (comit[ée]|bureau)/i.exec(d.message || '');
+      if (d.statut === 'nouvelle' && rd && !('a' + d.id in S.choix)) S.choix['a' + d.id] = /bureau/i.test(rd[1]) ? 'bureau' : 'comite';
     });
     var coord = {}; r[3].forEach(function (x) { coord[x.personne_id] = x; });
     r[2].forEach(function (p) {
