@@ -266,3 +266,4 @@
 .org-infos-f label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
 .org-infos-f label small { font-weight: 400; color: var(--ui-doux, #6B6B66); }
 .org-infos-f textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid var(--ui-bord, #E3E3DE); border-radius: 4px; resize: vertical; }
+.eq-form label.eq-case { display: flex; align-items: center; gap: 8px; color: var(--ui-texte, inherit); }

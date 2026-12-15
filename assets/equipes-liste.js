@@ -168,6 +168,7 @@
         return '<optgroup label="' + (g === 'T' ? 'Talkies Motorola' : 'Casques Holyland') + '">' + RADIOS.filter(function (o) { return o[0][0] === g; }).map(function (o) {
           var q = porteur(o[0]), autre = q && q.id !== p.id;
           return '<option value="' + o[0] + '"' + (p.radio === o[0] ? ' selected' : '') + (autre ? ' disabled' : '') + '>' + esc(o[1]) + (autre ? ' · ' + esc(nomP(q)) : '') + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +
+      '<label class="eq-case"><input type="checkbox" name="majeur"' + (p.majeur === true ? ' checked' : '') + '> 18 ans ou plus le 17 avril 2027 (obligatoire pour le comité)</label>' +
       '<label>E-mail<input name="email" type="email" maxlength="200" value="' + esc(k.email || '') + '"></label>' +
       '<label>Téléphone<input name="telephone" maxlength="30" value="' + esc(k.telephone || '') + '"></label>' +
       '<div class="eq-form-act">' + (p.id ? '<button type="button" class="btn sec" data-eq="retirer" data-id="' + esc(p.id) + '">Retirer de la liste</button>' : '') +
@@ -187,7 +188,8 @@
     if (reste[0] && reste[0].length <= 42) reste = reste.slice(1);
     var fct = String(d.get('fonction') || '').trim().replace(/·/g, '-');
     var comp = [fct].concat(reste).filter(Boolean).join(' · ') || null;
-    var ligneP = { prenom: String(d.get('prenom') || '').trim(), nom: String(d.get('nom') || '').trim() || null, type: d.get('type'), equipe_id: d.get('equipe') || null, competences: comp, radio: d.get('radio') || null };
+    var ligneP = { prenom: String(d.get('prenom') || '').trim(), nom: String(d.get('nom') || '').trim() || null, type: d.get('type'), equipe_id: d.get('equipe') || null, competences: comp, radio: d.get('radio') || null, majeur: d.get('majeur') ? true : (ancien && ancien.majeur === false ? false : null) };
+    if (ligneP.type === 'comite' && !ligneP.majeur) { toast('Comité : cochez « 18 ans ou plus le 17 avril 2027 ». Un membre du comité doit être majeur.', 'erreur'); return; }
     // Écriture conditionnelle (maj_le lu à l'ouverture) : une fiche modifiée entre-temps par quelqu'un d'autre n'est pas écrasée
     var r = id ? await (ancien && ancien.maj_le ? c.from('personnes').update(ligneP).eq('id', id).eq('maj_le', ancien.maj_le) : c.from('personnes').update(ligneP).eq('id', id)).select('id').maybeSingle()
       : await c.from('personnes').insert(Object.assign({ statut: 'accepte', source: 'qg' }, ligneP)).select('id').single();
@@ -215,6 +217,13 @@
       await recharger();
     };
     if ((v === 'refuse' || v === 'retire') && !(await UI.confirmer(btn, { texte: v === 'refuse' ? 'Refuser la candidature de ' + nomP(p) + ' ?' : 'Retirer ' + nomP(p) + ' de la liste ?', consequence: 'Aucun e-mail n\'est envoyé. La fiche reste dans l\'historique.', ok: v === 'refuse' ? 'Refuser' : 'Retirer', danger: true }))) return;
+    // Comité : la base refuse un membre du comité sans majorité confirmée
+    if (v === 'accepte' && p.type === 'comite' && p.majeur !== true) {
+      if (!(await UI.confirmer(btn, { texte: nomP(p) + ' aura-t-il 18 ans ou plus le 17 avril 2027 ?', consequence: 'Un membre du comité doit être majeur. Votre réponse est enregistrée dans sa fiche.', ok: 'Oui, majeur' }))) return;
+      var mj = await api.client.from('personnes').update({ majeur: true }).eq('id', id).select('id').maybeSingle();
+      if (mj.error || !mj.data) { toast('Majorité non enregistrée : ' + (mj.error ? mj.error.message : 'droits insuffisants'), 'erreur'); return; }
+      p.majeur = true;
+    }
     if (v === 'accepte' && p.statut === 'retire' && !(await UI.confirmer(btn, { texte: 'Remettre ' + nomP(p) + ' dans l\'équipe ?', consequence: 'Son accès revient, mais ses créneaux et son rôle de responsable sont à réattribuer.', ok: 'Remettre' }))) return;
     await go();
   }

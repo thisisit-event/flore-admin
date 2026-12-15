@@ -1363,7 +1363,7 @@ window.QG_EXPOSANTS = (function () {
     }).join('') + '</div>';
     var actionFlore = function (m) {
       if (lecture) return '';
-      if (m.k === 'acces') return (x.emails_acces || []).length ? '<button type="button" class="lien" data-acces="ouvrir">Ouvrir l\'accès</button>' : '<a class="lien" href="#bloc-coordonnees" data-ancre="bloc-coordonnees">Ajouter une adresse de connexion</a>';
+      if (m.k === 'acces') return !estAdmin() ? '' : (x.emails_acces || []).length ? '<button type="button" class="lien" data-acces="ouvrir">Ouvrir l\'accès</button>' : '<a class="lien" href="#bloc-coordonnees" data-ancre="bloc-coordonnees">Ajouter une adresse de connexion</a>';
       if (m.k === 'site') return '<button type="button" class="lien" data-action="fiche-maj">Mettre à jour</button>';
       if (m.k === 'messages') return '<a class="lien" href="#echanges" data-ancre="echanges">Répondre</a>';
       if (m.k === 'espace') return '<a class="lien" href="#bloc-stand" data-ancre="bloc-stand">Répondre</a>';
@@ -1430,10 +1430,10 @@ window.QG_EXPOSANTS = (function () {
         champ('adresse_facturation', 'Adresse de facturation', x.adresse_facturation, { multi: true }) + champ('ville', 'Code postal et ville', x.ville) + '</div>' +
       '<h4 class="sous-titre">Adresses de connexion</h4>' +
       '<div class="interrupteur ' + (x.acces_ouvert ? 'ouvert' : 'ferme') + '"><b>' + (x.acces_ouvert ? 'Accès ouvert' : 'Accès fermé') + '</b>' +
-        (lecture ? '' : '<span class="actions">' + (x.acces_ouvert ? (function () { var I = invitationDe(e); return '<button type="button" class="btn petit" data-code-envoyer="' + e.id + '" title="Supabase envoie le code et le lien de connexion depuis contact@flore-festival.fr">Envoyer le code de connexion</button>' +
+        (lecture ? '' : !estAdmin() ? '<span class="histo">Ouvrir ou fermer l\'accès et changer ces adresses : réservé à l\'administrateur.</span>' : '<span class="actions">' + (x.acces_ouvert ? (function () { var I = invitationDe(e); return '<button type="button" class="btn petit" data-code-envoyer="' + e.id + '" title="Supabase envoie le code et le lien de connexion depuis contact@flore-festival.fr">Envoyer le code de connexion</button>' +
           '<a class="btn sec petit" href="' + esc(mailto((x.emails_acces || []).join(','), I.objet, I.corps)) + '" data-relancer="' + e.id + '" data-motif="invitation" data-objet="' + esc(I.objet) + '">Prévenir l\'exposant</a>'; })() : '') +
           '<button type="button" class="btn sec petit" data-acces="' + (x.acces_ouvert ? 'fermer' : 'ouvrir') + '">' + (x.acces_ouvert ? 'Fermer l\'accès' : 'Ouvrir l\'accès') + '</button></span>') + '</div>' +
-      '<div class="form" style="margin-top:10px">' + [0, 1, 2].map(function (i) { return champ('emails_acces', 'Adresse ' + (i + 1), (x.emails_acces || [])[i], { type: 'email', i: i }); }).join('') + '</div></section>';
+      '<div class="form" style="margin-top:10px">' + [0, 1, 2].map(function (i) { return champ('emails_acces', 'Adresse ' + (i + 1), (x.emails_acces || [])[i], { type: 'email', i: i, extra: estAdmin() || lecture ? '' : ' readonly' }); }).join('') + '</div></section>';
 
     var stand = '<section class="bloc" id="bloc-stand">' + tete('stand') + blocEspaceDemande(x, lecture) +
       '<div class="form"><div class="champ"><label for="f-espace">Espace</label><select id="f-espace" data-f="espace"' + dis + '>' + options(ESPACES_CHOIX, x.espace || '', 'Non défini') + '</select></div>' +
@@ -1975,7 +1975,7 @@ window.QG_EXPOSANTS = (function () {
     var patch = {};
     mod.forEach(function (el) {
       var c = el.dataset.f, v = el.value.trim();
-      if (c === 'emails_acces') patch.emails_acces = Array.prototype.slice.call(document.querySelectorAll('[data-f="emails_acces"]')).map(function (z) { return z.value.trim().toLowerCase(); }).filter(Boolean);
+      if (c === 'emails_acces') { if (estAdmin()) patch.emails_acces = Array.prototype.slice.call(document.querySelectorAll('[data-f="emails_acces"]')).map(function (z) { return z.value.trim().toLowerCase(); }).filter(Boolean); }
       else if (c === 'couleur') { patch.couleur_forcee = !!v; patch.couleur_conformite = v || null; }
       else if (c === 'code_promo') patch.code_promo = codePromoNorm(v) || null;
       else if (c === 'etape' && v === 'en_cours') patch.etape = ['prospect', 'refuse', 'desiste'].indexOf(f.x.etape) >= 0 ? 'appele' : f.x.etape;
@@ -2195,6 +2195,7 @@ window.QG_EXPOSANTS = (function () {
     }
     if (ds.acces) {
       var e = PAR_ID[etat.fiche]; if (!e) return;
+      if (!estAdmin()) { toast('Réservé à l\'administrateur.'); return; }
       if (ds.acces === 'ouvrir' && !(e.x.emails_acces || []).length) { toast('Ajoutez d\'abord une adresse de connexion, puis enregistrez.'); return; }
       majStructure(e.id, { acces_ouvert: ds.acces === 'ouvrir' }, ds.acces === 'ouvrir' ? 'Accès ouvert : prévenez l\'exposant' : 'Accès fermé'); return;
     }

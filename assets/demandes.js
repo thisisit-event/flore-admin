@@ -81,6 +81,8 @@
     var items = [], mois = Date.now() - 30 * 864e5;
     function recent(d) { return d && new Date(d).getTime() > mois; }
     r[1].forEach(function (d) {
+      // Demandes exposant : réservées à l'administrateur complet (garde-fou de la base)
+      if (d.espace === 'exposant' && !moi().admin) return;
       items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
         message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible });
       // Demande réexaminée : la fiche d'avant reste proposée (pas de fiche en double)
@@ -241,7 +243,11 @@
       } else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'accepte' });
       else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'accepte' });
       else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'acceptee' });
-      if (envoyer) {
+      // Comité : la base le met « en attente » tant que sa majorité n'est pas confirmée
+      if (it.src === 'acces' && it.espace === 'equipe' && (ch || 'benevole') === 'comite') {
+        toast('Comité : cochez sa majorité puis Accepter dans l\'Organigramme pour finir.', 'ok');
+        if (envoyer) { try { await window.FLORE_CODE.envoyer(it.email); } catch (e) { toast('Le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); } }
+      } else if (envoyer) {
         try { await window.FLORE_CODE.envoyer(it.email); toast('Accès ouvert. Code envoyé à ' + it.email, 'ok'); }
         catch (e) { toast('Accès ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
       } else toast('Accès prêt. Espace ' + k.titre.toLowerCase() + ' fermé : aucun code envoyé.', 'ok');
@@ -252,7 +258,7 @@
   // ------------------------------------------------------------ Donner un accès à la main (même circuit, base : espace_acces_donner)
   var DONNER = [['exposant', 'Exposant'], ['partenaire', 'Partenaire'], ['equipe', 'Équipe'], ['presse', 'Presse']];
   function espacesDonnables() {
-    return DONNER.filter(function (d) { return ecrit(ESP[d[0]].rub) && (d[0] !== 'partenaire' || moi().admin) && !moi().apercu; });
+    return DONNER.filter(function (d) { return ecrit(ESP[d[0]].rub) && ((d[0] !== 'partenaire' && d[0] !== 'exposant') || moi().admin) && !moi().apercu; });
   }
   function champsDonner(esp) {
     var struct = esp === 'presse' ? 'Média' : esp === 'exposant' ? 'Structure (nouvelle fiche)' : '';
