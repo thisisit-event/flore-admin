@@ -259,7 +259,7 @@
         O.eq.map(function (x) { return '<option value="' + x.id + '"' + (x.id === p.equipe_id ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('') +
         '</select><button type="button" class="ui-btn ui-btn-marine ui-btn-petit" data-org-eq>Enregistrer</button></div></section>' +
         '<section class="pr-hist"><h3>Onglets du Dashboard</h3><p class="org-nr">' + (k.email ? 'Donnez-lui des onglets du Dashboard (vérifier des fiches, suivre un outil) : il les ouvre avec ' + esc(k.email) + '. Aucun e-mail n\'est envoyé.' : 'Ajoutez d\'abord son e-mail à sa fiche.') + '</p>' +
-          (k.email ? '<button type="button" class="ui-btn ui-btn-marine ui-btn-petit" data-org-acces>Gérer ses onglets</button>' : '') + '</section>' +
+          (k.email && O.ctx.admin ? '<button type="button" class="ui-btn ui-btn-marine ui-btn-petit" data-org-acces>Gérer ses onglets</button>' : '') + '</section>' +
         '<div class="pr-actions pr-large"><button type="button" class="ui-btn ui-btn-petit" data-org-modif>Modifier la fiche</button></div>' : '');
     UI.panneau.ouvrir({ titre: 'Fiche', contenu: el });
     var b = el.querySelector('[data-org-eq]');
