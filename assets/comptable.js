@@ -31,7 +31,34 @@
     { id: 'tout', titre: 'Tout', f: function () { return true; } }
   ];
 
-  var S = { ouverte: false, ctx: null, liste: [], onglet: null, ouvert: null, edition: null, cherche: '' };
+  // Sujets (thèmes) : l'espace se lit par sujet, comme un dossier à onglets. Ordre du rendez-vous, sous-titres au vous.
+  var THEMES = {
+    'TVA': 'Le passage à la TVA au 1er janvier et les factures',
+    'Impôts': 'Impôt 2026 et 2027, charges, CFE',
+    'Rémunération': 'La paie et la rémunération du président',
+    'Partenaires': 'Contrats de partenariat et dons',
+    'Spectacle': 'Taxe CNM, SACEM, artistes',
+    'Gestion': 'Organisation et suivi au quotidien',
+    'Bilan': 'Clôture et immobilisations'
+  };
+  var ORDRE_T = Object.keys(THEMES);
+  function themes() {
+    var vus = {};
+    S.liste.forEach(function (x) { vus[x.theme || 'Autres'] = 1; });
+    return Object.keys(vus).sort(function (a, b) {
+      var ia = ORDRE_T.indexOf(a), ib = ORDRE_T.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+    });
+  }
+  function duTheme(t) { return function (x) { return (x.theme || 'Autres') === t; }; }
+  // Dans un sujet : d'abord les questions ouvertes (urgentes en tête), puis les répondues
+  function trier(l) {
+    return l.slice().sort(function (a, b) {
+      return (ouverte(b) - ouverte(a)) || ((a.priorite || 9) - (b.priorite || 9)) || ((a.ordre || 0) - (b.ordre || 0)) || (a.num - b.num);
+    });
+  }
+
+  var S = { ouverte: false, ctx: null, liste: [], onglet: null, theme: null, ouvert: null, edition: null, cherche: '' };
   async function lire() {
     var r = await api.client.from('questions_compta').select('*').order('priorite').order('ordre').order('num');
     if (r.error) throw r.error; S.liste = r.data || [];
@@ -72,12 +99,12 @@
 
   function ligne(x, w, adm) {
     var st = STATUT[x.statut] || STATUT.a_traiter, ouvert = S.ouvert === x.num;
-    var ech = x.echeance && ouverte(x) ? dateFr(x.echeance) : '';
+    var ech = x.echeance && ouverte(x) ? 'avant le ' + dateFr(x.echeance) : '';
     return '<div class="cpt-ligne' + (ouvert ? ' ouvert' : '') + (adm && nouveau(x) ? ' cpt-neuf' : '') + '" data-num="' + x.num + '">' +
       '<button type="button" class="cpt-row" data-cpt="basculer" aria-expanded="' + ouvert + '">' +
       '<span class="cpt-c-st"><span class="cpt-pill ' + st[1] + '">' + st[0] + '</span></span>' +
       '<span class="cpt-c-ech">' + (ech ? esc(ech) : '<span class="cpt-gris">' + (ouverte(x) ? 'Sans date' : dateFr(x.repondu_le) || '') + '</span>') + '</span>' +
-      '<span class="cpt-c-q"><small>' + esc(x.theme) + (x.priorite === 1 && ouverte(x) ? ' · urgent' : '') + '</small><span>' + esc(x.question) + '</span></span>' +
+      '<span class="cpt-c-q">' + (x.priorite === 1 && ouverte(x) ? '<small class="cpt-urg">Urgent</small>' : '') + '<span>' + esc(x.question) + '</span></span>' +
       (w && ouverte(x) && !ouvert ? '<span class="cpt-c-cta">' + (x.statut === 'en_verification' ? 'Compléter' : 'Répondre') + '</span>'
         : '<span class="cpt-c-ch" aria-hidden="true"><svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>') +
       '</button>' + (ouvert ? detail(x, w, adm) : '') + '</div>';
@@ -89,20 +116,18 @@
     var total = S.liste.length;
     var nT = S.liste.filter(ONGLETS[0].f).length, nU = S.liste.filter(ONGLETS[1].f).length, nR = S.liste.filter(ONGLETS[2].f).length;
     var prenom = window.QG && QG.profil ? QG.profil().prenom : '';
-    var og = ONGLETS.find(function (o) { return o.id === S.onglet; }) || ONGLETS[0];
     var q = S.cherche.trim().toLowerCase();
-    var vis = S.liste.filter(og.f).filter(function (x) { return !q || (x.question + ' ' + x.theme + ' ' + (x.contexte || '') + ' ' + (x.reponse || '')).toLowerCase().indexOf(q) >= 0; });
     var nN = S.liste.filter(nouveau).length, pct = total ? Math.round(nR / total * 100) : 0;
     var titre, texte, cta = '';
     if (adm) {
       titre = 'Espace comptable : ' + (nN ? '<em>' + nN + ' réponse' + (nN > 1 ? 's' : '') + ' à lire</em>.' : '<em>aucune réponse nouvelle</em>.');
-      texte = 'Ce que voit la comptable, au vous. Une réponse nouvelle est marquée d\'un trait vert\u00a0: «\u00a0Marquer comme lue\u00a0», puis «\u00a0Clore\u00a0» quand le sujet est réglé.';
+      texte = 'Ce que voit la comptable, au vous, rangé par sujet. Une réponse nouvelle est marquée d\'un trait vert\u00a0: «\u00a0Marquer comme lue\u00a0», puis «\u00a0Clore\u00a0» quand le sujet est réglé.';
     } else {
       var bj = 'Bonjour' + (prenom ? ' ' + esc(prenom) : '') + ', ';
       titre = nU ? bj + '<em>' + nU + ' question' + (nU > 1 ? 's urgentes' : ' urgente') + '</em> ' + (nU > 1 ? 'vous attendent.' : 'vous attend.')
         : nT ? bj + '<em>' + nT + ' question' + (nT > 1 ? 's restent' : ' reste') + '</em> ouverte' + (nT > 1 ? 's.' : '.')
         : bj + '<em>tout est répondu.</em> Merci\u00a0!';
-      texte = nT ? (nU ? 'Elles sont à régler avant le 31 décembre. ' : '') + 'Cliquez sur une question\u00a0: la zone de réponse s\'ouvre, quelques mots suffisent. Si vous avez besoin de temps, «\u00a0Je vérifie\u00a0» nous prévient. Votre réponse nous arrive directement, sans e-mail.'
+      texte = nT ? (nU ? 'Elles sont à régler avant le 31 décembre. ' : '') + 'Les questions sont rangées par sujet. Choisissez un sujet, puis cliquez sur une question\u00a0: la zone de réponse s\'ouvre, quelques mots suffisent. Si vous avez besoin de temps, «\u00a0Je vérifie\u00a0» nous prévient. Votre réponse nous arrive directement, sans e-mail.'
         : 'Vos réponses sont toutes arrivées. Nous reviendrons ici si une nouvelle question se pose.';
       if (w && nT) cta = '<button type="button" class="cpt-btn cpt-btn-p cpt-btn-grand" data-cpt-go>' + (nU ? 'Répondre aux urgentes' : 'Répondre aux questions') + ' <span aria-hidden="true">→</span></button>';
     }
@@ -111,14 +136,29 @@
       '<div class="cpt-hero-bas">' + cta + '<div class="cpt-prog"><b>' + nR + ' / ' + total + '</b> réponse' + (nR > 1 ? 's' : '') + ' reçue' + (nR > 1 ? 's' : '') + '<div class="cpt-barre"><span style="width:' + pct + '%"></span></div></div></div></div></section>';
     h += '<div class="cpt-outils"><label class="cpt-cherche"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
       '<input type="search" placeholder="Rechercher une question…" aria-label="Rechercher une question" value="' + esc(S.cherche) + '" data-cpt-cherche></label></div>';
-    h += '<div class="cpt-onglets" role="tablist">' + ONGLETS.map(function (o) {
-      var n = S.liste.filter(o.f).length;
-      return '<button type="button" role="tab" aria-selected="' + (o.id === og.id) + '" data-cpt-onglet="' + o.id + '">' + o.titre + ' <span class="cpt-n' + (o.id === 'urgentes' && n ? ' cpt-n-rouge' : '') + '">' + n + '</span></button>';
-    }).join('') + '</div>';
-    h += '<div class="cpt-table"><div class="cpt-tete-t" aria-hidden="true"><span>Statut</span><span>' + (og.id === 'repondues' ? 'Répondue le' : 'Échéance') + '</span><span>Question</span><span></span></div>';
-    h += vis.length ? vis.map(function (x) { return ligne(x, w, adm); }).join('')
-      : '<div class="cpt-vide">' + (q ? 'Aucune question ne correspond à «\u00a0' + esc(S.cherche) + '\u00a0».' : og.id === 'traiter' ? 'Tout est répondu. Merci !' : 'Aucune question ici.') + '</div>';
-    h += '</div><p class="cpt-pied">' + vis.length + ' question' + (vis.length > 1 ? 's' : '') + (vis.length !== total ? ' sur ' + total : '') + '</p>';
+    var TH = themes();
+    if (S.theme && TH.indexOf(S.theme) < 0) S.theme = null;
+    function tuile(id, nom, sous, l) {
+      var o = l.filter(ouverte).length, u = l.filter(ONGLETS[1].f).length, r = l.length - o;
+      var p = l.length ? Math.round(r / l.length * 100) : 0, sel = (S.theme || '') === id;
+      return '<button type="button" class="cpt-theme' + (sel ? ' sel' : '') + (o ? '' : ' fini') + '" aria-pressed="' + sel + '" data-cpt-theme="' + esc(id) + '">' +
+        '<span class="cpt-theme-h"><b>' + esc(nom) + '</b>' + (u ? '<span class="cpt-n cpt-n-rouge" title="Urgentes">' + u + '</span>' : '') + '</span>' +
+        (sous ? '<span class="cpt-theme-s">' + esc(sous) + '</span>' : '') +
+        '<span class="cpt-theme-c">' + (o ? o + ' à traiter' : 'Tout est répondu') + (r && o ? ' · ' + r + ' répondue' + (r > 1 ? 's' : '') : '') + '</span>' +
+        '<span class="cpt-barre cpt-barre-p"><span style="width:' + p + '%"></span></span></button>';
+    }
+    h += '<div class="cpt-themes" role="group" aria-label="Sujets">' + tuile('', 'Tous les sujets', TH.length + ' sujets, ' + total + ' questions', S.liste) +
+      TH.map(function (t) { return tuile(t, t, THEMES[t] || '', S.liste.filter(duTheme(t))); }).join('') + '</div>';
+    var vis2 = S.liste.filter(function (x) { return !q || (x.question + ' ' + x.theme + ' ' + (x.contexte || '') + ' ' + (x.reponse || '')).toLowerCase().indexOf(q) >= 0; });
+    var nb = 0;
+    (S.theme ? [S.theme] : TH).forEach(function (t) {
+      var l = trier(vis2.filter(duTheme(t))); if (!l.length) return;
+      var o = l.filter(ouverte).length; nb += l.length;
+      h += '<section class="cpt-sec"><div class="cpt-sec-t"><h2>' + esc(t) + '</h2>' + (THEMES[t] ? '<span>' + esc(THEMES[t]) + '</span>' : '') +
+        '<em>' + (o ? o + ' à traiter' : 'tout est répondu') + '</em></div><div class="cpt-table">' + l.map(function (x) { return ligne(x, w, adm); }).join('') + '</div></section>';
+    });
+    if (!nb) h += '<div class="cpt-table"><div class="cpt-vide">' + (q ? 'Aucune question ne correspond à «\u00a0' + esc(S.cherche) + '\u00a0».' : 'Aucune question ici.') + '</div></div>';
+    h += '<p class="cpt-pied">' + nb + ' question' + (nb > 1 ? 's' : '') + (nb !== total ? ' sur ' + total : '') + '</p>';
     var focus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-cpt-cherche]');
     z.innerHTML = h;
     if (focus) { var i = $('[data-cpt-cherche]', z); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -141,12 +181,15 @@
     document.addEventListener('click', async function (ev) {
       if (!S.ouverte) return;
       if (ev.target.closest('#cpt-vue [data-cpt-go]')) {
-        S.onglet = S.liste.some(ONGLETS[1].f) ? 'urgentes' : 'traiter'; S.cherche = '';
-        var prem = S.liste.filter(ONGLETS.find(function (o) { return o.id === S.onglet; }).f)[0];
+        S.cherche = '';
+        var prem = trier(S.liste.filter(S.liste.some(ONGLETS[1].f) ? ONGLETS[1].f : ouverte)).sort(function (a, b) {
+          return themes().indexOf(a.theme || 'Autres') - themes().indexOf(b.theme || 'Autres');
+        })[0];
+        S.theme = prem ? (prem.theme || 'Autres') : null;
         return ouvrirLigne(prem ? prem.num : null);
       }
-      var t = ev.target.closest('#cpt-vue [data-cpt-onglet]');
-      if (t) { S.onglet = t.dataset.cptOnglet; S.ouvert = null; S.edition = null; return rendre(); }
+      var th = ev.target.closest('#cpt-vue [data-cpt-theme]');
+      if (th) { S.theme = th.dataset.cptTheme || null; S.ouvert = null; S.edition = null; rendre(); var s = $('#cpt-vue .cpt-sec'); if (s && S.theme) s.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       var b = ev.target.closest('#cpt-vue [data-cpt]'); if (!b) return;
       var num = Number(b.closest('[data-num]').dataset.num), a = b.dataset.cpt;
       if (a === 'basculer') { return ouvrirLigne(S.ouvert === num ? null : num); }
@@ -200,6 +243,6 @@
   window.QG_COMPTABLE = {
     ouvrir: ouvrir, demarrer: demarrer,
     quitter: function () { S.ouverte = false; S.edition = null; },
-    reinitialiser: function () { S.ouverte = false; S.liste = []; S.onglet = null; S.cherche = ''; }
+    reinitialiser: function () { S.ouverte = false; S.liste = []; S.onglet = null; S.theme = null; S.cherche = ''; }
   };
 })();
