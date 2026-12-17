@@ -47,7 +47,9 @@
   var FENETRE = 60;   // jours affichés dans « Prochaines échéances » de la vue d'ensemble
   var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'espace', 'infos'];
 
-  var vue = { ouverte: false, desabonner: [], slug: null, onglet: 'synthese', doc: null, version: null, form: null, aRelire: false, sens: 'tout' };
+  var vue = { ouverte: false, desabonner: [], slug: null, onglet: 'synthese', doc: null, version: null, form: null, aRelire: false, sens: 'tout',
+    // Prospection : recherche, filtres, étape choisie, cartes affichées par colonne, fiche ouverte dans le panneau
+    proQ: '', proFam: '', proCanal: '', proDue: false, proEtape: '', proLim: {}, proFiche: null, proPanneau: false, proPousse: false };
   var dejaLu = false;
   var D = { partenaires: [], docs: [], livrables: [], versions: {}, mep: [], conf: [], bp: [], bpOk: false, stockage: true, signes: [], signesOk: false, invites: [] };
   // Contrats et pièces signées : table association_docs (colonne partenaire_id), fichiers dans le bucket privé « association ».
@@ -216,7 +218,9 @@
   function relireMaintenant() { lire().then(rendre).catch(function () {}); }
   function ecouter() {
     var c = api.client, m = null;
-    var relire = function () { clearTimeout(m); m = setTimeout(function () { if (vue.form) { vue.aRelire = true; return; } relireMaintenant(); }, 400); };
+    // Une saisie en cours (formulaire, ou champ du panneau de fiche) n'est jamais effacée : on relira après
+    var enSaisie = function () { var a = document.activeElement; return !!(a && a.closest && a.closest('.ui-panneau') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+    var relire = function () { clearTimeout(m); m = setTimeout(function () { if (vue.form || enSaisie()) { vue.aRelire = true; return; } relireMaintenant(); }, 400); };
     ['partenaires', 'partenaires_docs', 'livrables', 'outils_docs', 'association_docs', 'budget_lignes', 'partenaires_digital', 'partenaires_messages'].forEach(function (t) {
       var f = { event: '*', schema: 'public', table: t }; if (t === 'outils_docs') f.filter = 'outil=eq.' + OUTIL;
       var ch = c.channel('qg-part-' + t + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', f, relire).subscribe();
@@ -261,7 +265,9 @@
   // ================================================================== Rendu
   function depuisHash() {
     var p = FLORE_ROUTE.hash().replace(/^#\/partenaires\/fiches\/?/, '').split('/');
-    vue.prosp = p[0] === 'prospection'; vue.digital = p[0] === 'pack-digital'; if (vue.prosp || vue.digital) p = [''];
+    vue.prosp = p[0] === 'prospection'; vue.digital = p[0] === 'pack-digital';
+    vue.proFiche = vue.prosp && p[1] ? decodeURIComponent(p[1]) : null;
+    if (vue.prosp || vue.digital) p = [''];
     vue.slug = p[0] || null; vue.doc = null;
     if (!p[1]) vue.onglet = 'synthese';
     else if (ONGLETS.indexOf(p[1]) >= 0) vue.onglet = p[1];
@@ -272,7 +278,13 @@
     depuisHash();
     var z = $('#part-vue'); if (!z) return;
     var p = vue.slug && D.partenaires.find(function (x) { return x.slug === vue.slug; });
+    // Un champ de l'écran qui a le focus (recherche, filtre, bouton) le garde après une mise à jour en direct
+    var actif = document.activeElement, idActif = actif && actif.id && z.contains(actif) ? actif.id : null;
+    var sel = idActif && actif.setSelectionRange && actif.type === 'search' ? [actif.selectionStart, actif.selectionEnd] : null;
     z.innerHTML = navigation(p) + (vue.digital ? packDigital() : vue.prosp ? prospection() : p ? fiche(p) : (vue.slug ? '<div class="vide">Ce partenaire n\'existe pas ou n\'est pas ouvert avec vos accès.</div>' : globale()));
+    if (idActif) { var x0 = document.getElementById(idActif); if (x0) { x0.focus({ preventScroll: true }); if (sel) try { x0.setSelectionRange(sel[0], sel[1]); } catch (e) { /* rien */ } } }
+    if (vue.prosp) majFicheProspect();
+    else if (vue.proPanneau && window.FLORE_UI) { vue.proPanneau = false; window.FLORE_UI.panneau.fermer(); }
     if (p && vue.onglet === 'documents') { afficherDoc(p); afficherSigne(); }
     // Barres d'onglets défilantes (téléphone) : l'onglet actif reste visible
     ['.part-nav', '.part-tete .bascule'].forEach(function (sel) {
@@ -514,76 +526,284 @@
     });
   }
 
-  // ---------------------------------------------------------------- Prospection : trouver l'argent, relancer au bon moment
+  // ---------------------------------------------------------------- Prospection : un vrai fichier de marques, rien d'oublié
   // Un prospect est une ligne de « partenaires » (statut prospect, proposition, négociation ou décliné), jamais annoncée.
-  // Suivi dans donnees : prochaine (date de relance), contacts [{ le, note }], site, potentiel_ht, sans_gluten (Schär à prévenir).
+  // Suivi dans donnees : prochaine (date de relance), contacts [{ le, note, par }], site, potentiel_ht, sans_gluten (Schär à prévenir).
+  // Les marques du fichier de prospection (SUIVI.csv, script sync_partenaires.py) portent donnees.source = 'prospection',
+  // suivi_id, canal, instagram, categorie, telephone : le script les met à jour, sauf en négociation, signées ou créées ici.
+  // Le statut « prospect » se lit en deux étapes : jamais contactée (aucun contact noté) ou contactée, sans réponse.
   // montant_ht reste vide tant que rien n'est signé : le BP ne bouge pas. Les e-mails sont à copier : rien ne part tout seul.
-  var COLONNES = [['prospect', 'À contacter'], ['proposition', 'Proposition envoyée'], ['negociation', 'En négociation'], ['decline', 'Déclinés']];
+  var ETAPES = [
+    { id: 'jamais', lib: 'Jamais contactées', sous: 'premier message à envoyer' },
+    { id: 'contactee', lib: 'Contactées, sans réponse', sous: 'en attente de réponse' },
+    { id: 'proposition', lib: 'En échange', sous: 'proposition ou rendez-vous' },
+    { id: 'negociation', lib: 'En négociation', sous: 'conditions en discussion' },
+    { id: 'decline', lib: 'Déclinées', sous: 'réponse négative' }
+  ];
+  var LIB_ETAPE = { jamais: 'Jamais contactée', contactee: 'Contactée, sans réponse', proposition: 'En échange', negociation: 'En négociation', decline: 'Déclinée' };
+  var CHOIX_STATUT = [['prospect', 'Prospect (à contacter ou contactée)'], ['proposition', 'En échange (proposition, rendez-vous)'], ['negociation', 'En négociation'], ['decline', 'Déclinée'], ['signe', 'Signée']];
+  var CANAUX = { mail: 'E-mail', instagram: 'Instagram', formulaire: 'Formulaire', a_trouver: 'À trouver' };
+  // Familles : la catégorie du fichier est un texte libre (plus de 200 variantes), regroupée ici pour filtrer
+  var FAMILLES = [
+    ['banque', 'Banque et paiement', /banque|bancaire|finance|paiement/],
+    ['assurance', 'Assurance et mutuelle', /assurance|mutuelle|protection sociale/],
+    ['beaute', 'Beauté et soin', /beaute|cosmet|maquillage|dermo|parfum|cheveux|coiffure|ongles|vernis|epilation|soin|\bspas?\b/],
+    ['mode', 'Mode et bijoux', /\bmode\b|vetement|lingerie|bijou|textile|pyjama/],
+    ['voyage', 'Mobilité et voyage', /mobilite|automobile|voiture|velo|\btrain\b|aerien|autocar|covoiturage|autopartage|\bvtc\b|trajet|voyage|hotel|heberg|vacances|camping/],
+    ['sante', 'Santé et bien-être', /sante|teleconsult|pharmac|complement|meditation|menstruel|hygiene|optique|auditi|patch|sommeil/],
+    ['famille', 'Famille et enfants', /puericulture|bebe|enfant|jouet|garde d|jeunesse|maternite|grossesse|couches|famille/],
+    ['alimentation', 'Boissons et alimentation', /boisson|\beau\b|\bjus\b|sirop|\bcafe\b|infusion|compote|fruit|confiserie|\bbarres?\b|\bmate\b|aliment|\bbio\b|recette/],
+    ['tech', 'Tech, audio et médias', /tech|audio|streaming|telecom|appli|cloud|jeux video|photo|media|enceinte|casque|ecouteur|hi fi|numerique|forfait/],
+    ['maison', 'Maison et énergie', /electromenager|cuisine|meuble|mobilier|decoration|literie|matelas|bricolage|jardin|robot|energie|alarme|ameublement|maison/],
+    ['loisirs', 'Sport et loisirs', /sport|running|\bparc\b|cinema|loisir|\bjeux\b|spectacle|papeterie|beaux arts/],
+    ['enseigne', 'Enseignes et commerces', /enseigne|centre commercial|grand magasin|hypermarche|supermarche|distribution|ventes privees|magasin/]
+  ];
   var POTENTIEL = { digital: 1000, officiel: 4000, majeur: 6000 };
   var DELAI = { prospect: 7, proposition: 7, negociation: 5 };
+  var PAS = { colonne: 12, seule: 48 };   // cartes affichées d'abord, puis par paquets
   function prospects() { return D.partenaires.filter(function (p) { return ['prospect', 'proposition', 'negociation', 'decline'].indexOf(p.statut) >= 0; }); }
+  function contactsDe(p) { return ((p.donnees || {}).contacts || []).filter(function (c) { return c && /^\d{4}-\d{2}-\d{2}/.test(c.le || ''); }).slice().sort(function (a, b) { return a.le < b.le ? -1 : a.le > b.le ? 1 : 0; }); }
+  function dernierContact(p) { return contactsDe(p).slice(-1)[0] || null; }
+  function etapeDe(p) { return p.statut === 'prospect' ? (contactsDe(p).length ? 'contactee' : 'jamais') : p.statut; }
   function aRelancer(p) { var d = p.donnees || {}; return p.statut !== 'decline' && !!d.prochaine && d.prochaine <= aujourdhui(); }
   function nbARelancer() { return prospects().filter(aRelancer).length; }
   function potentielDe(p) { var d = p.donnees || {}; return Number(d.potentiel_ht != null ? d.potentiel_ht : POTENTIEL[p.palier] || 0); }
+  function duFichier(p) { return (p.donnees || {}).source === 'prospection'; }
+  function canalDe(p) { var c = (p.donnees || {}).canal; return CANAUX[c] ? c : (p.contact_email ? 'mail' : ''); }
+  function familleDe(p) {
+    var c = norm((p.donnees || {}).categorie);
+    if (!c) return 'autre';
+    for (var i = 0; i < FAMILLES.length; i++) if (FAMILLES[i][2].test(c)) return FAMILLES[i][0];
+    return 'autre';
+  }
+  function libFamille(id) { var f = FAMILLES.find(function (x) { return x[0] === id; }); return f ? f[1] : 'Autres'; }
+  function pseudoInsta(p) {
+    var s = String((p.donnees || {}).instagram || '').trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+    return /^[A-Za-z0-9._]{1,30}$/.test(s) ? s : '';
+  }
+  function lienSur(u) { u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; }
+  // Date courte d'une carte : « 23 déc. », l'année seulement si elle est loin
+  function dateMini(s) {
+    if (!s) return ''; var d = new Date(s.slice(0, 10) + 'T12:00:00');
+    var loin = Math.abs(d - new Date()) > 300 * 864e5;
+    return d.toLocaleDateString('fr-FR', loin ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+  }
   function mailRelance(p) {
-    var d = p.donnees || {}, prenom = String(p.contact_nom || '').trim().split(/\s+/)[0] || '', dernier = (d.contacts || []).slice(-1)[0];
+    var d = p.donnees || {}, prenom = String(p.contact_nom || '').trim().split(/\s+/)[0] || '', dernier = dernierContact(p);
     var bj = 'Bonjour' + (prenom ? ' ' + prenom : '') + ',\n\n', sig = '\n\nBelle journée,\nL\'équipe FLORE\nhttps://flore-festival.fr';
-    var corps = p.statut === 'prospect'
+    var corps = p.statut === 'prospect' && !dernier
       ? 'FLORE, le premier festival sans gluten et sans lactose, aura lieu le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.\n\n' +
         'Nous aimerions beaucoup vous compter parmi nos partenaires : votre univers parle exactement à notre public. Notre dossier de présentation est ici : https://espace.flore-festival.fr/presentation/\n\n' +
         'Auriez-vous quinze minutes cette semaine ou la suivante pour en parler ?'
-      : p.statut === 'proposition'
-        ? 'Je reviens vers vous au sujet de la proposition de partenariat' + (dernier ? ' envoyée le ' + dateCourte(dernier.le) : '') + ' pour FLORE, le samedi 17 avril 2027.\n\n' +
-          'Avez-vous pu la parcourir ? Je peux l\'adapter à vos objectifs et à votre calendrier, et vous l\'expliquer de vive voix si c\'est plus simple.'
-        : 'Je me permets de revenir vers vous pour avancer sur notre partenariat pour FLORE.\n\nY a-t-il un point qui reste à préciser de votre côté ? Je peux vous envoyer une version ajustée dès que vous me le dites.';
+      : p.statut === 'prospect'
+        ? 'Je me permets de revenir vers vous suite à notre message du ' + dateCourte(dernier.le) + ' au sujet de FLORE, le premier festival sans gluten et sans lactose, le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse.\n\n' +
+          'Nous aimerions beaucoup vous compter parmi nos partenaires. Notre dossier de présentation est ici : https://espace.flore-festival.fr/presentation/\n\n' +
+          'Auriez-vous quinze minutes pour en parler ?'
+        : p.statut === 'proposition'
+          ? 'Je reviens vers vous au sujet de notre échange' + (dernier ? ' du ' + dateCourte(dernier.le) : '') + ' pour FLORE, le samedi 17 avril 2027.\n\n' +
+            'Avez-vous pu parcourir notre proposition ? Je peux l\'adapter à vos objectifs et à votre calendrier, et vous l\'expliquer de vive voix si c\'est plus simple.'
+          : 'Je me permets de revenir vers vous pour avancer sur notre partenariat pour FLORE.\n\nY a-t-il un point qui reste à préciser de votre côté ? Je peux vous envoyer une version ajustée dès que vous me le dites.';
     return { objet: p.statut === 'prospect' ? 'FLORE 2027 · Partenariat avec ' + p.nom : 'FLORE 2027 · Notre partenariat', texte: bj + corps + sig };
   }
-  function carteProspect(p, ecr) {
-    var d = p.donnees || {}, t = aujourdhui(), dernier = (d.contacts || []).slice(-1)[0], du = aRelancer(p);
-    var fiche = p.statut === 'proposition' || p.statut === 'negociation';
-    return '<article class="pro-carte' + (du ? ' pro-du' : '') + '" data-pro="' + esc(p.id) + '">' +
-      '<div class="pro-tete"><b>' + (fiche ? '<a href="' + lien(p.slug) + '">' + esc(p.nom) + '</a>' : esc(p.nom)) + '</b>' +
-        (p.palier ? '<span class="pro-palier pro-' + esc(p.palier) + '">' + esc(PALIERS[p.palier] || p.palier) + '</span>' : '') + '</div>' +
-      (p.contact_nom || p.contact_email ? '<p class="pro-contact">' + esc([p.contact_nom, p.contact_email].filter(Boolean).join(' · ')) + '</p>' : '') +
-      (d.sans_gluten ? '<p class="pro-schar">Marque sans gluten : prévenir Schär avant de signer</p>' : '') +
-      (p.note ? '<p class="pro-note">' + esc(p.note) + '</p>' : '') +
-      '<p class="pro-quand">' + (dernier ? 'Dernier contact le ' + esc(dateCourte(dernier.le)) : 'Jamais contacté') +
-        (p.statut !== 'decline' ? ' · <span class="' + (du ? 'pro-alerte' : '') + '">' + (d.prochaine ? (d.prochaine < t ? 'relance en retard (' + esc(dateCourte(d.prochaine)) + ')' : d.prochaine === t ? 'à relancer aujourd\'hui' : 'relance le ' + esc(dateCourte(d.prochaine))) : 'pas de relance prévue') + '</span>' : '') + '</p>' +
-      (ecr ? '<div class="pro-actions">' +
-        (p.statut !== 'decline' ? '<button type="button" class="btn petit pro-fait" data-pro-contact="' + esc(p.id) + '">Contact fait</button>' +
-          '<button type="button" class="btn petit sec" data-pro-mail="' + esc(p.id) + '">E-mail</button>' : '') +
-        '<select class="pro-statut" data-pro-statut="' + esc(p.id) + '" aria-label="Étape">' + COLONNES.concat([['signe', 'Signé']]).map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === p.statut ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select>' +
-        (p.statut !== 'decline' ? '<label class="pro-date">Relance <input type="date" data-pro-date="' + esc(p.id) + '" value="' + esc(d.prochaine || '') + '"></label>' : '') +
-      '</div>' : '') + '</article>';
+
+  // Filtres de l'écran (gardés pendant la visite) : recherche, famille, canal, relance due, étape choisie
+  function filtresActifs() { return !!(vue.proQ.trim() || vue.proFam || vue.proCanal || vue.proDue); }
+  function correspond(p) {
+    if (vue.proFam && familleDe(p) !== vue.proFam) return false;
+    if (vue.proCanal && canalDe(p) !== vue.proCanal) return false;
+    if (vue.proDue && !aRelancer(p)) return false;
+    var q = norm(vue.proQ);
+    if (q) {
+      var d = p.donnees || {}, t = norm([p.nom, p.contact_nom, p.contact_email, d.instagram, d.categorie, libFamille(familleDe(p))].join(' '));
+      if (!q.split(' ').every(function (m) { return t.indexOf(m) >= 0; })) return false;
+    }
+    return true;
+  }
+  function trierEtape(id, L) {
+    var proch = function (p) { return (p.donnees || {}).prochaine || '9999'; }, der = function (p) { var c = dernierContact(p); return c ? c.le : ''; };
+    return L.sort(function (a, b) {
+      if (id === 'decline') return der(b).localeCompare(der(a)) || a.nom.localeCompare(b.nom, 'fr');
+      return (aRelancer(b) - aRelancer(a)) || proch(a).localeCompare(proch(b)) ||
+        (id === 'jamais' ? 0 : der(b).localeCompare(der(a))) || a.nom.localeCompare(b.nom, 'fr');
+    });
+  }
+  // Ordre affiché (étape après étape) : sert au « précédent / suivant » du panneau
+  function parEtape(L) {
+    var r = {}; ETAPES.forEach(function (e) { r[e.id] = []; });
+    L.forEach(function (p) { var e = etapeDe(p); if (r[e]) r[e].push(p); });
+    ETAPES.forEach(function (e) { trierEtape(e.id, r[e.id]); });
+    return r;
+  }
+  function ordreAffiche() {
+    var r = parEtape(prospects().filter(correspond)), L = [];
+    ETAPES.forEach(function (e) { if (!vue.proEtape || vue.proEtape === e.id) L = L.concat(r[e.id]); });
+    return L;
+  }
+
+  function carteProspect(p) {
+    var d = p.donnees || {}, t = aujourdhui(), e = etapeDe(p), dernier = dernierContact(p), du = aRelancer(p), c = canalDe(p), quand = '';
+    if (e === 'decline') quand = dernier ? 'Dernier contact le ' + dateMini(dernier.le) : '';
+    else if (e === 'jamais') quand = d.prochaine ? (d.prochaine < t ? 'À contacter, prévu le ' + dateMini(d.prochaine) : d.prochaine === t ? 'À contacter aujourd\'hui' : 'À contacter le ' + dateMini(d.prochaine)) : '';
+    else quand = (dernier ? 'Contact le ' + dateMini(dernier.le) : '') + (d.prochaine ? (dernier ? ' · ' : '') + (d.prochaine < t ? 'relance en retard' : d.prochaine === t ? 'relance aujourd\'hui' : 'relance le ' + dateMini(d.prochaine)) : '');
+    return '<a class="pro-carte' + (du ? ' pro-du' : '') + (vue.proFiche === p.slug ? ' pro-ouverte' : '') + '" href="' + lien('prospection', p.slug) + '" data-pro-carte="' + esc(p.slug) + '">' +
+      '<span class="pro-tete"><b>' + esc(p.nom) + '</b>' + (p.palier ? '<span class="pro-palier pro-' + esc(p.palier) + '">' + esc(PALIERS[p.palier] || p.palier) + '</span>' : '') + '</span>' +
+      (d.categorie ? '<span class="pro-cat">' + esc(d.categorie) + '</span>' : '') +
+      '<span class="pro-bas">' + (c ? '<span class="pro-canal pro-c-' + c + '">' + CANAUX[c] + '</span>' : '') +
+        (quand ? '<span class="pro-quand' + (du ? ' pro-alerte' : '') + '">' + esc(quand) + '</span>' : '') + '</span>' +
+      (d.sans_gluten && e !== 'decline' ? '<span class="pro-schar">Sans gluten : prévenir Schär avant de signer</span>' : '') + '</a>';
+  }
+  function colonne(e, C, total, seule) {
+    var lim = vue.proLim[e.id] || (seule ? PAS.seule : PAS.colonne), reste = C.length - lim;
+    var compte = filtresActifs() ? C.length + ' / ' + total : String(total);
+    return '<section class="pro-col pro-col-' + e.id + '"><h3>' + esc(e.lib) + ' <small>' + compte + '</small></h3><div class="pro-col-corps">' +
+      (C.length ? '<div class="pro-cartes">' + C.slice(0, lim).map(carteProspect).join('') + '</div>' : '<p class="pro-vide">' + (filtresActifs() ? 'Aucune marque avec ces filtres.' : 'Aucune marque pour l\'instant.') + '</p>') +
+      (reste > 0 ? '<button type="button" class="pro-plus" id="pro-plus-' + e.id + '" data-pro-plus="' + e.id + '">Afficher ' + Math.min(reste, seule ? PAS.seule : PAS.colonne * 2) + ' de plus <small>' + reste + ' restante' + (reste > 1 ? 's' : '') + '</small></button>' : '') +
+      (lim > (seule ? PAS.seule : PAS.colonne) && C.length > (seule ? PAS.seule : PAS.colonne) ? '<button type="button" class="pro-plus pro-replier" data-pro-replier="' + e.id + '">Replier</button>' : '') + '</div></section>';
+  }
+  function resultats() {
+    var tous = parEtape(prospects()), vus = parEtape(prospects().filter(correspond));
+    var n = 0, N = 0; ETAPES.forEach(function (e) { n += vus[e.id].length; N += tous[e.id].length; });
+    var h = filtresActifs() ? '<p class="pro-resume" role="status"><b>' + n + '</b> marque' + (n > 1 ? 's' : '') + ' sur ' + N + (n ? '' : ' : essayez un autre mot ou retirez un filtre') + ' <button type="button" class="pro-effacer" data-pro-effacer>Effacer les filtres</button></p>' : '';
+    var L = ETAPES.filter(function (e) { return !vue.proEtape || vue.proEtape === e.id; });
+    return h + '<div class="pro-colonnes' + (vue.proEtape ? ' pro-seule' : '') + '">' + L.map(function (e) { return colonne(e, vus[e.id], tous[e.id].length, !!vue.proEtape); }).join('') + '</div>';
   }
   function prospection() {
-    var L = prospects(), ecr = ecrOutil();
-    var dus = L.filter(aRelancer), cours = L.filter(function (p) { return p.statut === 'proposition' || p.statut === 'negociation'; });
+    var L = prospects(), ecr = ecrOutil(), par = parEtape(L), t = aujourdhui();
+    var dus = L.filter(aRelancer), cours = par.proposition.concat(par.negociation);
     var pot = cours.reduce(function (a, p) { return a + potentielDe(p); }, 0);
-    var h = '<div class="part-kpis pro-kpis">' +
-      kpi('À relancer', '<span class="chiffre">' + dus.length + '</span>', dus.length ? 'aujourd\'hui ou en retard' : 'personne en attente', dus.length > 0) +
-      kpi('À contacter', '<span class="chiffre">' + L.filter(function (p) { return p.statut === 'prospect'; }).length + '</span>', 'premier contact') +
-      kpi('En discussion', '<span class="chiffre">' + cours.length + '</span>', 'proposition ou négociation') +
+    var sousDe = function (e) {
+      var k = par[e.id].filter(aRelancer).length;
+      if (e.id === 'jamais') return k ? k + ' à contacter aujourd\'hui' : e.sous;
+      if (e.id === 'decline') return e.sous;
+      return k ? k + ' à relancer' : e.sous;
+    };
+    var h = '<div class="part-kpis pro-kpis">' + ETAPES.map(function (e) {
+      var k = e.id !== 'decline' && par[e.id].some(aRelancer), choisi = vue.proEtape === e.id;
+      return '<button type="button" class="part-kpi pro-tuile pro-t-' + e.id + (k ? ' alerte' : '') + '" id="pro-e-' + e.id + '" data-pro-etape="' + e.id + '" aria-pressed="' + choisi + '" title="' + (choisi ? 'Revoir toutes les étapes' : 'Voir seulement cette étape') + '">' +
+        '<span class="part-kpi-lib">' + esc(e.lib) + '</span><b class="part-kpi-val"><span class="chiffre">' + par[e.id].length + '</span></b><span class="part-kpi-sous">' + esc(sousDe(e)) + '</span></button>';
+    }).join('') +
       kpi('Potentiel en discussion', '<span class="chiffre">' + fmt(pot) + '</span><small> € HT</small>', 'si tout signe', false, 'pro-pot') + '</div>';
-    if (ecr) h += '<details class="pro-ajout"' + (L.length ? '' : ' open') + '><summary class="btn lime">Ajouter un prospect</summary>' +
-      '<form class="pro-form" data-pro-form><div class="pro-grille">' +
-        '<label>Marque<input name="nom" required maxlength="160"></label>' +
-        '<label>Offre visée<select name="palier"><option value="digital">Digital</option><option value="officiel">Officiel</option><option value="majeur">Majeur</option><option value="media">Média</option><option value="autre">Autre</option></select></label>' +
-        '<label>Contact<input name="contact_nom" maxlength="160" placeholder="Prénom Nom"></label>' +
-        '<label>E-mail<input name="contact_email" type="email" maxlength="200"></label>' +
-        '<label>Site<input name="site" maxlength="200" placeholder="https://"></label>' +
-        '<label>Pourquoi eux<input name="note" maxlength="500" placeholder="Une phrase"></label></div>' +
-        '<label class="pro-sg"><input type="checkbox" name="sans_gluten"> Marque de produits sans gluten (le contrat Schär impose de les prévenir avant de signer)</label>' +
-        '<div class="pro-form-bas"><button type="submit" class="btn">Ajouter</button><span class="pro-form-msg doux"></span></div></form></details>';
-    h += '<div class="pro-colonnes">' + COLONNES.map(function (c) {
-      var C = L.filter(function (p) { return p.statut === c[0]; }).sort(function (a, b) {
-        return (aRelancer(b) - aRelancer(a)) || String((a.donnees || {}).prochaine || '9').localeCompare(String((b.donnees || {}).prochaine || '9'));
-      });
-      return '<section class="pro-col pro-col-' + c[0] + '"><h3>' + esc(c[1]) + ' <small>' + C.length + '</small></h3>' +
-        (C.length ? C.map(function (p) { return carteProspect(p, ecr); }).join('') : '<p class="doux pro-vide">Personne pour l\'instant.</p>') + '</section>';
-    }).join('') + '</div>' +
-      '<p class="doux pro-pied">Aucun e-mail ne part tout seul : « E-mail » prépare le texte, vous l\'envoyez depuis contact@. Les prix restent dans le dossier des offres, jamais dans un premier message. Un prospect passé à « Signé » rejoint la liste des partenaires.</p>';
+    // Barre de recherche et de filtres (les nombres comptent toutes les marques suivies)
+    var nFam = {}, nCan = {}; L.forEach(function (p) { var f = familleDe(p), c = canalDe(p); nFam[f] = (nFam[f] || 0) + 1; if (c) nCan[c] = (nCan[c] || 0) + 1; });
+    var fams = FAMILLES.map(function (f) { return [f[0], f[1]]; }).concat([['autre', 'Autres']]).filter(function (f) { return nFam[f[0]]; });
+    h += '<div class="pro-barre" role="search">' +
+      '<label class="pro-recherche"><span class="ui-sr">Rechercher une marque</span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg>' +
+        '<input type="search" id="pro-q" autocomplete="off" spellcheck="false" placeholder="Marque, contact, e-mail…" title="Cherche dans le nom, le contact, l\'e-mail, l\'Instagram et la catégorie" value="' + esc(vue.proQ) + '"></label>' +
+      '<select id="pro-fam" aria-label="Famille de marques"><option value="">Toutes les familles</option>' + fams.map(function (f) { return '<option value="' + f[0] + '"' + (vue.proFam === f[0] ? ' selected' : '') + '>' + esc(f[1]) + ' (' + nFam[f[0]] + ')</option>'; }).join('') + '</select>' +
+      '<select id="pro-canal" aria-label="Canal de contact"><option value="">Tous les canaux</option>' + Object.keys(CANAUX).filter(function (c) { return nCan[c]; }).map(function (c) { return '<option value="' + c + '"' + (vue.proCanal === c ? ' selected' : '') + '>' + CANAUX[c] + ' (' + nCan[c] + ')</option>'; }).join('') + '</select>' +
+      '<button type="button" class="pro-du-btn' + (dus.length ? ' pro-du-oui' : '') + '" id="pro-du" data-pro-du aria-pressed="' + !!vue.proDue + '">Relance due <b>' + dus.length + '</b></button>' +
+      (ecr ? '<button type="button" class="btn lime pro-ajout-btn" data-pro-ajout>Ajouter un prospect</button>' : '') + '</div>';
+    h += '<div id="pro-res">' + resultats() + '</div>' +
+      '<p class="doux pro-pied">Aucun e-mail ne part tout seul : la fiche prépare le texte, vous l\'envoyez depuis contact@. Les prix restent dans le dossier des offres, jamais dans un premier message. Les marques du fichier de prospection se mettent à jour à chaque synchronisation, sauf en négociation ou signées. Une marque passée à « Signée » rejoint la liste des partenaires.</p>';
     return h;
+  }
+
+  // Fiche contact : panneau latéral, adresse propre /partenaires/fiches/prospection/<slug> (le retour arrière la ferme)
+  function ficheProspect(p) {
+    var d = p.donnees || {}, e = etapeDe(p), ecr = ecrOutil(), t = aujourdhui(), C = contactsDe(p).reverse(), c = canalDe(p), ig = pseudoInsta(p), site = lienSur(d.site);
+    var ligne = function (lib, val) { return '<dt>' + lib + '</dt><dd>' + (val || '<span class="doux">non renseigné</span>') + '</dd>'; };
+    var h = '<div class="pro-fiche" data-pro-fiche="' + esc(p.id) + '">' +
+      '<div class="pro-f-etat"><span class="pro-f-etape pro-fe-' + e + '">' + esc(LIB_ETAPE[e] || e) + '</span>' +
+        (c ? '<span class="pro-canal pro-c-' + c + '">' + CANAUX[c] + '</span>' : '') +
+        (p.palier ? '<span class="pro-palier pro-' + esc(p.palier) + '">' + esc(PALIERS[p.palier] || p.palier) + '</span>' : '') + '</div>' +
+      (d.categorie || familleDe(p) !== 'autre' ? '<p class="pro-f-cat">' + esc([d.categorie, libFamille(familleDe(p))].filter(Boolean).join(' · ')) + '</p>' : '');
+    if (aRelancer(p)) h += '<p class="pro-f-alerte">' + (d.prochaine < t ? (e === 'jamais' ? 'Premier contact prévu le ' : 'Relance prévue le ') + esc(dateCourte(d.prochaine)) + ' : en retard' : (e === 'jamais' ? 'À contacter aujourd\'hui' : 'À relancer aujourd\'hui')) + '</p>';
+    if (d.sans_gluten && e !== 'decline') h += '<p class="pro-schar">Marque sans gluten : le contrat Schär impose de prévenir Schär avant de signer.</p>';
+    // Coordonnées
+    h += '<section class="pro-f-bloc"><h3>Contact</h3><dl class="pro-f-dl">' +
+      ligne('Nom', esc(p.contact_nom || '')) +
+      ligne('E-mail', p.contact_email ? '<a href="mailto:' + esc(p.contact_email) + '">' + esc(p.contact_email) + '</a>' : '') +
+      ligne('Instagram', ig ? '<a href="https://www.instagram.com/' + esc(ig) + '/" target="_blank" rel="noopener">@' + esc(ig) + '</a>' : esc(d.instagram || '')) +
+      (d.telephone ? ligne('Téléphone', esc(d.telephone)) : '') +
+      (d.site ? ligne('Site', site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(site.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')) + '</a>' : esc(d.site)) : '') + '</dl>';
+    if (ecr && !duFichier(p)) h += '<details class="pro-f-modif"><summary>Modifier les coordonnées</summary><form class="pro-f-form" data-pro-coord="' + esc(p.id) + '">' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Nom du contact</span><input name="contact_nom" maxlength="160" value="' + esc(p.contact_nom || '') + '"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">E-mail</span><input name="contact_email" type="email" maxlength="200" value="' + esc(p.contact_email || '') + '"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Instagram</span><input name="instagram" maxlength="80" placeholder="@compte" value="' + esc(d.instagram || '') + '"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Téléphone</span><input name="telephone" maxlength="60" value="' + esc(d.telephone || '') + '"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Site</span><input name="site" maxlength="200" placeholder="https://" value="' + esc(d.site || '') + '"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Note</span><textarea name="note" rows="2" maxlength="500">' + esc(p.note || '') + '</textarea></label>' +
+      '<div class="pro-f-actions"><button type="submit" class="btn">Enregistrer</button></div></form></details>';
+    h += '</section>';
+    // Suivi : étape, relance, contact du jour
+    h += '<section class="pro-f-bloc"><h3>Suivi</h3>';
+    if (ecr) {
+      h += '<div class="pro-f-suivi"><label class="ui-champ"><span class="ui-champ-libelle">Étape</span><select data-pro-statut="' + esc(p.id) + '">' +
+          CHOIX_STATUT.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === p.statut ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></label>' +
+        (p.statut !== 'decline' ? '<label class="ui-champ"><span class="ui-champ-libelle">' + (e === 'jamais' ? 'Premier contact prévu le' : 'Prochaine relance') + '</span><input type="date" data-pro-date="' + esc(p.id) + '" value="' + esc(d.prochaine || '') + '"></label>' : '') + '</div>';
+      if (p.statut !== 'decline') h += '<form class="pro-f-contact" data-pro-contact-form="' + esc(p.id) + '"><label class="ui-champ"><span class="ui-champ-libelle">Ce qui a été fait aujourd\'hui <small>(facultatif)</small></span>' +
+        '<textarea name="note" rows="2" maxlength="300" placeholder="E-mail à la responsable partenariats, DM Instagram, appel…"></textarea></label>' +
+        '<div class="pro-f-actions"><button type="submit" class="btn">Contact fait aujourd\'hui</button>' +
+        '<button type="button" class="btn sec" data-pro-mail="' + esc(p.id) + '">' + (p.contact_email ? 'Préparer l\'e-mail' : 'Copier le message') + '</button></div>' +
+        '<p class="ui-aide">Ajouté à l\'historique ; la relance passe dans ' + (DELAI[p.statut] || 7) + ' jours.</p></form>';
+    } else {
+      h += '<dl class="pro-f-dl">' + ligne('Étape', esc(LIB_ETAPE[e] || e)) + ligne(e === 'jamais' ? 'Premier contact prévu' : 'Prochaine relance', d.prochaine ? esc(dateCourte(d.prochaine)) : '') + '</dl>';
+    }
+    h += '</section>';
+    // Historique
+    h += '<section class="pro-f-bloc"><h3>Historique des contacts <small>' + C.length + '</small></h3>' + (C.length
+      ? '<ol class="pro-f-histo">' + C.map(function (x) {
+          return '<li><b>' + esc(dateCourte(x.le.slice(0, 10))) + '</b><span>' + (x.note ? esc(x.note) : '<span class="doux">Contact noté, sans détail</span>') + (x.par ? ' <small class="doux">· ' + esc(x.par) + '</small>' : '') + '</span></li>';
+        }).join('') + '</ol>'
+      : '<p class="doux pro-f-vide">Aucun contact pour l\'instant.</p>') + '</section>';
+    var note = noteUtile(p);
+    if (note) h += '<section class="pro-f-bloc"><h3>Note</h3><p class="pro-f-note">' + esc(note) + '</p></section>';
+    // Origine, liens, corbeille
+    h += '<p class="doux pro-f-source">' + (duFichier(p)
+      ? 'Marque du fichier de prospection : contacts, canal et Instagram se mettent à jour à chaque synchronisation' + (p.statut === 'negociation' ? ' (plus en négociation)' : '') + '.'
+      : 'Ajoutée dans le Dashboard' + (p.cree_le ? ' le ' + esc(dateCourte(String(p.cree_le).slice(0, 10))) : '') + '.') +
+      (p.maj_le ? ' Mise à jour le ' + esc(jour(p.maj_le)) + (p.maj_par ? ' par ' + esc(p.maj_par) : '') + '.' : '') + '</p>';
+    var pied = [];
+    if (p.statut === 'proposition' || p.statut === 'negociation') pied.push('<a class="btn sec" href="' + lien(p.slug) + '">Ouvrir sa fiche partenaire</a>');
+    if (moi().admin && !duFichier(p) && (p.statut === 'prospect' || p.statut === 'decline')) pied.push('<button type="button" class="btn rouge" data-pro-suppr="' + esc(p.id) + '">Supprimer ce prospect</button>');
+    else if (duFichier(p) && ecr) pied.push('<span class="doux pro-f-garde">Pour l\'écarter, passez-la en « Déclinée » : la synchronisation la recréerait.</span>');
+    if (pied.length) h += '<div class="pro-f-pied">' + pied.join('') + '</div>';
+    return h + '</div>';
+  }
+  // Note d'une marque du fichier : « catégorie · canal : x · prochaine étape : … » ; catégorie et canal sont déjà affichés
+  function noteUtile(p) {
+    var n = String(p.note || '').trim(), cat = String((p.donnees || {}).categorie || '').trim();
+    if (!n || !duFichier(p)) return n;
+    if (cat && n.indexOf(cat) === 0) n = n.slice(cat.length);
+    n = n.split(' · ').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/^canal : /.test(x); }).join(' · ');
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
+  }
+  function routeFiche() { var m = /^#\/partenaires\/fiches\/prospection\/([^/?]+)/.exec(FLORE_ROUTE.hash()); return m ? decodeURIComponent(m[1]) : null; }
+  function allerFiche(slug) { FLORE_ROUTE.aller(lien('prospection', slug), true); }
+  function quandFicheFermee() {
+    vue.proPanneau = false;
+    if (!vue.ouverte || !routeFiche()) return;   // déjà quittée par l'adresse (retour arrière, autre écran)
+    if (vue.proPousse) { vue.proPousse = false; history.back(); } else FLORE_ROUTE.aller(lien('prospection'), true);
+    if (vue.aRelire) { vue.aRelire = false; relireMaintenant(); }
+  }
+  function majFicheProspect() {
+    var UI = window.FLORE_UI; if (!UI || !UI.panneau) return;
+    var p = vue.proFiche && D.partenaires.find(function (x) { return x.slug === vue.proFiche; });
+    if (p && prospects().indexOf(p) < 0) p = null;
+    if (!p) {
+      if (vue.proPanneau) { vue.proPanneau = false; UI.panneau.fermer(); }
+      if (vue.proFiche && dejaLu) { vue.proFiche = null; FLORE_ROUTE.aller(lien('prospection'), true); }
+      return;
+    }
+    var avant = vue.proPanneau && document.querySelector('.ui-panneau-corps'), haut = avant ? avant.scrollTop : 0;
+    var L = ordreAffiche(), i = L.indexOf(p);
+    vue.proPanneau = true;
+    var corps = UI.panneau.ouvrir({ titre: p.nom, contenu: ficheProspect(p), fermer: quandFicheFermee,
+      precedent: i > 0 ? function () { allerFiche(L[i - 1].slug); } : null,
+      suivant: i >= 0 && i < L.length - 1 ? function () { allerFiche(L[i + 1].slug); } : null });
+    if (haut && corps) corps.scrollTop = haut;
+  }
+  function formAjout() {
+    return '<form class="pro-f-form" data-pro-form>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Marque</span><input name="nom" required maxlength="160"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Offre visée</span><select name="palier"><option value="digital">Digital</option><option value="officiel">Officiel</option><option value="majeur">Majeur</option><option value="media">Média</option><option value="autre">Autre</option></select></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Contact</span><input name="contact_nom" maxlength="160" placeholder="Prénom Nom"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">E-mail</span><input name="contact_email" type="email" maxlength="200"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Instagram</span><input name="instagram" maxlength="80" placeholder="@compte"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Site</span><input name="site" maxlength="200" placeholder="https://"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Pourquoi eux</span><input name="note" maxlength="500" placeholder="Une phrase"></label>' +
+      '<label class="pro-sg"><input type="checkbox" name="sans_gluten"> Marque de produits sans gluten (le contrat Schär impose de les prévenir avant de signer)</label>' +
+      '<div class="pro-f-actions"><button type="submit" class="btn">Ajouter</button><span class="pro-form-msg doux" role="status"></span></div></form>';
   }
   // ---------------------------------------------------------------- Pack Digital à 1 000 € HT : de la demande du site au partenaire livré
   // Demande (page /partenaires/) → Accepter (crée le partenaire, garde Schär pour les marques d'aliments sans gluten) → lien de paiement
@@ -1109,11 +1329,41 @@
       window.open('mailto:' + encodeURIComponent(dm.email) + '?subject=' + encodeURIComponent(mm.objet) + '&body=' + encodeURIComponent(mm.texte), '_self');
       return;
     }
-    var pc = ev.target.closest('[data-pro-contact]');
-    if (pc) {
-      var pp = partenaire(pc.getAttribute('data-pro-contact')); if (!pp) return; pc.disabled = true;
-      var dd = pp.donnees || {}, n = DELAI[pp.statut] || 7;
-      await majProspect(pp.id, {}, { contacts: (dd.contacts || []).concat([{ le: aujourdhui() }]), prochaine: dansJours(n) }, 'Contact noté, relance dans ' + n + ' jours'); return;
+    // Prospection : étapes, filtres, colonnes, fiche dans le panneau
+    if (ev.target.closest('a[data-pro-carte]')) { vue.proPousse = true; return; }   // routes.js a déjà ouvert l'adresse de la fiche
+    var pe = ev.target.closest('[data-pro-etape]');
+    if (pe) { var ide = pe.getAttribute('data-pro-etape'); vue.proEtape = vue.proEtape === ide ? '' : ide; vue.proLim = {}; rendre(); return; }
+    if (ev.target.closest('[data-pro-du]')) { vue.proDue = !vue.proDue; vue.proLim = {}; rendre(); return; }
+    if (ev.target.closest('[data-pro-effacer]')) {
+      vue.proQ = ''; vue.proFam = ''; vue.proCanal = ''; vue.proDue = false; vue.proLim = {}; rendre();
+      var q0 = $('#pro-q'); if (q0) q0.focus(); return;
+    }
+    var pplus = ev.target.closest('[data-pro-plus]');
+    if (pplus) {
+      var idp = pplus.getAttribute('data-pro-plus'), base = vue.proEtape ? PAS.seule : PAS.colonne;
+      vue.proLim[idp] = (vue.proLim[idp] || base) + (vue.proEtape ? PAS.seule : PAS.colonne * 2); rendre(); return;
+    }
+    var prep = ev.target.closest('[data-pro-replier]');
+    if (prep) {
+      delete vue.proLim[prep.getAttribute('data-pro-replier')]; rendre();
+      var col = $('.pro-col-' + prep.getAttribute('data-pro-replier')); if (col && col.getBoundingClientRect().top < 0) col.scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (ev.target.closest('[data-pro-ajout]')) {
+      window.FLORE_UI.panneau.ouvrir({ titre: 'Ajouter un prospect', contenu: formAjout() });
+      var n0 = document.querySelector('.ui-panneau form[data-pro-form] [name="nom"]'); if (n0) n0.focus();
+      return;
+    }
+    var psup = ev.target.closest('[data-pro-suppr]');
+    if (psup) {
+      var px = partenaire(psup.getAttribute('data-pro-suppr')); if (!px) return;
+      if (!(await window.FLORE_UI.confirmer(psup, { texte: 'Supprimer ' + px.nom + ' de la prospection ?', consequence: 'La fiche et son historique de contacts sont effacés. C\'est définitif.', danger: true, ok: 'Supprimer' }))) return;
+      psup.disabled = true;
+      var rs = await api.client.from('partenaires').delete().eq('id', px.id).select('id');
+      if (rs.error || !rs.data.length) { window.QG.toast(erreurTexte(rs.error || { code: '42501' })); psup.disabled = false; return; }
+      window.QG.toast(px.nom + ' supprimé de la prospection');
+      window.FLORE_UI.panneau.fermer();   // quandFicheFermee remet l'adresse de la liste
+      await lire(); rendre(); return;
     }
     var pm = ev.target.closest('[data-pro-mail]');
     if (pm) {
@@ -1224,9 +1474,32 @@
       var btn = pf.querySelector('[type="submit"]'); btn.disabled = true;
       var r = await api.client.from('partenaires').insert({ slug: slug, nom: nom, palier: el.palier.value, statut: 'prospect', annonce_publique: false,
         contact_nom: el.contact_nom.value.trim() || null, contact_email: el.contact_email.value.trim() || null, note: el.note.value.trim() || null,
-        donnees: { site: el.site.value.trim() || null, sans_gluten: el.sans_gluten.checked, prochaine: aujourdhui(), contacts: [], source: 'QG' } }).select('id');
+        donnees: { site: el.site.value.trim() || null, instagram: el.instagram.value.trim() || null, sans_gluten: el.sans_gluten.checked, prochaine: aujourdhui(), contacts: [], source: 'QG' } }).select('id');
       if (r.error) { out.textContent = erreurTexte(r.error); btn.disabled = false; return; }
-      window.QG.toast('Prospect ajouté : à contacter aujourd\'hui'); await lire(); rendre(); return;
+      window.QG.toast('Prospect ajouté : à contacter aujourd\'hui');
+      window.FLORE_UI.panneau.fermer(); await lire();
+      vue.proPousse = true; FLORE_ROUTE.aller(lien('prospection', slug)); return;   // sa fiche s'ouvre
+    }
+    // Fiche d'un prospect : contact du jour (ajouté à l'historique), coordonnées d'une marque ajoutée ici
+    var pcf = ev.target.closest('form[data-pro-contact-form]');
+    if (pcf) {
+      ev.preventDefault();
+      var pp = partenaire(pcf.getAttribute('data-pro-contact-form')); if (!pp) return;
+      var bc = pcf.querySelector('[type="submit"]'); bc.disabled = true;
+      var dd = pp.donnees || {}, n = DELAI[pp.statut] || 7, noteC = pcf.note.value.trim().slice(0, 300);
+      var entree = { le: aujourdhui() }; if (noteC) entree.note = noteC; if (moi().email) entree.par = moi().email;
+      await majProspect(pp.id, {}, { contacts: (dd.contacts || []).concat([entree]), prochaine: dansJours(n) }, 'Contact noté, relance dans ' + n + ' jours');
+      bc.disabled = false; return;
+    }
+    var pco = ev.target.closest('form[data-pro-coord]');
+    if (pco) {
+      ev.preventDefault();
+      var pk = partenaire(pco.getAttribute('data-pro-coord')); if (!pk) return;
+      var bk = pco.querySelector('[type="submit"]'); bk.disabled = true;
+      var v = function (k) { return pco.elements[k].value.trim() || null; };
+      await majProspect(pk.id, { contact_nom: v('contact_nom'), contact_email: v('contact_email'), note: v('note') },
+        { instagram: v('instagram'), telephone: v('telephone'), site: v('site') }, 'Coordonnées enregistrées');
+      bk.disabled = false; return;
     }
     var f = ev.target.closest('form.part-form'); if (!f) return;
     ev.preventDefault();
@@ -1259,6 +1532,12 @@
     } catch (e) { msg.textContent = erreurTexte(e); btn.disabled = false; }
   });
   document.addEventListener('keydown', function (ev) { if (vue.ouverte && vue.form && ev.key === 'Escape' && ev.target.closest && ev.target.closest('form.part-form')) fermerForm(); });
+  // Recherche de la prospection : seule la liste se redessine, le champ garde la saisie et le focus
+  document.addEventListener('input', function (ev) {
+    if (!vue.ouverte || ev.target.id !== 'pro-q') return;
+    vue.proQ = ev.target.value; vue.proLim = {};
+    var r = $('#pro-res'); if (r) r.innerHTML = resultats();
+  });
   document.addEventListener('change', async function (ev) {
     if (!vue.ouverte) return;
     var t = ev.target;
@@ -1288,7 +1567,11 @@
       t.disabled = true;
       await majProspect(t.getAttribute('data-pro-statut'), Object.assign({ statut: v }, v === 'signe' ? { signe_le: aujourdhui() } : {}), v === 'decline' ? { prochaine: null } : null, v === 'signe' ? 'Signé : il rejoint la liste des partenaires' : 'Étape enregistrée'); return;
     }
-    if (t.hasAttribute('data-pro-date')) { await majProspect(t.getAttribute('data-pro-date'), {}, { prochaine: t.value || null }, t.value ? 'Relance prévue le ' + dateCourte(t.value) : 'Relance retirée'); return; }
+    if (t.hasAttribute('data-pro-date')) {
+      if (t.value && t.value < '2026-01-01') return;   // année en cours de saisie au clavier
+      await majProspect(t.getAttribute('data-pro-date'), {}, { prochaine: t.value || null }, t.value ? 'Relance prévue le ' + dateCourte(t.value) : 'Relance retirée'); return;
+    }
+    if (t.id === 'pro-fam' || t.id === 'pro-canal') { vue[t.id === 'pro-fam' ? 'proFam' : 'proCanal'] = t.value; vue.proLim = {}; rendre(); return; }
     if (t.hasAttribute('data-pe-partage')) {
       var tb = t.getAttribute('data-pe-partage'), idd = t.getAttribute('data-id');
       var rp = await api.client.from(tb).update({ partage: t.checked }).eq('id', idd).select('id');
@@ -1321,7 +1604,10 @@
     if (!vue.ouverte) return;
     ecouter(); rendre();
   }
-  function fermerVue() { vue.ouverte = false; vue.form = null; vue.desabonner.forEach(function (d) { d(); }); vue.desabonner = []; }
+  function fermerVue() {
+    vue.ouverte = false; vue.form = null; vue.desabonner.forEach(function (d) { d(); }); vue.desabonner = [];
+    if (vue.proPanneau && window.FLORE_UI) { vue.proPanneau = false; window.FLORE_UI.panneau.fermer(); }
+  }
 
   window.QG_PARTENAIRES = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible, reinitialiser: function () { fermerVue(); dejaLu = false; },
     prechauffer: function () { if (!dejaLu && visible()) lire().then(function () { dejaLu = true; }, function () {}); } };
