@@ -70,8 +70,15 @@
   .dm-hero { padding: 18px; }
   .dm-hero h1 { font-size: 24px; }
   .dm-liste { grid-template-columns: 1fr; }
-  .dm-ligne { grid-template-columns: 1fr auto; }
-  .dm-ligne .dm-mail, .dm-ligne .dm-tag { display: none; }
+  /* Téléphone (17/12) : nom et état sur la première ligne, espace dessous, boutons sur toute la largeur */
+  .dm-ligne { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 12px; padding: 14px; }
+  .dm-ligne > b { grid-column: 1; grid-row: 1; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+  .dm-ligne .dm-etat { grid-column: 2; grid-row: 1; padding-top: 2px; font-size: 12px; text-align: right; white-space: nowrap; }
+  .dm-ligne .dm-tag { grid-column: 1 / -1; grid-row: 2; }
+  .dm-ligne .dm-mail { display: none; }
+  .dm-l-act, .dm-l-act:has(.ui-confirmer) { grid-column: 1 / -1; justify-content: stretch; margin-top: 4px; }
+  .dm-l-act:empty { display: none; }
+  .dm-l-act > .dm-btn { flex: 1 1 0; height: 40px; font-size: 14px; }
 }
 
 /* Donner un accès à la main (13/12) */
