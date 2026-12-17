@@ -518,7 +518,7 @@
   // ================================================================== Questions
   var Q = { ouverte: false, ctx: null, liste: [], ouverteNum: null, theme: undefined };
   // Sujets dans l'ordre d'une visite du site (17/12) : on clique un sujet, on ne voit que ses questions
-  var ORDRE_QT = ['Général', 'Électricité et eau', 'Gaz et cuisson', 'Feu et M1', 'Froid', 'Structure et mobilier', 'Montage et services', 'Parking', 'À toi'];
+  var ORDRE_QT = ['Organisation FLORE', 'Général', 'Électricité et eau', 'Gaz et cuisson', 'Feu et M1', 'Froid', 'Structure et mobilier', 'Montage et services', 'Parking', 'À toi'];
   function themesQ() {
     var l = []; Q.liste.forEach(function (x) { if (l.indexOf(x.theme) < 0) l.push(x.theme); });
     return l.sort(function (a, b) { var ia = ORDRE_QT.indexOf(a), ib = ORDRE_QT.indexOf(b); return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib); });
