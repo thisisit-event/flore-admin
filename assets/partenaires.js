@@ -530,7 +530,8 @@
   // Un prospect est une ligne de « partenaires » (statut prospect, proposition, négociation ou décliné), jamais annoncée.
   // Suivi dans donnees : prochaine (date de relance), contacts [{ le, note, par }], site, potentiel_ht, sans_gluten (Schär à prévenir).
   // Les marques du fichier de prospection (SUIVI.csv, script sync_partenaires.py) portent donnees.source = 'prospection',
-  // suivi_id, canal, instagram, categorie, telephone : le script les met à jour, sauf en négociation, signées ou créées ici.
+  // suivi_id, canal, instagram, categorie, telephone, formulaire (adresse du formulaire de contact) : le script les met à jour,
+  // sauf en négociation, signées ou créées ici.
   // Le statut « prospect » se lit en deux étapes : jamais contactée (aucun contact noté) ou contactée, sans réponse.
   // montant_ht reste vide tant que rien n'est signé : le BP ne bouge pas. Les e-mails sont à copier : rien ne part tout seul.
   var ETAPES = [
@@ -583,6 +584,7 @@
   }
   function lienSur(u) { u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; }
   // Date courte d'une carte : « 23 déc. », l'année seulement si elle est loin
+  function court(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
   function dateMini(s) {
     if (!s) return ''; var d = new Date(s.slice(0, 10) + 'T12:00:00');
     var loin = Math.abs(d - new Date()) > 300 * 864e5;
@@ -700,7 +702,7 @@
 
   // Fiche contact : panneau latéral, adresse propre /partenaires/fiches/prospection/<slug> (le retour arrière la ferme)
   function ficheProspect(p) {
-    var d = p.donnees || {}, e = etapeDe(p), ecr = ecrOutil(), t = aujourdhui(), C = contactsDe(p).reverse(), c = canalDe(p), ig = pseudoInsta(p), site = lienSur(d.site);
+    var d = p.donnees || {}, e = etapeDe(p), ecr = ecrOutil(), t = aujourdhui(), C = contactsDe(p).reverse(), c = canalDe(p), ig = pseudoInsta(p), site = lienSur(d.site), form = lienSur(d.formulaire);
     var ligne = function (lib, val) { return '<dt>' + lib + '</dt><dd>' + (val || '<span class="doux">non renseigné</span>') + '</dd>'; };
     var h = '<div class="pro-fiche" data-pro-fiche="' + esc(p.id) + '">' +
       '<div class="pro-f-etat"><span class="pro-f-etape pro-fe-' + e + '">' + esc(LIB_ETAPE[e] || e) + '</span>' +
@@ -715,13 +717,15 @@
       ligne('E-mail', p.contact_email ? '<a href="mailto:' + esc(p.contact_email) + '">' + esc(p.contact_email) + '</a>' : '') +
       ligne('Instagram', ig ? '<a href="https://www.instagram.com/' + esc(ig) + '/" target="_blank" rel="noopener">@' + esc(ig) + '</a>' : esc(d.instagram || '')) +
       (d.telephone ? ligne('Téléphone', esc(d.telephone)) : '') +
-      (d.site ? ligne('Site', site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(site.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')) + '</a>' : esc(d.site)) : '') + '</dl>';
+      (d.site ? ligne('Site', site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(site.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')) + '</a>' : esc(d.site)) : '') +
+      (d.formulaire ? ligne('Formulaire', form ? '<a href="' + esc(form) + '" target="_blank" rel="noopener">' + esc(court(form.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''), 60)) + '</a>' : esc(d.formulaire)) : '') + '</dl>';
     if (ecr && !duFichier(p)) h += '<details class="pro-f-modif"><summary>Modifier les coordonnées</summary><form class="pro-f-form" data-pro-coord="' + esc(p.id) + '">' +
       '<label class="ui-champ"><span class="ui-champ-libelle">Nom du contact</span><input name="contact_nom" maxlength="160" value="' + esc(p.contact_nom || '') + '"></label>' +
       '<label class="ui-champ"><span class="ui-champ-libelle">E-mail</span><input name="contact_email" type="email" maxlength="200" value="' + esc(p.contact_email || '') + '"></label>' +
       '<label class="ui-champ"><span class="ui-champ-libelle">Instagram</span><input name="instagram" maxlength="80" placeholder="@compte" value="' + esc(d.instagram || '') + '"></label>' +
       '<label class="ui-champ"><span class="ui-champ-libelle">Téléphone</span><input name="telephone" maxlength="60" value="' + esc(d.telephone || '') + '"></label>' +
       '<label class="ui-champ"><span class="ui-champ-libelle">Site</span><input name="site" maxlength="200" placeholder="https://" value="' + esc(d.site || '') + '"></label>' +
+      '<label class="ui-champ"><span class="ui-champ-libelle">Formulaire de contact</span><input name="formulaire" maxlength="300" placeholder="https://" value="' + esc(d.formulaire || '') + '"></label>' +
       '<label class="ui-champ"><span class="ui-champ-libelle">Note</span><textarea name="note" rows="2" maxlength="500">' + esc(p.note || '') + '</textarea></label>' +
       '<div class="pro-f-actions"><button type="submit" class="btn">Enregistrer</button></div></form></details>';
     h += '</section>';
@@ -734,7 +738,8 @@
       if (p.statut !== 'decline') h += '<form class="pro-f-contact" data-pro-contact-form="' + esc(p.id) + '"><label class="ui-champ"><span class="ui-champ-libelle">Ce qui a été fait aujourd\'hui <small>(facultatif)</small></span>' +
         '<textarea name="note" rows="2" maxlength="300" placeholder="E-mail à la responsable partenariats, DM Instagram, appel…"></textarea></label>' +
         '<div class="pro-f-actions"><button type="submit" class="btn">Contact fait aujourd\'hui</button>' +
-        '<button type="button" class="btn sec" data-pro-mail="' + esc(p.id) + '">' + (p.contact_email ? 'Préparer l\'e-mail' : 'Copier le message') + '</button></div>' +
+        '<button type="button" class="btn sec" data-pro-mail="' + esc(p.id) + '">' + (p.contact_email ? 'Préparer l\'e-mail' : 'Copier le message') + '</button>' +
+        (!p.contact_email && form ? '<a class="btn sec" href="' + esc(form) + '" target="_blank" rel="noopener">Ouvrir le formulaire</a>' : '') + '</div>' +
         '<p class="ui-aide">Ajouté à l\'historique ; la relance passe dans ' + (DELAI[p.statut] || 7) + ' jours.</p></form>';
     } else {
       h += '<dl class="pro-f-dl">' + ligne('Étape', esc(LIB_ETAPE[e] || e)) + ligne(e === 'jamais' ? 'Premier contact prévu' : 'Prochaine relance', d.prochaine ? esc(dateCourte(d.prochaine)) : '') + '</dl>';
@@ -750,7 +755,7 @@
     if (note) h += '<section class="pro-f-bloc"><h3>Note</h3><p class="pro-f-note">' + esc(note) + '</p></section>';
     // Origine, liens, corbeille
     h += '<p class="doux pro-f-source">' + (duFichier(p)
-      ? 'Marque du fichier de prospection : contacts, canal et Instagram se mettent à jour à chaque synchronisation' + (p.statut === 'negociation' ? ' (plus en négociation)' : '') + '.'
+      ? 'Marque du fichier de prospection : contacts, canal, Instagram et formulaire se mettent à jour à chaque synchronisation' + (p.statut === 'negociation' ? ' (plus en négociation)' : '') + '.'
       : 'Ajoutée dans le Dashboard' + (p.cree_le ? ' le ' + esc(dateCourte(String(p.cree_le).slice(0, 10))) : '') + '.') +
       (p.maj_le ? ' Mise à jour le ' + esc(jour(p.maj_le)) + (p.maj_par ? ' par ' + esc(p.maj_par) : '') + '.' : '') + '</p>';
     var pied = [];
@@ -1498,7 +1503,7 @@
       var bk = pco.querySelector('[type="submit"]'); bk.disabled = true;
       var v = function (k) { return pco.elements[k].value.trim() || null; };
       await majProspect(pk.id, { contact_nom: v('contact_nom'), contact_email: v('contact_email'), note: v('note') },
-        { instagram: v('instagram'), telephone: v('telephone'), site: v('site') }, 'Coordonnées enregistrées');
+        { instagram: v('instagram'), telephone: v('telephone'), site: v('site'), formulaire: v('formulaire') }, 'Coordonnées enregistrées');
       bk.disabled = false; return;
     }
     var f = ev.target.closest('form.part-form'); if (!f) return;
