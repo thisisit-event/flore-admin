@@ -138,7 +138,7 @@ window.FLORE_BILAN = (function () {
     confirmee: { titre: 'Place confirmée', classe: 'confirmee' },
     a_confirmer: { titre: 'Place à confirmer', classe: 'a-confirmer' }
   };
-  function placeDe(f) { return (f.place_confirmee || f.exposant.facture_ticket === 'payee') ? PLACE.confirmee : PLACE.a_confirmer; }
+  function placeDe(f) { return (f.place_confirmee || f.exposant.facture_ticket === 'payee' || f.exposant.facture_ticket === 'offert') ? PLACE.confirmee : PLACE.a_confirmer; }
 
   // Jour de Paris (AAAA-MM-JJ) et date en toutes lettres (« 31 mars », « 1er avril »)
   var jourParis = function (d) { return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' }).format(d); };

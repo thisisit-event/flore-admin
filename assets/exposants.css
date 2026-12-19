@@ -634,6 +634,7 @@ p.ech-form { margin: 0; }
 .cm-logo { flex: none; width: 44px; height: 44px; border-radius: var(--r); display: grid; place-items: center; font: 700 16px/1 var(--police); color: #FFFFFF; background: var(--nd); }
 .cm-logo.esp-jardin, .cm-esp.esp-jardin { background: var(--jardin); }
 .cm-logo.esp-boutique, .cm-esp.esp-boutique { background: var(--boutique); }
+.cm-logo.esp-cocon, .cm-esp.esp-cocon { background: var(--cocon); }
 .cm-nom { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .cm-nom > b { font-size: 17px; color: var(--marine); overflow-wrap: anywhere; }
 .cm-sous { display: flex; flex-wrap: wrap; gap: 6px; }
