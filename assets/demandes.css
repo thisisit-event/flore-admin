@@ -62,6 +62,15 @@
 .dm-validee { color: var(--ui-vert); }
 .dm-refusee { color: var(--ui-rouge); }
 .dm-retiree { color: var(--ui-orange); }
+/* Mail de refus (19/12) : état sous « Refusée », panneau avec raisons et message modifiable */
+.dm-etat-mail { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--ui-doux); }
+.dm-mail-envoye { color: var(--ui-vert); }
+.dm-mail-echec { color: var(--ui-rouge); }
+.dm-f textarea { padding: 10px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14.5px; line-height: 1.5; color: var(--ui-texte); background: #fff; resize: vertical; min-height: 220px; }
+.dm-f input[readonly] { background: var(--ui-fond, #f6f7f9); color: var(--ui-doux); }
+.dm-f-esp.dm-raisons { grid-template-columns: 1fr; }
+.dm-f-esp.dm-raisons button { height: auto; min-height: 40px; padding: 8px 12px; text-align: left; line-height: 1.3; }
+.dm-refus-p { display: flex; flex-direction: column; gap: 12px; }
 /* Revenir en arrière (15/12) : Renvoyer le code, Retirer l'accès, Réexaminer ; la confirmation prend toute la ligne */
 .dm-l-act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .dm-l-act:has(.ui-confirmer) { grid-column: 1 / -1; }

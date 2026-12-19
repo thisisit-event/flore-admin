@@ -76,15 +76,18 @@
       peut('presse') ? sur(c.from('presse_demandes').select('id,prenom,nom,email,media,sujet,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(1000)) : [],
       peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
       moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : [],
-      peut('partenaires') ? sur(c.from('partenaires_digital').select('id,marque,prenom,nom,email,categorie,message,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(500)) : []
+      peut('partenaires') ? sur(c.from('partenaires_digital').select('id,marque,prenom,nom,email,categorie,message,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(500)) : [],
+      moi().admin ? sur(c.from('mails_sortants').select('source,source_id,statut,cree_le,envoye_le').order('cree_le', { ascending: true }).limit(1000)) : []
     ]);
+    // Mail de refus (19/12/2026) : le dernier mail écrit pour chaque demande
+    S.mails = {}; (r[10] || []).forEach(function (m) { S.mails[m.source + ':' + m.source_id] = m; });
     S.param = (r[0] && r[0].data) || {};
     var items = [], mois = Date.now() - 30 * 864e5;
     function recent(d) { return d && new Date(d).getTime() > mois; }
     r[1].forEach(function (d) {
       // Demandes exposant : réservées à l'administrateur complet (garde-fou de la base)
       if (d.espace === 'exposant' && !moi().admin) return;
-      items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
+      items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, prenom: d.prenom, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
         message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible });
       // Demande réexaminée : la fiche d'avant reste proposée (pas de fiche en double)
       if (d.statut === 'nouvelle' && d.cible && (d.espace === 'exposant' || d.espace === 'partenaire') && !('a' + d.id in S.choix)) S.choix['a' + d.id] = d.cible;
@@ -98,14 +101,14 @@
       var a = p.statut === 'candidat' || p.statut === 'en_attente';
       if (!a && !(p.statut === 'accepte' || p.statut === 'refuse' || p.statut === 'retire')) return;
       if (!a && !recent(p.statut_le)) return;
-      items.push({ cle: 'b' + p.id, src: 'benevole', espace: 'benevole', id: p.id, nom: [p.prenom, p.nom].filter(Boolean).join(' '), email: (coord[p.id] || {}).email,
+      items.push({ cle: 'b' + p.id, src: 'benevole', espace: 'benevole', id: p.id, prenom: p.prenom, nom: [p.prenom, p.nom].filter(Boolean).join(' '), email: (coord[p.id] || {}).email,
         message: (coord[p.id] || {}).message, le: p.cree_le, etat: a ? 'a_traiter' : p.statut === 'accepte' ? 'validee' : p.statut === 'retire' ? 'retiree' : 'refusee', traite_le: p.statut_le });
     });
     var cc = {}; r[5].forEach(function (x) { cc[x.id] = x; });
     r[4].forEach(function (m) {
       var a = m.statut === 'candidat' || m.statut === 'en_attente';
       if (!a && !((m.statut === 'accepte' || m.statut === 'refuse' || m.statut === 'retire') && recent(m.statut_le))) return;
-      items.push({ cle: 'c' + m.id, src: 'club', espace: 'club', id: m.id, nom: [m.prenom, m.nom].filter(Boolean).join(' '), structure: '@' + m.pseudo, email: (cc[m.id] || {}).email,
+      items.push({ cle: 'c' + m.id, src: 'club', espace: 'club', id: m.id, prenom: m.prenom, nom: [m.prenom, m.nom].filter(Boolean).join(' '), structure: '@' + m.pseudo, email: (cc[m.id] || {}).email,
         le: m.cree_le, etat: a ? 'a_traiter' : m.statut === 'accepte' ? 'validee' : m.statut === 'retire' ? 'retiree' : 'refusee', traite_le: m.statut_le });
     });
     // Une demande d'accès presse validée crée sa ligne presse : on ne la montre qu'une fois
@@ -114,7 +117,7 @@
       if (cibles[d.id]) return;
       var a = d.statut === 'nouvelle';
       if (!a && !((d.statut === 'acceptee' || d.statut === 'refusee' || d.statut === 'retiree') && recent(d.statut_le))) return;
-      items.push({ cle: 'p' + d.id, src: 'presse', espace: 'presse', id: d.id, nom: d.prenom + ' ' + d.nom, structure: d.media, email: d.email, message: d.sujet,
+      items.push({ cle: 'p' + d.id, src: 'presse', espace: 'presse', id: d.id, prenom: d.prenom, nom: d.prenom + ' ' + d.nom, structure: d.media, email: d.email, message: d.sujet,
         le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'acceptee' ? 'validee' : d.statut === 'retiree' ? 'retiree' : 'refusee', traite_le: d.statut_le });
     });
     (r[9] || []).forEach(function (d) {
@@ -203,9 +206,13 @@
         else if (w && i.etat === 'validee') {
           if (i.email) bt += '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>';
           if (i.espace !== 'partenaire' || moi().admin) bt += '<button class="dm-btn dm-petit dm-non" data-dm="retirer" data-cle="' + i.cle + '"' + occ + '>Retirer l\'accès</button>';
-        } else if (w && (i.etat === 'refusee' || i.etat === 'retiree')) bt = '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
+        } else if (w && (i.etat === 'refusee' || i.etat === 'retiree')) {
+          var ml = i.etat === 'refusee' ? mailDe(i) : null;
+          if (i.etat === 'refusee' && peutMail(i) && (!ml || ml.statut === 'echec' || ml.statut === 'annule')) bt += '<button class="dm-btn dm-petit" data-dm="mail" data-cle="' + i.cle + '"' + occ + '>' + (ml ? 'Réécrire le mail' : 'Écrire un mail') + '</button>';
+          bt += '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
+        }
         return '<div class="dm-ligne"><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
-          '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'retiree' ? 'Accès retiré' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + '</span>' +
+          '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'retiree' ? 'Accès retiré' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + (i.etat === 'refusee' ? etatMail(mailDe(i)) : '') + '</span>' +
           '<span class="dm-l-act">' + bt + '</span></div>';
       }).join('') + '</div>';
     }
@@ -315,18 +322,108 @@
     peindre();
   }
 
+  async function refuserBase(it) {
+    if (it.src === 'acces') await rpc('espace_acces_refuser', { p_demande: it.id });
+    else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'refuse' });
+    else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'refuse' });
+    else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'refusee' });
+  }
   async function refuser(it, ancre) {
+    // Administrateur complet et adresse connue : refus avec un mail relu et modifiable (19/12/2026)
+    if (peutMail(it)) return panneauRefus(it, true);
     if (!(await UI.confirmer(ancre, { texte: 'Refuser la demande de ' + it.nom + ' ?', consequence: 'Aucun e-mail ne part.', danger: true, ok: 'Refuser' }))) return;
     S.occupe[it.cle] = true; rendre();
-    try {
-      if (it.src === 'acces') await rpc('espace_acces_refuser', { p_demande: it.id });
-      else if (it.src === 'benevole') await rpc('benevole_decider', { p_personne: it.id, p_statut: 'refuse' });
-      else if (it.src === 'club') await rpc('club_decider', { p_id: it.id, p_statut: 'refuse' });
-      else await rpc('presse_demande_decider', { p_id: it.id, p_statut: 'refusee' });
-      toast('Demande refusée', 'ok');
-    } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    try { await refuserBase(it); toast('Demande refusée', 'ok'); } catch (e) { toast(erreurTexte(e), 'erreur'); }
     delete S.occupe[it.cle];
     await recharger();
+  }
+  // ------------------------------------------------------------ Mail de refus (19/12/2026, « reste chaleureux, toujours »)
+  // Le Dashboard met le mail en file (demande_refus_mail : adresse lue dans la base, demande déjà refusée) ;
+  // le Mac de FLORE l'envoie de contact@ dans les 2 minutes, avec la signature, copie dans « Envoyés ».
+  function peutMail(it) { return moi().admin && !moi().apercu && !!it.email && ['acces', 'benevole', 'club', 'presse'].indexOf(it.src) >= 0; }
+  function mailDe(it) { return (S.mails || {})[it.src + ':' + it.id] || null; }
+  function etatMail(m) {
+    if (!m) return '';
+    var t = m.statut === 'envoye' ? 'Mail envoyé · ' + quand(m.envoye_le) : m.statut === 'echec' ? 'Mail non parti' : m.statut === 'annule' ? 'Mail annulé' : 'Mail en cours d\'envoi';
+    return '<small class="dm-etat-mail dm-mail-' + m.statut + '">' + t + '</small>';
+  }
+  var RAISONS = [
+    ['theme', 'Pas lié au sans gluten ni au sans lactose', 'Pour cette première édition, nos stands sont réservés à l\'alimentaire et aux produits liés au sans gluten et au sans lactose. Nous ne pouvons donc pas vous accueillir cette fois-ci.'],
+    ['complet', 'Déjà beaucoup de stands proches', 'Pour cette première édition, nous avons déjà plusieurs stands très proches du vôtre, et nous tenons à garder de la variété pour les festivaliers. Nous ne pouvons donc pas vous accueillir cette fois-ci.'],
+    ['libre', 'Sans raison précise', 'Après avoir regardé votre demande avec attention, nous ne pouvons pas vous proposer de stand pour cette première édition.']
+  ];
+  function modeleRefus(it, raison) {
+    var p = String(it.prenom || '').trim(), bonjour = 'Bonjour' + (p ? ' ' + p.charAt(0).toUpperCase() + p.slice(1) : '') + ',';
+    var esp = it.espace, objet, corps;
+    if (esp === 'exposant') {
+      var r = RAISONS.filter(function (x) { return x[0] === raison; })[0] || RAISONS[0];
+      objet = 'Votre demande de stand à FLORE';
+      corps = ['Merci beaucoup pour votre demande de stand et pour l\'intérêt que vous portez à FLORE, ça nous fait vraiment plaisir.', r[2],
+        'Nous en sommes sincèrement désolés et nous vous souhaitons une très belle continuation.'];
+    } else if (esp === 'partenaire') {
+      objet = 'Votre demande d\'espace partenaire FLORE';
+      corps = ['Merci beaucoup pour votre message et pour l\'intérêt que vous portez à FLORE.',
+        'L\'espace partenaire est réservé aux marques qui accompagnent déjà le festival : nous ne pouvons donc pas vous l\'ouvrir pour le moment.',
+        'Si vous avez envie d\'en parler, il vous suffit de répondre à ce mail, nous vous lirons avec plaisir.'];
+    } else if (esp === 'club') {
+      objet = 'Votre demande au Club FLORE';
+      corps = ['Merci beaucoup pour votre demande et pour votre envie de parler de FLORE autour de vous.',
+        'Nous ne pouvons pas y donner suite pour cette première édition, et nous en sommes sincèrement désolés.',
+        'Merci encore pour votre soutien, il compte beaucoup pour nous.'];
+    } else if (esp === 'presse') {
+      objet = 'Votre demande d\'accès presse FLORE';
+      corps = ['Merci pour votre demande d\'accès presse et pour l\'intérêt que vous portez à FLORE.',
+        'Nous ne pouvons pas y donner suite pour le moment.',
+        'Si vous préparez un sujet sur le festival, nous restons bien sûr à votre disposition par retour de mail pour toute information ou tout visuel.'];
+    } else {
+      objet = 'Votre demande pour rejoindre l\'équipe FLORE';
+      corps = ['Merci du fond du cœur pour votre envie de rejoindre l\'équipe de FLORE.',
+        'Pour cette première édition, nous ne pouvons pas donner suite à votre demande, et nous en sommes vraiment désolés.',
+        'Merci encore d\'avoir pensé à nous, ça nous fait chaud au cœur.'];
+    }
+    return { objet: objet, texte: [bonjour].concat(corps, ['Belle journée,']).join('\n\n') };
+  }
+  function panneauRefus(it, aRefuser) {
+    var raison = 'theme', m = modeleRefus(it, raison), el = document.createElement('div');
+    el.className = 'dm-refus-p';
+    el.innerHTML = '<p class="dm-f-aide">' + (aRefuser ? 'La demande est refusée, puis le' : 'Le') + ' mail part de contact@ dans les 2 minutes, avec la signature FLORE. Une copie est rangée dans « Envoyés ».</p>' +
+      (it.espace === 'exposant' ? '<div class="dm-f-esp dm-raisons" role="radiogroup" aria-label="Raison">' + RAISONS.map(function (x) { return '<button type="button" role="radio" data-raison="' + x[0] + '" aria-checked="' + (x[0] === raison) + '">' + x[1] + '</button>'; }).join('') + '</div>' : '') +
+      '<form class="dm-f" novalidate>' +
+      '<label>À<input value="' + esc(it.email) + '" readonly tabindex="-1"></label>' +
+      '<label>Objet<input name="objet" maxlength="200" required value="' + esc(m.objet) + '"></label>' +
+      '<label>Message<textarea name="texte" rows="13" maxlength="4000" required>' + esc(m.texte) + '</textarea></label>' +
+      '<div class="dm-f-act"><button class="dm-btn dm-marine" value="mail">' + (aRefuser ? 'Refuser et envoyer le mail' : 'Envoyer le mail') + '</button>' +
+      (aRefuser ? '<button class="dm-btn" value="sans">Refuser sans mail</button>' : '') + '</div></form>';
+    var f = el.querySelector('form'), touche = false;
+    f.texte.addEventListener('input', function () { touche = true; });
+    var rs = el.querySelector('.dm-raisons');
+    if (rs) rs.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-raison]'); if (!b) return;
+      var nouv = modeleRefus(it, b.dataset.raison);
+      if (touche && f.texte.value !== modeleRefus(it, raison).texte && !window.confirm('Remplacer le message que vous avez modifié ?')) return;
+      raison = b.dataset.raison; touche = false; f.texte.value = nouv.texte;
+      rs.querySelectorAll('[data-raison]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); });
+    });
+    f.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var mode = ev.submitter && ev.submitter.value === 'sans' ? 'sans' : 'mail', objet = f.objet.value.trim(), texte = f.texte.value.trim();
+      if (mode === 'mail' && (!objet || !texte)) return toast('L\'objet et le message sont obligatoires.', 'erreur');
+      f.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      S.occupe[it.cle] = true;
+      var refusee = !aRefuser;
+      try {
+        if (aRefuser) { await refuserBase(it); refusee = true; }
+        if (mode === 'mail') { await rpc('demande_refus_mail', { p_source: it.src, p_id: it.id, p_objet: objet, p_texte: texte }); toast((aRefuser ? 'Demande refusée. ' : '') + 'Le mail part de contact@ dans les 2 minutes.', 'ok'); }
+        else toast('Demande refusée, sans mail.', 'ok');
+        UI.panneau.fermer();
+      } catch (e) {
+        toast((refusee && aRefuser ? 'Demande refusée, mais le mail n\'est pas parti : ' : '') + erreurTexte(e), 'erreur');
+        if (refusee && aRefuser) UI.panneau.fermer(); else f.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+      }
+      delete S.occupe[it.cle];
+      await recharger();
+    });
+    UI.panneau.ouvrir({ titre: (aRefuser ? 'Refuser la demande de ' : 'Mail à ') + it.nom, contenu: el });
   }
   // ------------------------------------------------------------ Revenir en arrière (15/12) : réexaminer un refus, retirer un accès
   async function reexaminer(it, ancre) {
@@ -395,6 +492,7 @@
       if (!it) return;
       if (a === 'valider') return valider(it, b);
       if (a === 'refuser') return refuser(it, b);
+      if (a === 'mail') return peutMail(it) ? panneauRefus(it, false) : null;
       if (a === 'reexaminer') return reexaminer(it, b);
       if (a === 'retirer') return retirerAcces(it, b);
       if (a === 'code') {
