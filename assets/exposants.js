@@ -172,7 +172,7 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Données
   async function charger() {
     if (DEMO) {
-      if (!D) { D = donneesDemo(); CAP = { vus: false, echanges: false, champ: false, paiements: false, notifications: false }; }
+      if (!D) { D = donneesDemo(); D.entree = [{ id: 'demo-entree', espace: 'boutique', cree_le: new Date().toISOString() }]; CAP = { vus: false, echanges: false, champ: false, paiements: false, notifications: false }; }
       calculer(); calculerNouveautes(); return;
     }
     var r = await Promise.all([
@@ -198,7 +198,9 @@ window.QG_EXPOSANTS = (function () {
       q(db.from('journal').select('exposant_id,le,action,section').eq('qui', 'exposant').gte('le', new Date(Date.now() - 60 * 864e5).toISOString()).order('le', { ascending: false }).limit(3000)).catch(function () { return []; }),
       q(db.from('exposants_vus').select('exposant_id,vu_le')).catch(function () { return null; }),
       // Avis de Claude sur les pièces (20261215220000_documents_avis) : table à part, jamais lue par l'exposant
-      q(db.from('documents_avis').select('document_id,verdict,avis')).catch(function () { return []; })
+      q(db.from('documents_avis').select('document_id,verdict,avis')).catch(function () { return []; }),
+      // Le hall : les demandes de stand qui attendent à l'entrée (admin seulement, sinon liste vide)
+      q(db.from('demandes_acces').select('id,espace,cree_le').eq('statut', 'nouvelle')).catch(function () { return []; })
     ]);
     var AV = {}; (Array.isArray(r[17]) ? r[17] : []).forEach(function (a) { AV[a.document_id] = a; });
     (r[2] || []).forEach(function (d) { var a = AV[d.id]; if (a) { d.avis_claude = a.avis; d.avis_verdict = a.verdict; } });
@@ -206,6 +208,7 @@ window.QG_EXPOSANTS = (function () {
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
       echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [], paiements: Array.isArray(r[14]) ? r[14] : [], activite: Array.isArray(r[15]) ? r[15] : [], vus: Array.isArray(r[16]) ? r[16] : [] };
+    D.entree = Array.isArray(r[18]) ? r[18] : [];
     CAP = { vus: Array.isArray(r[16]), echanges: Array.isArray(r[11]), champ: r[12] === true, paiements: Array.isArray(r[14]), notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
     if (SIG) await SIG.charger();
     calculer();
@@ -620,14 +623,14 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Navigation
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
-  var RETOURS = { afaire: 'À faire', comite: 'Ma file', suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
+  var RETOURS = { afaire: 'Le hall', comite: 'Ma file', suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
   var FILTRES = { 'a-verifier': 'À vérifier', nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () {
-    if (DEMO_ADMIN) return [['afaire', 'À faire'], ['comite', 'Vue comité']];
+    if (DEMO_ADMIN) return [['afaire', 'Le hall'], ['comite', 'Vue comité']];
     if (DEMO) return [['comite', 'Ma file']];
     var L = VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); });
     // Admin : « À faire » en premier, une carte par exposant qui attend FLORE (15/12/2026)
-    if (estAdmin()) L = [['afaire', 'À faire']].concat(L);
+    if (estAdmin()) L = [['afaire', 'Le hall']].concat(L);
     // Comité : ni chiffres ni argent (règle de Morgan du 15/12)
     return D && estComite() ? [['comite', 'Ma file']].concat(L.filter(function (v) { return v[0] !== 'argent'; })) : L;
   };
@@ -980,7 +983,7 @@ window.QG_EXPOSANTS = (function () {
   var ICO = function (d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; };
   var ICO_OK = 'M5 12.5l4.5 4.5L19 7.5', ICO_ATT = 'M12 8v5M12 16v.5';
   function carteComite(c, i, lecture) {
-    var e = c.e, x = e.x, esp = e.esp === 'jardin' ? 'jardin' : e.esp === 'boutique' ? 'boutique' : 'nd';
+    var e = c.e, x = e.x, esp = ['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd';
     var tete = '<div class="cm-tete"><span class="cm-logo esp-' + esp + '" aria-hidden="true">' + esc(initiales(e.nom)) + '</span>' +
       '<span class="cm-nom"><b>' + esc(e.nom) + '</b><span class="cm-sous"><span class="cm-esp esp-' + esp + '">' + esc(esp === 'nd' ? 'Espace à définir' : ESPACES[esp]) + '</span>' + badgeQui(e) + '</span></span>' +
       (i === 0 && (c.s === 'verifier' || c.s === 'decider') ? '<span class="cm-prio">En premier</span>' : '') + '</div>';
@@ -1139,7 +1142,130 @@ window.QG_EXPOSANTS = (function () {
       '<div class="cm-actions">' + A + '</div>' +
       '<div class="cm-pied"><button type="button" class="btn sec cm-gros" data-fiche="' + e.id + '">Ouvrir la fiche complète</button></div></article>';
   }
+  // ================================================================== Le hall (19/12/2026, demande de Morgan)
+  // « Voir tout en même temps, ce n'est pas possible » : une image du festival d'abord (un stand dessiné par exposant,
+  // rangé dans son espace, avec une pastille : il t'attend / on attend l'exposant / prêt), puis UN stand à la fois.
+  // Le stand ouvert montre seulement ce qui t'attend (la carte « À faire » existante, mêmes boutons) et ce qu'on attend
+  // de l'exposant. Même vue que « À faire » (etat.vue = 'afaire') : tous les gestionnaires de clic existants s'appliquent.
+  var HL_ESP = [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique Flore'], ['cocon', 'Le Cocon'], ['nd', 'Espace à choisir']];
+  var HL_LUI = { coordonnees: 'Son profil', stand: 'Son stand', produits: 'Ses produits', communication: 'Sa communication', documents: 'Ses documents', logistique: 'Sa logistique', engagements: 'Ses engagements' };
+  var HL_COUL = { jardin: '#3E9A4D', boutique: '#C24D8E', cocon: '#7D57C1', nd: '#8A9AAB' };
+  function hlPourMoi(e) {
+    var t = tacheAdmin(e); if (!t) return 0;
+    return Math.max(1, (e.demOuvertes || 0) + (e.verif || []).length + (t.k === 'messages' || t.k === 'verifier' ? 0 : 1));
+  }
+  function hlEtat(e) { return hlPourMoi(e) ? 'attend' : e.point === 'vert' ? 'pret' : 'expo'; }
+  // À l'entrée : ceux qui ne sont pas encore dans leur espace (accès fermé, pas prévenus, pas d'adresse)
+  function hlDehors(e) { var t = tacheAdmin(e); return !!t && (t.k === 'ouvrir' || t.k === 'prevenir' || t.k === 'adresse'); }
+  function hlStandSvg(c, grand, nom) {
+    var w = grand ? 440 : 120, fest = '', n = grand ? 10 : 6, pas = grand ? 34 : 15, x0 = grand ? 40 : 14, y = grand ? 96 : 30, h = grand ? 20 : 9;
+    for (var i = 0; i < n; i++) fest += '<path d="M' + (x0 + i * pas) + ' ' + y + ' q' + (pas / 2) + ' ' + h + ' ' + pas + ' 0" fill="' + (i % 2 ? '#fff' : c) + '" stroke="' + c + '" stroke-width="' + (grand ? 2 : 1.5) + '"/>';
+    if (!grand) return '<svg class="hl-dessin" viewBox="0 0 120 88" aria-hidden="true"><path d="M10 30 L22 10 H98 L110 30 Z" fill="' + c + '"/>' + fest +
+      '<rect x="18" y="36" width="4" height="40" fill="#8a7d6a"/><rect x="98" y="36" width="4" height="40" fill="#8a7d6a"/>' +
+      '<rect x="14" y="58" width="92" height="24" rx="3" fill="#fff" stroke="#D8D1C2" stroke-width="2"/>' +
+      '<rect x="26" y="50" width="12" height="8" rx="1.5" fill="' + c + '" opacity=".6"/><rect x="44" y="47" width="10" height="11" rx="1.5" fill="' + c + '" opacity=".35"/><rect x="60" y="50" width="14" height="8" rx="1.5" fill="' + c + '" opacity=".6"/><rect x="80" y="48" width="10" height="10" rx="1.5" fill="' + c + '" opacity=".35"/></svg>';
+    return '<svg class="hl-dessin" viewBox="0 0 ' + w + ' 250" aria-hidden="true"><path d="M30 96 L66 34 H374 L410 96 Z" fill="' + c + '"/>' + fest +
+      '<rect x="110" y="44" width="220" height="34" rx="6" fill="#fff"/><text x="220" y="67" text-anchor="middle" font-size="17" font-weight="700" fill="#14181D">' + esc(String(nom || '').slice(0, 24)) + '</text>' +
+      '<rect x="56" y="104" width="8" height="130" fill="#8a7d6a"/><rect x="376" y="104" width="8" height="130" fill="#8a7d6a"/>' +
+      '<rect x="50" y="170" width="340" height="66" rx="8" fill="#fff" stroke="#D8D1C2" stroke-width="3"/>' +
+      '<rect x="84" y="146" width="40" height="24" rx="4" fill="' + c + '" opacity=".55"/><rect x="138" y="138" width="30" height="32" rx="4" fill="' + c + '" opacity=".3"/><rect x="182" y="146" width="44" height="24" rx="4" fill="' + c + '" opacity=".55"/><rect x="246" y="140" width="34" height="30" rx="4" fill="' + c + '" opacity=".3"/><rect x="296" y="146" width="44" height="24" rx="4" fill="' + c + '" opacity=".55"/></svg>';
+  }
+  function hlLegende() {
+    return '<p class="hl-legende"><span><i class="hl-pt attend"></i>Il t\'attend</span><span><i class="hl-pt expo"></i>On attend l\'exposant</span><span><i class="hl-pt pret"></i>Prêt pour le festival</span></p>';
+  }
+  function hlBascule() {
+    return '<div class="hl-bascule" role="group" aria-label="Affichage"><button type="button" class="on" data-hl-mode="hall" aria-pressed="true">Le hall</button><button type="button" data-hl-mode="liste" aria-pressed="false">La liste</button></div>';
+  }
+  function vueHall() {
+    var G = E.filter(function (e) { return e.engage && !e.inactif; });
+    var dedans = G.filter(function (e) { return !hlDehors(e); }), dehors = G.filter(hlDehors);
+    var nA = dedans.filter(function (e) { return hlEtat(e) === 'attend'; }).length, nE = dedans.filter(function (e) { return hlEtat(e) === 'expo'; }).length, nP = dedans.filter(function (e) { return hlEtat(e) === 'pret'; }).length;
+    var demandes = (D.entree || []).length;
+    var phrase = (nA ? '<b>' + pluriel(nA, 'stand') + ' t\'attend' + (nA > 1 ? 'ent' : '') + '</b>' : '<b>Aucun stand ne t\'attend</b>') +
+      (nE ? ', ' + nE + ' attend' + (nE > 1 ? 'ent' : '') + ' que l\'exposant avance' : '') + (nP ? ', ' + nP + ' ' + (nP > 1 ? 'sont prêts' : 'est prêt') : '') + '.' +
+      (dehors.length + demandes ? ' Et ' + (dehors.length + demandes) + ' à l\'entrée.' : '');
+    var personne = function (e) {
+      var t = tacheAdmin(e);
+      return '<button type="button" class="hl-perso" data-hl-stand="' + e.id + '"><svg viewBox="0 0 34 40" aria-hidden="true"><circle cx="17" cy="10" r="8"/><path d="M3 40c0-9 6-16 14-16s14 7 14 16z"/></svg><b>' + esc(e.nom) + '</b><small>' + esc(t.k === 'ouvrir' ? 'Accès à ouvrir' : t.k === 'prevenir' ? 'À prévenir' : 'Sans adresse') + '</small></button>';
+    };
+    var aAccueillir = dehors.filter(function (e) { return tacheAdmin(e).k !== 'adresse'; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
+    var vus = aAccueillir.slice(0, 6), autres = aAccueillir.length - vus.length, sansAdr = dehors.length - aAccueillir.length;
+    var entree = '<aside class="hl-entree"><h2>L\'entrée</h2><p>Ceux qui ne sont pas encore dans leur espace.</p>' +
+      (demandes ? '<a class="hl-perso hl-demandes" href="#/demandes"><b>' + pluriel(demandes, 'demande') + ' de stand</b><small>À accueillir ou non</small></a>' : '') +
+      vus.map(personne).join('') +
+      (autres ? '<button type="button" class="hl-perso hl-autres" data-hl-mode="liste" data-hl-filtre="ouvrir"><b>et ' + autres + ' autre' + (autres > 1 ? 's' : '') + '</b><small>Voir la liste</small></button>' : '') +
+      (sansAdr ? '<p class="hl-vide">' + pluriel(sansAdr, 'exposant') + ' sans adresse e-mail</p>' : '') +
+      (demandes || dehors.length ? '' : '<p class="hl-vide">Personne n\'attend.</p>') + '</aside>';
+    var zones = HL_ESP.map(function (z) {
+      var L = dedans.filter(function (e) { return (['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd') === z[0]; });
+      if (!L.length) return '';
+      L.sort(function (a, b) { var o = { attend: 0, expo: 1, pret: 2 }; return o[hlEtat(a)] - o[hlEtat(b)] || a.nom.localeCompare(b.nom, 'fr'); });
+      var n = L.filter(function (e) { return hlEtat(e) === 'attend'; }).length;
+      return '<section class="hl-zone hl-' + z[0] + '"><h2>' + esc(z[1]) + '<small>' + (n ? n + ' t\'attend' + (n > 1 ? 'ent' : '') : 'rien pour toi') + '</small></h2><div class="hl-stands">' +
+        L.map(function (e) {
+          var s = hlEtat(e), k = hlPourMoi(e);
+          return '<button type="button" class="hl-stand hl-' + s + '" data-hl-stand="' + e.id + '" title="' + esc(e.nom + ' : ' + (s === 'attend' ? pluriel(k, 'chose') + ' pour toi' : s === 'pret' ? 'prêt' : 'on attend l\'exposant')) + '">' +
+            '<span class="hl-badge hl-' + s + '">' + (s === 'attend' ? k : s === 'pret' ? '✓' : '…') + '</span>' + hlStandSvg(HL_COUL[z[0]]) + '<span class="hl-nom">' + esc(e.nom) + '</span></button>';
+        }).join('') + '</div></section>';
+    }).join('');
+    $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
+      '<section class="hl-tete"><div><h1>Le hall</h1><p class="hl-phrase">' + phrase + '</p>' + hlLegende() + '</div>' + hlBascule() + '</section>' +
+      '<div class="hl-plan">' + entree + '<div class="hl-zones">' + (zones || '<div class="cm-vide"><h2>Aucun exposant engagé pour l\'instant.</h2></div>') + '</div></div>';
+  }
+  // Un stand ouvert : ce qui t'attend (une carte, ses boutons), ce qu'on attend de l'exposant, et le stand suivant
+  function hlSuivant(id) {
+    var L = E.filter(function (e) { return e.engage && !e.inactif && hlPourMoi(e); }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
+    if (!L.length) return null;
+    var i = L.findIndex(function (e) { return e.id === id; });
+    var s = L[(i + 1) % L.length];
+    return s && s.id !== id ? s : null;
+  }
+  function vueStand(e) {
+    var x = e.x, esp = ['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd', t = tacheAdmin(e), k = hlPourMoi(e);
+    var etapes = [['Accès', x.acces_ouvert && invite(e)], ['Dossier', !e.manqExp.length], ['Place', placeOk(x)], ['En ligne', !!x.fiche_site_active], ['Jour J', false]];
+    var ici = etapes.findIndex(function (s) { return !s[1]; });
+    var parcours = '<ol class="hl-parcours">' + etapes.map(function (s, i) { return '<li class="' + (s[1] ? 'ok' : i === ici ? 'ici' : '') + '">' + (s[1] ? '✓ ' : '') + esc(s[0]) + '</li>'; }).join('') + '</ol>';
+    var attend = t ? '<div class="hl-carte">' + carteAdmin({ e: e, t: t }, 1) + '</div>' : '<div class="hl-rien">' + ICO(ICO_OK) + '<span>Rien ne t\'attend ici' + (prenomMoi() ? ', ' + esc(prenomMoi()) : '') + '.</span></div>';
+    // Ce qu'on attend de l'exposant : une ligne par partie de son dossier, jamais la liste de tous les champs
+    var M = e.manqExp || [];
+    var groupes = ORDRE_PAGES.map(function (pg) { return { pg: pg, L: M.filter(function (m) { return m.page === pg; }) }; }).filter(function (g) { return g.L.length; });
+    var court = function (s) { s = String(s || '').split(' :')[0].replace(/^./, function (c) { return c.toLowerCase(); }); return s.length > 42 ? s.slice(0, 40).replace(/\s+\S*$/, '') + '…' : s; };
+    var dits = function (L) { var n = L.map(function (m) { return court(m.texte); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
+    var rel = (e.rel || []).filter(function (r) { return r.motif !== 'invitation'; }).slice(-1)[0];
+    var R = x.acces_ouvert && M.length ? relanceDe(e) : null;
+    var lui = !x.acces_ouvert ? '<p class="hl-ok">Son espace n\'est pas encore ouvert : rien à lui demander pour l\'instant.</p>'
+      : groupes.length ? '<ul class="hl-lui">' + groupes.map(function (g) { return '<li><b>' + esc(HL_LUI[g.pg] || TITRES_PAGE[g.pg] || g.pg) + '</b> · ' + esc(dits(g.L)) + '</li>'; }).join('') + '</ul>' +
+        (R ? '<p class="hl-relance"><a class="btn sec" href="' + esc(mailto((x.emails_acces || []).join(','), R.objet, R.corps)) + '" data-relancer="' + e.id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Lui rappeler ce qui manque</a>' +
+          (rel ? '<span>Dernier rappel le ' + esc(dateC(rel.le)) + '</span>' : '') + '</p>' : '')
+      : '<p class="hl-ok">' + (x.acces_ouvert ? 'Tout est rempli de son côté.' : 'Son espace n\'est pas encore ouvert.') + '</p>';
+    var suiv = hlSuivant(e.id);
+    $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
+      '<div class="hl-barre"><button type="button" class="btn sec" data-hl-hall>← Le hall</button>' + (suiv ? '<button type="button" class="btn sec" data-hl-stand="' + suiv.id + '">Suivant : ' + esc(suiv.nom) + ' →</button>' : '') + '</div>' +
+      '<section class="hl-focus hl-' + esp + '">' +
+        '<div class="hl-scene">' + hlStandSvg(HL_COUL[esp], true, e.nom) + '<p class="hl-scene-l"><b>' + esc(e.nom) + '</b> · ' + esc(esp === 'nd' ? 'espace à choisir' : ESPACES[esp]) + (x.numero_emplacement ? ' · stand ' + esc(x.numero_emplacement) : '') + '</p>' + parcours + '</div>' +
+        '<div class="hl-cote">' +
+          '<h2>' + (k ? 'Ce qui t\'attend <span class="hl-badge hl-attend">' + k + '</span>' : 'Ce qui t\'attend') + '</h2>' + attend +
+          '<h2>Ce qu\'on attend de ' + esc(e.nom) + '</h2>' + lui +
+          '<p class="hl-tout"><button type="button" class="lien" data-fiche="' + e.id + '">Ouvrir tout son dossier</button></p>' +
+        '</div>' +
+      '</section>';
+    if (!DEMO) chargerVignettes();
+  }
+  document.addEventListener('click', function (ev) {
+    if (!actif || etat.vue !== 'afaire') return;
+    var b = ev.target.closest && ev.target.closest('[data-hl-stand],[data-hl-hall],[data-hl-mode]');
+    if (!b) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    if (b.dataset.hlMode) { etat.aMode = b.dataset.hlMode; etat.stand = null; if (b.dataset.hlFiltre) etat.aFiltre = b.dataset.hlFiltre; }
+    else if (b.hasAttribute('data-hl-hall')) etat.stand = null;
+    else etat.stand = b.dataset.hlStand;
+    vueAFaire(); window.scrollTo(0, 0);
+  }, true);
   function vueAFaire() {
+    if ((etat.aMode || 'hall') === 'hall') {
+      var st = etat.stand && PAR_ID[etat.stand];
+      return st ? vueStand(st) : vueHall();
+    }
     if (!etat.aFiltre) etat.aFiltre = 'tout';
     var tout = fileAdmin('tout'), F = fileAdmin(etat.aFiltre);
     var n = function (k) { return fileAdmin(k).length; };
@@ -1161,7 +1287,7 @@ window.QG_EXPOSANTS = (function () {
           '<p class="cm-chiffre"><b class="mono">' + tout.length + '</b><span>' + (tout.length > 1 ? 'exposants attendent FLORE' : 'exposant attend FLORE') + '</span></p><p class="cm-sous-t">' + esc(detail || 'Tout est à jour.') + '</p></div>' +
         '<div class="cm-prog">' + anneau(complets, engages.length, 'complets') + '<p class="cm-butoir"><b class="mono">' + engages.length + '</b><span>exposants engagés</span></p></div>' +
       '</section>' +
-      '<p class="cm-retour"><a class="lien" href="' + lien('suivi') + '">Voir la liste complète (Suivi)</a></p>' +
+      '<p class="cm-retour"><a class="lien" href="' + lien('suivi') + '">Voir la liste complète (Suivi)</a> · <button type="button" class="lien" data-hl-mode="hall">Revenir au hall</button></p>' +
       '<div class="puces cm-filtres" role="group" aria-label="Filtrer">' + Object.keys(FILTRES_A).map(pastille).join('') + '</div>' +
       celeb + (vide || '<div class="cm-file">' + F.map(function (c, i) { return carteAdmin(c, i); }).join('') + '</div>');
     if (!DEMO) chargerVignettes();

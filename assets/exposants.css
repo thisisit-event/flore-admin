@@ -715,3 +715,74 @@ p.ech-form { margin: 0; }
 .cm-avis-conforme { background: var(--vert-bg, #E7F5EA); color: var(--ui-vert-fonce, #1E6B34); }
 .cm-avis-a_refaire { background: var(--rouge-bg, #FDECEC); color: var(--ui-rouge-fonce, #9B1C1C); }
 .cm-avis-doute { background: var(--orange-bg); color: var(--ui-orange-fonce); }
+
+/* ---------- Le hall (19/12/2026) : une image du festival, puis un stand à la fois ---------- */
+.hl-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; margin: 4px 0 18px; }
+.hl-tete h1 { font-size: 28px; letter-spacing: -.02em; }
+.hl-phrase { font-size: 17px; color: var(--doux); margin: 6px 0 10px; }
+.hl-phrase b { color: var(--texte); }
+.hl-legende { display: flex; gap: 20px; flex-wrap: wrap; margin: 0; font-size: 14px; color: var(--texte); }
+.hl-legende span { display: inline-flex; align-items: center; gap: 7px; }
+.hl-pt { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+.hl-pt.attend { background: #F2B705; } .hl-pt.expo { background: #A7AEB6; } .hl-pt.pret { background: var(--vert); }
+.hl-bascule { display: inline-flex; background: var(--carte); border: 1px solid var(--trait-fort); border-radius: 20px; padding: 3px; }
+.hl-bascule button { border: 0; background: none; border-radius: 16px; padding: 7px 16px; font: 600 14px var(--police); color: var(--doux); cursor: pointer; }
+.hl-bascule button.on { background: var(--marine); color: #fff; }
+.hl-plan { display: grid; grid-template-columns: 190px 1fr; gap: 16px; align-items: start; }
+.hl-entree { background: var(--carte); border: 2px dashed var(--trait-fort); border-radius: 16px; padding: 14px 12px; text-align: center; }
+.hl-entree h2 { font-size: 16px; margin: 0 0 2px; }
+.hl-entree > p { font-size: 13px; color: var(--doux); margin: 0 0 10px; }
+.hl-entree .hl-vide { font-size: 14px; color: var(--pale); margin: 14px 0 4px; }
+.hl-perso { display: block; width: 100%; margin: 8px 0 0; background: #FFF6D6; border: 0; border-radius: 12px; padding: 10px 8px; font: 400 13px/1.3 var(--police); color: var(--texte); cursor: pointer; text-decoration: none; text-align: center; }
+.hl-perso:hover { outline: 2px solid #F2B705; }
+.hl-perso svg { display: block; width: 26px; height: 30px; margin: 0 auto 4px; fill: var(--texte); }
+.hl-perso b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
+.hl-perso small { display: block; color: var(--doux); }
+.hl-demandes { background: var(--ciel-voile, #E6F1F8); }
+.hl-zones { display: grid; gap: 14px; }
+.hl-zone { border-radius: 16px; padding: 12px 14px 6px; }
+.hl-zone h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; margin: 0 0 4px; }
+.hl-zone h2 small { font-weight: 500; font-size: 14px; color: var(--doux); }
+.hl-zone.hl-jardin { background: #E4F2E4; } .hl-zone.hl-boutique { background: #F8E6EF; } .hl-zone.hl-cocon { background: #EEE7F8; } .hl-zone.hl-nd { background: #EDEDE8; }
+.hl-stands { display: flex; flex-wrap: wrap; gap: 4px; }
+.hl-stand { position: relative; width: 116px; border: 0; background: none; border-radius: 12px; padding: 6px 2px 8px; cursor: pointer; font: inherit; color: var(--texte); text-align: center; }
+.hl-stand:hover, .hl-stand:focus-visible { background: rgba(255, 255, 255, .75); }
+.hl-stand .hl-dessin { display: block; width: 104px; height: 76px; margin: 0 auto; }
+.hl-stand.hl-expo .hl-dessin { opacity: .45; }
+.hl-nom { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.2; margin-top: 2px; overflow-wrap: anywhere; }
+.hl-badge { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; font-size: 13px; font-weight: 800; border: 2px solid #fff; }
+.hl-stand .hl-badge { position: absolute; top: 0; right: 10px; }
+.hl-badge.hl-attend { background: #F2B705; color: var(--texte); } .hl-badge.hl-expo { background: #A7AEB6; color: #fff; } .hl-badge.hl-pret { background: var(--vert); color: #fff; }
+.hl-barre { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
+.hl-focus { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
+.hl-scene { border-radius: 16px; padding: 14px 14px 16px; }
+.hl-focus.hl-jardin .hl-scene { background: #E4F2E4; } .hl-focus.hl-boutique .hl-scene { background: #F8E6EF; } .hl-focus.hl-cocon .hl-scene { background: #EEE7F8; } .hl-focus.hl-nd .hl-scene { background: #EDEDE8; }
+.hl-scene .hl-dessin { display: block; width: 100%; height: auto; }
+.hl-scene-l { text-align: center; margin: 4px 0 10px; font-size: 15px; }
+.hl-parcours { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; font-size: 13px; color: var(--doux); }
+.hl-parcours li { flex: 1; border-top: 4px solid rgba(20, 24, 29, .15); padding-top: 6px; text-align: center; }
+.hl-parcours li.ok { border-color: var(--vert); color: var(--vert); font-weight: 600; }
+.hl-parcours li.ici { border-color: var(--marine); color: var(--marine); font-weight: 700; }
+.hl-cote h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 4px 0 10px; }
+.hl-cote h2 + * { margin-bottom: 22px; }
+.hl-carte .cm-carte { border-radius: 14px; }
+.hl-carte .cm-tete { display: none; }
+.hl-carte .cm-pied { display: none; }
+.hl-rien { display: flex; align-items: center; gap: 10px; background: var(--vert-bg); color: var(--vert); border-radius: 14px; padding: 14px 16px; font-weight: 600; }
+.hl-rien svg { width: 20px; height: 20px; }
+.hl-lui { list-style: none; margin: 0; padding: 0; background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; }
+.hl-lui li { padding: 10px 14px; border-top: 1px solid var(--trait); font-size: 14px; }
+.hl-lui li:first-child { border-top: 0; }
+.hl-lui li.hl-plus { color: var(--pale); }
+.hl-ok { background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; padding: 12px 14px; margin: 0; }
+.hl-tout { margin: 0; }
+@media (max-width: 860px) {
+  .hl-plan, .hl-focus { grid-template-columns: 1fr; }
+  .hl-entree { display: flex; flex-wrap: wrap; gap: 8px; text-align: left; }
+  .hl-entree h2, .hl-entree > p { width: 100%; }
+  .hl-perso { width: auto; flex: 1 1 140px; margin: 0; }
+  .hl-stand { width: 100px; }
+}
+.hl-relance { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 0; }
+.hl-relance span { color: var(--pale); font-size: 13px; }
+.hl-autres { background: var(--zone); }
