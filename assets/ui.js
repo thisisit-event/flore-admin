@@ -599,7 +599,160 @@
     }
   });
 
+  // ================================================================== Visionneuse (20/12/2026)
+  // Morgan : « les pièces jointes s'ouvrent en mode téléchargement sur une autre page au lieu de pouvoir voir
+  // rapidement ». Une pièce s'ouvre en grand DANS la page : image ou PDF, flèches pour la suivante, Échap pour
+  // fermer, et les actions de la pièce (Valider, À refaire…) juste dessous. Le fichier est lu en mémoire (blob) :
+  // il s'affiche même si le serveur l'aurait proposé en téléchargement.
+  // FLORE_UI.visionneuse.ouvrir({ titre, index, elements: [{ titre, sous, format, nom, url: async () => url signée,
+  //   etat: { texte, ton: 'ok'|'ko'|'' }, note, remarque, actions: [{ libelle, ton: 'lime'|'sec', suivant, saisie: { label }, fn: async (texte) => élément mis à jour }] }] })
+  var V = { el: null };
+  function vnType(format, nom) {
+    var f = String(format || '').toLowerCase(), n = String(nom || '').toLowerCase();
+    if (f === 'application/pdf' || /\.pdf(\?|$)/.test(n)) return 'pdf';
+    if (/^image\/(jpe?g|png|gif|webp|svg\+xml|hei[cf])$/.test(f) || /\.(jpe?g|png|gif|webp|svg|heic|heif)(\?|$)/.test(n)) return 'image';
+    return 'autre';
+  }
+  function vnFermer() {
+    if (!V.el) return;
+    Object.keys(V.blobs).forEach(function (k) { try { URL.revokeObjectURL(V.blobs[k].url); } catch (e) { /* rien */ } });
+    window.removeEventListener('keydown', V.clavier, true);
+    V.el.remove(); V.el = null;
+    doc.documentElement.classList.remove('ui-vn-ouverte');
+    if (V.retour && V.retour.focus && doc.contains(V.retour)) { try { V.retour.focus({ preventScroll: true }); } catch (e) { /* rien */ } }
+  }
+  async function vnCharger(i) {
+    if (V.blobs[i]) return V.blobs[i];
+    if (V.encours[i]) return V.encours[i];
+    var it = V.L[i];
+    V.encours[i] = (async function () {
+      var lien = await it.url();
+      var r = await fetch(lien);
+      if (!r.ok) throw new Error('Fichier introuvable (' + r.status + ').');
+      var b = await r.blob();
+      var type = vnType(it.format || b.type, it.nom || lien);
+      var mime = type === 'pdf' ? 'application/pdf' : (it.format || b.type || 'application/octet-stream');
+      if (b.type !== mime) b = new Blob([b], { type: mime });
+      return (V.blobs[i] = { url: URL.createObjectURL(b), lien: lien, type: type, taille: b.size });
+    })();
+    try { return await V.encours[i]; } finally { delete V.encours[i]; }
+  }
+  function vnRendu() {
+    var it = V.L[V.i], n = V.L.length, z = V.el;
+    z.querySelector('.ui-vn-titre').textContent = it.titre || 'Pièce';
+    z.querySelector('.ui-vn-sous').textContent = [n > 1 ? (V.i + 1) + ' sur ' + n : '', it.sous].filter(Boolean).join(' · ');
+    z.querySelector('[data-vn-prec]').hidden = n < 2; z.querySelector('[data-vn-suiv]').hidden = n < 2;
+    z.querySelector('[data-vn-prec]').disabled = V.i === 0; z.querySelector('[data-vn-suiv]').disabled = V.i === n - 1;
+    // Pied : état, avis, remarque, actions
+    var pied = z.querySelector('.ui-vn-pied'), A = it.actions || [];
+    var texte = (it.etat && it.etat.texte ? '<span class="ui-vn-etat ui-vn-' + esc(it.etat.ton || 'neutre') + '">' + esc(it.etat.texte) + '</span>' : '') +
+      (it.note ? '<span class="ui-vn-note">' + esc(it.note) + '</span>' : '') + (it.remarque ? '<span class="ui-vn-note ui-vn-rq">' + esc(it.remarque) + '</span>' : '');
+    pied.hidden = !texte && !A.length;
+    pied.innerHTML = '<div class="ui-vn-infos">' + texte + '</div>' + (A.length ? '<div class="ui-vn-actions">' + A.map(function (a, k) {
+      return '<button type="button" class="ui-btn' + (a.ton === 'lime' ? ' ui-btn-principal' : '') + '" data-vn-action="' + k + '">' + esc(a.libelle) + '</button>';
+    }).join('') + '</div>' : '');
+    // Scène
+    var scene = z.querySelector('.ui-vn-doc'), jeton = V.jeton = {};
+    scene.innerHTML = '<p class="ui-vn-charge">Ouverture…</p>';
+    z.querySelector('[data-vn-dl]').disabled = true; z.querySelector('[data-vn-onglet]').disabled = true;
+    vnCharger(V.i).then(function (f) {
+      if (V.jeton !== jeton || !V.el) return;
+      z.querySelector('[data-vn-dl]').disabled = false; z.querySelector('[data-vn-onglet]').disabled = false;
+      if (f.type === 'image') {
+        scene.innerHTML = '<img class="ui-vn-img" alt="' + esc(it.titre || 'Pièce') + '" title="Cliquer pour zoomer">';
+        var img = scene.querySelector('img');
+        img.onerror = function () { scene.innerHTML = vnSansApercu(it); };
+        img.src = f.url;
+      } else if (f.type === 'pdf') {
+        scene.innerHTML = '<iframe class="ui-vn-pdf" title="' + esc(it.titre || 'PDF') + '" src="' + esc(f.url) + '#view=FitH"></iframe>';
+      } else scene.innerHTML = vnSansApercu(it);
+      // La suivante se prépare pendant qu'on regarde celle-ci
+      if (V.i + 1 < V.L.length) vnCharger(V.i + 1).catch(function () { /* elle réessaiera à l'ouverture */ });
+    }).catch(function (er) {
+      if (V.jeton !== jeton || !V.el) return;
+      scene.innerHTML = '<p class="ui-vn-charge">Impossible d\'ouvrir ce fichier : ' + esc((er && er.message) || 'erreur inconnue') + '</p>';
+    });
+  }
+  function vnSansApercu(it) {
+    return '<div class="ui-vn-sans"><p>Pas d\'aperçu pour ce format' + (it.format ? ' (' + esc(it.format) + ')' : '') + '.</p><button type="button" class="ui-btn" data-vn-dl>Télécharger le fichier</button></div>';
+  }
+  function vnAller(i) { if (!V.el || i < 0 || i >= V.L.length || i === V.i) return; V.i = i; vnRendu(); }
+  async function vnTelecharger() {
+    var it = V.L[V.i];
+    try { var f = await vnCharger(V.i); var a = doc.createElement('a'); a.href = f.url; a.download = it.nom || 'piece'; doc.body.appendChild(a); a.click(); a.remove(); }
+    catch (e) { erreur('Téléchargement impossible : ' + ((e && e.message) || 'erreur inconnue')); }
+  }
+  async function vnAction(k, bouton) {
+    var it = V.L[V.i], a = (it.actions || [])[k]; if (!a) return;
+    var pied = V.el.querySelector('.ui-vn-pied');
+    if (a.saisie && !bouton.hasAttribute('data-vn-ok')) {
+      if (pied.querySelector('.ui-vn-saisie')) { pied.querySelector('.ui-vn-saisie textarea').focus(); return; }
+      pied.insertAdjacentHTML('beforeend', '<div class="ui-vn-saisie"><label for="ui-vn-txt">' + esc(a.saisie.label || 'Précisez') + '</label>' +
+        '<textarea id="ui-vn-txt" rows="2" maxlength="' + (a.saisie.max || 500) + '"></textarea>' +
+        '<div class="ui-vn-actions"><button type="button" class="ui-btn ui-btn-marine" data-vn-action="' + k + '" data-vn-ok>' + esc(a.saisie.ok || a.libelle) + '</button><button type="button" class="ui-btn ui-btn-lien" data-vn-annuler>Annuler</button></div></div>');
+      pied.querySelector('#ui-vn-txt').focus(); return;
+    }
+    var txt = '';
+    if (a.saisie) { txt = (pied.querySelector('#ui-vn-txt').value || '').trim(); if (!txt) { toast('Précisez ce qu\'il faut corriger.'); pied.querySelector('#ui-vn-txt').focus(); return; } }
+    pied.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    try {
+      var maj = await a.fn(txt);
+      if (!V.el) return;
+      if (maj) V.L[V.i] = maj;
+      if (a.suivant && V.i < V.L.length - 1) { V.i++; } vnRendu();
+    } catch (e) {
+      erreur((e && e.message) || 'Rien n\'est enregistré.');
+      if (V.el) pied.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+    }
+  }
+  function ouvrirVisionneuse(o) {
+    vnFermer();
+    var L = (o && o.elements || []).filter(function (x) { return x && typeof x.url === 'function'; });
+    if (!L.length) return;
+    V.L = L; V.i = Math.max(0, Math.min(L.length - 1, o.index || 0)); V.blobs = {}; V.encours = {}; V.retour = doc.activeElement;
+    var z = V.el = creer('div', 'ui-vn');
+    z.setAttribute('role', 'dialog'); z.setAttribute('aria-modal', 'true'); z.setAttribute('aria-label', o.titre || 'Pièce');
+    z.innerHTML = '<header class="ui-vn-tete"><div class="ui-vn-t"><h2 class="ui-vn-titre"></h2><p class="ui-vn-sous"></p></div>' +
+        '<div class="ui-vn-outils"><button type="button" class="ui-btn ui-btn-petit" data-vn-dl>Télécharger</button>' +
+        '<button type="button" class="ui-btn ui-btn-petit" data-vn-onglet>Nouvel onglet</button>' +
+        '<button type="button" class="ui-btn ui-btn-icone ui-vn-x" data-vn-fermer title="Fermer (Échap)" aria-label="Fermer">' + ICONES.fermer + '</button></div></header>' +
+      '<div class="ui-vn-scene"><button type="button" class="ui-vn-fl" data-vn-prec title="Précédente (←)" aria-label="Pièce précédente">‹</button>' +
+        '<div class="ui-vn-doc"></div>' +
+        '<button type="button" class="ui-vn-fl" data-vn-suiv title="Suivante (→)" aria-label="Pièce suivante">›</button></div>' +
+      '<footer class="ui-vn-pied" hidden></footer>';
+    z.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button, img');
+      if (!b) { if (ev.target === z || ev.target.classList.contains('ui-vn-scene') || ev.target.classList.contains('ui-vn-doc')) vnFermer(); return; }
+      if (b.tagName === 'IMG') { b.classList.toggle('ui-vn-zoom'); return; }
+      if (b.disabled) return;
+      if (b.hasAttribute('data-vn-fermer')) vnFermer();
+      else if (b.hasAttribute('data-vn-prec')) vnAller(V.i - 1);
+      else if (b.hasAttribute('data-vn-suiv')) vnAller(V.i + 1);
+      else if (b.hasAttribute('data-vn-dl')) vnTelecharger();
+      else if (b.hasAttribute('data-vn-onglet')) { var f = V.blobs[V.i]; if (f) window.open(f.lien, '_blank', 'noopener'); }
+      else if (b.hasAttribute('data-vn-annuler')) { var s = z.querySelector('.ui-vn-saisie'); if (s) s.remove(); }
+      else if (b.hasAttribute('data-vn-action')) vnAction(Number(b.getAttribute('data-vn-action')), b);
+    });
+    // Capture sur window : passe avant les raccourcis des écrans (Échap qui fermerait aussi le panneau dessous)
+    V.clavier = function (ev) {
+      if (!V.el) return;
+      if (ev.key === 'Tab') { pieger(ev, V.el); return; }
+      var saisie = enSaisie(ev.target);
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); var s = V.el.querySelector('.ui-vn-saisie'); if (s && saisie) s.remove(); else vnFermer(); return; }
+      if (saisie) return;
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopImmediatePropagation(); vnAller(V.i + (ev.key === 'ArrowRight' ? 1 : -1)); }
+    };
+    window.addEventListener('keydown', V.clavier, true);
+    doc.body.appendChild(z);
+    doc.documentElement.classList.add('ui-vn-ouverte');
+    vnRendu();
+    z.querySelector('[data-vn-fermer]').focus({ preventScroll: true });
+    return { fermer: vnFermer };
+  }
+  window.addEventListener('hashchange', function () { vnFermer(); });
+
   window.FLORE_UI = {
+    visionneuse: { ouvrir: ouvrirVisionneuse, fermer: vnFermer, ouverte: function () { return !!V.el; } },
     esc: esc,
     normaliser: normaliser,
     score: score,

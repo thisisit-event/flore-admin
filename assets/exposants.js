@@ -256,6 +256,52 @@ window.QG_EXPOSANTS = (function () {
     if (r.error) throw r.error;
     var a = document.createElement('a'); a.href = r.data.signedUrl; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
   }
+  // Visionneuse (20/12/2026, Morgan : « au lieu de pouvoir voir rapidement ») : une pièce s'ouvre en grand dans la
+  // page, avec toutes les pièces du même exposant (flèches) et ses actions (Valider, À refaire) juste dessous.
+  function piecesDe(chemin) {
+    for (var i = 0; i < E.length; i++) {
+      var docs = E[i].docs || [];
+      if (!docs.some(function (d) { return d.chemin === chemin; })) continue;
+      var vus = {}, L = docs.filter(function (d) { if (!d.chemin || vus[d.chemin]) return false; vus[d.chemin] = 1; return true; });
+      return { e: E[i], L: L };
+    }
+    return null;
+  }
+  function verdictTexte(v) { return v === 'conforme' ? 'pièce valide' : v === 'a_refaire' ? 'à refaire' : 'à regarder'; }
+  function elementPiece(e, d) {
+    var k = e ? (e.docs || []).filter(function (z) { return z.type === d.type && z.chemin !== d.chemin && z.cree_le < d.cree_le; }).length : 0;
+    var ecrit = !!(e && d.id && peutEcrire()), A = [];
+    if (ecrit && d.etat === 'recu') A.push({ libelle: 'Valider', ton: 'lime', suivant: true, fn: async function () {
+      var r = await q(db.from('documents').update({ etat: 'valide', commentaire_flore: null }).eq('id', d.id).select('id'));
+      if (!r.length) throw new Error('Vous ne pouvez modifier que les structures qui vous sont attribuées.');
+      d.etat = 'valide'; d.commentaire_flore = null; toast('Document validé'); rafraichir().catch(function () { /* relu au prochain passage */ }); return elementPiece(e, d);
+    } });
+    if (ecrit && d.etat !== 'a_refaire') A.push({ libelle: 'À refaire', ton: 'sec', suivant: true, saisie: { label: 'Ce qu\'il doit corriger (visible par l\'exposant)', ok: 'Demander à refaire' }, fn: async function (com) {
+      var r = await q(db.from('documents').update({ etat: 'a_refaire', commentaire_flore: com }).eq('id', d.id).select('id'));
+      if (!r.length) throw new Error('Vous ne pouvez modifier que les structures qui vous sont attribuées.');
+      d.etat = 'a_refaire'; d.commentaire_flore = com; toast('Document à refaire : l\'exposant le voit dans son espace'); rafraichir().catch(function () { /* relu au prochain passage */ }); return elementPiece(e, d);
+    } });
+    return {
+      titre: d.type ? (DOCS[d.type] || d.type) : (d.nom_original || 'Pièce'),
+      sous: [e && e.nom, d.nom_original, d.cree_le ? 'reçu le ' + dateC(d.cree_le) : ''].filter(Boolean).join(' · '),
+      format: d.format || '', nom: e && d.type ? nomFichier(e, d, k) : (d.nom_original || String(d.chemin).split('/').pop()),
+      url: function () { return api.urlSignee(d.chemin); },
+      etat: d.etat ? { texte: ETATS_DOC[d.etat] || d.etat, ton: d.etat === 'valide' ? 'ok' : d.etat === 'a_refaire' ? 'ko' : '' } : null,
+      note: d.avis_claude ? 'Avis de Claude, ' + verdictTexte(d.avis_verdict) + ' : ' + d.avis_claude : '',
+      remarque: d.etat === 'a_refaire' && d.commentaire_flore ? 'Demandé à l\'exposant : ' + d.commentaire_flore : '',
+      actions: A
+    };
+  }
+  function ouvrirPiece(chemin, format) {
+    if (!window.FLORE_UI || !FLORE_UI.visionneuse) { api.urlSignee(chemin).then(function (u) { window.open(u, '_blank', 'noopener'); }).catch(function (er) { toast(erreurTexte(er)); }); return; }
+    var t = piecesDe(chemin);
+    var L = t ? t.L : [{ chemin: chemin, format: format || '' }];
+    FLORE_UI.visionneuse.ouvrir({
+      titre: t ? 'Pièces de ' + t.e.nom : 'Pièce',
+      index: Math.max(0, L.findIndex(function (d) { return d.chemin === chemin; })),
+      elements: L.map(function (d) { return elementPiece(t && t.e, d); })
+    });
+  }
   // Décision : accepter (accès ouvert, il remplit son dossier) ou refuser, en deux clics, sans e-mail automatique
   function blocDecision(e, lecture) {
     var x = e.x;
@@ -1350,22 +1396,29 @@ window.QG_EXPOSANTS = (function () {
     var L = hlListe(), i = L.findIndex(function (z) { return z.id === e.id; });
     var prec = i > 0 ? L[i - 1] : null, suiv = i >= 0 && i < L.length - 1 ? L[i + 1] : null;
     var pas = hlEtapes(e), ici = pas.findIndex(function (p) { return !p[1]; });
-    var parcours = '<ol class="hs-parcours">' + pas.map(function (p, j) { return '<li class="' + (p[1] ? 'ok' : j === ici ? 'ici' : '') + '"><i>' + (p[1] ? '✓' : j + 1) + '</i>' + esc(p[0]) + '</li>'; }).join('') + '</ol>';
+    var VERS_PAS = ['bloc-coordonnees', 'ce-qui-manque', 'bloc-stand', 'bloc-communication', 'bloc-logistique'];
+    var parcours = '<ol class="hs-parcours">' + pas.map(function (p, j) { return '<li class="' + (p[1] ? 'ok' : j === ici ? 'ici' : '') + '"><button type="button" data-fiche="' + e.id + '" data-vers="' + VERS_PAS[j] + '" title="' + esc(p[0] + ' : ouvrir cette partie de sa fiche') + '"><i>' + (p[1] ? '✓' : j + 1) + '</i>' + esc(p[0]) + '</button></li>'; }).join('') + '</ol>';
     var attend = t ? '<div class="hl-carte">' + carteAdmin({ e: e, t: t }, 1) + '</div>' : '<div class="hl-rien">' + ICO(ICO_OK) + '<span>Rien ne t\'attend ici.</span></div>';
     // Avis de Claude
     var A = hlAvis(e), vu = A.conforme + A.a_refaire.length + A.doute.length;
-    var ligneDoc = function (d) { return '<li class="hs-av-' + d.avis_verdict + '"><b>' + esc(DOCS[d.type] || d.type) + '</b> ' + esc(d.avis_claude || '') + '</li>'; };
+    var ligneDoc = function (d) { return '<li class="hs-av-' + d.avis_verdict + '"><button type="button" data-voir="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '"><b>' + esc(DOCS[d.type] || d.type) + '</b> ' + esc(d.avis_claude || '') + '<span class="hs-voir">Voir</span></button></li>'; };
+    var vusP = {}, PJ = (e.docs || []).filter(function (d) { if (!d.chemin || vusP[d.chemin]) return false; vusP[d.chemin] = 1; return true; });
+    var pieces = PJ.length ? '<div class="hs-pieces">' + PJ.slice(0, 12).map(function (d) {
+      var img = /image\/(jpeg|png)/.test(d.format || '');
+      return '<button type="button" class="hs-pj hs-pj-' + esc(d.etat || 'recu') + '" data-voir="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '"' + (img ? ' data-vignette="' + esc(d.chemin) + '"' : '') + ' title="' + esc((DOCS[d.type] || d.type) + ' · ' + (ETATS_DOC[d.etat] || '')) + '">' +
+        (img ? '' : '<span class="hs-pj-f">' + (/pdf/.test(d.format || '') ? 'PDF' : 'Fichier') + '</span>') + '<span class="hs-pj-t">' + esc(DOCS[d.type] || d.type) + '</span></button>';
+    }).join('') + (PJ.length > 12 ? '<button type="button" class="hs-pj hs-pj-plus" data-voir="' + esc(PJ[12].chemin) + '"><span class="hs-pj-f">+' + (PJ.length - 12) + '</span><span class="hs-pj-t">les autres</span></button>' : '') + '</div>' : '';
     var avis = !A.uniques ? '<p class="hs-gris">Aucune pièce déposée pour l\'instant.</p>'
       : '<p class="hs-av-resume">' + (vu ? '<span class="hs-av-n ok"><b>' + A.conforme + '</b> conforme' + (A.conforme > 1 ? 's' : '') + '</span>' + (A.a_refaire.length ? '<span class="hs-av-n ko"><b>' + A.a_refaire.length + '</b> à refaire</span>' : '') + (A.doute.length ? '<span class="hs-av-n doute"><b>' + A.doute.length + '</b> à regarder</span>' : '') : '') +
           (A.sans ? '<span class="hs-av-n">' + (vu ? '<b>' + A.sans + '</b> pas encore lue' + (A.sans > 1 ? 's' : '') : 'Pas encore lu par Claude') + '</span>' : '') + '</p>' +
         (A.envois > A.uniques ? '<p class="hs-gris">' + A.envois + ' fichiers envoyés, dont ' + A.uniques + ' différents (les doublons ne comptent qu\'une fois).</p>' : '') +
-        (A.a_refaire.length + A.doute.length ? '<ul class="hs-av-l">' + A.a_refaire.concat(A.doute).slice(0, 6).map(ligneDoc).join('') + '</ul>' : '');
+        (A.a_refaire.length + A.doute.length ? '<ul class="hs-av-l">' + A.a_refaire.concat(A.doute).slice(0, 6).map(ligneDoc).join('') + '</ul>' : '') + pieces;
     // Ce qu'il vend
     var P = e.prods || [];
     var oui = function (v, t) { return '<span class="hs-b ' + (v ? 'ok' : 'non') + '">' + (v ? '' : 'pas ') + t + '</span>'; };
     var vend = P.length ? '<ul class="hs-prods">' + P.slice(0, 8).map(function (p) {
-      return '<li><span class="hs-pn">' + esc(p.nom || 'Sans nom') + '</span>' + (p.prix_public ? '<span class="hs-px mono">' + esc(String(p.prix_public).replace('.', ',')) + ' €</span>' : '') +
-        '<span class="hs-bs">' + oui(p.sans_gluten, 'sans gluten') + oui(p.sans_lactose, 'sans lactose') + (p.emballe ? '<span class="hs-b neutre">emballé</span>' : '') + '</span></li>';
+      return '<li><button type="button" data-fiche="' + e.id + '" data-vers="bloc-produits" title="Voir ses produits dans sa fiche"><span class="hs-pn">' + esc(p.nom || 'Sans nom') + '</span>' + (p.prix_public ? '<span class="hs-px mono">' + esc(String(p.prix_public).replace('.', ',')) + ' €</span>' : '') +
+        '<span class="hs-bs">' + oui(p.sans_gluten, 'sans gluten') + oui(p.sans_lactose, 'sans lactose') + (p.emballe ? '<span class="hs-b neutre">emballé</span>' : '') + '</span></button></li>';
     }).join('') + '</ul>' + (P.length > 8 ? '<p class="hs-gris">et ' + (P.length - 8) + ' autre' + (P.length > 9 ? 's' : '') + ' dans sa fiche.</p>' : '') : '<p class="hs-gris">Aucun produit saisi pour l\'instant.</p>';
     // Ce qu'on attend de lui (une ligne par partie du dossier)
     var M = e.manqExp || [];
@@ -1375,7 +1428,7 @@ window.QG_EXPOSANTS = (function () {
     var rel = (e.rel || []).filter(function (r) { return r.motif !== 'invitation'; }).slice(-1)[0];
     var R = x.acces_ouvert && M.length ? relanceDe(e) : null;
     var lui = !x.acces_ouvert ? '<p class="hs-gris">Son espace n\'est pas encore ouvert.</p>'
-      : groupes.length ? '<ul class="hl-lui">' + groupes.map(function (g) { return '<li><b>' + esc(HL_LUI[g.pg] || TITRES_PAGE[g.pg] || g.pg) + '</b> · ' + esc(dits(g.L)) + '</li>'; }).join('') + '</ul>' +
+      : groupes.length ? '<ul class="hl-lui">' + groupes.map(function (g) { return '<li><button type="button" data-fiche="' + e.id + '" data-vers="bloc-' + esc(g.pg) + '"><b>' + esc(HL_LUI[g.pg] || TITRES_PAGE[g.pg] || g.pg) + '</b> · ' + esc(dits(g.L)) + '</button></li>'; }).join('') + '</ul>' +
         (R ? '<p class="hl-relance"><a class="btn sec" href="' + esc(mailto((x.emails_acces || []).join(','), R.objet, R.corps)) + '" data-relancer="' + e.id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Lui rappeler ce qui manque</a>' +
           (rel ? '<span>Dernier rappel le ' + esc(dateC(rel.le)) + '</span>' : '') + '</p>' : '')
       : '<p class="hs-gris">Tout est rempli de son côté.</p>';
@@ -2488,7 +2541,7 @@ window.QG_EXPOSANTS = (function () {
       }
       if (ds.decision === 'revenir') { majStructure(eD.id, { etape: 'prospect' }, 'Remis en candidature'); return; }
     }
-    if (ds.voir) { var w = window.open('', '_blank'); try { var u = await api.urlSignee(ds.voir); if (w) w.location = u; else location.href = u; } catch (er) { if (w) w.close(); toast(erreurTexte(er)); } return; }
+    if (ds.voir) { ouvrirPiece(ds.voir, ds.format); return; }
     // Code de connexion envoyé au clic (jamais tout seul) : Supabase l'envoie depuis contact@ (SMTP Infomaniak), une adresse à la fois
     if (ds.codeEnvoyer) {
       var ec = PAR_ID[ds.codeEnvoyer]; if (!ec || !window.FLORE_CODE) return;

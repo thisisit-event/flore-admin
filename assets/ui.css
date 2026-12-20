@@ -314,3 +314,46 @@ body.ui-panneau-ouvert { overflow: hidden; }
   button.lien { position: relative; }
   button.lien::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 }
+
+/* ================================================================== Visionneuse (20/12/2026)
+   Une pièce s'ouvre en grand dans la page, au-dessus de tout (sauf les toasts) : en-tête, document, actions. */
+html.ui-vn-ouverte, html.ui-vn-ouverte body { overflow: hidden; }
+.ui-vn { position: fixed; inset: 0; z-index: calc(var(--ui-z-palette) + 50); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; background: rgba(14, 30, 61, .88); color: var(--ui-texte); font-family: var(--ui-police); animation: ui-vn-entree .14s ease-out; }
+@keyframes ui-vn-entree { from { opacity: 0; } to { opacity: 1; } }
+.ui-vn-tete { display: flex; align-items: center; gap: var(--ui-e3); padding: var(--ui-e2) var(--ui-e3) var(--ui-e2) var(--ui-e4); background: var(--ui-carte); border-bottom: 1px solid var(--ui-trait); }
+.ui-vn-t { flex: 1; min-width: 0; }
+.ui-vn-titre { margin: 0; font-size: var(--ui-t2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-vn-sous { margin: 2px 0 0; color: var(--ui-doux); font-size: var(--ui-t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-vn-outils { display: flex; gap: var(--ui-e2); flex-shrink: 0; }
+.ui-vn-scene { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: stretch; min-height: 0; }
+.ui-vn-doc { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: var(--ui-e4) 0; overflow: auto; }
+.ui-vn-img { max-width: 100%; max-height: 100%; object-fit: contain; background: var(--ui-carte); border-radius: var(--ui-r-p); box-shadow: var(--ui-ombre); cursor: zoom-in; }
+.ui-vn-img.ui-vn-zoom { max-width: none; max-height: none; cursor: zoom-out; align-self: flex-start; }
+.ui-vn-pdf { width: min(1000px, 100%); height: 100%; border: 0; border-radius: var(--ui-r-p); background: var(--ui-carte); box-shadow: var(--ui-ombre); }
+.ui-vn-charge { margin: 0; color: #fff; font-size: var(--ui-t2); }
+.ui-vn-sans { display: grid; justify-items: center; gap: var(--ui-e3); padding: var(--ui-e6); background: var(--ui-carte); border-radius: var(--ui-r); }
+.ui-vn-sans p { margin: 0; }
+.ui-vn-fl { align-self: center; justify-self: center; width: 44px; height: 44px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 50%; background: rgba(255, 255, 255, .1); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+.ui-vn-fl:hover:not(:disabled) { background: rgba(255, 255, 255, .22); }
+.ui-vn-fl:disabled { opacity: .3; cursor: default; }
+.ui-vn-fl[hidden] { display: block; visibility: hidden; }
+.ui-vn-fl:focus-visible, .ui-vn .ui-btn:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-vn-pied { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-e2) var(--ui-e4); padding: var(--ui-e3) var(--ui-e4) calc(var(--ui-e3) + env(safe-area-inset-bottom)); background: var(--ui-carte); border-top: 1px solid var(--ui-trait); }
+.ui-vn-pied[hidden] { display: none; }
+.ui-vn-infos { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ui-e1) var(--ui-e2); font-size: var(--ui-t2); }
+.ui-vn-etat { display: inline-block; padding: 1px 8px; border-radius: var(--ui-r-p); font-size: var(--ui-t3); font-weight: 600; background: var(--ui-gris-bg); color: var(--ui-doux); }
+.ui-vn-etat.ui-vn-ok { background: var(--ui-vert-bg); color: var(--ui-vert); }
+.ui-vn-etat.ui-vn-ko { background: var(--ui-orange-bg); color: var(--ui-orange); }
+.ui-vn-note { color: var(--ui-texte); }
+.ui-vn-rq { color: var(--ui-orange-fonce); }
+.ui-vn-actions { display: flex; flex-wrap: wrap; gap: var(--ui-e2); }
+.ui-vn-saisie { flex: 1 0 100%; display: grid; gap: var(--ui-e2); }
+.ui-vn-saisie label { font-size: var(--ui-t3); font-weight: 600; color: var(--ui-doux); }
+.ui-vn-saisie textarea { width: 100%; box-sizing: border-box; padding: var(--ui-e2); border: 1px solid var(--ui-trait-champ); border-radius: var(--ui-r-p); font: inherit; resize: vertical; }
+@media (max-width: 700px) {
+  .ui-vn-scene { grid-template-columns: 36px minmax(0, 1fr) 36px; }
+  .ui-vn-fl { width: 32px; height: 32px; font-size: 20px; }
+  .ui-vn-outils [data-vn-onglet] { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ui-vn { animation: none; } }
+@media print { .ui-vn { display: none !important; } }

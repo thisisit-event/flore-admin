@@ -970,3 +970,26 @@ p.ech-form { margin: 0; }
   .qg-liste.ex-liste tr.ex-groupe td { padding: 8px 12px; }
   .ex-filtres .plus-filtres { padding-top: 0; }
 }
+
+/* 20/12/2026 (Morgan : « pouvoir cliquer et rentrer dans les éléments ») : tout se clique dans le panneau d'un magasin.
+   Étapes, pièces, produits et ce qu'on attend de lui ouvrent la pièce en grand ou la bonne partie de sa fiche. */
+.hs-parcours li { padding: 0; }
+.hs-parcours button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 4px 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.hs-parcours button:hover { background: var(--ui-gris-bg); }
+.hs-av-l li, .hs-prods li, .hs-pc .hl-lui li { padding: 0; }
+.hs-av-l li > button, .hs-prods li > button, .hs-pc .hl-lui li > button { display: block; width: 100%; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hs-prods li > button { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.hs-pc .hl-lui li > button { padding: 10px 14px; border-radius: 0; }
+.hs-av-l li > button:hover, .hs-prods li > button:hover, .hs-pc .hl-lui li > button:hover { background: var(--ui-marine-voile); }
+.hs-av-l li:first-child > button, .hs-prods li:first-child > button { border-radius: 8px 8px 0 0; }
+.hs-voir { float: right; margin-left: 8px; color: var(--ui-marine); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.hs-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin-top: 10px; }
+.hs-pj { position: relative; display: flex; flex-direction: column; justify-content: flex-end; aspect-ratio: 1; padding: 0; border: 1px solid var(--ui-trait); border-radius: 6px; background: var(--ui-carte) center / cover no-repeat; overflow: hidden; cursor: zoom-in; }
+.hs-pj:hover { border-color: var(--ui-marine); }
+.hs-pj:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.hs-pj-f { position: absolute; inset: 0 0 18px; display: grid; place-items: center; background: var(--ui-marine-voile); color: var(--ui-marine); font-size: 12px; font-weight: 700; }
+.hs-pj-t { position: relative; display: block; padding: 2px 5px; background: rgba(255, 255, 255, .94); color: var(--ui-texte); font-size: 11px; line-height: 14px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-pj-valide { border-color: var(--ui-vert-trait); }
+.hs-pj-valide .hs-pj-t::before { content: '✓ '; color: var(--ui-vert); font-weight: 700; }
+.hs-pj-a_refaire { border-color: var(--ui-orange-trait); }
+.hs-pj-a_refaire .hs-pj-t { color: var(--ui-orange-fonce); }
