@@ -1,50 +1,85 @@
-/* FLORE QG · Le village : le Dashboard en petit monde 3D (assets/village.js) */
-.vl-vue { display: flex; flex-direction: column; gap: 12px; }
-.vl-tete { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.vl-tete h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: #10233F; }
-.vl-tete p { margin: 4px 0 0; color: #51627A; font-size: 14px; }
-.vl-j { display: inline-flex; align-items: baseline; gap: 6px; background: #0F6395; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; }
-.vl-j b { color: #DAEF52; font-size: 16px; font-weight: 800; }
+/* FLORE QG · Le village : le Dashboard en village de campagne 3D (assets/village.js). La scène prend toute la zone de contenu, les infos flottent dessus. */
 
-.vl-scene { position: relative; height: calc(100vh - 210px); min-height: 460px; border-radius: 18px; overflow: hidden;
-  background: linear-gradient(180deg, #CDE8FF 0%, #EEF8FF 70%, #F7FCFF 100%); box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .08); }
-.vl-soir .vl-scene { background: linear-gradient(180deg, #FFBE98 0%, #FFE3CC 65%, #FFF3E8 100%); }
-.vl-nuit .vl-scene { background: linear-gradient(180deg, #0B1738 0%, #1D3466 70%, #2A4479 100%); }
+/* La vue village occupe toute la place à droite de la barre latérale (le bandeau d'accueil s'efface sur cette vue) */
+#vue:has(> .vl-vue:not(.vl-a-objet)) { max-width: none; padding: 0; }
+.qg-bienvenue:has(+ #vue > .vl-vue:not(.vl-a-objet)) { display: none; }
+
+.vl-vue { position: relative; height: calc(100vh - var(--qg-apercu-h, 0px)); height: calc(100dvh - var(--qg-apercu-h, 0px)); min-height: 480px; overflow: hidden;
+  background: #DCE6E3; color: #10233F; font-family: Inter, system-ui, sans-serif; isolation: isolate; }
+.vl-vue.vl-soir { background: #F1CDA8; }
+.vl-vue.vl-nuit { background: #24355A; }
+.vl-scene { position: absolute; inset: 0; overflow: hidden; }
 .vl-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; touch-action: none; }
-.vl-charge { position: absolute; inset: 0; display: grid; place-items: center; color: #51627A; font-size: 14px; }
-.vl-nuit .vl-charge { color: #C9D6F2; }
+.vl-charge { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5; pointer-events: none; }
+.vl-charge span { padding: 10px 18px; border-radius: 999px; background: rgba(255, 255, 255, .86); color: #33465F; font-size: 14px; font-weight: 500; box-shadow: 0 6px 18px rgba(16, 35, 63, .12); }
+
+/* En-tête flottant : le nom, le compte à rebours, l'aide */
+.vl-tete { position: absolute; top: 16px; left: 16px; z-index: 6; max-width: min(380px, calc(100% - 32px)); padding: 12px 16px; border-radius: 14px;
+  background: rgba(255, 253, 248, .88); -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: 0 8px 28px rgba(30, 40, 30, .16), inset 0 0 0 1px rgba(255, 255, 255, .6); pointer-events: none; }
+.vl-tete h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.015em; color: #10233F; line-height: 1.15; }
+.vl-tete p { margin: 0; }
+.vl-tete .vl-j { margin-top: 6px; display: inline-flex; align-items: baseline; gap: 6px; background: #163657; color: #fff; border-radius: 999px; padding: 4px 12px 5px; font-size: 12.5px; }
+.vl-j b { color: #D9ED4D; font-size: 15px; font-weight: 800; }
+.vl-tete .vl-aide { margin-top: 8px; color: #4D5E52; font-size: 12px; line-height: 1.4; }
+.vl-tete .vl-legende { margin-top: 4px; color: #4D5E52; font-size: 12px; line-height: 1.4; }
+.vl-legende:empty { display: none; }
+.vl-soir .vl-tete { background: rgba(255, 245, 236, .86); }
+.vl-nuit .vl-tete { background: rgba(16, 28, 56, .82); box-shadow: 0 8px 28px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.vl-nuit .vl-tete h1 { color: #F2F5FA; }
+.vl-nuit .vl-tete .vl-aide, .vl-nuit .vl-tete .vl-legende { color: #B9C6DD; }
+.vl-nuit .vl-tete .vl-j { background: #D9ED4D; color: #10233F; }
+.vl-nuit .vl-j b { color: #10233F; }
 
 /* Bulles au-dessus des bâtiments */
-.vl-bulles { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.vl-bulles { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .vl-bulle { position: absolute; left: 0; top: 0; pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 0;
   background: #fff; border: 1.5px solid var(--acc); border-radius: 9px; padding: 3px 9px 4px; cursor: pointer; font: inherit; color: #10233F; text-align: left;
-  box-shadow: 0 4px 12px rgba(16, 35, 63, .16); white-space: nowrap; transition: box-shadow .15s, background .15s; will-change: transform; }
+  box-shadow: 0 4px 12px rgba(16, 35, 63, .18); white-space: nowrap; transition: box-shadow .15s, background .15s; will-change: transform; }
 .vl-bulle small { font-size: 10px; font-weight: 600; color: #51627A; line-height: 1.25; }
 .vl-bulle .vl-v { display: flex; align-items: baseline; gap: 4px; line-height: 1.2; }
 .vl-bulle b { font-size: 14px; font-weight: 800; }
 .vl-bulle .vl-u { font-size: 11px; font-weight: 500; color: #51627A; }
 .vl-tige { position: absolute; left: var(--tige-x, 50%); top: 100%; width: 2px; height: var(--tige, 12px); margin-left: -1px; background: var(--acc); pointer-events: none; }
 .vl-tige::after { content: ''; position: absolute; left: 50%; bottom: -3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 1.5px #fff; }
-.vl-bulle:hover { background: #F7FAFD; box-shadow: 0 8px 22px rgba(16, 35, 63, .26); }
-.vl-bulle.actif { box-shadow: 0 0 0 4px var(--acc), 0 8px 22px rgba(16, 35, 63, .26); }
+.vl-bulle:hover { background: #F7FAFD; box-shadow: 0 8px 22px rgba(16, 35, 63, .28); }
+.vl-bulle.actif { box-shadow: 0 0 0 4px var(--acc), 0 8px 22px rgba(16, 35, 63, .28); }
 .vl-bulle:focus-visible { outline: 3px solid #0F6395; outline-offset: 2px; }
 .vl-alerte { position: absolute; top: -9px; right: -9px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #FF7A3D; color: #fff;
   font-style: normal; font-size: 11px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
 
-/* Commandes de caméra */
-.vl-cmd { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; z-index: 3; }
-.vl-cmd button { min-width: 38px; height: 38px; border-radius: 19px; border: 0; background: #fff; color: #10233F; font: inherit; font-size: 17px; font-weight: 700;
-  box-shadow: 0 4px 12px rgba(16, 35, 63, .16); cursor: pointer; }
+/* Commandes : lumière et caméra, en bas à droite */
+.vl-cmd { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 6px; z-index: 6; padding: 5px; border-radius: 999px;
+  background: rgba(255, 253, 248, .82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 8px 24px rgba(30, 40, 30, .16); }
+.vl-cmd button { min-width: 36px; height: 36px; border-radius: 18px; border: 0; background: #fff; color: #10233F; font: inherit; font-size: 17px; font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .1); cursor: pointer; transition: background .12s; }
 .vl-cmd button:hover { background: #F2F6FB; }
-.vl-cmd .vl-centre { padding: 0 14px; font-size: 13px; }
-.vl-aide { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .78); color: #51627A; font-size: 12px; z-index: 2; }
+.vl-cmd .vl-centre { padding: 0 13px; font-size: 13px; font-weight: 600; }
+.vl-cmd .vl-moment { padding: 0 13px; font-size: 13px; font-weight: 700; background: #163657; color: #fff; box-shadow: none; }
+.vl-cmd .vl-moment:hover { background: #0E1E3D; }
+.vl-nuit .vl-cmd { background: rgba(16, 28, 56, .78); }
+.vl-nuit .vl-cmd .vl-moment { background: #D9ED4D; color: #10233F; }
+.vl-cmd button:focus-visible, .vl-liste button:focus-visible { outline: 3px solid #0F6395; outline-offset: 2px; }
 
-/* Carte du bâtiment choisi */
-.vl-panneau { position: absolute; top: 14px; right: 14px; width: 320px; max-height: calc(100% - 84px); overflow: auto; background: #fff; border-radius: 16px;
-  border-top: 6px solid var(--acc); box-shadow: 0 14px 40px rgba(16, 35, 63, .22); padding: 16px 18px 18px; animation: vl-entree .22s ease-out; z-index: 4; }
+/* Raccourcis vers chaque établissement, en bas à gauche */
+.vl-liste { position: absolute; left: 16px; bottom: 16px; right: 420px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.vl-liste button { pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; border: 0; background: rgba(255, 253, 248, .9); border-radius: 999px;
+  padding: 6px 12px 6px 9px; font: inherit; font-size: 12.5px; font-weight: 500; color: #10233F; cursor: pointer;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(30, 40, 30, .14); transition: background .12s, box-shadow .12s; }
+.vl-liste button:hover { background: #fff; box-shadow: 0 6px 18px rgba(30, 40, 30, .22); }
+.vl-liste button.actif { background: #163657; color: #fff; }
+.vl-liste i { width: 11px; height: 11px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .18); flex: none; }
+.vl-liste em { font-style: normal; font-size: 11px; font-weight: 800; color: #fff; background: #FF7A3D; border-radius: 9px; padding: 1px 6px; }
+.vl-nuit .vl-liste button { background: rgba(16, 28, 56, .8); color: #E8EEF8; }
+.vl-nuit .vl-liste button.actif { background: #D9ED4D; color: #10233F; }
+
+/* Carte du bâtiment choisi : à droite sur ordinateur */
+.vl-panneau { position: absolute; top: 16px; right: 16px; width: 340px; max-height: calc(100% - 92px); overflow: auto; background: #fff; border-radius: 16px;
+  border-top: 6px solid var(--acc); box-shadow: 0 18px 48px rgba(16, 35, 63, .26); padding: 16px 18px 18px; animation: vl-entree .22s ease-out; z-index: 7; }
 @keyframes vl-entree { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
-.vl-panneau h2 { margin: 2px 0 12px; font-size: 20px; font-weight: 800; color: #10233F; }
+.vl-panneau h2 { margin: 2px 0 4px; font-size: 20px; font-weight: 800; color: #10233F; padding-right: 30px; }
 .vl-p-rub { font-size: 12px; font-weight: 600; color: #51627A; }
+.vl-p-lieu { margin: 0 0 12px; font-size: 12.5px; color: #5B6B5E; }
 .vl-fermer { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; border: 0; border-radius: 15px; background: #F2F6FB; color: #10233F; font-size: 18px; cursor: pointer; }
 .vl-p-l { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
 .vl-p-l li { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #F6F8FB; }
@@ -53,38 +88,53 @@
 .vl-p-vide { color: #51627A; font-size: 14px; }
 .vl-entrer { width: 100%; justify-content: center; }
 
-/* Raccourcis sous la scène */
-.vl-liste { display: flex; flex-wrap: wrap; gap: 8px; }
-.vl-liste button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #DCE3EC; background: #fff; border-radius: 999px; padding: 6px 12px 6px 9px; font: inherit; font-size: 13px; color: #10233F; cursor: pointer; }
-.vl-liste button:hover { border-color: #0F6395; }
-.vl-liste i { width: 12px; height: 12px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .15); }
-.vl-liste em { font-style: normal; font-size: 11px; font-weight: 800; color: #fff; background: #FF7A3D; border-radius: 9px; padding: 1px 6px; }
-.vl-legende { margin: 0; color: #51627A; font-size: 12.5px; }
-
-/* Sans WebGL : cartes */
-.vl-sans-3d { height: auto; min-height: 0; padding: 14px; }
-.vl-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+/* Sans WebGL : les mêmes établissements en cartes, sur un fond de prairie */
+.vl-vue.vl-plat { display: flex; flex-direction: column; align-items: flex-start; height: auto; min-height: calc(100dvh - var(--qg-apercu-h, 0px)); background: linear-gradient(180deg, #CFE3EE 0%, #E4EFDF 45%, #CFE0B8 100%); }
+.vl-vue.vl-plat.vl-soir { background: linear-gradient(180deg, #F0C6A6 0%, #F6DFC8 50%, #E2D3AE 100%); }
+.vl-vue.vl-plat.vl-nuit { background: linear-gradient(180deg, #0E1E3D 0%, #1A2C52 60%, #22385F 100%); }
+.vl-vue.vl-plat .vl-tete { order: -1; position: relative; top: auto; left: auto; right: auto; margin: 16px 16px 0; }
+.vl-vue.vl-plat .vl-scene { align-self: stretch; }
+.vl-vue.vl-plat .vl-scene { position: relative; inset: auto; }
+.vl-vue.vl-plat .vl-cmd, .vl-vue.vl-plat .vl-liste, .vl-vue.vl-plat .vl-aide { display: none; }
+.vl-sans-3d { padding: 16px 16px 64px; }
+.vl-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .vl-carte { display: flex; flex-direction: column; gap: 2px; background: #fff; border-radius: 14px; border-top: 5px solid var(--acc); padding: 12px 14px; text-decoration: none; color: #10233F; box-shadow: 0 4px 12px rgba(16, 35, 63, .1); }
 .vl-carte span { font-size: 13px; color: #51627A; }
 .vl-carte b { font-size: 24px; font-weight: 800; }
 .vl-carte small { font-size: 12px; color: #51627A; }
+.vl-carte em { margin-top: 4px; font-style: normal; font-size: 11.5px; color: #6B7A6E; }
 
+@media (max-width: 1180px) {
+  .vl-liste { right: 16px; bottom: 70px; }
+}
+@media (max-width: 899px) {
+  .vl-vue { height: calc(100vh - 52px - var(--qg-apercu-h, 0px)); height: calc(100dvh - 52px - var(--qg-apercu-h, 0px)); min-height: 420px; }
+  .vl-vue.vl-plat { min-height: calc(100dvh - 52px - var(--qg-apercu-h, 0px)); }
+}
 @media (max-width: 760px) {
-  .vl-tete h1 { font-size: 21px; }
-  .vl-scene { height: calc(100vh - 230px); min-height: 400px; border-radius: 14px; }
+  .vl-tete { top: 10px; left: 10px; right: 10px; max-width: none; padding: 9px 12px; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; border-radius: 12px; }
+  .vl-tete h1 { font-size: 16px; }
+  .vl-tete .vl-j { margin-top: 0; padding: 3px 10px 4px; font-size: 11.5px; }
+  .vl-j b { font-size: 13px; }
+  .vl-tete .vl-aide { display: none; }
+  .vl-tete .vl-legende { flex-basis: 100%; margin-top: 0; font-size: 11px; }
   .vl-bulle { padding: 2px 7px 3px; border-radius: 8px; }
   .vl-bulle small, .vl-bulle .vl-u { display: none; }
   .vl-bulle.actif small { display: block; }
   .vl-bulle .vl-alerte { top: -7px; right: auto; left: calc(100% - 5px); min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
   .vl-bulle b { font-size: 12.5px; }
-  .vl-aide { display: none; }
-  .vl-panneau { top: auto; left: 10px; right: 10px; bottom: 62px; width: auto; max-height: 55%; }
-  .vl-cmd { right: 10px; bottom: 10px; }
+  .vl-liste { left: 0; right: 0; bottom: 60px; flex-wrap: nowrap; overflow-x: auto; padding: 4px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; pointer-events: auto; }
+  .vl-liste::-webkit-scrollbar { display: none; }
+  .vl-liste button { flex: none; padding: 7px 12px 7px 9px; }
+  .vl-cmd { right: 10px; left: 10px; bottom: 10px; justify-content: space-between; }
+  .vl-cmd button { flex: 1 1 auto; min-width: 0; }
+  .vl-panneau { top: auto; left: 10px; right: 10px; bottom: 60px; width: auto; max-height: 52%; border-radius: 16px 16px 14px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .vl-panneau { animation: none; } }
 
-/* Objets : la maquette d'un bâtiment, ouverte par-dessus le village (20/12) */
-.vl-vue.vl-a-objet > .vl-tete, .vl-vue.vl-a-objet > .vl-scene, .vl-vue.vl-a-objet > .vl-liste, .vl-vue.vl-a-objet > .vl-legende { display: none; }
+/* Objets : la maquette d'un bâtiment, ouverte à la place du village (20/12) */
+.vl-vue.vl-a-objet { height: auto; min-height: 0; overflow: visible; background: none; isolation: auto; }
+.vl-vue.vl-a-objet > .vl-tete, .vl-vue.vl-a-objet > .vl-scene, .vl-vue.vl-a-objet > .vl-liste, .vl-vue.vl-a-objet > .vl-cmd { display: none; }
 .vl-objet { display: flex; flex-direction: column; gap: 12px; animation: vl-objet-entre .45s cubic-bezier(.2, .9, .25, 1); }
 @keyframes vl-objet-entre { from { opacity: 0; transform: translateY(14px) scale(.985); } }
 .vl-objet-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
