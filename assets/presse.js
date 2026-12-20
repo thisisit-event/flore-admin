@@ -37,10 +37,13 @@
       c.from('presse_profils').select('*').limit(2000),
       c.from('mediatheque').select('id,titre,categorie,statut,format,url,fichier,description,public_vise,ordre,cree_le').is('corbeille_le', null).order('ordre').order('cree_le').limit(500),
       // Gare des automates : passages des deux robots qui font remonter la presse (illisible : l'écran fait sans)
-      c.from('outils_docs').select('doc_id,donnees').eq('outil', 'usine').eq('chemin', 'automates').in('doc_id', ['prospection', 'reponses'])
+      c.from('outils_docs').select('doc_id,donnees').eq('outil', 'usine').eq('chemin', 'automates').in('doc_id', ['prospection', 'reponses']),
+      // Demandes d'accès à l'espace presse laissées sur le site (validées dans l'écran Demandes)
+      c.from('demandes_acces').select('id,prenom,nom,structure,cree_le').eq('espace', 'presse').eq('statut', 'nouvelle').order('cree_le').limit(50)
     ]);
     r.slice(0, 5).forEach(function (x) { if (x.error) throw x.error; });
     P.robots = {}; (r[10] && !r[10].error ? (r[10].data || []) : []).forEach(function (x) { if (x && x.donnees) P.robots[x.doc_id] = x.donnees; });
+    P.acces = r[11] && !r[11].error ? (r[11].data || []) : [];
     P.kit = r[7] && !r[7].error ? (r[7].data || []) : [];
     // Médiathèque (migration 20261215210000) : quand elle répond, le kit presse vient d'elle (éléments cochés « Presse »)
     P.media = r[9] && !r[9].error ? (r[9].data || []).filter(function (x) { return (x.public_vise || []).indexOf('presse') >= 0; }) : null;
@@ -259,7 +262,8 @@
         '<button class="prj-vc-lien" data-pr="voir-vague" data-v="' + v.numero + '">Ouvrir la vague</button></article>';
     }
     // 4. Ce qui attend Morgan
-    var A = [];
+    var A = [], acc = P.acces || [];
+    if (acc.length) A.push({ t: acc.length + ' demande' + (acc.length > 1 ? 's' : '') + ' d\'accès à l\'espace presse', s: acc.slice(0, 3).map(function (d) { return d.structure || [d.prenom, d.nom].filter(Boolean).join(' ') || 'Sans nom'; }).join(' · ') + ' · à valider dans Demandes d\'accès', href: '#/demandes' });
     if (nv.length) A.push({ t: nv.length + ' demande' + (nv.length > 1 ? 's' : '') + ' du site à accepter ou refuser', s: nv.slice(0, 3).map(function (d) { return d.media || (d.prenom + ' ' + d.nom); }).join(' · '), pr: 'vue', v: 'demandes' });
     M.filter(function (m) { return attente(m) === 'morgan'; }).forEach(function (m) { A.push({ t: m.nom, s: m.prochaine_action, pr: 'media', id: m.id }); });
     if (cp && cp.statut === 'brouillon' && jv != null && jv <= 30) A.push({ t: 'Communiqué de la vague ' + v.numero + ' à valider' + (jv > 0 ? ' avant le ' + dateFr(v.debut) : ''), s: cp.titre.replace(/^Communiqué \d+ · /, ''), pr: 'cp', id: cp.id });
@@ -271,6 +275,7 @@
       A.push({ t: g[1](G.length), s: noms.slice(0, 6).join(', ') + (noms.length > 6 ? ' et ' + (noms.length - 6) + ' autre' + (noms.length > 7 ? 's' : '') : ''), pr: 'filtre', v: 'attente-' + g[0] });
     });
     h += '<article class="prj-vc prj-vc-morgan"><h3>Attend Morgan <span>' + A.length + '</span></h3>' + (A.length ? '<ul>' + A.map(function (x) {
+      if (x.href) return '<li><a href="' + x.href + '"><b>' + esc(x.t) + '</b><small>' + esc(court(x.s, 120)) + '</small></a></li>';
       return '<li><button data-pr="' + x.pr + '"' + (x.v ? ' data-v="' + esc(x.v) + '"' : '') + (x.id ? ' data-id="' + x.id + '"' : '') + '><b>' + esc(x.t) + '</b><small>' + esc(court(x.s, 120)) + '</small></button></li>';
     }).join('') + '</ul>' : '<p class="prj-vc-vide">Rien n\'attend ta décision.</p>') + '</article>';
     return h + '</section>';

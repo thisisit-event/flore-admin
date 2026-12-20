@@ -174,8 +174,9 @@
 .prj-vc h3 span { padding: 1px 8px; border-radius: 10px; background: var(--ui-marine); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
 .prj-vc-morgan { border-color: var(--ui-lime-fonce); background: var(--ui-lime-voile); }
 .prj-vc ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.prj-vc li button { width: calc(100% + 16px); display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; }
-.prj-vc li button:hover, .prj-vc li button:focus-visible { background: var(--ui-marine-voile); }
+.prj-vc li button, .prj-vc li a { width: calc(100% + 16px); display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.prj-vc li button:hover, .prj-vc li button:focus-visible, .prj-vc li a:hover, .prj-vc li a:focus-visible { background: var(--ui-marine-voile); }
+.prj-vc li a { box-sizing: border-box; text-decoration: none; color: inherit; }
 .prj-vc li b { font-size: 13.5px; color: var(--ui-texte); overflow-wrap: anywhere; }
 .prj-vc li small { font-size: 12.5px; line-height: 1.35; color: var(--ui-doux); overflow-wrap: anywhere; }
 .prj-vc-compte, .prj-vc-vide { margin: 0; font-size: 12.5px; color: var(--ui-doux); }
