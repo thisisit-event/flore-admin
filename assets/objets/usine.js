@@ -1,7 +1,12 @@
-// FLORE 2027 · QG · Objet « L'usine des automates »
-// Les robots de FLORE dessinés comme un plan de métro : une ligne par automatisation, une station par étape,
-// un petit train à chaque passage, une station rouge en cas d'erreur. Lecture seule (mails_sortants,
-// demandes_acces) ; en démo, aucune requête et des chiffres fictifs. Classes préfixées ob-us-.
+// FLORE 2027 · QG · Objet « L'usine des automates » (v2, 20/12)
+// Tous les robots de FLORE comme un réseau de métro :
+//   - le tableau des départs (prochains passages de chaque automate, calculés depuis son horaire) et des arrivées
+//     (derniers passages réels), avec l'info trafic qui défile ;
+//   - le plan du réseau : une ligne par automate, une station par étape ; les lignes qui finissent chez Morgan
+//     ou dans le Dashboard se rejoignent en correspondance ; un train roule quand l'automate passe ;
+//   - le volet d'une ligne (rôle, prochains départs, trajet, derniers passages, où il tourne).
+// Le registre des automates vit dans la base (outils_docs, outil « usine », chemin « automates ») : ce code ne
+// contient aucun nom réel. Lecture seule. En démo, aucune requête et des lignes génériques. Classes ob-us-.
 (function () {
   'use strict';
 
@@ -9,56 +14,34 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  var JC = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
-  // Les lignes : libellés génériques, aucun secret.
-  var LIGNES = [
-    { id: 'a', lettre: 'A', nom: 'Veille mail', coul: '#0F6395', rythme: 'Toutes les 30 min', suivi: false,
-      stations: ['Boîtes mail', 'Tri', 'Brouillon', 'Feu vert de Morgan'],
-      role: 'Lit les deux boîtes de FLORE, trie les messages et prépare un brouillon de réponse. Rien ne part sans le feu vert de Morgan.' },
-    { id: 'b', lettre: 'B', nom: 'Envoi des mails', coul: '#E5457A', rythme: 'Toutes les 2 min', suivi: true,
-      stations: ['File d’attente', 'Envoi par le Mac', 'Envoyé'],
-      role: 'Prend les mails écrits dans le Dashboard, les envoie depuis contact@ par le Mac de FLORE et range une copie dans «\u00a0Envoyés\u00a0».' },
-    { id: 'c', lettre: 'C', nom: 'Demandes d’accès', coul: '#7B5CE0', rythme: 'Toutes les 2 min', suivi: true,
-      stations: ['Nouvelle demande', 'Vérification', 'À valider dans le Dashboard'],
-      role: 'Repère les nouvelles demandes d’accès aux espaces (exposant, partenaire, équipe), vérifie qu’elles sont complètes et les pose dans le Dashboard pour validation.' },
-    { id: 'd', lettre: 'D', nom: 'Relances exposants', coul: '#F08A24', rythme: 'Entre 10 h et 15 h', suivi: false,
-      stations: ['Liste', 'Créneau', 'Envoi', 'Journal'],
-      role: 'Reprend la liste des exposants à relancer, attend un créneau entre 10 h et 15 h, envoie la relance et note chaque passage dans le journal.' },
-    { id: 'e', lettre: 'E', nom: 'Publication Instagram', coul: '#17A07A', rythme: 'Une par jour au plus', suivi: false,
-      stations: ['Programmée', 'Publiée'],
-      role: 'Publie le post programmé à son heure, jamais plus d’un par jour.' },
-    { id: 'f', lettre: 'F', nom: 'Export billetterie', coul: '#2BA7DF', rythme: 'Le lundi', suivi: false,
-      stations: ['Export', 'Budget mis à jour'],
-      role: 'Récupère l’export de la billetterie du lundi et met à jour le budget.' },
-    { id: 'g', lettre: 'G', nom: 'Point codes promo', coul: '#C9950C', rythme: 'Le lundi à 9 h 15', suivi: false,
-      stations: ['Rappel', 'Codes créés'],
-      role: 'Rappelle le point des codes promo du lundi à 9 h 15 et vérifie que les codes sont bien créés.' }
-  ];
-  function ligne(id) { for (var i = 0; i < LIGNES.length; i++) if (LIGNES[i].id === id) return LIGNES[i]; return null; }
-
-  // Plan large (unités du viewBox). Station : [x, y, place de l'étiquette, options]
-  // place : h dessus, b dessous, g gauche, d droite, bd dessous à droite
-  var PLAN = {
-    x0: -10, w: 1135, h: 590,
-    capsule: { x: 520, y1: 200, y2: 380 },
-    lignes: {
-      a: { pts: [[70, 90], [420, 90], [520, 190], [520, 200]], badge: [38, 90],
-        st: [[70, 90, 'h'], [200, 90, 'h'], [330, 90, 'h'], [520, 200, 'g', { hub: 1 }]] },
-      b: { pts: [[520, 290], [1010, 290]], badge: [1046, 290],
-        st: [[520, 290, 'g', { hub: 1, pas: [26, -26, 'start'] }], [740, 290, 'bd', { corresp: 1 }], [1010, 290, 'h', { pas: [0, 28, 'middle'] }]] },
-      c: { pts: [[70, 500], [440, 500], [520, 420], [520, 380]], badge: [38, 500],
-        st: [[70, 500, 'b'], [250, 500, 'b'], [520, 380, 'g', { hub: 1, nom: 'À valider dans\nle Dashboard', pas: [26, 0, 'start'] }]] },
-      d: { pts: [[640, 80], [700, 80], [740, 120], [740, 360], [800, 420], [900, 420]], badge: [612, 80],
-        st: [[640, 80, 'h'], [740, 190, 'd'], [740, 290, null, { corresp: 1, cache: 1 }], [900, 420, 'd']] },
-      e: { pts: [[860, 100], [1000, 100], [1040, 140], [1040, 180]], badge: [832, 100],
-        st: [[860, 100, 'h'], [1040, 180, 'g']] },
-      f: { pts: [[580, 500], [800, 500], [840, 460], [1060, 460]], badge: [556, 500],
-        st: [[620, 500, 'h'], [1040, 460, 'h']] },
-      g: { pts: [[580, 540], [840, 540], [880, 500], [1060, 500]], badge: [556, 540],
-        st: [[620, 540, 'b'], [1040, 500, 'b']] }
-    }
+  var QUAIS = {
+    mac: { voie: '1', nom: 'Mac de FLORE', court: 'Mac', ou: 'Tourne sur le Mac de FLORE, même quand personne n’est devant. Le Mac doit être allumé et branché.' },
+    claude: { voie: '2', nom: 'Claude, tâches planifiées', court: 'Claude', ou: 'Tâche planifiée de l’app Claude. Si le Mac dort à l’heure prévue, l’app rejoue le dernier passage manqué au réveil.' },
+    session: { voie: '3', nom: 'Veilles de la session', court: 'Session', ou: 'Veille de la session de travail : elle tourne tant que la session est ouverte et repart à chaque relance.' },
+    base: { voie: '4', nom: 'Base', court: 'Base', ou: 'Déclenché par la base elle-même, à chaque changement.' }
   };
+  var HUBS = {
+    morgan: { nom: 'Bureau de Morgan', sous: ['Feu vert, décisions', 'et points du jour'], groupe: 'Vers le bureau de Morgan' },
+    dashboard: { nom: 'Dashboard', sous: ['À valider,', 'fiches à jour'], groupe: 'Vers le Dashboard' },
+    '': { groupe: 'Terminus sur place' }
+  };
+  var ORDRE_HUBS = ['morgan', 'dashboard', ''];
+
+  // Lignes génériques : démo, ou registre introuvable. Aucun nom réel.
+  var GENERIQUES = [
+    { id: 'veille-mail', lettre: 'A', nom: 'Veille mail', couleur: '#0F6395', quai: 'session', hub: 'morgan', stations: ['Boîtes mail', 'Tri', 'Brouillon', 'Feu vert de Morgan'], rythme: 'Toutes les 30 min, session ouverte', horaire: { intervalle_s: 1800, session: true }, role: 'Lit les boîtes de FLORE, trie et prépare les brouillons. Rien ne part sans le feu vert de Morgan.' },
+    { id: 'envoi-mails', lettre: 'B', nom: 'Envoi des mails', couleur: '#E5457A', quai: 'mac', hub: '', suivi: 'mails_sortants', stations: ['File d’attente', 'Envoi par le Mac', 'Envoyé'], rythme: 'Toutes les 2 min', horaire: { intervalle_s: 120 }, role: 'Envoie depuis contact@ les mails écrits dans le Dashboard et en range une copie dans « Envoyés ».' },
+    { id: 'demandes-acces', lettre: 'C', nom: 'Demandes d’accès', couleur: '#7B5CE0', quai: 'session', hub: 'dashboard', suivi: 'demandes_acces', lien: '#/acces', stations: ['Nouvelle demande', 'Vérification', 'À valider dans le Dashboard'], rythme: 'Toutes les 2 min, session ouverte', horaire: { intervalle_s: 120, session: true }, role: 'Repère les nouvelles demandes d’accès aux espaces et les pose dans le Dashboard pour validation.' },
+    { id: 'prospection', lettre: 'D', nom: 'Prospection', couleur: '#F08A24', quai: 'claude', hub: 'morgan', stations: ['Cibles', 'Recherche', 'Premiers contacts', 'Point du jour à Morgan'], rythme: 'Tous les jours à 10 h 30 et 15 h 30', horaire: { cron: '30 10,15 * * *' }, role: 'Cherche de nouveaux partenaires et médias, prend contact, fait le point du jour.' },
+    { id: 'reponses', lettre: 'E', nom: 'Réponses', couleur: '#17A07A', quai: 'claude', hub: 'dashboard', stations: ['Messages', 'Tri', 'Réponse', 'Fiche à jour'], rythme: 'Toutes les heures de 9 h à 19 h, en semaine', horaire: { cron: '0 9-19 * * 1-5' }, role: 'Lit les réponses reçues, répond quand c’est simple et met la fiche à jour.' },
+    { id: 'pieces', lettre: 'F', nom: 'Pièces des exposants', couleur: '#2BA7DF', quai: 'claude', hub: 'morgan', stations: ['Pièces déposées', 'Lecture', 'Conforme ou à refaire', 'Doutes à Morgan'], rythme: 'Tous les jours à 8 h 20 et 17 h 20', horaire: { cron: '20 8,17 * * *' }, role: 'Lit les pièces déposées, valide ce qui est conforme et laisse les doutes à Morgan.' },
+    { id: 'lundi', lettre: 'G', nom: 'Point du lundi', couleur: '#C9950C', quai: 'claude', hub: 'morgan', stations: ['Chiffres', 'Analyse', 'Plan de la semaine', 'Décisions de Morgan'], rythme: 'Le lundi à 7 h 30', horaire: { cron: '30 7 * * 1' }, role: 'Chaque lundi : les chiffres, l’analyse et le plan de la semaine.' },
+    { id: 'publication', lettre: 'H', nom: 'Publications programmées', couleur: '#7C9A0F', quai: 'mac', hub: '', stations: ['Programmée', 'Fenêtre horaire', 'Publiée'], rythme: 'Une par jour au plus', horaire: { cron: '0 18 * * *' }, role: 'Publie le post programmé à son heure, jamais plus d’un par jour.' }
+  ];
 
   /* ---------- outils ---------- */
   function esc(s) {
@@ -68,143 +51,204 @@
   }
   function f(n) { return Math.round(n * 10) / 10; }
   function deux(n) { return (n < 10 ? '0' : '') + n; }
+  function hhmm(d) { return deux(d.getHours()) + ':' + deux(d.getMinutes()); }
   function heure(d) { return d.getHours() + ' h' + (d.getMinutes() ? ' ' + deux(d.getMinutes()) : ''); }
   function mouvementReduit() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
-  function ilya(d, maintenant) {
-    var s = Math.max(0, Math.round((maintenant - d) / 1000));
+  function ecartJours(d, now) {
+    var a = new Date(now.getFullYear(), now.getMonth(), now.getDate()), b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((b - a) / 864e5);
+  }
+  function jourCourt(d, now) {
+    var n = ecartJours(d, now);
+    if (n === 0) return 'aujourd’hui';
+    if (n === 1) return 'demain';
+    if (n === -1) return 'hier';
+    return JC[d.getDay()] + ' ' + d.getDate() + ' ' + MC[d.getMonth()];
+  }
+  function jourLong(d, now) {
+    var n = ecartJours(d, now);
+    if (n === 0) return 'aujourd’hui';
+    if (n === 1) return 'demain';
+    if (n === -1) return 'hier';
+    return JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()];
+  }
+  function quand(d, now) { return jourLong(d, now) + ' à ' + heure(d); }
+  function dans(ms) {
+    var m = Math.max(1, Math.round(ms / 60000));
+    if (m < 60) return 'dans ' + m + ' min';
+    var h = Math.floor(m / 60), r = m % 60;
+    if (h < 24) return 'dans ' + h + ' h' + (r ? ' ' + deux(r) : '');
+    var j = Math.round(h / 24);
+    return 'dans ' + j + (j > 1 ? ' jours' : ' jour');
+  }
+  function ilya(d, now) {
+    var s = Math.max(0, Math.round((now - d) / 1000));
     if (s < 60) return 'à l’instant';
     var m = Math.round(s / 60);
     if (m < 60) return 'il y a ' + m + ' min';
     var h = Math.round(m / 60);
     if (h < 24) return 'il y a ' + h + ' h';
-    var j = Math.round(h / 24);
-    return j === 1 ? 'hier' : 'il y a ' + j + ' jours';
+    return jourCourt(d, now) + ' à ' + heure(d);
   }
-  function dans(ms) {
-    var m = Math.max(1, Math.round(ms / 60000));
-    if (m < 60) return 'dans ' + m + ' min';
-    var h = Math.floor(m / 60), r = m % 60;
-    return 'dans ' + h + ' h' + (r ? ' ' + deux(r) : '');
-  }
-  function jourTexte(d, maintenant) {
-    var a = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
-    var b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    var n = Math.round((b - a) / 864e5);
-    if (n === 0) return 'aujourd’hui';
-    if (n === 1) return 'demain';
-    return JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()];
-  }
-  function lundiProchain(maintenant, h, m) {
-    var d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate(), h, m);
-    var ecart = (8 - d.getDay()) % 7;
-    if (ecart === 0 && d <= maintenant) ecart = 7;
-    d.setDate(d.getDate() + ecart);
-    return d;
-  }
-  function prochain(id, maintenant) {
-    var t = maintenant.getTime(), d;
-    if (id === 'a') { d = new Date(Math.ceil((t + 1000) / 18e5) * 18e5); return { date: d, texte: dans(d - t) }; }
-    if (id === 'b' || id === 'c') { d = new Date(Math.ceil((t + 1000) / 12e4) * 12e4); return { date: d, texte: dans(d - t) }; }
-    if (id === 'd') {
-      var h = maintenant.getHours();
-      if (h >= 10 && h < 15) return { date: maintenant, texte: 'créneau ouvert jusqu’à 15 h' };
-      d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() + (h >= 15 ? 1 : 0), 10, 0);
-      return { date: d, texte: jourTexte(d, maintenant) + ' à 10 h' };
-    }
-    if (id === 'e') {
-      d = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() + (maintenant.getHours() >= 18 ? 1 : 0), 18, 0);
-      return { date: d, texte: jourTexte(d, maintenant) + ' à 18 h si un post est programmé' };
-    }
-    if (id === 'f') { d = lundiProchain(maintenant, 9, 0); return { date: d, texte: jourTexte(d, maintenant) }; }
-    if (id === 'g') { d = lundiProchain(maintenant, 9, 15); return { date: d, texte: jourTexte(d, maintenant) + ' à 9 h 15' }; }
-    return { date: maintenant, texte: '' };
-  }
-  function cheminArrondi(pts, r) {
-    if (pts.length < 2) return '';
-    var d = 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]);
-    for (var i = 1; i < pts.length - 1; i++) {
-      var p = pts[i], a = pts[i - 1], b = pts[i + 1];
-      var l1 = Math.hypot(p[0] - a[0], p[1] - a[1]), l2 = Math.hypot(b[0] - p[0], b[1] - p[1]);
-      var k = Math.min(r, l1 / 2, l2 / 2);
-      var x1 = p[0] - (p[0] - a[0]) / l1 * k, y1 = p[1] - (p[1] - a[1]) / l1 * k;
-      var x2 = p[0] + (b[0] - p[0]) / l2 * k, y2 = p[1] + (b[1] - p[1]) / l2 * k;
-      d += ' L' + f(x1) + ' ' + f(y1) + ' Q' + f(p[0]) + ' ' + f(p[1]) + ' ' + f(x2) + ' ' + f(y2);
-    }
-    var z = pts[pts.length - 1];
-    return d + ' L' + f(z[0]) + ' ' + f(z[1]);
-  }
-  function couper(texte, max) {
-    if (texte.indexOf('\n') >= 0) return texte.split('\n');
-    var mots = texte.split(' '), lignes = [], cur = '';
-    mots.forEach(function (m) {
-      if (cur && (cur + ' ' + m).length > max) { lignes.push(cur); cur = m; } else cur = cur ? cur + ' ' + m : m;
+  function pluriel(n, un, plus) { return n + ' ' + (n > 1 ? plus : un); }
+
+  /* ---------- horaires : cron, intervalles, dates ---------- */
+  function champ(txt, min, max) {
+    var ok = {};
+    String(txt).split(',').forEach(function (part) {
+      var m = part.split('/'), pas = m[1] ? Math.max(1, parseInt(m[1], 10)) : 1, a = min, b = max;
+      if (m[0] !== '*') { var r = m[0].split('-'); a = parseInt(r[0], 10); b = r[1] != null ? parseInt(r[1], 10) : (m[1] ? max : a); }
+      for (var v = a; v <= b; v += pas) ok[v] = true;
     });
-    if (cur) lignes.push(cur);
-    return lignes;
+    return ok;
+  }
+  function lireCron(expr) {
+    var p = String(expr || '').trim().split(/\s+/);
+    if (p.length !== 5) return null;
+    var c = { mi: champ(p[0], 0, 59), h: champ(p[1], 0, 23), dm: champ(p[2], 1, 31), mo: champ(p[3], 1, 12), dw: champ(p[4].replace(/7/g, '0'), 0, 6), dmE: p[2] === '*', dwE: p[4] === '*' };
+    var num = function (o) { return Object.keys(o).map(Number).sort(function (a, b) { return a - b; }); };
+    c.min = num(c.mi); c.heures = num(c.h);
+    return c;
+  }
+  function jourOk(c, d) {
+    if (!c.mo[d.getMonth() + 1]) return false;
+    var a = !!c.dm[d.getDate()], b = !!c.dw[d.getDay()];
+    if (c.dmE && c.dwE) return true;
+    if (c.dmE) return b;
+    if (c.dwE) return a;
+    return a || b;
+  }
+  function cronSuivants(expr, depuis, n, jours) {
+    var c = lireCron(expr), res = [];
+    if (!c) return res;
+    for (var k = 0; k <= (jours || 62) && res.length < n; k++) {
+      var d = new Date(depuis.getFullYear(), depuis.getMonth(), depuis.getDate() + k);
+      if (!jourOk(c, d)) continue;
+      for (var i = 0; i < c.heures.length && res.length < n; i++) {
+        for (var m = 0; m < c.min.length && res.length < n; m++) {
+          var t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), c.heures[i], c.min[m]);
+          if (t > depuis) res.push(t);
+        }
+      }
+    }
+    return res;
+  }
+  function continu(L) { return !!(L.horaire && L.horaire.intervalle_s); }
+  function frequence(L) {
+    var s = L.horaire && L.horaire.intervalle_s;
+    if (!s) return '';
+    return s < 3600 ? 'toutes les ' + Math.round(s / 60) + ' min' : 'toutes les ' + Math.round(s / 3600) + ' h';
+  }
+  // Prochains départs d'une ligne : [{ date, vers, essais, fin, rattrapage }]
+  function departs(L, now, n) {
+    var h = L.horaire || {}, t = now.getTime(), out = [];
+    if (L.actif === false) return out;
+    if (h.intervalle_s) {
+      var p = h.intervalle_s * 1000, d0 = Math.ceil((t + 1000) / p) * p;
+      for (var i = 0; i < n; i++) out.push({ date: new Date(d0 + i * p) });
+      return out;
+    }
+    if (h.cron) {
+      out = cronSuivants(h.cron, now, n, 62).map(function (d) { return { date: d }; });
+      // L'app décale chaque passage de quelques minutes : on affiche l'heure annoncée quand on la connaît
+      if (L.prochain && out[0]) {
+        var pr = new Date(L.prochain);
+        if (pr > now && Math.abs(pr - out[0].date) < 30 * 60000) out[0] = { date: pr, vers: true };
+      }
+      return out;
+    }
+    if (h.dates) {
+      var ds = h.dates.map(function (x) { return new Date(x); }).filter(function (d) { return !isNaN(d); }).sort(function (a, b) { return a - b; });
+      if (h.essais) {
+        // Plusieurs essais par jour : le premier qui tourne fait le travail, les suivants rattrapent un Mac endormi
+        var jours = {}, cles = [];
+        ds.forEach(function (d) { var k = d.toDateString(); if (!jours[k]) { jours[k] = []; cles.push(k); } jours[k].push(d); });
+        cles.forEach(function (k) {
+          var l = jours[k], suiv = l.filter(function (d) { return d > now; })[0];
+          if (!suiv) return;
+          var fait = (L.passages || []).some(function (x) { var q = new Date(x.le); return x.ok && q.toDateString() === k && q >= new Date(l[0].getTime() - 15 * 60000); });
+          if (fait) return;
+          out.push({ date: suiv, essais: l.length, fin: l[l.length - 1], rattrapage: suiv !== l[0] });
+        });
+      } else out = ds.filter(function (d) { return d > now; }).map(function (d) { return { date: d }; });
+      return out.slice(0, n);
+    }
+    return out;
   }
 
-  /* ---------- données de démo ---------- */
-  function donneesDemo(maintenant) {
-    var t = maintenant.getTime(), H = 36e5;
+  /* ---------- données ---------- */
+  function normaliser(L, i) {
+    var l = {};
+    Object.keys(L).forEach(function (k) { l[k] = L[k]; });
+    l.id = String(l.id || ('l' + i));
+    l.lettre = String(l.lettre || String.fromCharCode(65 + i)).slice(0, 2);
+    l.nom = String(l.nom || 'Automate');
+    l.couleur = /^#[0-9a-f]{6}$/i.test(l.couleur || '') ? l.couleur : '#5D6B82';
+    l.quai = QUAIS[l.quai] ? l.quai : 'claude';
+    l.hub = HUBS[l.hub || ''] ? (l.hub || '') : '';
+    l.stations = Array.isArray(l.stations) && l.stations.length > 1 ? l.stations.map(String).slice(0, 6) : ['Départ', 'Arrivée'];
+    l.passages = Array.isArray(l.passages) ? l.passages.filter(function (p) { return p && !isNaN(new Date(p.le)); }) : [];
+    l.passages.sort(function (a, b) { return new Date(b.le) - new Date(a.le); });
+    l.horaire = l.horaire || {};
+    return l;
+  }
+  function trier(lignes) {
+    return lignes.slice().sort(function (a, b) {
+      return (ORDRE_HUBS.indexOf(a.hub) - ORDRE_HUBS.indexOf(b.hub)) || ((a.ordre || 99) - (b.ordre || 99)) || a.lettre.localeCompare(b.lettre);
+    });
+  }
+  function donneesDemo(now) {
+    var t = now.getTime(), H = 36e5;
     var mails = [
       [0.3, 'a_envoyer', 'acces'], [2.2, 'envoye', 'acces'], [3.4, 'echec', 'presse', 'Boîte du destinataire pleine'],
-      [5.1, 'envoye', 'benevole'], [9, 'envoye', 'acces'], [20, 'envoye', 'club'], [26, 'echec', 'acces', 'Adresse refusée par le serveur'],
-      [30, 'envoye', 'presse'], [47, 'envoye', 'benevole'], [52, 'envoye', 'acces'], [70, 'envoye', 'club'],
-      [96, 'envoye', 'acces'], [120, 'envoye', 'benevole'], [140, 'envoye', 'presse'], [150, 'annule', 'acces'], [158, 'envoye', 'club']
+      [5.1, 'envoye', 'benevole'], [9, 'envoye', 'acces'], [20, 'envoye', 'club'], [30, 'envoye', 'presse'], [47, 'envoye', 'benevole'],
+      [52, 'envoye', 'acces'], [70, 'envoye', 'club'], [96, 'envoye', 'acces'], [120, 'envoye', 'benevole'], [150, 'annule', 'acces']
     ].map(function (m, i) {
       var cree = new Date(t - m[0] * H);
-      return { id: 'demo-m' + i, statut: m[1], source: m[2], erreur: m[3] || null, cree_le: cree.toISOString(),
-        envoye_le: m[1] === 'envoye' ? new Date(cree.getTime() + 2 * 60000).toISOString() : null };
+      return { id: 'demo-m' + i, statut: m[1], source: m[2], erreur: m[3] || null, cree_le: cree.toISOString(), envoye_le: m[1] === 'envoye' ? new Date(cree.getTime() + 2 * 60000).toISOString() : null };
     });
-    var demandes = [[0.4, 'exposant'], [3, 'partenaire'], [26, 'equipe']].map(function (d, i) {
-      return { id: 'demo-d' + i, espace: d[1], cree_le: new Date(t - d[0] * H).toISOString() };
-    });
-    return { mails: mails, demandes: demandes, nbDemandes: demandes.length, erreurLecture: {} };
+    var demandes = [[0.4, 'exposant'], [3, 'partenaire'], [26, 'equipe']].map(function (d, i) { return { id: 'demo-d' + i, espace: d[1], cree_le: new Date(t - d[0] * H).toISOString() }; });
+    var P = function (h, ok, txt) { return { le: new Date(t - h * H).toISOString(), ok: ok, texte: txt }; };
+    var pass = {
+      'veille-mail': [P(0.2, true, '14 mails lus, 3 brouillons prêts'), P(0.7, true, '9 mails lus, 1 brouillon prêt')],
+      prospection: [P(5, true, 'Séance terminée, point du jour envoyé'), P(10, true, 'Séance terminée, 6 contacts pris'), P(29, true, 'Séance terminée')],
+      reponses: [P(1, true, '2 réponses traitées'), P(2, true, 'Aucune nouvelle réponse'), P(3, false, 'Passage manqué (Mac en veille)')],
+      pieces: [P(6, true, '4 pièces conformes, 1 à refaire'), P(15, true, 'Aucune nouvelle pièce')],
+      lundi: [P(80, true, 'Plan de la semaine prêt')],
+      publication: [P(26, true, 'Post publié à 18 h'), P(50, true, 'Post publié à 18 h')]
+    };
+    var lignes = GENERIQUES.map(function (L, i) { var l = normaliser(L, i); l.passages = pass[l.id] || []; return l; });
+    return { lignes: trier(lignes), mails: mails, demandes: demandes, nbDemandes: demandes.length, erreurLecture: {}, registre: 'demo' };
   }
-  function passagesDemo(id, maintenant) {
-    var t = maintenant.getTime(), M = 60000;
-    function il(min) { return ilya(new Date(t - min * M), maintenant); }
-    var lundi = lundiProchain(maintenant, 9, 15); lundi.setDate(lundi.getDate() - 7);
-    var lundi2 = new Date(lundi); lundi2.setDate(lundi.getDate() - 7);
-    var j = function (d) { return JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; };
-    var mmin = maintenant.getMinutes() % 30;
-    switch (id) {
-      case 'a': return [[il(mmin + 1), '14 mails lus, 3 brouillons prêts'], [il(mmin + 31), '9 mails lus, 1 brouillon prêt'], [il(mmin + 61), '6 mails lus, rien à répondre'], [il(mmin + 91), '11 mails lus, 2 brouillons prêts']];
-      case 'd': return [['hier à 14 h 20', '4 relances envoyées'], ['hier à 11 h 05', '6 relances envoyées'], ['avant-hier à 10 h 40', '5 relances envoyées']];
-      case 'e': return [['hier à 18 h', 'post publié'], ['il y a 2 jours à 18 h', 'post publié'], ['il y a 3 jours', 'rien de programmé']];
-      case 'f': return [[j(lundi), 'export reçu, budget mis à jour'], [j(lundi2), 'export reçu, budget mis à jour']];
-      case 'g': return [[j(lundi) + ' à 9 h 15', 'rappel envoyé, 2 codes créés'], [j(lundi2) + ' à 9 h 15', 'rappel envoyé, 1 code créé']];
-    }
-    return [];
-  }
-
   function chargerReel(ctx) {
     var c = ctx && ctx.api && ctx.api.client;
     if (!c) return Promise.reject(new Error('Base indisponible'));
     var depuis = new Date(Date.now() - 7 * 864e5).toISOString();
-    var p1 = c.from('mails_sortants')
-      .select('id,source,statut,erreur,cree_le,envoye_le')
-      .or('cree_le.gte."' + depuis + '",statut.in.(a_envoyer,en_cours)')
-      .order('cree_le', { ascending: false }).limit(300);
-    var p2 = c.from('demandes_acces')
-      .select('id,espace,cree_le', { count: 'exact' })
-      .eq('statut', 'nouvelle')
-      .order('cree_le', { ascending: false }).limit(20);
-    return Promise.all([
-      Promise.resolve(p1).then(function (r) { return r; }, function (e) { return { error: e }; }),
-      Promise.resolve(p2).then(function (r) { return r; }, function (e) { return { error: e }; })
-    ]).then(function (r) {
+    var p0 = c.from('outils_docs').select('doc_id,donnees,maj_le').eq('outil', 'usine').eq('chemin', 'automates').limit(60);
+    var p1 = c.from('mails_sortants').select('id,source,statut,erreur,cree_le,envoye_le')
+      .or('cree_le.gte."' + depuis + '",statut.in.(a_envoyer,en_cours)').order('cree_le', { ascending: false }).limit(300);
+    var p2 = c.from('demandes_acces').select('id,espace,cree_le', { count: 'exact' }).eq('statut', 'nouvelle').order('cree_le', { ascending: false }).limit(20);
+    var sur = function (p) { return Promise.resolve(p).then(function (r) { return r; }, function (e) { return { error: e }; }); };
+    return Promise.all([sur(p0), sur(p1), sur(p2)]).then(function (r) {
+      var docs = r[0].error ? [] : (r[0].data || []), maj = null;
+      var lignes = docs.map(function (d, i) {
+        var l = Object.assign({}, d.donnees || {}, { id: d.doc_id });
+        if (!maj || d.maj_le > maj) maj = d.maj_le;
+        return normaliser(l, i);
+      });
+      var registre = lignes.length ? 'base' : 'generique';
+      if (!lignes.length) lignes = GENERIQUES.map(normaliser);
       return {
-        mails: r[0].error ? [] : (r[0].data || []),
-        demandes: r[1].error ? [] : (r[1].data || []),
-        nbDemandes: r[1].error ? 0 : (r[1].count != null ? r[1].count : (r[1].data || []).length),
-        erreurLecture: { b: !!r[0].error, c: !!r[1].error }
+        lignes: trier(lignes), registre: registre, majRegistre: maj,
+        mails: r[1].error ? [] : (r[1].data || []),
+        demandes: r[2].error ? [] : (r[2].data || []),
+        nbDemandes: r[2].error ? 0 : (r[2].count != null ? r[2].count : (r[2].data || []).length),
+        erreurLecture: { mails: !!r[1].error, demandes: !!r[2].error, registre: !!r[0].error }
       };
     });
   }
-
-  function resumer(d, maintenant) {
-    var sept = maintenant.getTime() - 7 * 864e5, jour = maintenant.getTime() - 864e5;
+  function resumer(d, now) {
+    var sept = now.getTime() - 7 * 864e5, jour = now.getTime() - 864e5;
     var envoyes = 0, attente = 0, erreurs = 0, recents = 0;
     d.mails.forEach(function (m) {
       var c = new Date(m.cree_le).getTime();
@@ -221,8 +265,9 @@
     var demo = !!ctx.demo;
     var reduit = mouvementReduit();
     var detruit = false, timers = [], intervalles = [], ecoutes = [], raf = 0;
-    var donnees = { mails: [], demandes: [], nbDemandes: 0, erreurLecture: {} }, stats = resumer(donnees, new Date()), charge = demo;
-    var vue = null, trains = [], prochainDepart = {}, ligneOuverte = null, largeurVue = 0;
+    var donnees = { lignes: trier(GENERIQUES.map(normaliser)), mails: [], demandes: [], nbDemandes: 0, erreurLecture: {}, registre: 'attente' };
+    var LIGNES = donnees.lignes, stats = resumer(donnees, new Date()), charge = false;
+    var vue = null, trains = [], prochainTrain = {}, ligneOuverte = null, largeurVue = 0, onglet = 'departs';
 
     function plusTard(fn, ms) { var t = setTimeout(function () { var i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); if (!detruit) fn(); }, ms); timers.push(t); return t; }
     function ecouter(c, type, fn, opt) { c.addEventListener(type, fn, opt); ecoutes.push([c, type, fn, opt]); }
@@ -230,23 +275,32 @@
       if (typeof ctx.aller === 'function') ctx.aller(lien);
       else if (/^#\//.test(lien)) location.hash = lien.slice(1);
     }
-    function suivi(L) { return demo || L.suivi; }
+    function ligne(id) { for (var i = 0; i < LIGNES.length; i++) if (LIGNES[i].id === id) return LIGNES[i]; return null; }
+    function lu(L) { return charge && (L.suivi === 'mails_sortants' ? !donnees.erreurLecture.mails : L.suivi === 'demandes_acces' ? !donnees.erreurLecture.demandes : true); }
 
     var racine = document.createElement('div');
     racine.className = 'ob-us' + (reduit ? ' ob-us-calme' : '');
     racine.setAttribute('lang', 'fr');
     racine.innerHTML =
-      '<div class="ob-us-tableau" role="group" aria-label="Tableau des départs">' +
+      '<div class="ob-us-tableau" role="group" aria-label="Tableau des départs et des arrivées">' +
         '<div class="ob-us-tete">' +
-          '<span class="ob-us-titre-pan"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2.5" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 9.5h12M7.5 17.5l1.5-3M12.5 17.5l-1.5-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7.5" cy="12" r="1" fill="currentColor"/><circle cx="12.5" cy="12" r="1" fill="currentColor"/></svg>Départs des automates</span>' +
+          '<span class="ob-us-titre-pan"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2.5" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 9.5h12M7.5 17.5l1.5-3M12.5 17.5l-1.5-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7.5" cy="12" r="1" fill="currentColor"/><circle cx="12.5" cy="12" r="1" fill="currentColor"/></svg>Gare des automates</span>' +
+          '<div class="ob-us-onglets" role="tablist" aria-label="Tableau">' +
+            '<button type="button" role="tab" data-onglet="departs" aria-selected="true">Départs</button>' +
+            '<button type="button" role="tab" data-onglet="arrivees" aria-selected="false">Arrivées</button>' +
+          '</div>' +
           '<span class="ob-us-horloge" aria-label="Heure"></span>' +
         '</div>' +
         '<div class="ob-us-compteurs">' +
+          '<div class="ob-us-cpt" data-k="lignes"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">automates en service</span></div>' +
+          '<div class="ob-us-cpt" data-k="jour"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">départs d’ici minuit</span></div>' +
           '<div class="ob-us-cpt" data-k="envoyes"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">mails partis en 7 jours</span></div>' +
           '<div class="ob-us-cpt" data-k="attente"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">en attente d’envoi</span></div>' +
           '<div class="ob-us-cpt ob-us-cpt-alerte" data-k="erreurs"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">erreurs à regarder</span></div>' +
           '<div class="ob-us-cpt" data-k="demandes"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">demandes à valider</span></div>' +
         '</div>' +
+        '<div class="ob-us-continu" aria-label="Lignes en continu"></div>' +
+        '<div class="ob-us-quai" role="tabpanel"></div>' +
         '<div class="ob-us-defile" aria-hidden="true"><div class="ob-us-piste"></div></div>' +
       '</div>' +
       '<div class="ob-us-scene">' +
@@ -259,9 +313,9 @@
 
     var $ = function (s) { return racine.querySelector(s); };
     var carte = $('.ob-us-carte'), volet = $('.ob-us-volet'), legende = $('.ob-us-legende'), note = $('.ob-us-note');
-    var horloge = $('.ob-us-horloge'), piste = $('.ob-us-piste');
+    var horloge = $('.ob-us-horloge'), piste = $('.ob-us-piste'), quai = $('.ob-us-quai'), bandeau = $('.ob-us-continu');
 
-    /* ---------- tableau à palettes ---------- */
+    /* ---------- palettes ---------- */
     var CAR = '0123456789';
     function palettes(cible, valeur, largeur) {
       var txt = String(valeur);
@@ -287,25 +341,8 @@
       });
       cible.setAttribute('aria-label', String(valeur));
     }
-    function majTableau() {
-      var vals = { envoyes: stats.envoyes, attente: stats.attente, erreurs: stats.erreurs, demandes: stats.demandes };
-      racine.querySelectorAll('.ob-us-cpt').forEach(function (c) {
-        var k = c.dataset.k, v = vals[k], lect = (k === 'demandes' ? donnees.erreurLecture.c : donnees.erreurLecture.b);
-        palettes(c.querySelector('.ob-us-flaps'), charge && !lect ? v : '-', 2);
-        if (k === 'erreurs') c.classList.toggle('ob-us-cpt-rouge', v > 0);
-        if (k === 'envoyes') c.querySelector('.ob-us-cpt-txt').textContent = (v === 1 ? 'mail parti' : 'mails partis') + ' en 7 jours';
-        if (k === 'erreurs') c.querySelector('.ob-us-cpt-txt').textContent = v === 1 ? 'erreur à regarder' : 'erreurs à regarder';
-        if (k === 'demandes') c.querySelector('.ob-us-cpt-txt').textContent = v === 1 ? 'demande à valider' : 'demandes à valider';
-      });
-    }
-    function majHorloge() {
-      var d = new Date(), t = deux(d.getHours()) + ':' + deux(d.getMinutes());
-      if (horloge.dataset.t === t) return;
-      horloge.dataset.t = t;
-      palettesTexte(horloge, t);
-    }
-    function palettesTexte(cible, t) {
-      if (cible.children.length !== t.length) cible.innerHTML = t.split('').map(function (ch) { return ch === ':' ? '<i>:</i>' : '<span class="ob-us-flap ob-us-flap-p"><b> </b></span>'; }).join('');
+    function palettesTexte(cible, t, cls) {
+      if (cible.children.length !== t.length) cible.innerHTML = t.split('').map(function (ch) { return ch === ':' ? '<i>:</i>' : '<span class="ob-us-flap ' + (cls || 'ob-us-flap-p') + '"><b> </b></span>'; }).join('');
       t.split('').forEach(function (ch, i) {
         var c = cible.children[i];
         if (ch === ':' || !c.firstChild) return;
@@ -315,229 +352,333 @@
         }
       });
     }
-    function majDefile() {
-      var m = new Date();
-      var items = LIGNES.filter(suivi).map(function (L) {
-        return '<span class="ob-us-dep"><i style="--c:' + L.coul + '">' + L.lettre + '</i>' + esc(L.nom) + ' <b>' + esc(prochain(L.id, m).texte) + '</b></span>';
+    function majHorloge() {
+      var t = hhmm(new Date());
+      if (horloge.dataset.t === t) return;
+      horloge.dataset.t = t;
+      palettesTexte(horloge, t);
+    }
+
+    /* ---------- état d'une ligne ---------- */
+    function etat(L, now) {
+      if (L.actif === false) return { k: 'pause', t: 'à l’arrêt' };
+      if (L.statut === 'en_cours') return { k: 'cours', t: 'en cours' };
+      if (L.suivi === 'mails_sortants' && lu(L) && stats.erreurs) return { k: 'alerte', t: pluriel(stats.erreurs, 'erreur', 'erreurs') };
+      var p = L.passages[0];
+      if (p && p.ok === false && now - new Date(p.le) < 2 * 864e5) return { k: 'retard', t: 'passage manqué' };
+      if (L.horaire.session) return { k: 'session', t: 'session ouverte' };
+      return { k: 'ok', t: continu(L) ? 'en service' : 'à l’heure' };
+    }
+    function pastilleEtat(e) { return '<em class="ob-us-e ob-us-e-' + e.k + '">' + esc(e.t) + '</em>'; }
+
+    /* ---------- tableau des départs et des arrivées ---------- */
+    function departsTableau(now) {
+      var rows = [];
+      LIGNES.forEach(function (L) { if (!continu(L)) departs(L, now, 3).forEach(function (d) { rows.push({ L: L, d: d }); }); });
+      rows.sort(function (a, b) { return a.d.date - b.d.date; });
+      return rows;
+    }
+    function arrivees(now) {
+      var rows = [];
+      LIGNES.forEach(function (L) {
+        if (L.suivi === 'mails_sortants' && lu(L)) {
+          donnees.mails.forEach(function (m) {
+            if (m.statut === 'envoye') rows.push({ L: L, le: new Date(m.envoye_le || m.cree_le), ok: true, texte: 'Mail envoyé, ' + libelleSource(m.source) });
+            else if (m.statut === 'echec') rows.push({ L: L, le: new Date(m.cree_le), ok: false, texte: 'Erreur d’envoi, ' + libelleSource(m.source) });
+          });
+        } else if (L.suivi === 'demandes_acces' && lu(L)) {
+          donnees.demandes.forEach(function (x) { rows.push({ L: L, le: new Date(x.cree_le), ok: null, texte: 'Nouvelle demande, ' + libelleEspace(x.espace) }); });
+        }
+        L.passages.forEach(function (p) { rows.push({ L: L, le: new Date(p.le), ok: p.ok, texte: p.texte || 'Passage' }); });
       });
-      if (!demo) items.push('<span class="ob-us-dep ob-us-dep-gris">Les autres lignes : suivi depuis le Mac bientôt</span>');
-      var bloc = '<span class="ob-us-dep-tete">Prochains passages</span>' + items.join('');
+      return rows.filter(function (r) { return r.le <= now; }).sort(function (a, b) { return b.le - a.le; });
+    }
+    function infoDepart(r, now) {
+      var d = r.d, e = etat(r.L, now), ms = d.date - now, n = ecartJours(d.date, now), t, k = 'ok';
+      if (e.k === 'pause') { t = 'supprimé'; k = 'pause'; }
+      else if (ms < 60 * 60000) { t = (d.vers ? 'vers ' : '') + dans(ms); k = 'proche'; }
+      else if (n === 0) t = 'à l’heure';
+      else t = jourCourt(d.date, now);
+      if (d.rattrapage) t += ', rattrapage';
+      if (e.k === 'retard' && k !== 'pause') k = 'retard';
+      return { t: t, k: k };
+    }
+    function rangeeDepart(r, now) {
+      var L = r.L, q = QUAIS[L.quai], i = infoDepart(r, now), dest = L.stations[L.stations.length - 1];
+      return '<div class="ob-us-r" role="row" data-ligne="' + esc(L.id) + '" tabindex="0" style="--c:' + L.couleur + '">' +
+        '<span class="ob-us-r-h" role="cell" data-heure="' + hhmm(r.d.date) + '"></span>' +
+        '<span class="ob-us-r-l" role="cell"><i>' + esc(L.lettre) + '</i></span>' +
+        '<span class="ob-us-r-d" role="cell"><b>' + esc(dest) + '</b><small>' + esc(L.nom) + (r.d.essais ? ', ' + r.d.essais + ' essais jusqu’à ' + heure(r.d.fin) : '') + '</small></span>' +
+        '<span class="ob-us-r-v" role="cell" title="' + esc(q.nom) + '"><b>' + q.voie + '</b><small>' + esc(q.court) + '</small></span>' +
+        '<span class="ob-us-r-i ob-us-i-' + i.k + '" role="cell">' + esc(i.t) + '</span>' +
+      '</div>';
+    }
+    function rangeeArrivee(r, now) {
+      var L = r.L, n = ecartJours(r.le, now), k = r.ok === false ? 'retard' : r.ok === null ? 'info' : 'ok';
+      return '<div class="ob-us-r" role="row" data-ligne="' + esc(L.id) + '" tabindex="0" style="--c:' + L.couleur + '">' +
+        '<span class="ob-us-r-h" role="cell" data-heure="' + hhmm(r.le) + '"><small>' + (n === 0 ? '' : esc(jourCourt(r.le, now))) + '</small></span>' +
+        '<span class="ob-us-r-l" role="cell"><i>' + esc(L.lettre) + '</i></span>' +
+        '<span class="ob-us-r-d" role="cell"><b>' + esc(r.texte) + '</b><small>' + esc(L.nom) + '</small></span>' +
+        '<span class="ob-us-r-v" role="cell" title="' + esc(QUAIS[L.quai].nom) + '"><b>' + QUAIS[L.quai].voie + '</b><small>' + esc(QUAIS[L.quai].court) + '</small></span>' +
+        '<span class="ob-us-r-i ob-us-i-' + k + '" role="cell">' + (k === 'ok' ? 'arrivé' : k === 'info' ? 'à valider' : 'incident') + '</span>' +
+      '</div>';
+    }
+    var signatureQuai = '';
+    function majQuai() {
+      var now = new Date(), NB = largeurVue && largeurVue < 700 ? 5 : 7, rows, html;
+      var entete = '<div class="ob-us-r ob-us-r-tete" role="row"><span role="columnheader">' + (onglet === 'departs' ? 'Départ' : 'Arrivée') + '</span><span role="columnheader">Ligne</span><span role="columnheader">' + (onglet === 'departs' ? 'Destination' : 'Ce qui s’est passé') + '</span><span role="columnheader">Voie</span><span role="columnheader">Info</span></div>';
+      if (onglet === 'departs') {
+        rows = departsTableau(now).slice(0, NB);
+        html = rows.length ? rows.map(function (r) { return rangeeDepart(r, now); }).join('') : '<p class="ob-us-q-vide">Aucun départ prévu dans les deux mois.</p>';
+      } else {
+        rows = arrivees(now).slice(0, NB);
+        html = rows.length ? rows.map(function (r) { return rangeeArrivee(r, now); }).join('') : '<p class="ob-us-q-vide">' + (charge ? 'Aucun passage relevé pour l’instant.' : 'Lecture en cours…') + '</p>';
+      }
+      var sig = onglet + html;
+      if (sig !== signatureQuai) {
+        signatureQuai = sig;
+        quai.innerHTML = '<div class="ob-us-grille" role="table" aria-label="' + (onglet === 'departs' ? 'Prochains départs' : 'Derniers passages') + '">' + entete + html + '</div>';
+        quai.querySelectorAll('.ob-us-r-h[data-heure]').forEach(function (c, i) {
+          var t = c.getAttribute('data-heure'), sp = document.createElement('span'); sp.className = 'ob-us-r-flaps';
+          c.insertBefore(sp, c.firstChild);
+          if (reduit) palettesTexte(sp, t, 'ob-us-flap-q');
+          else plusTard(function () { palettesTexte(sp, t, 'ob-us-flap-q'); }, 40 * i);
+        });
+      }
+      // lignes en continu : un bandeau compact au lieu d'occuper le tableau
+      bandeau.innerHTML = '<span class="ob-us-c-tete">En continu</span>' + LIGNES.filter(continu).map(function (L) {
+        var e = etat(L, now), p = departs(L, now, 1)[0];
+        return '<button type="button" class="ob-us-c" data-ligne="' + esc(L.id) + '" style="--c:' + L.couleur + '"><i>' + esc(L.lettre) + '</i><span>' + esc(L.nom) + '</span><b>' + esc(frequence(L)) + '</b>' +
+          (p && e.k !== 'pause' ? '<small>' + esc(dans(p.date - now)) + '</small>' : '') + pastilleEtat(e) + '</button>';
+      }).join('');
+    }
+    function majTableau() {
+      var now = new Date(), minuit = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      var jour = 0;
+      LIGNES.forEach(function (L) {
+        if (continu(L) || L.actif === false) return;
+        departs(L, now, 30).forEach(function (d) { if (d.date < minuit) jour++; });
+      });
+      var vals = { lignes: LIGNES.filter(function (L) { return L.actif !== false; }).length, jour: jour, envoyes: stats.envoyes, attente: stats.attente, erreurs: stats.erreurs, demandes: stats.demandes };
+      racine.querySelectorAll('.ob-us-cpt').forEach(function (c) {
+        var k = c.dataset.k, v = vals[k], ok = charge || demo;
+        if (k === 'envoyes' || k === 'attente' || k === 'erreurs') ok = ok && !donnees.erreurLecture.mails;
+        if (k === 'demandes') ok = ok && !donnees.erreurLecture.demandes;
+        palettes(c.querySelector('.ob-us-flaps'), ok ? v : '-', 2);
+        var txt = c.querySelector('.ob-us-cpt-txt');
+        if (k === 'erreurs') { c.classList.toggle('ob-us-cpt-rouge', v > 0); txt.textContent = v === 1 ? 'erreur à regarder' : 'erreurs à regarder'; }
+        if (k === 'envoyes') txt.textContent = (v === 1 ? 'mail parti' : 'mails partis') + ' en 7 jours';
+        if (k === 'demandes') txt.textContent = v === 1 ? 'demande à valider' : 'demandes à valider';
+        if (k === 'lignes') txt.textContent = v === 1 ? 'automate en service' : 'automates en service';
+        if (k === 'jour') txt.textContent = v === 1 ? 'départ d’ici minuit' : 'départs d’ici minuit';
+      });
+    }
+    function majDefile() {
+      var now = new Date(), items = [];
+      var alertes = LIGNES.map(function (L) { return { L: L, e: etat(L, now) }; }).filter(function (x) { return x.e.k === 'alerte' || x.e.k === 'retard'; });
+      if (!alertes.length) items.push('<span class="ob-us-dep ob-us-dep-ok"><b>Trafic normal</b> sur l’ensemble du réseau</span>');
+      alertes.forEach(function (x) {
+        var p = x.L.passages[0];
+        items.push('<span class="ob-us-dep ob-us-dep-alerte"><i style="--c:' + x.L.couleur + '">' + esc(x.L.lettre) + '</i>' + esc(x.L.nom) + ' : <b>' + esc(x.e.k === 'alerte' ? x.e.t + ' à regarder' : (p && p.texte ? p.texte : 'passage manqué')) + '</b></span>');
+      });
+      if (stats.demandes && charge) items.push('<span class="ob-us-dep">Demandes d’accès : <b>' + pluriel(stats.demandes, 'demande attend', 'demandes attendent') + '</b> votre clic</span>');
+      var prochain = departsTableau(now)[0];
+      if (prochain) items.push('<span class="ob-us-dep">Prochain départ <b>' + esc(quand(prochain.d.date, now)) + '</b><i style="--c:' + prochain.L.couleur + '">' + esc(prochain.L.lettre) + '</i>' + esc(prochain.L.stations[prochain.L.stations.length - 1]) + '</span>');
+      var sess = LIGNES.filter(function (L) { return L.horaire.session; });
+      if (sess.length) items.push('<span class="ob-us-dep ob-us-dep-gris">Lignes ' + sess.map(function (L) { return esc(L.lettre); }).join(' et ') + ' : en service tant que la session de travail est ouverte</span>');
+      var bloc = '<span class="ob-us-dep-tete">Info trafic</span>' + items.join('');
       piste.innerHTML = '<div class="ob-us-boucle">' + bloc + '</div><div class="ob-us-boucle">' + bloc + '</div>';
     }
 
-    /* ---------- le plan ---------- */
+    /* ---------- le plan du réseau ---------- */
+    var G = { W: 1210, x0: 372, depot: 336, xHub: 1028, xFin: 1000, pas: 58, haut: 74, entete: 34 };
+    var etatsCourants = {};
     function etatStations() {
-      // { 'b:1': { erreur: 2 }, 'b:0': { pastille: '1 en attente' } ... }
       var e = {};
-      if (charge && !donnees.erreurLecture.b) {
-        if (stats.attente) e['b:0'] = { pastille: stats.attente + ' en attente' };
-        if (stats.erreurs) e['b:1'] = { erreur: stats.erreurs };
-        e['b:2'] = { pastille: stats.envoyes + ' en 7 j' };
-      }
-      if (charge && !donnees.erreurLecture.c && stats.demandes) e['c:2'] = { pastille: stats.demandes + ' à valider' };
+      LIGNES.forEach(function (L) {
+        if (L.suivi === 'mails_sortants' && lu(L)) {
+          if (stats.attente) e[L.id + ':0'] = { pastille: stats.attente + ' en attente' };
+          if (stats.erreurs) e[L.id + ':1'] = { erreur: stats.erreurs };
+          e[L.id + ':' + (L.stations.length - 1)] = { pastille: stats.envoyes + ' en 7 j' };
+        }
+        if (L.suivi === 'demandes_acces' && lu(L) && stats.demandes) e[L.id + ':' + (L.stations.length - 1)] = { pastille: stats.demandes + ' à valider' };
+      });
       return e;
     }
-
-    function planBande(W) {
-      // téléphone : une bande par ligne, comme le plan affiché dans les rames
-      var lignes = {}, rang = 104, haut = 22, n = LIGNES.length;
-      LIGNES.forEach(function (L, i) {
-        var y = haut + 44 + i * rang, x0 = 46, x1 = W - 22, k = L.stations.length;
-        var st = L.stations.map(function (nom, j) {
-          var x = k === 1 ? x0 : x0 + 10 + j * ((x1 - 10 - (x0 + 10)) / (k - 1));
-          return [x, y, 'bande', { hub: (L.id === 'a' && j === 3) || (L.id === 'b' && j === 0) || (L.id === 'c' && j === 2), corresp: (L.id === 'b' && j === 1) || (L.id === 'd' && j === 2) }];
+    function mise() {
+      // rangées par terminus (Morgan, Dashboard, sur place), avec un titre par groupe
+      var y = G.haut, rangs = [], groupes = [];
+      ORDRE_HUBS.forEach(function (h) {
+        var ls = LIGNES.filter(function (L) { return L.hub === h; });
+        if (!ls.length) return;
+        var g = { hub: h, titreY: y, lignes: [] }; y += G.entete;
+        ls.forEach(function (L) {
+          var n = L.stations.length, xe = h ? G.xHub : G.xFin, st = [];
+          for (var j = 0; j < n; j++) st.push(G.x0 + (xe - G.x0) * j / (n - 1));
+          var r = { L: L, y: y, st: st, xe: xe }; rangs.push(r); g.lignes.push(r); y += G.pas;
         });
-        lignes[L.id] = { pts: [[x0, y], [x1, y]], st: st, badge: [20, y], titre: [x0 - 4, y - 32] };
+        g.y0 = g.lignes[0].y; g.y1 = g.lignes[g.lignes.length - 1].y; groupes.push(g); y += 10;
       });
-      return { w: W, h: haut + 44 + (n - 1) * rang + 54, bande: true, lignes: lignes };
+      return { rangs: rangs, groupes: groupes, h: y + 16 };
     }
-
-    function svgCarte(P, etats) {
-      var s = '', bande = !!P.bande;
-      s += '<defs><pattern id="ob-us-grille-' + uid + '" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="rgba(16,35,63,.05)" stroke-width="1"/></pattern></defs>';
-      s += '<rect class="ob-us-fond" x="' + (P.x0 || 0) + '" width="' + P.w + '" height="' + P.h + '" fill="url(#ob-us-grille-' + uid + ')"/>';
-      if (!bande) {
-        s += '<path class="ob-us-riviere" d="M-10 336 C120 300 250 372 390 346 S600 296 700 334 S930 390 1110 352"/>';
-        s += '<text class="ob-us-riviere-nom" x="170" y="320" transform="rotate(-7 170 320)">La Reyssouze</text>';
-        s += '<g class="ob-us-cartouche"><rect x="62" y="156" width="268" height="100" rx="12"/>' +
-          '<text x="84" y="190" class="ob-us-cart-t">Réseau des automates</text>' +
-          '<text x="84" y="214" class="ob-us-cart-s">7 lignes, 19 stations</text>' +
-          '<text x="84" y="236" class="ob-us-cart-s ob-us-cart-maj"></text></g>';
-      }
-      // ombres puis lignes
-      var ombres = '', traits = '', zones = '', titres = '';
-      LIGNES.forEach(function (L) {
-        var g = P.lignes[L.id], d = cheminArrondi(g.pts, 22);
-        ombres += '<path d="' + d + '" class="ob-us-ombre" transform="translate(3 4)"/>';
-        traits += '<path d="' + d + '" class="ob-us-trait" data-ligne="' + L.id + '" style="--c:' + L.coul + '"/>';
-        if (!suivi(L)) traits += '<path d="' + d + '" class="ob-us-creux" data-ligne="' + L.id + '"/>';
-        zones += '<path d="' + d + '" class="ob-us-zone" data-ligne="' + L.id + '"/>';
-        if (bande) {
-          titres += '<text class="ob-us-btitre" x="' + g.titre[0] + '" y="' + g.titre[1] + '" data-ligne="' + L.id + '">' + esc(L.nom) + '</text>';
-          titres += '<text class="ob-us-brythme" x="' + (P.w - 22) + '" y="' + g.titre[1] + '" text-anchor="end" data-ligne="' + L.id + '">' + esc(suivi(L) ? L.rythme : 'suivi bientôt') + '</text>';
+    function svgCarte(M, etats, now) {
+      var s = '<svg class="ob-us-svg" viewBox="0 0 ' + G.W + ' ' + M.h + '" role="img" aria-label="Plan du réseau des automates">';
+      s += '<g class="ob-us-cartouche"><rect x="14" y="12" width="250" height="44" rx="10"/><text class="ob-us-cart-t" x="30" y="33">Plan du réseau</text><text class="ob-us-cart-s ob-us-cart-maj" x="30" y="49"></text></g>';
+      s += '<text class="ob-us-col" x="' + G.depot + '" y="44" text-anchor="middle">Prochain</text><text class="ob-us-col" x="' + G.depot + '" y="57" text-anchor="middle">départ</text>';
+      M.groupes.forEach(function (g) {
+        var H = HUBS[g.hub];
+        s += '<text class="ob-us-gtitre" x="18" y="' + (g.titreY + 14) + '">' + esc(H.groupe.toUpperCase()) + '</text><path class="ob-us-gfil" d="M18 ' + (g.titreY + 22) + ' H' + (G.W - 18) + '"/>';
+        if (g.hub) {
+          var yc = (g.y0 + g.y1) / 2;
+          s += '<g class="ob-us-capsule"><rect x="' + (G.xHub - 18) + '" y="' + (g.y0 - 20) + '" width="36" height="' + (g.y1 - g.y0 + 40) + '" rx="18"/></g>';
+          s += '<g class="ob-us-hubnom"><text class="ob-us-hub-t" x="' + (G.xHub + 32) + '" y="' + (yc - 6) + '">' + esc(H.nom) + '</text>' +
+            H.sous.map(function (t, i) { return '<text class="ob-us-hub-s" x="' + (G.xHub + 32) + '" y="' + (yc + 11 + i * 14) + '">' + esc(t) + '</text>'; }).join('') + '</g>';
         }
       });
-      s += '<g class="ob-us-ombres">' + ombres + '</g><g class="ob-us-traits">' + traits + '</g>' + titres;
-      // capsule de correspondance (plan large)
-      if (P.capsule) {
-        var c = P.capsule;
-        s += '<g class="ob-us-capsule"><rect x="' + (c.x - 14) + '" y="' + (c.y1 - 14) + '" width="28" height="' + (c.y2 - c.y1 + 28) + '" rx="14"/>' +
-          '<path d="M' + c.x + ' ' + (c.y1 + 14) + ' V' + (c.y2 - 14) + '" class="ob-us-capsule-lien"/></g>';
-      }
-      // stations
-      var stations = '', etiquettes = '', bulles = '';
-      LIGNES.forEach(function (L) {
-        var g = P.lignes[L.id];
-        g.st.forEach(function (st, j) {
-          var x = st[0], y = st[1], o = st[3] || {}, cle = L.id + ':' + j, e = etats[cle] || {};
-          var cls = 'ob-us-station' + (e.erreur ? ' ob-us-st-erreur' : '') + (o.corresp ? ' ob-us-st-corresp' : '') + (o.hub && !P.capsule ? ' ob-us-st-corresp' : '');
-          if (!(o.cache) && !(o.hub && P.capsule)) {
-            var r = (o.corresp || (o.hub && !P.capsule)) ? (bande ? 9 : 11.5) : (bande ? 7 : 8.5);
-            stations += '<circle class="' + cls + '" cx="' + x + '" cy="' + y + '" r="' + r + '" style="--c:' + L.coul + '" data-ligne="' + L.id + '" data-st="' + j + '"/>';
-          } else if (o.hub && P.capsule) {
-            stations += '<circle class="ob-us-hubpoint' + (e.erreur ? ' ob-us-st-erreur' : '') + '" cx="' + x + '" cy="' + y + '" r="5" style="--c:' + L.coul + '" data-ligne="' + L.id + '" data-st="' + j + '"/>';
+      var traits = '', ombres = '', stations = '', etiq = '', badges = '', extras = '';
+      M.rangs.forEach(function (r) {
+        var L = r.L, e = etat(L, now), y = r.y, cid = esc(L.id), sty = ' style="--c:' + L.couleur + '"';
+        var d = 'M' + G.depot + ' ' + y + ' H' + r.xe;
+        ombres += '<path class="ob-us-ombre" d="M' + G.x0 + ' ' + (y + 3) + ' H' + r.xe + '"/>';
+        traits += '<path class="ob-us-voie" d="M' + G.depot + ' ' + y + ' H' + G.x0 + '" data-ligne="' + cid + '"/>' +
+          '<path class="ob-us-trait' + (e.k === 'pause' ? ' ob-us-trait-pause' : '') + '" data-ligne="' + cid + '"' + sty + ' d="M' + G.x0 + ' ' + y + ' H' + r.xe + '"/>' +
+          '<path class="ob-us-zone" data-ligne="' + cid + '" d="' + d + '"/>';
+        if (L.horaire.session) traits += '<path class="ob-us-creux" data-ligne="' + cid + '" d="M' + G.x0 + ' ' + y + ' H' + r.xe + '"/>';
+        badges += '<g class="ob-us-badge" data-ligne="' + cid + '"' + sty + '><circle cx="34" cy="' + y + '" r="15"/><text x="34" y="' + (y + 5) + '" text-anchor="middle">' + esc(L.lettre) + '</text></g>' +
+          '<text class="ob-us-btitre" x="60" y="' + (y - 3) + '" data-ligne="' + cid + '">' + esc(L.nom.length > 37 ? L.nom.slice(0, 36) + '…' : L.nom) + '</text>' +
+          '<text class="ob-us-brythme" x="60" y="' + (y + 13) + '" data-ligne="' + cid + '">' + esc(L.rythme || frequence(L)) + '</text>';
+        // ticket du prochain départ, au-dessus du dépôt
+        var p = departs(L, now, 1)[0];
+        var tk = e.k === 'pause' ? 'arrêt' : continu(L) ? frequence(L).replace('toutes les ', '') : (p ? (ecartJours(p.date, now) === 0 ? hhmm(p.date) : JC[p.date.getDay()].replace('.', '') + ' ' + hhmm(p.date)) : 'aucun');
+        var tw = Math.max(40, tk.length * 6.6 + 14);
+        extras += '<g class="ob-us-ticket ob-us-ticket-' + e.k + '" data-ligne="' + cid + '"' + sty + '><rect x="' + f(G.depot - tw / 2) + '" y="' + (y - 33) + '" width="' + f(tw) + '" height="17" rx="8.5"/><text x="' + G.depot + '" y="' + (y - 21) + '" text-anchor="middle">' + esc(tk) + '</text></g>';
+        r.st.forEach(function (x, j) {
+          var dernier = j === r.st.length - 1, es = etats[L.id + ':' + j] || {}, err = es.erreur ? ' ob-us-st-erreur' : '';
+          if (dernier && L.hub) stations += '<circle class="ob-us-hubpoint' + err + '" data-ligne="' + cid + '"' + sty + ' cx="' + f(x) + '" cy="' + y + '" r="6"/>';
+          else stations += '<circle class="ob-us-station' + (dernier ? ' ob-us-st-term' : '') + err + '" data-ligne="' + cid + '"' + sty + ' cx="' + f(x) + '" cy="' + y + '" r="' + (dernier ? 9 : 7.5) + '"/>';
+          if (es.erreur) {
+            extras += '<circle class="ob-us-alarme" cx="' + f(x) + '" cy="' + y + '" r="10"/>' +
+              '<g class="ob-us-bulle" data-ligne="' + cid + '"><rect x="' + f(x - 34) + '" y="' + (y - 38) + '" width="68" height="20" rx="10"/><text x="' + f(x) + '" y="' + (y - 24) + '" text-anchor="middle">' + esc(pluriel(es.erreur, 'erreur', 'erreurs')) + '</text></g>';
+          } else if (es.pastille) {
+            var pw = es.pastille.length * 6.4 + 16;
+            extras += '<g class="ob-us-pastille" data-ligne="' + cid + '"' + sty + '><rect x="' + f(x - pw / 2) + '" y="' + (y - 34) + '" width="' + f(pw) + '" height="18" rx="9"/><text x="' + f(x) + '" y="' + (y - 21) + '" text-anchor="middle">' + esc(es.pastille) + '</text></g>';
           }
-          if (e.erreur) {
-            stations += '<circle class="ob-us-alarme" cx="' + x + '" cy="' + y + '" r="14"/>';
-            var txt = e.erreur + (e.erreur > 1 ? ' erreurs' : ' erreur');
-            var bh = bande ? 20 : 26, bw = txt.length * (bande ? 6.4 : 7.4) + (bande ? 18 : 26);
-            var bx = bande ? x : x + 52, by = bande ? y - 17 : y - 48;
-            var p1 = bande ? x - 5 : bx - bw / 2 + 12, p2 = p1 + (bande ? 10 : 13);
-            var tipx = bande ? x : x + 7, tipy = bande ? y - 9 : y - 13;
-            bulles += '<g class="ob-us-bulle' + (bande ? ' ob-us-bulle-b' : '') + '" data-ligne="' + L.id + '">' +
-              '<path d="M' + f(p1) + ' ' + f(by + bh / 2 - 1) + ' L' + f(tipx) + ' ' + f(tipy) + ' L' + f(p2) + ' ' + f(by + bh / 2 - 1) + 'Z"/>' +
-              '<rect x="' + f(bx - bw / 2) + '" y="' + f(by - bh / 2) + '" width="' + f(bw) + '" height="' + bh + '" rx="' + (bh / 2) + '"/>' +
-              '<text x="' + f(bx) + '" y="' + f(by + (bande ? 4 : 5)) + '" text-anchor="middle">' + esc(txt) + '</text></g>';
-          }
-          if (e.pastille && !e.erreur) {
-            var ph = bande ? 18 : 20, pw = e.pastille.length * (bande ? 6 : 6.6) + (bande ? 14 : 18), px, py, pa;
-            if (bande) { px = x; py = y - 17; pa = j === 0 ? 'start' : (j === g.st.length - 1 ? 'end' : 'middle'); }
-            else { var pp = o.pas || [0, 24, 'middle']; px = x + pp[0]; py = y + pp[1]; pa = pp[2]; }
-            var rx0 = pa === 'start' ? px - (bande ? 8 : 0) : (pa === 'end' ? px - pw + (bande ? 8 : 0) : px - pw / 2);
-            bulles += '<g class="ob-us-pastille' + (bande ? ' ob-us-pastille-b' : '') + '" style="--c:' + L.coul + '" data-ligne="' + L.id + '"><rect x="' + f(rx0) + '" y="' + f(py - ph / 2) + '" width="' + f(pw) + '" height="' + ph + '" rx="' + (ph / 2) + '"/><text x="' + f(rx0 + pw / 2) + '" y="' + f(py + (bande ? 4 : 4.5)) + '" text-anchor="middle">' + esc(e.pastille) + '</text></g>';
-          }
-          // étiquette
-          var nom = o.nom || L.stations[j], place = st[2];
-          if (!place) return;
-          if (place === 'bande') {
-            var k = g.st.length, esp = k > 1 ? (g.st[1][0] - g.st[0][0]) : 200;
-            var part = k === 2 ? 0.8 : ((j === 0 || j === k - 1) ? 0.68 : 0.6);
-            var lignesTxt = couper(nom, Math.max(7, Math.floor(esp * part / 6.3)));
-            var anc = j === 0 ? 'start' : (j === k - 1 ? 'end' : 'middle'), ex = j === 0 ? x - 8 : (j === k - 1 ? x + 8 : x);
-            etiquettes += '<text class="ob-us-etiq ob-us-etiq-b" x="' + f(ex) + '" y="' + (y + 25) + '" text-anchor="' + anc + '" data-ligne="' + L.id + '">' +
-              lignesTxt.map(function (t, i) { return '<tspan x="' + f(ex) + '" dy="' + (i ? 13 : 0) + '">' + esc(t) + '</tspan>'; }).join('') + '</text>';
-            return;
-          }
-          var lx = x, ly = y, an = 'middle', dec = o.hub ? 26 : (o.corresp ? 20 : 17);
-          if (place === 'h') { ly = y - dec - 2; }
-          else if (place === 'b') { ly = y + dec + 12; }
-          else if (place === 'g') { lx = x - dec; ly = y + 4.5; an = 'end'; }
-          else if (place === 'd') { lx = x + dec; ly = y + 4.5; an = 'start'; }
-          else if (place === 'bd') { lx = x + 14; ly = y + 32; an = 'start'; }
-          var morceaux = nom.split('\n'), dy0 = morceaux.length > 1 ? -7 : 0;
-          etiquettes += '<text class="ob-us-etiq" x="' + lx + '" y="' + (ly + dy0) + '" text-anchor="' + an + '" data-ligne="' + L.id + '">' +
-            morceaux.map(function (t, i) { return '<tspan x="' + lx + '" dy="' + (i ? 15 : 0) + '">' + esc(t) + '</tspan>'; }).join('') + '</text>';
+          var nom = L.stations[j];
+          if (dernier && L.hub) etiq += '<text class="ob-us-etiq ob-us-etiq-fin" data-ligne="' + cid + '" x="' + f(x - 26) + '" y="' + (y - 12) + '" text-anchor="end">' + esc(nom) + '</text>';
+          else etiq += '<text class="ob-us-etiq" data-ligne="' + cid + '" x="' + f(x) + '" y="' + (y + 25) + '" text-anchor="' + (j === 0 ? 'start' : dernier ? 'end' : 'middle') + '" dx="' + (j === 0 ? -8 : dernier ? 9 : 0) + '">' + esc(nom) + '</text>';
         });
-        // pastille de ligne
-        var b = g.badge;
-        stations += '<g class="ob-us-badge" data-ligne="' + L.id + '" style="--c:' + L.coul + '"><circle cx="' + b[0] + '" cy="' + b[1] + '" r="' + (bande ? 13 : 14) + '"/><text x="' + b[0] + '" y="' + (b[1] + 5) + '" text-anchor="middle">' + L.lettre + '</text></g>';
-        if (!suivi(L) && !bande) {
-          var aGauche = L.id === 'f' || L.id === 'g';
-          etiquettes += '<text class="ob-us-bientot-m" x="' + (aGauche ? b[0] - 21 : b[0]) + '" y="' + (aGauche ? b[1] + 3.5 : b[1] + 30) + '" text-anchor="' + (aGauche ? 'end' : 'middle') + '" data-ligne="' + L.id + '">bientôt</text>';
-        }
       });
-      s += '<g class="ob-us-stations">' + stations + '</g><g class="ob-us-etiquettes">' + etiquettes + '</g>';
-      s += '<g class="ob-us-zones">' + zones + '</g>';
-      s += '<g class="ob-us-trains"></g><g class="ob-us-anneaux"></g><g class="ob-us-bulles">' + bulles + '</g>';
-      return '<svg class="ob-us-svg" viewBox="' + (P.x0 || 0) + ' 0 ' + P.w + ' ' + P.h + '" role="img" aria-label="Plan des automates de FLORE : ' + LIGNES.length + ' lignes">' + s + '</svg>';
+      s += '<g class="ob-us-ombres">' + ombres + '</g>' + traits + stations + badges + etiq + extras +
+        '<g class="ob-us-anneaux"></g><g class="ob-us-trains"></g></svg>';
+      return s;
     }
-
-    var uid = Math.floor(Math.random() * 1e6);
-
+    function listeMobile(now, etats) {
+      var h = '';
+      ORDRE_HUBS.forEach(function (hub) {
+        var ls = LIGNES.filter(function (L) { return L.hub === hub; });
+        if (!ls.length) return;
+        h += '<h4 class="ob-us-m-titre">' + esc(HUBS[hub].groupe) + '</h4>';
+        ls.forEach(function (L) {
+          var e = etat(L, now), p = departs(L, now, 1)[0];
+          var tk = e.k === 'pause' ? 'à l’arrêt' : continu(L) ? frequence(L) : (p ? jourCourt(p.date, now) + ' ' + hhmm(p.date) : 'aucun départ');
+          h += '<button type="button" class="ob-us-m" data-ligne="' + esc(L.id) + '" style="--c:' + L.couleur + '">' +
+            '<span class="ob-us-m-haut"><i>' + esc(L.lettre) + '</i><span><b>' + esc(L.nom) + '</b><small>' + esc(L.rythme || frequence(L)) + '</small></span>' + pastilleEtat(e) + '</span>' +
+            '<span class="ob-us-m-trajet">' + L.stations.map(function (s, j) {
+              var es = etats[L.id + ':' + j] || {};
+              return '<span class="ob-us-m-st' + (es.erreur ? ' ob-us-m-err' : '') + '" title="' + esc(s) + '"></span>';
+            }).join('') + '</span>' +
+            '<span class="ob-us-m-bas"><span>' + esc(L.stations[0]) + '</span><span>' + esc(L.stations[L.stations.length - 1]) + '</span></span>' +
+            '<span class="ob-us-m-tk">Prochain départ : <b>' + esc(tk) + '</b></span>' +
+          '</button>';
+        });
+      });
+      return '<div class="ob-us-mobile">' + h + '</div>';
+    }
     function dessinerCarte() {
-      var W = carte.clientWidth || 800;
-      var bande = W < 760;
-      var P = bande ? planBande(Math.max(300, Math.round(W))) : PLAN;
+      var W = carte.clientWidth || 900, now = new Date(), etats = etatStations();
       arreterTrains();
-      carte.classList.toggle('ob-us-carte-bande', bande);
-      carte.innerHTML = svgCarte(P, etatStations());
-      var svg = carte.querySelector('svg');
-      if (bande) svg.style.height = (P.h * (W / P.w)) + 'px';
-      var maj = svg.querySelector('.ob-us-cart-maj');
-      if (maj) { var n = new Date(); maj.textContent = charge ? (demo ? 'Démonstration, ' : 'Lu à ') + deux(n.getHours()) + ' h ' + deux(n.getMinutes()) : 'Lecture en cours'; }
-      // mesures pour les trains
-      vue = { svg: svg, P: P, bande: bande, lignes: {} };
-      LIGNES.forEach(function (L) {
-        var path = svg.querySelector('.ob-us-trait[data-ligne="' + L.id + '"]');
-        var len = path.getTotalLength(), ech = [], N = 160;
-        for (var i = 0; i <= N; i++) { var pt = path.getPointAtLength(len * i / N); ech.push([pt.x, pt.y, len * i / N]); }
-        var arrets = P.lignes[L.id].st.map(function (st) {
-          var best = 0, bd = Infinity;
-          ech.forEach(function (e, i) { var d = (e[0] - st[0]) * (e[0] - st[0]) + (e[1] - st[1]) * (e[1] - st[1]); if (d < bd) { bd = d; best = i; } });
-          return ech[best][2];
-        });
-        vue.lignes[L.id] = { path: path, len: len, arrets: arrets };
-      });
+      etatsCourants = etats;
+      if (W < 760) {
+        vue = null;
+        carte.classList.add('ob-us-carte-bande');
+        carte.innerHTML = listeMobile(now, etats);
+        return;
+      }
+      carte.classList.remove('ob-us-carte-bande');
+      var M = mise();
+      carte.innerHTML = svgCarte(M, etats, now);
+      var svg = carte.querySelector('svg'), maj = svg.querySelector('.ob-us-cart-maj');
+      if (maj) maj.textContent = demo ? 'Démonstration, lignes fictives' : !charge ? 'Lecture en cours' : (LIGNES.length + ' lignes, lu à ' + heure(now) + (donnees.registre === 'base' ? '' : ', lignes génériques'));
+      vue = { svg: svg, M: M, lignes: {} };
+      M.rangs.forEach(function (r) { vue.lignes[r.L.id] = { r: r, arrets: r.st.map(function (x) { return x - G.depot; }) }; });
       if (ligneOuverte) surligner(ligneOuverte);
       demarrerTrains();
     }
 
     /* ---------- les trains ---------- */
-    function intervalle(L) {
-      if (L.id === 'b') return stats.attente ? 20000 : (stats.recents ? 35000 : 60000);
-      if (L.id === 'c') return stats.demandes ? 30000 : 60000;
-      return { a: 58000, d: 64000, e: 70000, f: 76000, g: 82000 }[L.id] || 60000;
+    // Continu : un train à chaque passage (rythme visuel accéléré). Planifié : le train attend au dépôt, s'allume à
+    // l'approche du départ et roule juste après l'heure prévue (ou tant que l'automate est en cours).
+    function modeTrain(L, now) {
+      var e = etat(L, now);
+      if (e.k === 'pause') return 'aucun';
+      if (continu(L)) return 'continu';
+      if (L.statut === 'en_cours') return 'route';
+      var dernier = L.horaire.cron ? cronSuivants(L.horaire.cron, new Date(now.getTime() - 25 * 60000), 1, 1)[0] : null;
+      if (dernier && dernier <= now && !L.passages.some(function (x) { return new Date(x.le) >= new Date(dernier.getTime() - 10 * 60000); })) return 'route';
+      var p = departs(L, now, 1)[0];
+      if (p && p.date - now < 3 * 60000) return 'pret';
+      return 'depot';
     }
-    function creerTrain(L) {
-      if (!vue || detruit) return;
-      var info = vue.lignes[L.id];
+    function intervalle(L) {
+      if (L.suivi === 'mails_sortants') return stats.attente ? 20000 : (stats.recents ? 35000 : 60000);
+      if (L.suivi === 'demandes_acces') return stats.demandes ? 30000 : 60000;
+      var s = (L.horaire && L.horaire.intervalle_s) || 600;
+      return s <= 300 ? 50000 : 75000;
+    }
+    function corpsTrain(L, cls) {
       var g = document.createElementNS(NS, 'g');
-      g.setAttribute('class', 'ob-us-train');
-      g.setAttribute('style', '--c:' + L.coul);
+      g.setAttribute('class', 'ob-us-train' + (cls ? ' ' + cls : ''));
+      g.setAttribute('style', '--c:' + L.couleur);
       g.setAttribute('data-ligne', L.id);
-      var k = vue.bande ? 0.8 : 1;
-      g.innerHTML = '<g transform="scale(' + k + ')"><rect class="ob-us-train-ombre" x="-18" y="-6" width="40" height="17" rx="8"/>' +
+      g.innerHTML = '<g transform="scale(.82)"><rect class="ob-us-train-ombre" x="-18" y="-6" width="40" height="17" rx="8"/>' +
         '<path class="ob-us-train-corps" d="M-20 -8.5 H12 Q21 -8.5 21 0 Q21 8.5 12 8.5 H-20 Q-22 8.5 -22 6.5 V-6.5 Q-22 -8.5 -20 -8.5Z"/>' +
         '<rect class="ob-us-train-bande" x="-22" y="2.5" width="40" height="3"/>' +
         '<rect class="ob-us-vitre" x="-17" y="-5" width="6" height="5.5" rx="1.5"/><rect class="ob-us-vitre" x="-9" y="-5" width="6" height="5.5" rx="1.5"/><rect class="ob-us-vitre" x="-1" y="-5" width="6" height="5.5" rx="1.5"/>' +
         '<path class="ob-us-vitre ob-us-vitre-av" d="M8 -5 H12.5 Q17 -5 17.5 0.5 H8Z"/>' +
         '<circle class="ob-us-phare" cx="18.6" cy="4" r="1.6"/></g>';
       vue.svg.querySelector('.ob-us-trains').appendChild(g);
-      var t = { L: L, el: g, info: info, seg: 0, phase: 'roule', t0: null, attente: 0, pos: 0, fini: false, opacite: 0 };
+      return g;
+    }
+    function creerTrain(L, lent) {
+      if (!vue || detruit || !vue.lignes[L.id]) return null;
+      var t = { L: L, el: corpsTrain(L), info: vue.lignes[L.id], seg: 0, phase: 'roule', t0: null, attente: 0, pos: 0, fini: false, opacite: 0, lent: !!lent };
       trains.push(t);
       return t;
     }
-    function poser(t, l) {
-      var p = t.info.path, a = p.getPointAtLength(Math.max(0, l - 1.5)), b = p.getPointAtLength(Math.min(t.info.len, l + 1.5)), c = p.getPointAtLength(l);
-      var ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-      t.el.setAttribute('transform', 'translate(' + f(c.x) + ' ' + f(c.y) + ') rotate(' + f(ang) + ')');
-    }
+    function poser(t, l) { t.el.setAttribute('transform', 'translate(' + f(G.depot + l) + ' ' + t.info.r.y + ')'); }
     function anneau(x, y, coul, rouge) {
       if (!vue || reduit) return;
       var c = document.createElementNS(NS, 'circle');
-      c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', vue.bande ? 8 : 10);
+      c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 9);
       c.setAttribute('class', 'ob-us-anneau' + (rouge ? ' ob-us-anneau-rouge' : ''));
       c.setAttribute('style', '--c:' + coul);
       vue.svg.querySelector('.ob-us-anneaux').appendChild(c);
       plusTard(function () { c.remove(); }, 1000);
     }
-    var VITESSE = 120;   // unités par seconde
     function avancer(t, now) {
-      var arr = t.info.arrets, L = t.L;
+      var arr = [0].concat(t.info.arrets), L = t.L, V = t.lent ? 60 : 130;
       if (t.t0 === null) { t.t0 = now; t.depart = arr[0]; t.vers = arr[1]; t.seg = 0; }
       if (t.phase === 'roule') {
-        var dist = t.vers - t.depart, dur = Math.max(500, Math.abs(dist) / VITESSE * 1000);
-        var k = Math.min(1, (now - t.t0) / dur);
-        var e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-        t.pos = t.depart + dist * e;
-        t.opacite = Math.min(1, t.opacite + 0.08);
+        var dist = t.vers - t.depart, dur = Math.max(450, Math.abs(dist) / V * 1000);
+        var k = Math.min(1, (now - t.t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        t.pos = t.depart + dist * e; t.opacite = Math.min(1, t.opacite + 0.08);
         if (k >= 1) {
           t.seg++;
-          var st = vue.P.lignes[L.id].st[t.seg], cle = L.id + ':' + t.seg, err = etatsCourants[cle] && etatsCourants[cle].erreur;
-          anneau(st[0], st[1], L.coul, err);
-          if (err) { t.el.classList.add('ob-us-train-alerte'); }
+          var j = t.seg - 1, x = t.info.r.st[j], es = etatsCourants[L.id + ':' + j], err = es && es.erreur;
+          anneau(x, t.info.r.y, L.couleur, err);
+          if (err) t.el.classList.add('ob-us-train-alerte');
           if (t.seg >= arr.length - 1) { t.phase = 'sortie'; t.t0 = now; }
-          else { t.phase = 'arret'; t.t0 = now; t.attente = err ? 1500 : 650; }
+          else { t.phase = 'arret'; t.t0 = now; t.attente = err ? 1500 : (t.lent ? 1200 : 600); }
         }
       } else if (t.phase === 'arret') {
         if (now - t.t0 >= t.attente) { t.el.classList.remove('ob-us-train-alerte'); t.phase = 'roule'; t.t0 = now; t.depart = arr[t.seg]; t.vers = arr[t.seg + 1]; }
@@ -548,18 +689,18 @@
       poser(t, t.pos);
       t.el.style.opacity = t.opacite;
     }
-    var etatsCourants = {};
+    var modes = {}, gares = [];
     function boucle(now) {
       raf = 0;
       if (detruit || !vue) return;
       if (!document.hidden) {
         LIGNES.forEach(function (L) {
-          if (!suivi(L)) return;
-          if (prochainDepart[L.id] == null) return;
-          if (now >= prochainDepart[L.id]) {
+          var m = modes[L.id];
+          if ((m !== 'continu' && m !== 'route') || prochainTrain[L.id] == null) return;
+          if (now >= prochainTrain[L.id]) {
             var actifs = trains.filter(function (t) { return t.L === L && !t.fini; }).length;
-            if (actifs < 2) creerTrain(L);
-            prochainDepart[L.id] = now + intervalle(L) * (0.85 + Math.random() * 0.3);
+            if (actifs < 2) creerTrain(L, m === 'route');
+            prochainTrain[L.id] = now + (m === 'route' ? 26000 : intervalle(L)) * (0.85 + Math.random() * 0.3);
           }
         });
         trains.forEach(function (t) { if (!t.fini) avancer(t, now); });
@@ -568,151 +709,149 @@
       raf = requestAnimationFrame(boucle);
     }
     function demarrerTrains() {
-      etatsCourants = etatStations();
-      if (reduit) { garerTrains(); return; }
-      var now = performance.now();
+      var now = new Date(), p = performance.now();
+      gares = [];
       LIGNES.forEach(function (L, i) {
-        if (!suivi(L)) return;
-        // premiers départs échelonnés, puis environ un par minute (plus si activité)
-        if (prochainDepart[L.id] == null || prochainDepart[L.id] < now) prochainDepart[L.id] = now + 300 + i * 900 + Math.random() * 600;
+        var m = modeTrain(L, now); modes[L.id] = m;
+        if (!vue.lignes[L.id] || m === 'aucun') return;
+        if (m === 'depot' || m === 'pret' || reduit) {
+          // train garé au dépôt, phare allumé à l'approche du départ
+          var g = corpsTrain(L, 'ob-us-train-gare' + (m === 'pret' ? ' ob-us-train-pret' : ''));
+          g.setAttribute('transform', 'translate(' + G.depot + ' ' + vue.lignes[L.id].r.y + ')');
+          gares.push(g);
+          return;
+        }
+        if (prochainTrain[L.id] == null || prochainTrain[L.id] < p) prochainTrain[L.id] = p + 300 + i * 700 + Math.random() * 600;
       });
-      if (!raf) raf = requestAnimationFrame(boucle);
-    }
-    function garerTrains() {
-      // mouvement réduit : un train à l'arrêt à la première station de chaque ligne suivie
-      LIGNES.forEach(function (L) {
-        if (!suivi(L)) return;
-        var t = creerTrain(L); if (!t) return;
-        t.pos = t.info.arrets[0] + 18; poser(t, t.pos); t.el.style.opacity = 1; t.fini = true;
-      });
-      trains = [];
+      if (!reduit && !raf) raf = requestAnimationFrame(boucle);
     }
     function arreterTrains() {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      trains.forEach(function (t) { t.el.remove(); });
-      trains = [];
+      trains.forEach(function (t) { t.el.remove(); }); trains = [];
+      gares.forEach(function (g) { g.remove(); }); gares = [];
     }
 
     /* ---------- surlignage et volet ---------- */
     function surligner(id) {
-      if (!vue) return;
-      vue.svg.classList.toggle('ob-us-focus', !!id);
-      vue.svg.querySelectorAll('[data-ligne]').forEach(function (n) { n.classList.toggle('ob-us-actif', n.getAttribute('data-ligne') === id); });
+      if (vue) {
+        vue.svg.classList.toggle('ob-us-focus', !!id);
+        vue.svg.querySelectorAll('[data-ligne]').forEach(function (n) { n.classList.toggle('ob-us-actif', n.getAttribute('data-ligne') === id); });
+      }
       legende.querySelectorAll('.ob-us-leg').forEach(function (b) { b.classList.toggle('ob-us-actif', b.dataset.ligne === id); b.setAttribute('aria-expanded', b.dataset.ligne === id ? 'true' : 'false'); });
     }
-
-    function libelleStatut(s) {
-      return { envoye: 'Envoyé', a_envoyer: 'En attente', en_cours: 'En cours d’envoi', echec: 'Erreur', annule: 'Annulé' }[s] || s;
-    }
-    function libelleSource(s) {
-      return { acces: 'Réponse à une demande d’accès', benevole: 'Réponse à un bénévole', club: 'Réponse au Club', presse: 'Réponse à la presse' }[s] || 'Mail du Dashboard';
-    }
-    function libelleEspace(s) {
-      return { exposant: 'Espace exposant', partenaire: 'Espace partenaire', equipe: 'Espace équipe' }[s] || 'Espace';
-    }
+    function libelleStatut(s) { return { envoye: 'Envoyé', a_envoyer: 'En attente', en_cours: 'En cours d’envoi', echec: 'Erreur', annule: 'Annulé' }[s] || s; }
+    function libelleSource(s) { return { acces: 'réponse à une demande d’accès', benevole: 'réponse à un bénévole', club: 'réponse au Club', presse: 'réponse à la presse' }[s] || 'mail du Dashboard'; }
+    function libelleEspace(s) { return { exposant: 'espace exposant', partenaire: 'espace partenaire', equipe: 'espace équipe', benevole: 'espace bénévole', presse: 'espace presse' }[s] || 'espace'; }
 
     function ouvrirVolet(id) {
       var L = ligne(id); if (!L) return;
       ligneOuverte = id;
       surligner(id);
-      var m = new Date(), p = prochain(id, m), h = '';
-      var passages = '';
-      if (id === 'b' && charge) {
-        if (donnees.erreurLecture.b) passages = '<p class="ob-us-vide">Lecture impossible pour l’instant (droits ou réseau).</p>';
+      var now = new Date(), e = etat(L, now), q = QUAIS[L.quai], passages = '', chiffres = '';
+      if (L.suivi === 'mails_sortants' && charge) {
+        if (donnees.erreurLecture.mails) passages = '<p class="ob-us-vide">Lecture impossible pour l’instant (droits ou réseau).</p>';
         else if (!donnees.mails.length) passages = '<p class="ob-us-vide">Aucun mail en 7 jours.</p>';
         else passages = '<ul class="ob-us-passages">' + donnees.mails.slice(0, 7).map(function (x) {
           var d = new Date(x.envoye_le || x.cree_le);
-          return '<li class="ob-us-p-' + esc(x.statut) + '"><span class="ob-us-p-pt" aria-hidden="true"></span><div><b>' + esc(libelleStatut(x.statut)) + '</b>, ' + esc(ilya(d, m)) +
+          return '<li class="ob-us-p-' + esc(x.statut) + '"><span class="ob-us-p-pt" aria-hidden="true"></span><div><b>' + esc(libelleStatut(x.statut)) + '</b>, ' + esc(ilya(d, now)) +
             '<small>' + esc(libelleSource(x.source)) + (x.statut === 'echec' && x.erreur ? ', ' + esc(String(x.erreur).slice(0, 120)) : '') + '</small></div></li>';
         }).join('') + '</ul>';
-      } else if (id === 'c' && charge) {
-        if (donnees.erreurLecture.c) passages = '<p class="ob-us-vide">Lecture impossible pour l’instant (droits ou réseau).</p>';
+        if (!donnees.erreurLecture.mails) chiffres = '<div class="ob-us-v-chiffres"><span><b>' + stats.envoyes + '</b>envoyés</span><span><b>' + stats.attente + '</b>en attente</span><span class="' + (stats.erreurs ? 'ob-us-rouge' : '') + '"><b>' + stats.erreurs + '</b>' + (stats.erreurs > 1 ? 'erreurs' : 'erreur') + '</span></div>';
+      } else if (L.suivi === 'demandes_acces' && charge) {
+        if (donnees.erreurLecture.demandes) passages = '<p class="ob-us-vide">Lecture impossible pour l’instant (droits ou réseau).</p>';
         else if (!donnees.demandes.length) passages = '<p class="ob-us-vide">Aucune demande en attente.</p>';
         else passages = '<ul class="ob-us-passages">' + donnees.demandes.slice(0, 7).map(function (x) {
-          return '<li class="ob-us-p-attente"><span class="ob-us-p-pt" aria-hidden="true"></span><div><b>' + esc(libelleEspace(x.espace)) + '</b>, ' + esc(ilya(new Date(x.cree_le), m)) + '<small>En attente de validation</small></div></li>';
+          return '<li class="ob-us-p-attente"><span class="ob-us-p-pt" aria-hidden="true"></span><div><b>Demande, ' + esc(libelleEspace(x.espace)) + '</b>, ' + esc(ilya(new Date(x.cree_le), now)) + '<small>En attente de validation</small></div></li>';
         }).join('') + '</ul>' + (stats.demandes > donnees.demandes.length ? '<p class="ob-us-vide">et ' + (stats.demandes - donnees.demandes.length) + ' de plus</p>' : '');
-      } else if (demo) {
-        passages = '<ul class="ob-us-passages">' + passagesDemo(id, m).map(function (x) {
-          return '<li class="ob-us-p-envoye"><span class="ob-us-p-pt" aria-hidden="true"></span><div><b>' + esc(x[0]) + '</b><small>' + esc(x[1]) + '</small></div></li>';
-        }).join('') + '</ul>';
-      } else if (!L.suivi) {
-        passages = '<p class="ob-us-bientot"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a7 7 0 1 0 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10 6.5V10l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14.5 2.8l2.6 2.6-3.4.8z" fill="currentColor"/></svg>Suivi depuis le Mac bientôt : la synchro arrive.</p>';
-      } else passages = '<p class="ob-us-vide">Lecture en cours…</p>';
+        if (!donnees.erreurLecture.demandes) chiffres = '<div class="ob-us-v-chiffres"><span><b>' + stats.demandes + '</b>' + (stats.demandes > 1 ? 'demandes à valider' : 'demande à valider') + '</span></div>';
+      } else if (L.passages.length) {
+        passages = '<ul class="ob-us-passages">' + L.passages.slice(0, 7).map(function (x) {
+          return '<li class="ob-us-p-' + (x.ok === false ? 'echec' : x.ok === null ? 'annule' : 'envoye') + '"><span class="ob-us-p-pt" aria-hidden="true"></span><div><b>' + esc(x.texte || 'Passage') + '</b><small>' + esc(quand(new Date(x.le), now)) + '</small></div></li>';
+        }).join('') + '</ul>' + (L.releve_le && !demo ? '<p class="ob-us-vide">Relevé ' + esc(quand(new Date(L.releve_le), now)) + '.</p>' : '');
+      } else passages = '<p class="ob-us-vide">' + (charge || demo ? 'Pas encore de passage : la ligne vient d’ouvrir.' : 'Lecture en cours…') + '</p>';
 
-      var chiffres = '';
-      if (id === 'b' && charge && !donnees.erreurLecture.b) {
-        chiffres = '<div class="ob-us-v-chiffres"><span><b>' + stats.envoyes + '</b>envoyés</span><span><b>' + stats.attente + '</b>en attente</span><span class="' + (stats.erreurs ? 'ob-us-rouge' : '') + '"><b>' + stats.erreurs + '</b>' + (stats.erreurs > 1 ? 'erreurs' : 'erreur') + '</span></div>';
-      } else if (id === 'c' && charge && !donnees.erreurLecture.c) {
-        chiffres = '<div class="ob-us-v-chiffres"><span><b>' + stats.demandes + '</b>' + (stats.demandes > 1 ? 'demandes à valider' : 'demande à valider') + '</span></div>';
-      }
+      var ds = departs(L, now, continu(L) ? 3 : 6);
+      var prochains = e.k === 'pause' ? '<p class="ob-us-vide">Ligne à l’arrêt.</p>' : (ds.length ? '<ul class="ob-us-v-departs">' + ds.map(function (d, i) {
+        return '<li' + (i === 0 ? ' class="ob-us-v-premier"' : '') + '><b>' + hhmm(d.date) + '</b><span>' + esc(jourLong(d.date, now)) + (d.vers ? ', heure annoncée' : '') + (d.essais ? ', ' + d.essais + ' essais jusqu’à ' + heure(d.fin) : '') + '</span><em>' + esc(dans(d.date - now)) + '</em></li>';
+      }).join('') + '</ul>' : '<p class="ob-us-vide">Aucun départ prévu dans les deux mois.</p>');
 
-      var trajet = '<ol class="ob-us-trajet" style="--c:' + L.coul + '">' + L.stations.map(function (s, j) {
-        var e = etatsCourants[id + ':' + j] || {};
-        return '<li class="' + (e.erreur ? 'ob-us-t-erreur' : '') + '"><span>' + esc(s) + '</span>' + (e.erreur ? '<em>' + e.erreur + (e.erreur > 1 ? ' erreurs' : ' erreur') + '</em>' : (e.pastille ? '<em class="ob-us-t-info">' + esc(e.pastille) + '</em>' : '')) + '</li>';
-      }).join('') + '</ol>';
+      var trajet = '<ol class="ob-us-trajet" style="--c:' + L.couleur + '">' + L.stations.map(function (s, j) {
+        var es = etatsCourants[L.id + ':' + j] || {};
+        return '<li class="' + (es.erreur ? 'ob-us-t-erreur' : '') + '"><span>' + esc(s) + '</span>' + (es.erreur ? '<em>' + pluriel(es.erreur, 'erreur', 'erreurs') + '</em>' : (es.pastille ? '<em class="ob-us-t-info">' + esc(es.pastille) + '</em>' : '')) + '</li>';
+      }).join('') + '</ol>' + (L.hub ? '<p class="ob-us-v-corresp">Correspondance : <b>' + esc(HUBS[L.hub].nom) + '</b></p>' : '');
 
-      h += '<div class="ob-us-v-tete" style="--c:' + L.coul + '">' +
-        '<span class="ob-us-v-badge">' + L.lettre + '</span>' +
-        '<div><p>Ligne ' + L.lettre + (suivi(L) ? '' : ', suivi bientôt') + '</p><h3>' + esc(L.nom) + '</h3></div>' +
-        '<button type="button" class="ob-us-fermer" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
-      '</div>' +
-      '<div class="ob-us-v-corps">' +
-        chiffres +
-        '<section><h4>Ce que fait le robot</h4><p>' + esc(L.role) + '</p></section>' +
-        '<section><h4>Quand il repasse</h4><p class="ob-us-v-quand"><b>' + esc(p.texte) + '</b><span>' + esc(L.rythme) + '</span></p></section>' +
-        '<section><h4>Le trajet</h4>' + trajet + '</section>' +
-        '<section><h4>Derniers passages' + (demo && !(id === 'b' || id === 'c') ? ' <span class="ob-us-demo">démo</span>' : '') + '</h4>' + passages + '</section>' +
-        (id === 'c' ? '<button type="button" class="ob-us-action" data-aller="#/acces">Ouvrir les demandes<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') +
-      '</div>';
-      volet.innerHTML = h;
+      volet.innerHTML =
+        '<div class="ob-us-v-tete" style="--c:' + L.couleur + '">' +
+          '<span class="ob-us-v-badge">' + esc(L.lettre) + '</span>' +
+          '<div><p>Ligne ' + esc(L.lettre) + ' · voie ' + q.voie + ', ' + esc(q.court) + '</p><h3>' + esc(L.nom) + '</h3></div>' +
+          '<button type="button" class="ob-us-fermer" aria-label="Fermer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
+        '</div>' +
+        '<div class="ob-us-v-corps">' +
+          '<p class="ob-us-v-etat">' + pastilleEtat(e) + '<span>' + esc(L.rythme || frequence(L)) + '</span></p>' +
+          chiffres +
+          '<section><h4>Ce que fait le robot</h4><p>' + esc(L.role || '') + '</p></section>' +
+          '<section><h4>Prochains départs</h4>' + prochains + '</section>' +
+          '<section><h4>Le trajet</h4>' + trajet + '</section>' +
+          '<section><h4>Derniers passages' + (demo ? ' <span class="ob-us-demo">démo</span>' : '') + '</h4>' + passages + '</section>' +
+          '<section><h4>Où il tourne</h4><p>' + esc(q.ou) + '</p></section>' +
+          (L.lien ? '<button type="button" class="ob-us-action" data-aller="' + esc(L.lien) + '">Ouvrir dans le Dashboard<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '') +
+        '</div>';
       volet.setAttribute('role', 'dialog');
       volet.setAttribute('aria-label', 'Ligne ' + L.lettre + ' : ' + L.nom);
       volet.hidden = false;
       racine.classList.add('ob-us-volet-ouvert');
       requestAnimationFrame(function () { if (!detruit) volet.classList.add('ob-us-volet-on'); });
-      var b = volet.querySelector('.ob-us-fermer');
-      try { b.focus({ preventScroll: true }); } catch (x) { /* rien */ }
+      try { volet.querySelector('.ob-us-fermer').focus({ preventScroll: true }); } catch (x) { /* rien */ }
     }
     function fermerVolet() {
       if (!ligneOuverte) return;
-      var id = ligneOuverte;
       ligneOuverte = null;
       surligner(null);
       volet.classList.remove('ob-us-volet-on');
       racine.classList.remove('ob-us-volet-ouvert');
       plusTard(function () { if (!ligneOuverte) volet.hidden = true; }, reduit ? 0 : 320);
-      var leg = legende.querySelector('.ob-us-leg[data-ligne="' + id + '"]');
-      if (leg && racine.contains(document.activeElement) === false) { /* rien */ }
     }
 
     /* ---------- légende ---------- */
     function dessinerLegende() {
+      var now = new Date();
       legende.innerHTML = LIGNES.map(function (L) {
-        var etat = '';
-        if (!suivi(L)) etat = '<em class="ob-us-leg-gris">suivi bientôt</em>';
-        else if (L.id === 'b' && charge && !donnees.erreurLecture.b) etat = stats.erreurs ? '<em class="ob-us-leg-rouge">' + stats.erreurs + (stats.erreurs > 1 ? ' erreurs' : ' erreur') + '</em>' : '<em class="ob-us-leg-ok">tout roule</em>';
-        else if (L.id === 'c' && charge && !donnees.erreurLecture.c) etat = stats.demandes ? '<em class="ob-us-leg-info">' + stats.demandes + ' à valider</em>' : '<em class="ob-us-leg-ok">rien en attente</em>';
-        else if (demo) etat = '<em class="ob-us-leg-ok">tout roule</em>';
-        return '<li><button type="button" class="ob-us-leg" data-ligne="' + L.id + '" aria-expanded="false" style="--c:' + L.coul + '">' +
-          '<i>' + L.lettre + '</i><span><b>' + esc(L.nom) + '</b><small>' + esc(L.rythme) + '</small></span>' + etat + '</button></li>';
+        return '<li><button type="button" class="ob-us-leg" data-ligne="' + esc(L.id) + '" aria-expanded="false" style="--c:' + L.couleur + '">' +
+          '<i>' + esc(L.lettre) + '</i><span><b>' + esc(L.nom) + '</b><small>' + esc(L.rythme || frequence(L)) + '</small></span>' + pastilleEtat(etat(L, now)) + '</button></li>';
       }).join('');
+      var maj = donnees.majRegistre ? new Date(donnees.majRegistre) : null;
       note.innerHTML = demo
-        ? 'Démo : chiffres fictifs. En vrai, les lignes B et C lisent la base ; les autres seront suivies depuis le Mac bientôt.'
-        : 'Lignes B et C lues dans la base (7 derniers jours). Les autres lignes : suivi depuis le Mac bientôt, la synchro arrive.';
+        ? 'Démo : lignes et chiffres fictifs.'
+        : donnees.registre === 'base'
+          ? 'Registre des automates lu dans la base' + (maj ? ' (mis à jour ' + esc(quand(maj, now)) + ')' : '') + '. Départs calculés depuis l’horaire de chaque automate ; envois de mails et demandes d’accès en direct.'
+          : donnees.registre === 'attente' ? 'Lecture du registre…' : 'Registre des automates introuvable : lignes génériques affichées.';
     }
 
     /* ---------- événements ---------- */
     ecouter(racine, 'click', function (e) {
       var t = e.target;
       if (t.closest('.ob-us-fermer')) { fermerVolet(); return; }
+      var og = t.closest('[data-onglet]');
+      if (og) { onglet = og.dataset.onglet; racine.querySelectorAll('[data-onglet]').forEach(function (b) { b.setAttribute('aria-selected', b === og ? 'true' : 'false'); }); signatureQuai = ''; majQuai(); return; }
       var act = t.closest('.ob-us-action');
       if (act) { aller(act.dataset.aller); return; }
-      var leg = t.closest('.ob-us-leg');
-      if (leg) { if (ligneOuverte === leg.dataset.ligne) fermerVolet(); else ouvrirVolet(leg.dataset.ligne); return; }
+      var leg = t.closest('.ob-us-leg, .ob-us-r[data-ligne], .ob-us-c, .ob-us-m');
+      if (leg) {
+        var lid = leg.dataset.ligne;
+        if (ligneOuverte === lid) { fermerVolet(); return; }
+        ouvrirVolet(lid);
+        // depuis le tableau ou la légende, on amène le plan (et son volet) à l'écran
+        var sc = $('.ob-us-scene');
+        if (!carte.contains(leg) && sc && sc.scrollIntoView) { var rc = sc.getBoundingClientRect(); if (rc.top > window.innerHeight * 0.55 || rc.bottom < 80) sc.scrollIntoView({ behavior: reduit ? 'auto' : 'smooth', block: 'start' }); }
+        return;
+      }
       if (t.closest('.ob-us-volet')) return;
       var n = t.closest('[data-ligne]');
       if (n && carte.contains(n)) { ouvrirVolet(n.getAttribute('data-ligne')); return; }
       if (t.closest('.ob-us-carte') && ligneOuverte) fermerVolet();
+    });
+    ecouter(racine, 'keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ob-us-r') && e.target.dataset.ligne) { e.preventDefault(); ouvrirVolet(e.target.dataset.ligne); }
     });
     ecouter(carte, 'pointerover', function (e) {
       var n = e.target.closest && e.target.closest('[data-ligne]');
@@ -720,11 +859,6 @@
       if (n) surligner(n.getAttribute('data-ligne'));
     });
     ecouter(carte, 'pointerleave', function () { if (!ligneOuverte) surligner(null); });
-    ecouter(carte, 'pointerout', function (e) {
-      if (ligneOuverte) return;
-      var vers = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-ligne]');
-      if (!vers) surligner(null);
-    });
     ecouter(document, 'keydown', function (e) { if (e.key === 'Escape' && ligneOuverte) fermerVolet(); });
 
     var ro = window.ResizeObserver ? new ResizeObserver(function () {
@@ -732,29 +866,35 @@
       if (!W || Math.abs(W - largeurVue) < 2) return;
       var avant = largeurVue < 760, apres = W < 760;
       largeurVue = W;
-      if (!vue || avant !== apres || apres) dessinerCarte();
+      if (!vue || avant !== apres) { dessinerCarte(); signatureQuai = ''; majQuai(); }
     }) : null;
 
     function toutRedessiner() {
+      LIGNES = donnees.lignes;
       stats = resumer(donnees, new Date());
-      majTableau();
-      majDefile();
-      dessinerLegende();
-      dessinerCarte();
-      if (ligneOuverte) ouvrirVolet(ligneOuverte);
+      majTableau(); majQuai(); majDefile(); dessinerLegende(); dessinerCarte();
+      if (ligneOuverte) { if (ligne(ligneOuverte)) ouvrirVolet(ligneOuverte); else fermerVolet(); }
     }
-
-    // horloge et défilé
+    // horloge, tableau et trains suivent l'heure
+    var minute = -1;
+    function tic() {
+      if (detruit) return;
+      majHorloge();
+      var m = new Date().getMinutes();
+      if (m !== minute) {
+        minute = m; majQuai(); majTableau();
+        if (vue) { var now = new Date(), change = LIGNES.some(function (L) { return modes[L.id] !== modeTrain(L, now); }); if (change) dessinerCarte(); }
+      }
+    }
     majHorloge();
-    intervalles.push(setInterval(function () { if (!detruit) { majHorloge(); } }, 5000));
+    intervalles.push(setInterval(tic, 5000));
     intervalles.push(setInterval(function () { if (!detruit) majDefile(); }, 60000));
 
+    largeurVue = Math.round(carte.clientWidth);
     if (demo) {
-      donnees = donneesDemo(new Date());
-      largeurVue = Math.round(carte.clientWidth);
+      donnees = donneesDemo(new Date()); charge = true;
       toutRedessiner();
     } else {
-      largeurVue = Math.round(carte.clientWidth);
       toutRedessiner();
       var lire = function () {
         chargerReel(ctx).then(function (d) {
@@ -762,7 +902,7 @@
           donnees = d; charge = true; toutRedessiner();
         }).catch(function () {
           if (detruit) return;
-          charge = true; donnees.erreurLecture = { b: true, c: true }; toutRedessiner();
+          charge = true; donnees.erreurLecture = { mails: true, demandes: true, registre: true }; donnees.registre = 'generique'; toutRedessiner();
         });
       };
       lire();
