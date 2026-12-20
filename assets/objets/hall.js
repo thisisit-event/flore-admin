@@ -736,6 +736,17 @@
       var ZBARS = CADP ? CADP.bars || [] : [];
       function dansBar(o) { var c = centreO(o); return ZBARS.some(function (z) { return dansR(c[0], c[1], z, 0.2); }); }
       var texLattes = (function () { var cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; var x = cv.getContext('2d'); for (var i = 0; i < 16; i++) { x.fillStyle = ['#C99A66', '#B8875A', '#D4A774', '#BF9061'][i % 4]; x.fillRect(i * 16, 0, 15, 128); } var t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t; })();
+      // Accueil : comptoirs Info festival et Accréditations, façade imprimée côté public (à l'opposé de la toile tendue)
+      function comptoirAccueil(o, b, t) {
+        var w = o.w, d = o.h, hz = w >= d, oc = centreO(o), toile = CADP.objets.filter(function (x) { return x.sym === 'toileTendue'; }).sort(function (p, q) { var a = centreO(p), c = centreO(q); return Math.hypot(a[0] - oc[0], a[1] - oc[1]) - Math.hypot(c[0] - oc[0], c[1] - oc[1]); })[0];
+        var tc = toile ? centreO(toile) : [oc[0] - 1, oc[1]], sg = hz ? (oc[1] >= tc[1] ? 1 : -1) : (oc[0] >= tc[0] ? 1 : -1);
+        B(o, 0, 0, w, d, b, 1.02, C.blanc); B(o, 0, 0, w + 0.06, d + 0.06, b + 1.02, 0.05, C.bois);
+        B(o, hz ? 0 : -sg * 0.05, hz ? -sg * 0.05 : 0, hz ? w * 0.96 : 0.04, hz ? 0.04 : d * 0.96, b + 0.05, 0.02, '#DAEF52', { emissive: '#DAEF52', emissiveIntensity: 0.6 });
+        var txt = /accr/i.test(t) ? 'Accréditations' : 'Info festival', L2 = (hz ? w : d) * 0.92, en = enseigne(txt, L2, 0.36, '#10233F', '#FFFFFF');
+        var pe = hz ? loc(o, 0, sg * (d / 2 + 0.008)) : loc(o, sg * (w / 2 + 0.008), 0); en.position.set(pe.x, b + 0.68, pe.z);
+        en.rotation.y = ry(o) + (hz ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2)); scene.add(en);
+        var lo = panneauLogo(LOGO_FLORE.blanc, Math.min(1.0, L2 * 0.5), 0.3, { fond: '#10233F', marge: 0.04 }); lo.position.set(pe.x, b + 0.32, pe.z); lo.rotation.y = en.rotation.y; scene.add(lo);
+      }
       function comptoirBar(o, b) {
         var w = o.w, d = o.h, lg = Math.max(w, d), pr = Math.min(w, d), hz = w >= d;
         function X(u, v, su, sv, y0, hy, c, op) { if (hz) B(o, u, v, su, sv, y0, hy, c, op); else B(o, v, u, sv, su, y0, hy, c, op); }
@@ -952,6 +963,7 @@
           case 'chaise': chaise(o, 0, 0, b, 0, PAST[np++ % 4]); break;
           case 'comptoir':
             if (dansBar(o)) { comptoirBar(o, b); break; }
+            if (/comptoir (info|accr)/.test(lt)) { comptoirAccueil(o, b, t); break; }
             B(o, 0, 0, w, d, b, 1.0, /croque/.test(lt) ? '#FFB65C' : C.blanc); B(o, 0, 0, w + 0.04, d + 0.04, b + 1.0, 0.05, C.marine); break;
           case 'brasserie':
             var lg = Math.max(w, d), pr = Math.min(w, d), long = w >= d;
@@ -1011,8 +1023,12 @@
           case 'banc': B(o, 0, 0, w, d, b, 0.45, C.bois); break;
           case 'mangedebout':
             B(o, 0, 0, w, d, b + 1.06, 0.04, C.blanc, null, CYL); B(o, 0, 0, 0.08, 0.08, b, 1.06, C.marine, null, CYL); B(o, 0, 0, 0.5, 0.5, b, 0.03, C.marine, null, CYL); break;
-          case 'caisse': B(o, 0, 0, w, d, b + 1.02, 0.22, C.noir); break;
-          case 'borne': B(o, 0, 0, w, d, b, 1.4, C.blanc); B(o, 0, 0, w * 0.8, d + 0.02, b + 0.95, 0.35, '#9FD4F2', LUM); break;
+          case 'caisse':
+            if (/sur le comptoir/.test(lt)) { B(o, 0, 0, 0.18, 0.26, b + 1.06, 0.05, '#1B2029'); B(o, 0, -0.06, 0.14, 0.012, b + 1.11, 0.12, '#9FD4F2', LUM); break; }
+            B(o, 0, 0, w, d, b + 1.02, 0.22, C.noir); break;
+          case 'borne':
+            if (/sur le comptoir/.test(lt)) { B(o, 0, 0, 0.26, 0.04, b + 1.06, 0.2, '#1B2029'); B(o, 0, 0.022, 0.22, 0.006, b + 1.08, 0.16, '#DAEF52', LUM); break; }
+            B(o, 0, 0, w, d, b, 1.4, C.blanc); B(o, 0, 0, w * 0.8, d + 0.02, b + 0.95, 0.35, '#9FD4F2', LUM); break;
           case 'planxxl': panneau(o, b, 2.1, C.blanc); break;
           case 'toileTendue':
             if (R.audi && dansR(c[0], c[1], R.audi, 0.5)) { toiles.push(o); break; }
@@ -2242,6 +2258,7 @@
         ['enfants', 'Espace enfants', zone(/^espace enfants/i), 28],
         ['audi', 'Auditorium, causeries', E.audi ? E.audi.position.clone() : null, 34],
         ['toilettes', 'Toilettes (entre les halls)', zone(/^toilettes public · bloc ouest/i), 24],
+        ['accueil', 'Accueil et vestiaire', zone(/^accueil flore/i), 20],
         ['secours', 'Poste de secours, PC sécurité', zone(/poste de secours/i), 26]
       ].forEach(function (l) { if (l[2]) LIEUX.push({ cle: l[0], nom: l[1], pos: l[2], r: l[3] }); });
     })();
