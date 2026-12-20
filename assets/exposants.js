@@ -44,7 +44,7 @@ window.QG_EXPOSANTS = (function () {
   var FACT_OPTIONS = { a_faire: 'À facturer', envoyee: 'Facture envoyée', payee: 'Payée' };
   var COULEURS = { vert: 'Vert', orange: 'Orange', rouge: 'Rouge' };
   var ETATS_DOC = { recu: 'Reçu', valide: 'Validé', a_refaire: 'À refaire' };
-  var DOCS = { assurance: 'Assurance responsabilité civile', kbis: 'Justificatif d\'existence', hygiene: 'Attestation d\'hygiène', certification: 'Analyse ou certification', logo: 'Logo', photo: 'Photo', etiquette: 'Étiquette', presentoir: 'Présentoir', autre: 'Autre document' };
+  var DOCS = { assurance: 'Assurance responsabilité civile', kbis: 'Justificatif d\'existence', hygiene: 'Attestation d\'hygiène', certification: 'Analyse ou certification', logo: 'Logo', photo: 'Photo', etiquette: 'Étiquette', presentoir: 'Présentoir', produit: 'Photo de produit', autre: 'Autre document' };
   var SOURCES = { certifie_afdiag: 'Certifié AFDIAG', emballe_mention: 'Emballé avec mention', fait_maison: 'Fait maison' };
   var ARRIVEES = { vendredi_14_18: 'Vendredi 14h-18h', samedi_7_9: 'Samedi 7h-9h' };
   var MOTIFS = { sans_nouvelles: 'Sans nouvelles', pieces_manquantes: 'Pièces manquantes', ticket_non_paye: 'Emplacement non payé', invitation: 'Invitation', autre: 'Autre' };
@@ -432,6 +432,107 @@ window.QG_EXPOSANTS = (function () {
     });
     E = D.exposants.map(function (x) { return element(x, g[x.id]); });
     PAR_ID = {}; E.forEach(function (e) { PAR_ID[e.id] = e; });
+    E.forEach(function (e) { e.d = e.engage ? dossierDe(e) : null; });
+  }
+
+  // ================================================================== Où en est chaque dossier (21/12/2026)
+  // Morgan, 20/12 au soir : « je n'arrive pas à savoir où on en est dans chaque dossier… il manque la clarté pour se dire
+  // là, je suis sûr que c'est bon, on peut l'annoncer ». Réponse : UN état par exposant, calculé depuis la base (personne
+  // ne le choisit), UNE prochaine action, et un critère d'annonce écrit en 4 cases vérifiables. Même calcul dans la liste,
+  // le hall, la fiche simplifiée et la fiche complète.
+  // Prêt à annoncer = accès ouvert + les 4 cases vertes (et pas encore en ligne). Annoncé = fiche en ligne sur le site.
+  var CRITERES = [
+    ['dossier', 'Dossier rempli', 'Profil, produits, communication (nom, texte, logo, photo, autorisation), documents et engagements : rien ne manque de son côté.'],
+    ['pieces', 'Pièces validées', 'Chaque pièce déposée (Kbis, assurance, hygiène, étiquettes, logo, photos) est lue et conforme.'],
+    ['produits', 'Produits vérifiés', 'Ses produits sont vérifiés par FLORE et, si FLORE les a corrigés, confirmés par lui.'],
+    ['place', 'Place payée', 'Les 99 € HT de l\'emplacement sont pointés (Cocon : place gratuite confirmée).']
+  ];
+  // Les pages de l'espace qui comptent pour l'annonce ; le stand et la logistique (équipe, véhicule, montage) attendent le 15 et le 31 mars
+  var PAGES_ANNONCE = ['coordonnees', 'produits', 'communication', 'documents', 'engagements'];
+  // Un état = un mot, une couleur, qui tient le dossier
+  var ETATS_D = {
+    pret: { t: 'Prêt à annoncer', qui: 'toi' },
+    trancher: { t: 'À trancher', qui: 'toi' },
+    ouvrir: { t: 'À ouvrir', qui: 'toi' },
+    relancer: { t: 'À relancer', qui: 'toi' },
+    paiement: { t: 'Paiement attendu', qui: 'lui' },
+    lire: { t: 'Pièces à lire', qui: 'claude' },
+    remplit: { t: 'Il remplit', qui: 'lui' },
+    annonce: { t: 'Annoncé', qui: 'rien' }
+  };
+  // Ordre de la liste : ce qui est prêt, puis ce qui t'attend, puis ce qui avance tout seul, puis ce qui est fini
+  var ORDRE_D = ['pret', 'trancher', 'ouvrir', 'relancer', 'paiement', 'lire', 'remplit', 'annonce'];
+  // Ordre du parcours (tuiles du haut) : de l'entrée à l'annonce
+  var PARCOURS_D = ['ouvrir', 'trancher', 'lire', 'relancer', 'remplit', 'paiement', 'pret', 'annonce'];
+  var QUI_D = { toi: 'À toi', claude: 'Claude', lui: 'L\'exposant', rien: '' };
+  function piecesUniques(e) {
+    var vus = {};
+    return (e.docs || []).filter(function (d) { var k = d.chemin || d.id; if (vus[k]) return false; vus[k] = 1; return true; });
+  }
+  function dossierDe(e) {
+    var x = e.x, P = e.prods || [], cocon = gratuit(x), mails = (x.emails_acces || []).length;
+    var docs = piecesUniques(e);
+    var aLire = docs.filter(function (d) { return d.etat === 'recu' && d.avis_verdict !== 'a_refaire' && d.avis_verdict !== 'doute'; });
+    var aTrancher = docs.filter(function (d) { return d.etat === 'recu' && (d.avis_verdict === 'a_refaire' || d.avis_verdict === 'doute'); });
+    var aRefaire = docs.filter(function (d) { return d.etat === 'a_refaire'; });
+    var manque = (e.manqExp || []).filter(function (m) { return PAGES_ANNONCE.indexOf(m.page) >= 0; });
+    var aConf = P.filter(function (p) { return p.a_confirmer; });
+    var renf = (D.renforts || []).filter(function (r) { return r.exposant_id === x.id && r.statut === 'en_attente'; }).length;
+    var nb = function (n, mot, motP) { return pluriel(n, mot, motP); };
+    var court = function (L) { var n = L.map(function (m) { return String(m.texte || '').split(' :')[0].replace(/^./, function (c) { return c.toLowerCase(); }); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
+    // Les 4 cases
+    var C = {};
+    C.dossier = { ok: !!x.acces_ouvert && !manque.length, t: !x.acces_ouvert ? 'Son espace n\'est pas encore ouvert' : manque.length ? nb(manque.length, 'info', 'infos') + ' à remplir : ' + court(manque) : 'Rien ne manque de son côté' };
+    C.pieces = { ok: docs.length > 0 && !aLire.length && !aTrancher.length && !aRefaire.length,
+      t: !docs.length ? 'Aucune pièce déposée' : aTrancher.length ? nb(aTrancher.length, 'pièce', 'pièces') + ' à trancher par toi' : aLire.length ? nb(aLire.length, 'pièce', 'pièces') + ' à lire par Claude' : aRefaire.length ? nb(aRefaire.length, 'pièce', 'pièces') + ' à refaire par lui' : nb(docs.length, 'pièce conforme', 'pièces conformes') };
+    C.produits = cocon ? { ok: true, t: 'Sans objet au Cocon' }
+      : { ok: P.length > 0 && !!x.produits_verifies_le && !aConf.length, t: !P.length ? 'Aucun produit saisi' : aConf.length ? nb(aConf.length, 'produit', 'produits') + ' à confirmer par lui' : !x.produits_verifies_le ? nb(P.length, 'produit', 'produits') + ' à vérifier' : nb(P.length, 'produit vérifié', 'produits vérifiés') };
+    C.place = { ok: placeOk(x), t: cocon ? (placeOk(x) ? 'Place gratuite confirmée' : 'Place gratuite à confirmer') : x.facture_ticket === 'payee' ? '99 € HT payés' : x.facture_ticket === 'envoyee' ? 'Facture envoyée, pas encore payée' : auj() < DEBUT_FACTURES ? 'Facture à partir du 1er janvier' : 'Facture à envoyer' };
+    var okN = CRITERES.filter(function (c) { return C[c[0]].ok; }).length;
+    // L'état : le premier qui s'applique
+    var k, act;
+    if (x.fiche_site_active) {
+      k = 'annonce';
+      act = e.pubModifiee ? { qui: 'toi', t: 'Relire sa modification', vers: 'bloc-communication' }
+        : !x.code_promo ? { qui: 'toi', t: 'Choisir son code promo', vers: 'bloc-communication' }
+        : !x.code_promo_cree_le ? { qui: 'toi', t: 'Créer son code dans Weezevent', vers: 'bloc-communication' }
+        : { qui: 'rien', t: 'Rien à faire' };
+    } else if (!x.acces_ouvert || !invite(e)) {
+      k = 'ouvrir';
+      act = !mails ? { qui: 'toi', t: 'Trouver son adresse e-mail', vers: 'bloc-coordonnees' }
+        : !x.acces_ouvert ? { qui: 'toi', t: 'Ouvrir son accès', k: 'acces' }
+        : { qui: 'toi', t: 'Le prévenir que son espace est ouvert', k: 'prevenir' };
+    } else if (aTrancher.length || x.espace_demande_statut === 'en_attente' || renf) {
+      k = 'trancher';
+      act = aTrancher.length ? { qui: 'toi', t: aTrancher.some(function (d) { return d.avis_verdict === 'a_refaire'; }) ? 'Demander de refaire ' + nb(aTrancher.length, 'pièce', 'pièces') : 'Trancher : ' + (DOCS[aTrancher[0].type] || 'une pièce').toLowerCase(), voir: aTrancher }
+        : x.espace_demande_statut === 'en_attente' ? { qui: 'toi', t: 'Répondre à sa demande d\'espace', vers: 'bloc-stand' }
+        : { qui: 'toi', t: 'Répondre à sa demande de renfort', vers: 'bloc-logistique' };
+    } else if (aLire.length || (!cocon && P.length && !x.produits_verifies_le && e.bilan && e.bilan.pages.produits)) {
+      k = 'lire';
+      act = { qui: 'claude', t: aLire.length ? 'Claude lit ' + nb(aLire.length, 'pièce', 'pièces') : 'Claude vérifie ses produits', sous: '8 h 20 et 17 h 20' };
+    } else if (!C.dossier.ok || aRefaire.length || aConf.length || !C.produits.ok) {
+      var jamais = !x.derniere_connexion, silence = e.age !== null && e.age > SANS_NOUVELLES;
+      k = (jamais && e.age !== null && e.age >= 5) || silence ? 'relancer' : 'remplit';
+      var reste = aRefaire.length ? 'Renvoyer ' + nb(aRefaire.length, 'pièce', 'pièces') + ' à refaire' : aConf.length ? 'Confirmer ' + nb(aConf.length, 'produit corrigé', 'produits corrigés') : manque.length ? nb(manque.length, 'info', 'infos') + ' à remplir' : !P.length ? 'Ajouter ses produits' : 'Compléter son dossier';
+      act = k === 'relancer' ? { qui: 'toi', t: jamais ? 'Le relancer : jamais connecté' : 'Le relancer : rien depuis ' + e.age + ' jours', k: 'relance' } : { qui: 'lui', t: reste };
+    } else if (!placeOk(x)) {
+      k = 'paiement';
+      act = cocon ? { qui: 'toi', t: 'Confirmer sa place (gratuite)', vers: 'bloc-suivi' }
+        : auj() < DEBUT_FACTURES ? { qui: 'rien', t: 'Facture à partir du 1er janvier' }
+        : x.facture_ticket === 'envoyee' ? { qui: 'lui', t: 'Payer sa facture', sous: 'Pointe le paiement dès réception' }
+        : { qui: 'toi', t: 'Envoyer sa facture (Pennylane)', vers: 'bloc-paiements' };
+    } else {
+      k = 'pret';
+      act = { qui: 'toi', t: 'Mettre sa fiche en ligne', vers: 'bloc-communication' };
+    }
+    // Un message de l'exposant passe avant tout : c'est lui qui attend
+    if (e.demOuvertes) act = { qui: 'toi', t: 'Répondre à ' + (e.demOuvertes > 1 ? 'ses ' + e.demOuvertes + ' messages' : 'son message'), vers: 'echanges', msg: true };
+    return { k: k, t: ETATS_D[k].t, C: C, okN: okN, act: act, aLire: aLire, aTrancher: aTrancher, aRefaire: aRefaire, manque: manque, docs: docs };
+  }
+  function pilule(d, grand) { return '<span class="dl-etat dl-' + d.k + (grand ? ' grand' : '') + '">' + esc(d.t) + '</span>'; }
+  function cases(d, avecTitres) {
+    return '<span class="dl-cases" role="img" aria-label="' + esc(d.okN + ' cases sur 4 : ' + CRITERES.map(function (c) { return c[1] + (d.C[c[0]].ok ? ' oui' : ' non'); }).join(', ')) + '">' +
+      CRITERES.map(function (c) { var v = d.C[c[0]]; return '<i class="' + (v.ok ? 'ok' : '') + '"' + (avecTitres ? ' title="' + esc(c[1] + ' : ' + v.t) + '"' : '') + '>' + (v.ok ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '') + '</i>'; }).join('') + '</span>';
   }
 
   // Ce qui manque, en un seul compte : côté exposant (le dossier, comme dans son espace, et les documents obligatoires à signer
@@ -567,15 +668,15 @@ window.QG_EXPOSANTS = (function () {
     return { motif: 'invitation', objet: 'FLORE 2027 · Votre espace exposant est ouvert', corps: 'Bonjour' + (p ? ' ' + p : '') + ',\n\n' +
       'Votre espace exposant FLORE est ouvert. Vous y renseignez tout ce qu\'il faut pour le festival : coordonnées, communication, produits, documents et logistique.\n\n' +
       'Pour vous connecter : https://espace.flore-festival.fr avec l\'adresse ' + (x.emails_acces || []).join(' ou ') + '. Vous recevrez un code par e-mail, sans mot de passe.\n\n' +
-      'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : vous pouvez compléter votre fiche jusqu\'au ' + dateFiche() + ' inclus. Votre place est confirmée par le paiement de l\'emplacement, sur devis, par virement, à partir du ' + jourL(D.p.date_paiement_emplacement || '2027-01-01') + '.\n\nAu plaisir de vous accueillir,\n\nL\'équipe FLORE' };
+      'Tout s\'enregistre au fur et à mesure, il n\'y a rien à envoyer : vous pouvez compléter votre fiche jusqu\'au ' + dateFiche() + ' inclus. Votre place est confirmée par le paiement de l\'emplacement, sur facture, à partir du ' + jourL(D.p.date_paiement_emplacement || '2027-01-01') + '.\n\nAu plaisir de vous accueillir,\n\nL\'équipe FLORE' };
   }
   var GROUPES = {
     sans_nouvelles: { titre: 'Sans nouvelles depuis plus de ' + SANS_NOUVELLES + ' jours', objet: 'FLORE 2027 · Des nouvelles de votre côté ?',
       corps: function () { return 'Bonjour,\n\nNous revenons vers vous au sujet de FLORE, le samedi 17 avril 2027 à Ainterexpo, Bourg-en-Bresse. Où en êtes-vous ? Une question, répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
     pieces_manquantes: { titre: 'Dossier incomplet', objet: 'FLORE 2027 · Votre dossier exposant n\'est pas encore complet',
       corps: function () { return 'Bonjour,\n\nVotre dossier exposant FLORE n\'est pas encore complet. Connectez-vous sur https://espace.flore-festival.fr avec votre adresse habituelle : la page d\'accueil de votre espace vous indique ce qu\'il reste à faire, jusqu\'au ' + dateFiche() + ' inclus.\n\nUne question ? Répondez simplement à ce mail.\n\nBelle journée,\n\nL\'équipe FLORE'; } },
-    ticket_non_paye: { titre: 'Emplacement non payé (devis envoyé)', objet: 'FLORE 2027 · Votre devis d\'emplacement',
-      corps: function () { return 'Bonjour,\n\nVotre devis d\'emplacement vous a été envoyé par e-mail. Son règlement par virement confirme votre place à FLORE. Si vous ne le retrouvez pas, répondez simplement à ce mail et nous vous le renvoyons.\n\nBelle journée,\n\nL\'équipe FLORE'; } }
+    ticket_non_paye: { titre: 'Emplacement non payé (facture envoyée)', objet: 'FLORE 2027 · La facture de votre emplacement',
+      corps: function () { return 'Bonjour,\n\nLa facture de votre emplacement est dans votre espace exposant, rubrique Mes paiements. Son règlement confirme votre place à FLORE. Si vous ne la retrouvez pas, répondez simplement à ce mail et nous vous la renvoyons.\n\nBelle journée,\n\nL\'équipe FLORE'; } }
   };
   var ORDRE_GROUPES = ['sans_nouvelles', 'pieces_manquantes', 'ticket_non_paye'];
   function dansGroupe(e, k) {
@@ -669,7 +770,7 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Navigation
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
-  var RETOURS = { afaire: 'Le hall', comite: 'Ma file', suivi: 'Exposants', offre: 'Qui vend quoi', argent: 'Argent' };
+  var RETOURS = { afaire: 'Les dossiers', comite: 'Ma file', suivi: 'Les dossiers', offre: 'Qui vend quoi', argent: 'Argent' };
   var FILTRES = { 'a-verifier': 'À vérifier', nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () {
     if (DEMO_ADMIN) return [['afaire', 'Le hall'], ['comite', 'Vue comité']];
@@ -677,7 +778,8 @@ window.QG_EXPOSANTS = (function () {
     var L = VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); });
     // Admin : « À faire » en premier, une carte par exposant qui attend FLORE (15/12/2026)
     // Admin (20/12/2026) : « Qui vend quoi » est fondu dans le hall (jauges et manques par espace), « Suivi » devient « La liste »
-    if (estAdmin()) L = [['afaire', 'Le hall']].concat(L.filter(function (v) { return v[0] !== 'offre'; }).map(function (v) { return v[0] === 'suivi' ? ['suivi', 'La liste'] : v; }));
+    // Admin (21/12/2026) : « Le hall » et « La liste » fusionnés en « Les dossiers » (bascule Liste / Hall dans l'écran)
+    if (estAdmin()) L = L.filter(function (v) { return v[0] !== 'offre'; }).map(function (v) { return v[0] === 'suivi' ? ['suivi', 'Les dossiers'] : v; });
     // Comité : ni chiffres ni argent (règle de Morgan du 15/12)
     return D && estComite() ? [['comite', 'Ma file']].concat(L.filter(function (v) { return v[0] !== 'argent'; })) : L;
   };
@@ -686,6 +788,7 @@ window.QG_EXPOSANTS = (function () {
   function lireHash(reste) {
     var partie = String(reste || '').split('#')[0].split('?')[0], m = partie.split('/').filter(Boolean), v = m[0] || 'suivi';
     etat.racine = !m[0];
+    if (['suivi', 'afaire', 'structure'].indexOf(v) < 0) etat.stand = null;
     if (DEMO_ADMIN && v !== 'comite') { etat.fiche = null; etat.mode = null; etat.vue = 'afaire'; etat.retour = 'afaire'; return true; }
     if (v === 'afaire') { if (!estAdmin()) { FLORE_ROUTE.aller(lien('suivi'), true); return false; } etat.fiche = null; etat.mode = null; etat.vue = 'afaire'; etat.retour = 'afaire'; return true; }
     if (DEMO || v === 'comite') { etat.fiche = null; etat.mode = null; etat.vue = 'comite'; etat.retour = 'comite'; return true; }
@@ -693,6 +796,8 @@ window.QG_EXPOSANTS = (function () {
     if (ANCIENNES[v]) { FLORE_ROUTE.aller(lien(ANCIENNES[v]), true); return false; }
     if (v === 'structure' && /^[0-9a-f-]{36}$/.test(m[1] || '')) {
       etat.vue = 'structure'; etat.mode = m[2] === 'exposant' ? 'exposant' : null;
+      // Voir son espace à une page précise (fiche simplifiée : « Son espace, étape par étape »)
+      etat.pageEspace = etat.mode && ORDRE_PAGES.indexOf(m[3]) >= 0 ? m[3] : null;
       if (etat.fiche !== m[1]) { etat.histoTout = false; etat.filTout = false; etat.ech = null; etat.plis = {}; }
       etat.fiche = m[1]; return true;
     }
@@ -709,6 +814,7 @@ window.QG_EXPOSANTS = (function () {
     if (!zone) return;
     var nbDem = D ? D.demandes.filter(nonTraite).length : 0;
     var ici = etat.vue === 'structure' ? etat.retour : etat.vue === 'nouvelle' ? 'suivi' : etat.vue;
+    if (ici === 'afaire' && estAdmin()) ici = 'suivi';
     var liens = vuesVisibles().map(function (v) {
       var nb = v[0] === 'suivi' ? nbDem : 0;
       return '<a href="' + lien(v[0]) + '"' + (ici === v[0] ? ' aria-current="page"' : '') + '><span>' + esc(v[1]) + '</span>' + (nb ? '<span class="nb" title="' + esc(pluriel(nb, 'message') + ' à traiter') + '">' + nb + '</span>' : '') + '</a>';
@@ -732,7 +838,7 @@ window.QG_EXPOSANTS = (function () {
     if (!champ.value.trim()) { z.hidden = true; z.innerHTML = ''; return; }
     z.hidden = false;
     z.innerHTML = L.length ? L.slice(0, 8).map(function (e, i) {
-      return '<button type="button" class="expo-res' + (i === 0 ? ' premier' : '') + '" data-fiche="' + e.id + '"><i class="pt p-' + e.point + '"></i><span><b>' + esc(e.nom) + '</b><small>' + esc([e.esp !== 'nd' ? ESPACES[e.esp] : '', libTemps(e)].filter(Boolean).join(' · ')) + '</small></span></button>';
+      return '<button type="button" class="expo-res' + (i === 0 ? ' premier' : '') + '" data-fiche="' + e.id + '"><i class="pt p-' + e.point + '"></i><span><b>' + esc(e.nom) + '</b><small>' + esc([e.esp !== 'nd' ? ESPACES[e.esp] : '', e.d ? e.d.t : libTemps(e)].filter(Boolean).join(' · ')) + '</small></span></button>';
     }).join('') + (L.length > 8 ? '<a class="expo-res-tous" href="' + lien('suivi') + '" data-chercher-tout>' + esc('Voir les ' + L.length + ' résultats') + '</a>' : '')
       : '<p class="expo-res-vide">Aucun exposant ne correspond.</p>';
   }
@@ -797,73 +903,18 @@ window.QG_EXPOSANTS = (function () {
     return [qui, JOURNAL_ACTIONS[act] || act, JOURNAL_MOTS[sec] || sec.replace(/_/g, ' ')].filter(Boolean).join(' ');
   }
 
-  // ================================================================== La liste (refaite le 20/12/2026)
-  // Morgan : « la page liste exposant est toujours aussi galère à comprendre ». Avant : 159 lignes mêlées (exposants, prospects,
-  // partenaires), cinq compteurs à zéro, une colonne « Parcours » identique pour tous. Maintenant : trois onglets (Exposants,
-  // Prospects, Autres contacts) ; les exposants rangés par espace, comme dans le hall ; pour chacun quatre faits en mots simples :
-  // son dossier, son emplacement, qui doit agir maintenant (toi ou l'exposant), son dernier signe. Les filtres rapides
-  // (À vérifier, À relancer…) restent dans « Plus de filtres » et aux mêmes adresses.
+  // ================================================================== Les dossiers : la liste (refaite le 21/12/2026)
+  // Morgan, 20/12 au soir : « trop de choses, je n'arrive pas à savoir où on en est dans chaque dossier ». Avant : un
+  // pourcentage, « qui agit » en trois couleurs, un dernier signe, des groupes par espace. Maintenant, une ligne par exposant :
+  // son état (un mot, une couleur forte), les 4 cases de l'annonce, une seule prochaine action. Les tuiles du haut filtrent
+  // par état. Un clic sur une ligne ouvre sa fiche simplifiée sur le côté (la même que dans le hall). Les filtres rapides
+  // (À relancer, Messages…) restent aux mêmes adresses. Prospects et autres contacts gardent leur liste courte.
   var ONGLETS_L = [['exposants', 'Exposants'], ['prospects', 'Prospects'], ['contacts', 'Autres contacts']];
-  var ORDRE_ESP = ['jardin', 'boutique', 'cocon', 'foodtruck', 'nd'];
-  var MINEURES = /^(Choisir le code promo|Créer le code dans Weezevent)$/;
-  // Lire les pièces et les étiquettes, c'est Claude (décision de Morgan du 20/12/2026) : ces actions ne comptent pas « à toi »
-  var LECTURE_CLAUDE = /^(Vérifier \d+ documents?|Vérifier les produits)$/;
   function ongletDe(e) { return e.prospect ? 'prospects' : e.exposant ? 'exposants' : 'contacts'; }
-  // Qui doit agir maintenant : FLORE d'abord (messages, accès, documents…), sinon l'exposant (son dossier), sinon le code promo
-  function quiAgit(e) {
-    if (!e.engage) return { qui: 'rien', t: e.inactif ? ETAPES[e.x.etape] : '' };
-    var p = e.prochaine, n = e.manqExp.length;
-    if (p && LECTURE_CLAUDE.test(p.t)) return { qui: 'claude', t: p.t.replace(/^Vérifier (\d+) documents?$/, function (m, k) { return 'Lit ' + pluriel(+k, 'document reçu', 'documents reçus'); }).replace(/^Vérifier les produits$/, 'Lit ses produits et ses étiquettes'), p: p,
-      puis: n ? 'Puis l\'exposant : ' + pluriel(n, 'info à remplir', 'infos à remplir') : '' };
-    if (p && !MINEURES.test(p.t)) return { qui: 'toi', t: p.k === 'acces' ? 'Ouvrir son accès' : p.t, p: p };
-    if (n) return { qui: 'lui', t: pluriel(n, 'info à remplir', 'infos à remplir'), puis: p ? p.t : '' };
-    if (p) return { qui: 'toi', t: p.t, p: p };
-    return { qui: 'rien', t: 'Rien à faire' };
-  }
   function avecArobase(s) { return /@/.test(s || ''); }
-  function celNom(e) {
-    var x = e.x, nouv = e.nouv && e.nouv.length ? ' <span class="nouv-pastille" title="' + esc(pluriel(e.nouv.length, 'nouveauté') + ' depuis votre dernière visite') + '">' + e.nouv.length + ' nouv.</span>' : '';
-    if (avecArobase(e.nom)) return '<b class="ex-sans-nom">Nom à venir' + nouv + '</b><small>' + esc(e.nom) + '</small>';
-    return '<b>' + esc(e.nom) + nouv + '</b>' + (x.responsable ? '<small>' + esc(x.responsable) + '</small>' : '');
-  }
-  function celDossier(e) {
-    var x = e.x;
-    if (e.inactif) return '<span class="ex-doux">' + esc(ETAPES[x.etape]) + '</span>';
-    if (!x.acces_ouvert && !placeOk(x)) return '<span class="ex-doux">Pas encore d\'accès</span>';
-    if (x.fiche_site_active) return '<span class="ex-ok">En ligne sur le site</span>';
-    var b = e.bilan; if (!b) return '';
-    var n = e.manqExp.length;
-    return '<span class="ex-dos' + (n ? '' : ' complet') + '"><span class="dos-barre" aria-hidden="true"><i style="width:' + (n ? b.pourcent : 100) + '%"></i></span><b>' + (n ? b.pourcent + ' %' : 'Complet') + '</b></span>';
-  }
-  function celPlace(e) {
-    var x = e.x;
-    if (!e.engage) return '';
-    var num = x.numero_emplacement ? ' <span class="ex-num mono">' + esc(x.numero_emplacement) + '</span>' : '';
-    if (gratuit(x)) return placeOk(x) ? '<span class="ex-ok">Gratuite, confirmée</span>' + num : '<span class="ex-doux">Gratuite, à confirmer</span>';
-    if (x.facture_ticket === 'payee') return '<span class="ex-ok">Payé</span>' + num;
-    if (x.facture_ticket === 'envoyee') return '<span>Facture envoyée</span>';
-    return auj() < DEBUT_FACTURES ? '' : '<span class="ex-doux">À facturer</span>';
-  }
-  function celQui(e) {
-    var q = quiAgit(e), x = e.x;
-    if (q.qui === 'toi') {
-      var bouton = q.p && q.p.k === 'acces' && estAdmin() && (x.emails_acces || []).length
-        ? '<button type="button" class="btn petit acces-1clic" data-acces-liste="' + e.id + '" title="Ouvre son espace exposant. Aucun e-mail ne part : prévenez-le vous-même.">Ouvrir l\'accès</button>' : '';
-      return '<span class="ex-qui toi"><span class="ex-pill">À toi</span><span class="ex-quoi">' + esc(q.t) + '</span>' + bouton + '</span>';
-    }
-    if (q.qui === 'claude') return '<span class="ex-qui claude"><span class="ex-pill">Claude</span><span class="ex-quoi">' + esc(q.t) + '</span>' + (q.puis ? '<small>' + esc(q.puis) + '</small>' : '') + '</span>';
-    if (q.qui === 'lui') return '<span class="ex-qui lui"><span class="ex-pill">L\'exposant</span><span class="ex-quoi">' + esc(q.t) + '</span>' +
-      (q.puis ? '<small>Puis à toi : ' + esc(q.puis.charAt(0).toLowerCase() + q.puis.slice(1)) + '</small>' : '') + '</span>';
-    return q.t ? '<span class="ex-qui rien">' + (e.engage ? '<span class="ex-ok">' + esc(q.t) + '</span>' : '<span class="ex-doux">' + esc(q.t) + '</span>') + '</span>' : '';
-  }
   function celSigne(e) {
     if (!e.derniere) return '<span class="qg-zero">·</span>';
     return '<span title="' + esc(dateC(e.derniere)) + '">' + (e.age === null ? esc(dateC(e.derniere)) : e.age === 0 ? 'aujourd\'hui' : e.age === 1 ? 'hier' : 'il y a ' + e.age + ' j') + '</span>';
-  }
-  function ligneHtml(e, sansPlace) {
-    return '<tr class="cl ex-l esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom) + '">' +
-      '<td class="ex-nom">' + celNom(e) + '</td><td class="ex-c-dos">' + celDossier(e) + '</td>' + (sansPlace === true ? '' : '<td class="ex-c-place">' + celPlace(e) + '</td>') +
-      '<td class="ex-c-qui">' + celQui(e) + '</td><td class="ex-c-signe">' + celSigne(e) + '</td></tr>';
   }
   // Prospects et autres contacts : une ligne courte (qui, quoi, dernier signe)
   function ligneCourte(e) {
@@ -874,65 +925,71 @@ window.QG_EXPOSANTS = (function () {
       '<td class="ex-nom">' + (avecArobase(e.nom) ? '<b class="ex-sans-nom">' + esc(e.nom) + '</b>' : '<b>' + esc(e.nom) + '</b>') + '</td>' +
       '<td class="ex-c-quoi">' + esc(quoi) + '</td><td class="ex-c-signe">' + celSigne(e) + '</td></tr>';
   }
-  function entete(sansPlace) { return '<thead><tr><th>Exposant</th><th>Son dossier</th>' + (sansPlace ? '' : '<th>Emplacement</th>') + '<th>Maintenant</th><th class="ex-c-signe">Dernier signe</th></tr></thead>'; }
   var ENTETE_C = '<thead><tr><th>Nom</th><th>Quoi</th><th class="ex-c-signe">Dernier signe</th></tr></thead>';
-  function groupeHtml(titre, n, aide, lignes, esp, cols) {
-    return '<tr class="qg-groupe ex-groupe"><td colspan="' + (cols || 5) + '">' + (esp ? '<span class="esp-carre esp-' + esp + '"></span>' : '') + '<b>' + esc(titre) + '</b><span class="mono">' + n + '</span>' + (aide ? '<em>' + esc(aide) + '</em>' : '') + '</td></tr>' + lignes;
-  }
   var parNom = function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); };
-  // Dans un espace : d'abord ce qui t'attend, puis ce qui attend l'exposant (le plus avancé d'abord), puis ce qui est prêt
-  var RANG_QUI = { toi: 0, claude: 1, lui: 2, rien: 3 };
-  function triExposants(a, b) {
-    var qa = quiAgit(a), qb = quiAgit(b);
-    return (RANG_QUI[qa.qui] - RANG_QUI[qb.qui]) || (b.demOuvertes - a.demOuvertes) ||
-      ((b.bilan ? b.bilan.pourcent : 0) - (a.bilan ? a.bilan.pourcent : 0)) || parNom(a, b);
-  }
-  function tableExposants(F) {
-    // Avant le 1er janvier, personne ne paie : la colonne Emplacement n'apparaît que si une ligne a quelque chose à dire
-    var sansPlace = !F.some(function (e) { return celPlace(e); });
-    var corps = ORDRE_ESP.map(function (k) {
-      var G = F.filter(function (e) { return e.esp === k; }).sort(triExposants);
-      if (!G.length) return '';
-      var nToi = G.filter(function (e) { return quiAgit(e).qui === 'toi'; }).length;
-      return groupeHtml(ESPACES[k], G.length, nToi ? nToi + ' à toi' : '', G.map(function (e) { return ligneHtml(e, sansPlace); }).join(''), k, sansPlace ? 4 : 5);
-    }).join('');
-    return '<div class="tb"><table class="qg-liste ex-liste' + (sansPlace ? ' sans-place' : '') + '">' + entete(sansPlace) + '<tbody>' + corps + '</tbody></table></div>';
-  }
   function tableCourte(F, tri) {
     return '<div class="tb"><table class="qg-liste ex-liste ex-liste-c">' + ENTETE_C + '<tbody>' + F.slice().sort(tri || parNom).map(ligneCourte).join('') + '</tbody></table></div>';
   }
   var parRecent = function (a, b) { return String(b.derniere || '').localeCompare(String(a.derniere || '')) || parNom(a, b); };
+  var ICO_MSG = 'M5 6h14v9H10l-5 4z';
+  // Une ligne de dossier. Toute la ligne ouvre la fiche simplifiée ; seul « Ouvrir l'accès » agit directement.
+  function ligneDossier(e) {
+    var d = e.d, x = e.x, a = d.act;
+    var bouton = a.k === 'acces' && estAdmin() ? '<button type="button" class="btn petit lime" data-acces-liste="' + e.id + '" title="Ouvre son espace exposant. Aucun e-mail ne part : prévenez-le vous-même.">Ouvrir l\'accès</button>' : '';
+    return '<div class="dl-l' + (etat.stand === e.id ? ' on' : '') + '" role="button" tabindex="0" data-hl-stand="' + e.id + '" aria-label="' + esc(e.nom + ' : ' + d.t + '. ' + a.t) + '">' +
+      '<span class="dl-c-etat">' + pilule(d) + '</span>' +
+      '<span class="dl-c-nom"><b>' + (avecArobase(e.nom) ? 'Nom à venir' : esc(e.nom)) + '</b><small><i class="esp-carre esp-' + e.esp + '"></i>' + esc(e.esp !== 'nd' ? ESPACES[e.esp] : 'Espace à choisir') + (x.numero_emplacement ? ' · stand ' + esc(x.numero_emplacement) : '') + '</small></span>' +
+      '<span class="dl-c-cases">' + cases(d, true) + '<small class="dl-n">' + d.okN + ' case' + (d.okN > 1 ? 's' : '') + ' sur 4 pour l\'annonce</small></span>' +
+      '<span class="dl-c-act dl-q-' + a.qui + '">' + (QUI_D[a.qui] ? '<em>' + esc(QUI_D[a.qui]) + '</em>' : '') + '<span class="dl-quoi">' + (a.msg ? ICO(ICO_MSG) : '') + esc(a.t) + '</span>' + bouton + '</span>' +
+      '<span class="dl-c-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>';
+  }
+  function triDossiers(a, b) {
+    return (ORDRE_D.indexOf(a.d.k) - ORDRE_D.indexOf(b.d.k)) || ((b.demOuvertes || 0) - (a.demOuvertes || 0)) || (b.d.okN - a.d.okN) ||
+      ((b.bilan ? b.bilan.pourcent : 0) - (a.bilan ? a.bilan.pourcent : 0)) || parNom(a, b);
+  }
+  var ENTETE_D = '<div class="dl-h" aria-hidden="true"><span>État</span><span>Exposant</span><span class="dl-h-cases">' +
+    CRITERES.map(function (c) { return '<span title="' + esc(c[2]) + '">' + esc(c[1].split(' ')[0]) + '</span>'; }).join('') + '</span><span>Prochaine action</span><span></span></div>';
+  // Ordre des lignes affichées : sert au précédent / suivant de la fiche simplifiée
+  function tableDossiers(F) {
+    var L = F.filter(function (e) { return e.d; }).sort(triDossiers);
+    etat.ordre = L.map(function (e) { return e.id; });
+    return '<div class="dl-liste" role="list">' + ENTETE_D + L.map(ligneDossier).join('') + '</div>';
+  }
+  // Tuiles du haut : un compteur par état, dans l'ordre du parcours ; un clic filtre la liste (ou le hall)
+  function tuilesDossiers(G) {
+    var nb = {}, f = etat.dFiltre || '';
+    G.forEach(function (e) { nb[e.d.k] = (nb[e.d.k] || 0) + 1; });
+    var t = function (k, n, lib) { var on = f === k; return '<button type="button" class="dl-tuile t-' + (k || 'tous') + (on ? ' on' : '') + (n ? '' : ' zero') + '" data-d-filtre="' + k + '" aria-pressed="' + on + '"><b class="mono">' + n + '</b><span>' + esc(lib) + '</span></button>'; };
+    return '<div class="dl-tuiles" role="group" aria-label="Filtrer par état">' + t('', G.length, 'Tous') + PARCOURS_D.map(function (k) { return t(k, nb[k] || 0, ETATS_D[k].t); }).join('') + '</div>';
+  }
+  function regleAnnonce() {
+    var V = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    return '<div class="dl-regle"><b>Prêt à annoncer</b><span>quand les 4 cases sont vertes :</span>' +
+      CRITERES.map(function (c) { return '<span class="dl-crit" title="' + esc(c[2]) + '"><i>' + V + '</i>' + esc(c[1]) + '</span>'; }).join('') +
+      '<em>Calculé tout seul depuis la base, rien à cocher.' + (auj() < DEBUT_FACTURES ? ' Aucune facture avant le 1er janvier : personne ne peut encore être prêt.' : '') + '</em></div>';
+  }
+  // Liste ou hall : la même chose, deux façons de la regarder (le choix est gardé sur cet appareil)
+  function modeDossiers() { try { return localStorage.getItem('flore-dossiers-mode') === 'hall' ? 'hall' : 'liste'; } catch (er) { return 'liste'; } }
+  function basculeMode(ici) {
+    if (!estAdmin()) return '';
+    try { localStorage.setItem('flore-dossiers-mode', ici); } catch (er) { /* navigation privée */ }
+    return '<div class="dl-mode" role="group" aria-label="Affichage"><a href="' + lien('suivi') + '"' + (ici === 'liste' ? ' aria-current="page"' : '') + '>Liste</a><a href="' + lien('afaire') + '"' + (ici === 'hall' ? ' aria-current="page"' : '') + '>Hall</a></div>';
+  }
   function listeHtml(F) {
     if (!E.length) return '<div class="vide">Aucune structure pour le moment.' + (estAdmin() ? ' <a href="' + lien('nouvelle') + '">Créer la première</a>.' : '') + '</div>';
-    if (!F.length) return '<div class="vide">' + (etat.recherche ? 'Aucune structure ne correspond à « ' + esc(etat.recherche) + ' ».' : etat.filtre === 'messages' ? 'Aucun message à traiter. Tout est à jour.' : etat.qui === 'toi' ? 'Rien ne t\'attend. Tout est à jour.' : 'Aucune structure ne correspond à ces filtres.') + '</div>';
-    // Recherche : tous les onglets à la fois, les exposants d'abord
-    if (etat.recherche.trim()) {
-      var X = F.filter(function (e) { return ongletDe(e) === 'exposants'; }), A = F.filter(function (e) { return ongletDe(e) !== 'exposants'; });
-      return (X.length ? tableExposants(X) : '') + (A.length ? '<h2 class="ex-sous">Prospects et autres contacts <span class="mono">' + A.length + '</span></h2>' + tableCourte(A) : '');
-    }
-    var sp = !F.some(function (e) { return celPlace(e); }), tableau = function (corps) { return '<div class="tb"><table class="qg-liste ex-liste' + (sp ? ' sans-place' : '') + '">' + entete(sp) + '<tbody>' + corps + '</tbody></table></div>'; };
-    if (etat.filtre === 'a-relancer') {
-      var vus = {};
-      return tableau(ORDRE_GROUPES.map(function (k) {
-        var G = F.filter(function (e) { if (vus[e.id] || !dansGroupe(e, k)) return false; vus[e.id] = true; return true; }).sort(parNom);
-        return G.length ? groupeHtml(GROUPES[k].titre, G.length, '', G.map(function (e) { return e.engage ? ligneHtml(e, sp) : ligneCourte(e).replace(/<\/tr>$/, sp ? '<td></td></tr>' : '<td></td><td></td></tr>'); }).join(''), '', sp ? 4 : 5) : '';
-      }).join(''));
-    }
-    if (etat.filtre === 'messages') {
-      var plusVieux = function (e) { return e.dem.filter(nonTraite).map(function (d) { return d.cree_le; }).sort()[0] || ''; };
-      return tableau(F.slice().sort(function (a, b) { return String(plusVieux(a)).localeCompare(String(plusVieux(b))); }).map(function (e) { return ligneHtml(e, sp); }).join(''));
-    }
-    if (etat.filtre === 'prospects' || etat.onglet === 'prospects') return tableCourte(F, parRecent);
-    if (etat.onglet === 'contacts' && !etat.filtre) return tableCourte(F);
-    var Xs = F.filter(function (e) { return e.exposant && !e.prospect; }), As = F.filter(function (e) { return !(e.exposant && !e.prospect); });
-    return (Xs.length ? tableExposants(Xs) : '') + (As.length ? tableCourte(As) : '');
+    if (!F.length) return '<div class="vide">' + (etat.recherche ? 'Aucune structure ne correspond à « ' + esc(etat.recherche) + ' ».' : etat.filtre === 'messages' ? 'Aucun message à traiter. Tout est à jour.' : etat.dFiltre ? 'Personne dans cet état pour l\'instant.' : 'Aucune structure ne correspond à ces filtres.') + '</div>';
+    if (!etat.recherche.trim() && !etat.filtre && etat.onglet === 'prospects') return tableCourte(F, parRecent);
+    if (!etat.recherche.trim() && !etat.filtre && etat.onglet === 'contacts') return tableCourte(F);
+    // Exposants engagés : la liste des dossiers ; le reste (prospects, contacts, refusés) en liste courte dessous
+    var X = F.filter(function (e) { return e.d; }), A = F.filter(function (e) { return !e.d; });
+    return (X.length ? tableDossiers(X) : '') + (A.length ? (X.length ? '<h2 class="ex-sous">Prospects et autres contacts <span class="mono">' + A.length + '</span></h2>' : '') + tableCourte(A, etat.filtre === 'prospects' ? parRecent : null) : '');
   }
-  // Ce que montre la liste : l'onglet choisi (sauf filtre rapide ou recherche, qui cherchent partout), puis « à toi » ou « l'exposant »
+  // Ce que montre la liste : l'onglet choisi (sauf filtre rapide ou recherche, qui cherchent partout), puis l'état choisi
   function listeVisible() {
     var F = filtrer();
     if (etat.recherche.trim() || etat.filtre) return F;
     F = F.filter(function (e) { return ongletDe(e) === etat.onglet; });
-    if (etat.onglet === 'exposants' && etat.qui) F = F.filter(function (e) { return quiAgit(e).qui === etat.qui; });
+    if (etat.onglet === 'exposants' && etat.dFiltre) F = F.filter(function (e) { return e.d && e.d.k === etat.dFiltre; });
     return F;
   }
   // Relance groupée : adresses en Cci, texte commun, puis « Noter la relance groupée »
@@ -949,14 +1006,11 @@ window.QG_EXPOSANTS = (function () {
   function vueSuivi() {
     var tous = E.filter(function (e) { return etat.inactifs || !e.inactif; });
     var par = function (k) { return tous.filter(function (e) { return ongletDe(e) === k; }); };
-    var X = par('exposants').filter(function (e) { return e.engage; });
-    var nQui = function (k) { return X.filter(function (e) { return quiAgit(e).qui === k; }).length; };
-    var nToi = nQui('toi'), nLui = nQui('lui'), nClaude = nQui('claude');
-    var nPayes = X.filter(function (e) { return placeOk(e.x); }).length;
+    var X = par('exposants').filter(function (e) { return e.d; });
     var F = listeVisible();
     var mails = adresses(F);
     var membres = equipe();
-    var cherche = !!etat.recherche.trim(), filtreActif = !!etat.filtre;
+    var cherche = !!etat.recherche.trim(), filtreActif = !!etat.filtre, dossiers = etat.onglet === 'exposants' && !cherche && !filtreActif;
     var puce = function (k) {
       var nb = compteFiltre(k), on = etat.filtre === k;
       if (k === 'a-signer' && !(SIG && SIG.disponible())) return '';
@@ -964,39 +1018,31 @@ window.QG_EXPOSANTS = (function () {
       return '<a class="puce' + (on ? ' on' : '') + '" href="' + lien(on ? 'suivi' : 'suivi/' + k) + '" aria-current="' + (on ? 'true' : 'false') + '">' + esc(FILTRES[k]) + ' <span class="mono">' + nb + '</span></a>';
     };
     var nbPlus = ['espace', 'etape', 'type', 'acces', 'membre', 'place'].filter(function (k) { return etat[k]; }).length + (etat.inactifs ? 1 : 0);
-    var D3 = dates();
     var onglets = '<div class="ex-onglets" role="tablist" aria-label="Qui voir">' + ONGLETS_L.map(function (o) {
-      var on = !cherche && !filtreActif && etat.onglet === o[0], n = o[0] === 'exposants' ? par('exposants').length : par(o[0]).length;
+      var on = !cherche && !filtreActif && etat.onglet === o[0], n = par(o[0]).length;
       return '<button type="button" role="tab" class="ex-onglet' + (on ? ' on' : '') + '" data-ex-onglet="' + o[0] + '" aria-selected="' + on + '">' + esc(o[1]) + ' <span class="mono">' + n + '</span></button>';
     }).join('') + '</div>';
-    var chiffre = function (k, n, lib, aide) {
-      var on = etat.qui === k;
-      return '<button type="button" class="ex-chiffre ex-' + k + (on ? ' on' : '') + '" data-ex-qui="' + k + '" aria-pressed="' + on + '" title="' + esc(aide) + '"><b class="mono">' + n + '</b><span>' + esc(lib) + '</span></button>';
-    };
-    var resume = etat.onglet === 'exposants' && !cherche && !filtreActif
-      ? '<div class="ex-resume">' + chiffre('toi', nToi, nToi > 1 ? 'attendent ton action' : 'attend ton action', 'Un clic : seulement ceux qui t\'attendent') +
-        chiffre('claude', nClaude, nClaude > 1 ? 'dossiers à lire par Claude' : 'dossier à lire par Claude', 'Pièces et étiquettes reçues : Claude les lit et tranche, toi tu gardes les vrais doutes') +
-        chiffre('lui', nLui, nLui > 1 ? 'remplissent leur dossier' : 'remplit son dossier', 'Un clic : seulement ceux qui doivent compléter leur dossier') +
-        '<div class="ex-chiffre fixe"><b class="mono">' + nPayes + '/' + X.length + '</b><span>emplacements payés' + (auj() < DEBUT_FACTURES ? '<small>paiement dès le 1er janvier</small>' : '') + '</span></div></div>' : '';
+    var nPrets = X.filter(function (e) { return e.d.k === 'pret'; }).length, nToi = X.filter(function (e) { return e.d.act.qui === 'toi'; }).length;
+    var phrase = dossiers ? '<p class="dl-phrase">' + (nPrets ? '<b>' + pluriel(nPrets, 'exposant prêt', 'exposants prêts') + ' à annoncer.</b> ' : '<b>Aucun exposant prêt à annoncer pour l\'instant.</b> ') +
+      (nToi ? pluriel(nToi, 'dossier t\'attend', 'dossiers t\'attendent') + '.' : 'Rien ne t\'attend.') + ' Clique sur une ligne pour voir où il en est.</p>' : '';
+    var demandes = estAdmin() ? (D.entree || []).length : 0;
     var bandeFiltre = filtreActif ? '<p class="ex-filtre-actif">Filtre : <b>' + esc(FILTRES[etat.filtre] || etat.filtre) + '</b> <a class="lien" href="' + lien('suivi') + '">Revenir à la liste</a></p>' : '';
     $('#vue').innerHTML =
-      '<div class="titre-vue expo-tete"><h1>Exposants</h1>' +
-        (D3.prochaine ? '<p class="expo-stats"><span title="Les trois dates se règlent dans Réglages">Prochaine date : ' + esc(D3.prochaine.quand.replace(/^À partir du /, '').replace(/ \d{4}$/, '')) + ', ' + esc(D3.prochaine.titre.toLowerCase()) + '</span></p>' : '') +
-        '<div class="expo-tete-actions">' +
-          '<button type="button" class="btn sec" id="copier-adresses" data-copier="' + esc(mails.join(', ')) + '" data-msg="' + mails.length + ' adresses copiées"' + (mails.length ? '' : ' disabled') + '>Copier les adresses (' + mails.length + ')</button>' +
-          (estComite() ? '' : '<a class="btn sec" href="' + lien('comite') + '" title="La file de cartes que voit un membre du comité">Vue comité</a>') +
-          (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
-        '</div></div>' +
-      onglets + resume + bandeFiltre +
+      '<div class="titre-vue expo-tete dl-tete"><h1>Les dossiers</h1>' + basculeMode('liste') +
+        '<div class="expo-tete-actions">' + (estAdmin() ? '<a class="btn sec" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') + '</div></div>' +
+      phrase +
+      (dossiers && demandes ? '<a class="dl-entree" href="#/demandes">' + ICO('M12 5v14M5 12h14') + '<span><b>' + pluriel(demandes, 'demande de stand', 'demandes de stand') + '</b> à accueillir ou non, dans Demandes d\'accès</span></a>' : '') +
+      (dossiers ? tuilesDossiers(X) + regleAnnonce() : '') +
+      onglets + bandeFiltre +
       '<div class="filtres expo-filtres ex-filtres">' +
         '<input type="search" id="recherche" placeholder="Chercher : nom, e-mail, téléphone, ville" value="' + esc(etat.recherche) + '" aria-label="Rechercher dans toutes les structures">' +
-        '<details class="plus-filtres"' + (etat.plusOuvert || nbPlus ? ' open' : '') + '><summary class="lien">Plus de filtres' + (nbPlus ? ' (' + nbPlus + ')' : '') + '</summary>' +
+        '<details class="plus-filtres"' + (etat.plusOuvert || nbPlus ? ' open' : '') + '><summary class="lien">Plus' + (nbPlus ? ' (' + nbPlus + ')' : '') + '</summary>' +
+          '<div class="actions dl-plus-actions"><button type="button" class="btn sec petit" id="copier-adresses" data-copier="' + esc(mails.join(', ')) + '" data-msg="' + mails.length + ' adresses copiées"' + (mails.length ? '' : ' disabled') + '>Copier les adresses affichées (' + mails.length + ')</button>' +
+            (estComite() ? '' : '<a class="btn sec petit" href="' + lien('comite') + '" title="La file de cartes que voit un membre du comité">Vue comité</a>') + '</div>' +
           '<div class="puces expo-puces" role="group" aria-label="Filtres rapides">' + Object.keys(FILTRES).map(puce).join('') + '</div><div class="filtres">' +
           '<select data-filtre="espace" aria-label="Espace">' + options(ESPACES, etat.espace, 'Tous les espaces') + '</select>' +
-          '<select data-filtre="etape" aria-label="Temps du parcours">' + options(FILTRE_TEMPS, etat.etape, 'Tous les temps') + '</select>' +
           '<select data-filtre="type" aria-label="Type">' + options(TYPES, etat.type, 'Tous les types') + '</select>' +
           '<select data-filtre="acces" aria-label="Accès">' + options({ 'true': 'Accès ouvert', 'false': 'Accès fermé' }, etat.acces, 'Accès ouvert ou fermé') + '</select>' +
-          '<select data-filtre="place" aria-label="Place">' + options(PLACES, etat.place, 'Toutes les places') + '</select>' +
           (Object.keys(membres).length ? '<select data-filtre="membre" aria-label="Comité">' + options(membres, etat.membre, 'Tout le comité') + '</select>' : '') +
           '<label class="case-cocher"><input type="checkbox" id="inactifs"' + (etat.inactifs ? ' checked' : '') + '> Refusés et désistés</label>' +
           (nbPlus ? '<button type="button" class="lien" data-action="filtres-effacer">Effacer ces filtres</button>' : '') +
@@ -1012,9 +1058,10 @@ window.QG_EXPOSANTS = (function () {
       if (avant !== !!etat.recherche.trim()) { var pos = r.selectionStart; vueSuivi(); var r2 = $('#recherche'); r2.focus(); r2.setSelectionRange(pos, pos); return; }
       var F2 = listeVisible(), m2 = adresses(F2), b = document.getElementById('copier-adresses');
       document.getElementById('suivi-liste').innerHTML = listeHtml(F2);
-      if (b) { b.dataset.copier = m2.join(', '); b.dataset.msg = m2.length + ' adresses copiées'; b.textContent = 'Copier les adresses (' + m2.length + ')'; b.disabled = !m2.length; }
+      if (b) { b.dataset.copier = m2.join(', '); b.dataset.msg = m2.length + ' adresses copiées'; b.textContent = 'Copier les adresses affichées (' + m2.length + ')'; b.disabled = !m2.length; }
     });
     $('.plus-filtres').addEventListener('toggle', function (ev) { etat.plusOuvert = ev.target.open; });
+    montrerPanneau();
   }
 
   // ================================================================== Vue comité : une file de cartes, un dossier à la fois (15/12/2026)
@@ -1201,112 +1248,15 @@ window.QG_EXPOSANTS = (function () {
     else if (encore) { var cE = document.querySelector('.cm-carte[data-carte="' + dernier.id + '"]'); if (cE) cE.classList.add('cm-note'); }
     if (!DEMO) chargerVignettes();
   }
-  // ================================================================== Vue admin « À faire » : une carte par exposant qui attend FLORE (15/12/2026)
-  // Même style que « Ma file » du comité. Chaque carte = la prochaine action de FLORE et son bouton, rien d'autre.
-  // Les boutons passent par les gestionnaires existants (data-acces-liste, data-code-envoyer, data-relancer, data-fiche, data-doc…).
-  var FILTRES_A = { tout: 'À faire', ouvrir: 'Accès à ouvrir', verifier: 'À vérifier', messages: 'Messages', adresse: 'Sans adresse' };
+  // Invité = un e-mail d'invitation noté, ou déjà connecté une fois
   function invite(e) { return (e.rel || []).some(function (r) { return r.motif === 'invitation'; }) || !!e.x.derniere_connexion; }
-  // La tâche FLORE d'un exposant, vue de l'admin (null : rien à faire de notre côté)
-  function tacheAdmin(e) {
-    if (e.inactif || e.prospect || !e.engage) return null;
-    var x = e.x, mails = (x.emails_acces || []).length;
-    if (e.demOuvertes) return { k: 'messages', ordre: 0 };
-    if (!x.acces_ouvert) return mails ? { k: 'ouvrir', ordre: 1 } : { k: 'adresse', ordre: 5 };
-    if (!invite(e)) return { k: 'prevenir', ordre: 2 };
-    if ((e.verif || []).length) return { k: 'verifier', ordre: 3 };
-    if (e.prochaine) return { k: 'autre', ordre: 4 };
-    return null;
-  }
-  function fileAdmin(filtre) {
-    var L = E.map(function (e) { return { e: e, t: tacheAdmin(e) }; }).filter(function (c) { return c.t; });
-    if (filtre === 'ouvrir') L = L.filter(function (c) { return c.t.k === 'ouvrir' || c.t.k === 'prevenir'; });
-    else if (filtre === 'verifier') L = L.filter(function (c) { return c.t.k === 'verifier'; });
-    else if (filtre === 'messages') L = L.filter(function (c) { return c.t.k === 'messages'; });
-    else if (filtre === 'adresse') L = L.filter(function (c) { return c.t.k === 'adresse'; });
-    else L = L.filter(function (c) { return c.t.k !== 'adresse'; });
-    return L.sort(function (a, b) { return a.t.ordre - b.t.ordre || String(attenteDepuis(a.e)).localeCompare(String(attenteDepuis(b.e))) || a.e.nom.localeCompare(b.e.nom, 'fr'); });
-  }
-  function payeTag(x) {
-    if (x.facture_ticket === 'payee') return '<span class="cm-qui moi">Emplacement payé</span>';
-    if (x.facture_ticket === 'offert') return '<span class="cm-qui moi">Place offerte</span>';
-    if (gratuit(x)) return '<span class="cm-qui libre">Place à confirmer</span>';
-    if (x.facture_ticket === 'envoyee') return '<span class="cm-qui">Facture envoyée</span>';
-    return '<span class="cm-qui libre">Pas encore payé</span>';
-  }
-  function carteAdmin(c, i) {
-    var e = c.e, x = e.x, k = c.t.k;
-    if (k === 'verifier') return carteComite({ e: e, s: 'verifier', V: e.verif }, i, false);
-    var esp = ['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd';
-    var tete = '<div class="cm-tete"><span class="cm-logo esp-' + esp + '" aria-hidden="true">' + esc(initiales(e.nom)) + '</span>' +
-      '<span class="cm-nom"><b>' + esc(e.nom) + '</b><span class="cm-sous"><span class="cm-esp esp-' + esp + '">' + esc(esp === 'nd' ? 'Espace à définir' : ESPACES[esp]) + '</span>' + badgeQui(e) + payeTag(x) + '</span></span>' +
-      (i === 0 ? '<span class="cm-prio">En premier</span>' : '') + '</div>';
-    var mail = (x.emails_acces || [])[0] || '';
-    var P = [], A = '';
-    if (k === 'messages') {
-      P.push({ c: 'rouge', t: pluriel(e.demOuvertes, 'message') + ' sans réponse' });
-      A = '<button type="button" class="btn lime cm-gros" data-fiche="' + e.id + '" data-vers="echanges">Répondre</button>';
-    } else if (k === 'ouvrir') {
-      P.push({ c: 'orange', t: 'Fiche reçue, accès encore fermé' }); P.push({ c: 'gris', t: 'Connexion : ' + mail });
-      A = '<button type="button" class="btn lime cm-gros" data-acces-liste="' + e.id + '" title="Ouvre son espace. Aucun e-mail ne part.">Ouvrir l\'accès</button>';
-    } else if (k === 'prevenir') {
-      var I = invitationDe(e);
-      P.push({ c: 'vert', t: 'Accès ouvert' }); P.push({ c: 'orange', t: 'L\'exposant n\'est pas encore prévenu' });
-      A = '<button type="button" class="btn lime cm-gros" data-code-envoyer="' + e.id + '" title="Supabase envoie le code et le lien de connexion depuis contact@">Envoyer le code de connexion</button>' +
-        '<a class="btn sec cm-gros" href="' + esc(mailto((x.emails_acces || []).join(','), I.objet, I.corps)) + '" data-relancer="' + e.id + '" data-motif="invitation" data-objet="' + esc(I.objet) + '">Écrire l\'invitation</a>';
-    } else if (k === 'adresse') {
-      P.push({ c: 'orange', t: 'Pas d\'adresse de connexion : impossible d\'ouvrir son espace' });
-      if (e.tel) P.push({ c: 'gris', t: 'Téléphone : ' + e.tel });
-      A = '<button type="button" class="btn lime cm-gros" data-fiche="' + e.id + '" data-vers="bloc-coordonnees">Ajouter son adresse</button>';
-    } else {
-      P.push({ c: 'orange', t: e.prochaine.t });
-      A = '<button type="button" class="btn lime cm-gros" data-fiche="' + e.id + '" data-vers="' + esc(e.prochaine.ancre || '') + '">' + esc(e.prochaine.t) + '</button>';
-    }
-    return '<article class="cm-carte' + (i === 0 ? ' cm-premiere' : '') + '" data-carte="' + e.id + '">' + tete +
-      '<ul class="cm-puces">' + P.map(function (p) { return '<li class="' + p.c + '">' + ICO(p.c === 'vert' ? ICO_OK : ICO_ATT) + '<span>' + esc(p.t) + '</span></li>'; }).join('') + '</ul>' +
-      '<div class="cm-actions">' + A + '</div>' +
-      '<div class="cm-pied"><button type="button" class="btn sec cm-gros" data-fiche="' + e.id + '">Ouvrir la fiche complète</button></div></article>';
-  }
-  // ================================================================== Le hall (19/12/2026, demande de Morgan)
-  // « Voir tout en même temps, ce n'est pas possible » : une image du festival d'abord (un stand dessiné par exposant,
-  // rangé dans son espace, avec une pastille : il t'attend / on attend l'exposant / prêt), puis UN stand à la fois.
-  // Le stand ouvert montre seulement ce qui t'attend (la carte « À faire » existante, mêmes boutons) et ce qu'on attend
-  // de l'exposant. Même vue que « À faire » (etat.vue = 'afaire') : tous les gestionnaires de clic existants s'appliquent.
+  // ================================================================== Le hall (19/12/2026, refait le 21/12/2026)
+  // Morgan : « j'ai besoin d'être visuel ». Un petit magasin par exposant, rangé dans son espace avec la jauge des places et
+  // ce qui manque. Depuis le 21/12 : les mêmes états, les mêmes tuiles et la même fiche simplifiée que la liste (la bascule
+  // Liste / Hall passe de l'un à l'autre). À l'entrée : ceux qui ne sont pas encore dans leur espace (état « À ouvrir »).
   var HL_ESP = [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique Flore'], ['cocon', 'Le Cocon'], ['nd', 'Espace à choisir']];
-  var HL_LUI = { coordonnees: 'Son profil', stand: 'Son stand', produits: 'Ses produits', communication: 'Sa communication', documents: 'Ses documents', logistique: 'Sa logistique', engagements: 'Ses engagements' };
-  var HL_COUL = { jardin: '#3E9A4D', boutique: '#C24D8E', cocon: '#7D57C1', nd: '#8A9AAB' };
-  function hlPourMoi(e) {
-    var t = tacheAdmin(e); if (!t) return 0;
-    return Math.max(1, (e.demOuvertes || 0) + (e.verif || []).length + (t.k === 'messages' || t.k === 'verifier' ? 0 : 1));
-  }
-  function hlEtat(e) { return hlPourMoi(e) ? 'attend' : e.point === 'vert' ? 'pret' : 'expo'; }
-  // À l'entrée : ceux qui ne sont pas encore dans leur espace (accès fermé, pas prévenus, pas d'adresse)
-  function hlDehors(e) { var t = tacheAdmin(e); return !!t && (t.k === 'ouvrir' || t.k === 'prevenir' || t.k === 'adresse'); }
-  function hlStandSvg(c, grand, nom) {
-    var w = grand ? 440 : 120, fest = '', n = grand ? 10 : 6, pas = grand ? 34 : 15, x0 = grand ? 40 : 14, y = grand ? 96 : 30, h = grand ? 20 : 9;
-    for (var i = 0; i < n; i++) fest += '<path d="M' + (x0 + i * pas) + ' ' + y + ' q' + (pas / 2) + ' ' + h + ' ' + pas + ' 0" fill="' + (i % 2 ? '#fff' : c) + '" stroke="' + c + '" stroke-width="' + (grand ? 2 : 1.5) + '"/>';
-    if (!grand) return '<svg class="hl-dessin" viewBox="0 0 120 88" aria-hidden="true"><path d="M10 30 L22 10 H98 L110 30 Z" fill="' + c + '"/>' + fest +
-      '<rect x="18" y="36" width="4" height="40" fill="#8a7d6a"/><rect x="98" y="36" width="4" height="40" fill="#8a7d6a"/>' +
-      '<rect x="14" y="58" width="92" height="24" rx="3" fill="#fff" stroke="#D8D1C2" stroke-width="2"/>' +
-      '<rect x="26" y="50" width="12" height="8" rx="1.5" fill="' + c + '" opacity=".6"/><rect x="44" y="47" width="10" height="11" rx="1.5" fill="' + c + '" opacity=".35"/><rect x="60" y="50" width="14" height="8" rx="1.5" fill="' + c + '" opacity=".6"/><rect x="80" y="48" width="10" height="10" rx="1.5" fill="' + c + '" opacity=".35"/></svg>';
-    return '<svg class="hl-dessin" viewBox="0 0 ' + w + ' 250" aria-hidden="true"><path d="M30 96 L66 34 H374 L410 96 Z" fill="' + c + '"/>' + fest +
-      '<rect x="110" y="44" width="220" height="34" rx="6" fill="#fff"/><text x="220" y="67" text-anchor="middle" font-size="17" font-weight="700" fill="#14181D">' + esc(String(nom || '').slice(0, 24)) + '</text>' +
-      '<rect x="56" y="104" width="8" height="130" fill="#8a7d6a"/><rect x="376" y="104" width="8" height="130" fill="#8a7d6a"/>' +
-      '<rect x="50" y="170" width="340" height="66" rx="8" fill="#fff" stroke="#D8D1C2" stroke-width="3"/>' +
-      '<rect x="84" y="146" width="40" height="24" rx="4" fill="' + c + '" opacity=".55"/><rect x="138" y="138" width="30" height="32" rx="4" fill="' + c + '" opacity=".3"/><rect x="182" y="146" width="44" height="24" rx="4" fill="' + c + '" opacity=".55"/><rect x="246" y="140" width="34" height="30" rx="4" fill="' + c + '" opacity=".3"/><rect x="296" y="146" width="44" height="24" rx="4" fill="' + c + '" opacity=".55"/></svg>';
-  }
-  function hlLegende() {
-    return '<p class="hl-legende"><span><i class="hl-pt attend"></i>Il t\'attend</span><span><i class="hl-pt expo"></i>On attend l\'exposant</span><span><i class="hl-pt pret"></i>Prêt pour le festival</span></p>';
-  }
-  function hlBascule() {
-    return '<div class="hl-bascule" role="group" aria-label="Affichage"><button type="button" class="on" data-hl-mode="hall" aria-pressed="true">Le hall</button><button type="button" data-hl-mode="liste" aria-pressed="false">La liste</button></div>';
-  }
-  // Le hall, 20/12/2026 (Morgan : « j'ai besoin d'être visuel ») : un petit magasin par exposant engagé, rangé dans son
-  // espace avec la jauge des places et ce qui manque (l'ancien « Qui vend quoi » fondu ici). Un clic ouvre un panneau
-  // sur le côté, sans quitter le hall : où il en est, ce qui t'attend (mêmes boutons qu'avant), l'avis de Claude sur
-  // ses pièces, ce qu'il vend, ce qu'on attend de lui, ses coordonnées, puis sa fiche complète.
-  var HL_ETATS = [['tous', 'Tous'], ['attend', 'Il t\'attend'], ['expo', 'On attend l\'exposant'], ['pret', 'Prêts']];
   function hlEspace(e) { return ['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd'; }
-  function hlEtapes(e) { var x = e.x; return [['Accès', x.acces_ouvert && invite(e)], ['Dossier', !e.manqExp.length], ['Place', placeOk(x)], ['En ligne', !!x.fiche_site_active], ['Jour J', false]]; }
+  function hlDehors(e) { return !!e.d && e.d.k === 'ouvrir'; }
   function hlLogo(e, grand) {
     var d = (e.docs || []).filter(function (z) { return z.type === 'logo' && /image\/(jpeg|png)/.test(z.format || ''); })[0];
     return d ? '<span class="hs-logo' + (grand ? ' hs-logo-g' : '') + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format) + '" aria-hidden="true"></span>'
@@ -1318,30 +1268,13 @@ window.QG_EXPOSANTS = (function () {
     if (n) return (e.prods || []).slice(0, 2).map(function (p) { return p.nom; }).join(', ') + (n > 2 ? ' et ' + (n - 2) + ' autre' + (n > 3 ? 's' : '') : '');
     return 'Offre pas encore décrite';
   }
-  // Avis de Claude sur les pièces : une étiquette envoyée plusieurs fois ne compte qu'une fois
-  function hlAvis(e) {
-    var vus = {}, r = { conforme: 0, a_refaire: [], doute: [], sans: 0, envois: 0, uniques: 0 };
-    (e.docs || []).forEach(function (d) {
-      r.envois++;
-      var k = (d.type || '') + '|' + (d.nom_original || d.chemin) + '|' + (d.taille || '');
-      if (vus[k]) return; vus[k] = 1; r.uniques++;
-      if (d.avis_verdict === 'conforme') r.conforme++;
-      else if (d.avis_verdict === 'a_refaire') r.a_refaire.push(d);
-      else if (d.avis_verdict === 'doute') r.doute.push(d);
-      else r.sans++;
-    });
-    return r;
-  }
   function hlMagasin(e) {
-    var s = hlEtat(e), k = hlPourMoi(e), esp = hlEspace(e), x = e.x;
-    var pas = hlEtapes(e), ici = pas.findIndex(function (p) { return !p[1]; });
-    var pill = s === 'attend' ? '<span class="hs-pill hs-p-attend"><b>' + k + '</b> pour toi</span>' : s === 'pret' ? '<span class="hs-pill hs-p-pret">Prêt</span>' : '<span class="hs-pill hs-p-expo">On attend l\'exposant</span>';
-    return '<button type="button" class="hs-mag hs-' + esp + (etat.stand === e.id ? ' on' : '') + '" data-hl-stand="' + e.id + '" title="' + esc(e.nom) + '">' +
+    var esp = hlEspace(e), x = e.x, d = e.d;
+    return '<button type="button" class="hs-mag hs-' + esp + (etat.stand === e.id ? ' on' : '') + '" data-hl-stand="' + e.id + '" title="' + esc(e.nom + ' : ' + d.t) + '">' +
       '<span class="hs-store" aria-hidden="true"></span>' +
       (x.numero_emplacement ? '<span class="hs-num">' + esc(x.numero_emplacement) + '</span>' : '') +
-      (e.demOuvertes ? '<span class="hs-msg" title="' + esc(pluriel(e.demOuvertes, 'message') + ' sans réponse') + '">' + ICO('M5 6h14v9H10l-5 4z') + e.demOuvertes + '</span>' : '') +
-      '<span class="hs-corps">' + hlLogo(e) + '<b class="hs-nom">' + esc(e.nom) + '</b><span class="hs-vend">' + esc(hlVend(e)) + '</span>' + pill +
-        '<span class="hs-pas" aria-label="' + esc('Étape : ' + (ici < 0 ? 'tout est fait' : pas[ici][0])) + '">' + pas.map(function (p, i) { return '<i class="' + (p[1] ? 'ok' : i === ici ? 'ici' : '') + '" title="' + esc(p[0]) + '"></i>'; }).join('') + '</span>' +
+      (e.demOuvertes ? '<span class="hs-msg" title="' + esc(pluriel(e.demOuvertes, 'message') + ' sans réponse') + '">' + ICO(ICO_MSG) + e.demOuvertes + '</span>' : '') +
+      '<span class="hs-corps">' + hlLogo(e) + '<b class="hs-nom">' + esc(e.nom) + '</b><span class="hs-vend">' + esc(hlVend(e)) + '</span>' + pilule(d) + cases(d, false) +
       '</span></button>';
   }
   function hlZone(z, L) {
@@ -1357,167 +1290,162 @@ window.QG_EXPOSANTS = (function () {
       '<div class="hs-grille">' + L.map(hlMagasin).join('') + '</div></section>';
   }
   function hlListe() {
-    var G = E.filter(function (e) { return e.engage && !e.inactif && !hlDehors(e); });
-    var f = etat.hFiltre || 'tous';
-    var o = { attend: 0, expo: 1, pret: 2 };
-    return G.filter(function (e) { return f === 'tous' || hlEtat(e) === f; })
-      .sort(function (a, b) { return HL_ESP.findIndex(function (z) { return z[0] === hlEspace(a); }) - HL_ESP.findIndex(function (z) { return z[0] === hlEspace(b); }) || o[hlEtat(a)] - o[hlEtat(b)] || a.nom.localeCompare(b.nom, 'fr'); });
+    var f = etat.dFiltre || '';
+    return E.filter(function (e) { return e.d && !hlDehors(e) && (!f || e.d.k === f); })
+      .sort(function (a, b) { return HL_ESP.findIndex(function (z) { return z[0] === hlEspace(a); }) - HL_ESP.findIndex(function (z) { return z[0] === hlEspace(b); }) || triDossiers(a, b); });
   }
   function vueHall() {
-    var G = E.filter(function (e) { return e.engage && !e.inactif; });
-    var dedans = G.filter(function (e) { return !hlDehors(e); }), dehors = G.filter(hlDehors);
-    var nb = { tous: dedans.length, attend: 0, expo: 0, pret: 0 };
-    dedans.forEach(function (e) { nb[hlEtat(e)]++; });
-    var f = etat.hFiltre || 'tous', demandes = (D.entree || []).length, msgs = dedans.reduce(function (t, e) { return t + (e.demOuvertes || 0); }, 0);
-    var tuiles = '<div class="hs-tuiles" role="group" aria-label="Montrer">' + HL_ETATS.map(function (t) {
-      return '<button type="button" class="hs-tuile hs-t-' + t[0] + (f === t[0] ? ' on' : '') + '" data-hl-filtre="' + t[0] + '" aria-pressed="' + (f === t[0]) + '"><b class="mono">' + nb[t[0]] + '</b><span>' + esc(t[1]) + '</span></button>';
-    }).join('') + '</div>';
+    var G = E.filter(function (e) { return e.d; });
+    var dehors = G.filter(hlDehors), demandes = (D.entree || []).length, f = etat.dFiltre || '';
+    var nPrets = G.filter(function (e) { return e.d.k === 'pret'; }).length, nToi = G.filter(function (e) { return e.d.act.qui === 'toi'; }).length;
     var personne = function (e) {
-      var t = tacheAdmin(e);
-      return '<button type="button" class="hs-perso" data-hl-stand="' + e.id + '">' + hlLogo(e) + '<span><b>' + esc(e.nom) + '</b><small>' + esc(t.k === 'ouvrir' ? 'Accès à ouvrir' : t.k === 'prevenir' ? 'À prévenir' : 'Sans adresse e-mail') + '</small></span></button>';
+      return '<button type="button" class="hs-perso" data-hl-stand="' + e.id + '">' + hlLogo(e) + '<span><b>' + esc(e.nom) + '</b><small>' + esc(e.d.act.t) + '</small></span></button>';
     };
-    var entree = demandes || dehors.length ? '<section class="hs-entree"><h2>À l\'entrée <small>pas encore dans leur espace</small></h2><div class="hs-file">' +
+    var entree = (!f || f === 'ouvrir') && (demandes || dehors.length) ? '<section class="hs-entree"><h2>À l\'entrée <small>pas encore dans leur espace</small></h2><div class="hs-file">' +
       (demandes ? '<a class="hs-perso hs-dem" href="#/demandes"><span class="hs-logo hs-ini" aria-hidden="true">+</span><span><b>' + pluriel(demandes, 'demande') + ' de stand</b><small>À accueillir ou non</small></span></a>' : '') +
       dehors.sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }).map(personne).join('') + '</div></section>' : '';
     var L = hlListe();
+    etat.ordre = dehors.map(function (e) { return e.id; }).concat(L.map(function (e) { return e.id; }));
     var zones = HL_ESP.map(function (z) { var Z = L.filter(function (e) { return hlEspace(e) === z[0]; }); return Z.length ? hlZone(z, Z) : ''; }).join('');
-    var st = etat.stand && PAR_ID[etat.stand];
     $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
-      '<section class="hs-tete"><div><h1>Le hall</h1><p class="hs-phrase">' + (nb.attend ? '<b>' + pluriel(nb.attend, 'magasin') + ' t\'attend' + (nb.attend > 1 ? 'ent' : '') + '.</b>' : '<b>Rien ne t\'attend.</b>') +
-        (msgs ? ' Dont ' + pluriel(msgs, 'message') + ' sans réponse.' : '') + ' Clique sur un magasin pour t\'en occuper.</p></div>' + tuiles + '</section>' +
-      entree + (zones || '<div class="cm-vide"><h2>' + (dedans.length ? 'Personne dans ce filtre.' : 'Aucun exposant engagé pour l\'instant.') + '</h2></div>') +
-      (st ? panneauStand(st) : '');
+      '<div class="titre-vue expo-tete dl-tete"><h1>Les dossiers</h1>' + basculeMode('hall') + '</div>' +
+      '<p class="dl-phrase">' + (nPrets ? '<b>' + pluriel(nPrets, 'exposant prêt', 'exposants prêts') + ' à annoncer.</b> ' : '<b>Aucun exposant prêt à annoncer pour l\'instant.</b> ') +
+        (nToi ? pluriel(nToi, 'dossier t\'attend', 'dossiers t\'attendent') + '.' : 'Rien ne t\'attend.') + ' Clique sur un magasin pour voir où il en est.</p>' +
+      tuilesDossiers(G) + regleAnnonce() +
+      entree + (zones || (entree ? '' : '<div class="cm-vide"><h2>' + (G.length ? 'Personne dans cet état pour l\'instant.' : 'Aucun exposant engagé pour l\'instant.') + '</h2></div>'));
     if (!DEMO) chargerVignettes();
-    if (st) { var p = document.querySelector('.hs-panneau'); if (p) p.focus({ preventScroll: true }); }
+    montrerPanneau();
   }
-  // Le panneau d'un magasin : tout pour s'en occuper sans quitter le hall
-  function panneauStand(e) {
-    var x = e.x, esp = hlEspace(e), t = tacheAdmin(e), k = hlPourMoi(e);
-    var L = hlListe(), i = L.findIndex(function (z) { return z.id === e.id; });
-    var prec = i > 0 ? L[i - 1] : null, suiv = i >= 0 && i < L.length - 1 ? L[i + 1] : null;
-    var pas = hlEtapes(e), ici = pas.findIndex(function (p) { return !p[1]; });
-    var VERS_PAS = ['bloc-coordonnees', 'ce-qui-manque', 'bloc-stand', 'bloc-communication', 'bloc-logistique'];
-    var parcours = '<ol class="hs-parcours">' + pas.map(function (p, j) { return '<li class="' + (p[1] ? 'ok' : j === ici ? 'ici' : '') + '"><button type="button" data-fiche="' + e.id + '" data-vers="' + VERS_PAS[j] + '" title="' + esc(p[0] + ' : ouvrir cette partie de sa fiche') + '"><i>' + (p[1] ? '✓' : j + 1) + '</i>' + esc(p[0]) + '</button></li>'; }).join('') + '</ol>';
-    var attend = t ? '<div class="hl-carte">' + carteAdmin({ e: e, t: t }, 1) + '</div>' : '<div class="hl-rien">' + ICO(ICO_OK) + '<span>Rien ne t\'attend ici.</span></div>';
-    // Avis de Claude
-    var A = hlAvis(e), vu = A.conforme + A.a_refaire.length + A.doute.length;
-    var ligneDoc = function (d) { return '<li class="hs-av-' + d.avis_verdict + '"><button type="button" data-voir="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '"><b>' + esc(DOCS[d.type] || d.type) + '</b> ' + esc(d.avis_claude || '') + '<span class="hs-voir">Voir</span></button></li>'; };
-    var vusP = {}, PJ = (e.docs || []).filter(function (d) { if (!d.chemin || vusP[d.chemin]) return false; vusP[d.chemin] = 1; return true; });
-    var pieces = PJ.length ? '<div class="hs-pieces">' + PJ.slice(0, 12).map(function (d) {
-      var img = /image\/(jpeg|png)/.test(d.format || '');
-      return '<button type="button" class="hs-pj hs-pj-' + esc(d.etat || 'recu') + '" data-voir="' + esc(d.chemin) + '" data-format="' + esc(d.format || '') + '"' + (img ? ' data-vignette="' + esc(d.chemin) + '"' : '') + ' title="' + esc((DOCS[d.type] || d.type) + ' · ' + (ETATS_DOC[d.etat] || '')) + '">' +
-        (img ? '' : '<span class="hs-pj-f">' + (/pdf/.test(d.format || '') ? 'PDF' : 'Fichier') + '</span>') + '<span class="hs-pj-t">' + esc(DOCS[d.type] || d.type) + '</span></button>';
-    }).join('') + (PJ.length > 12 ? '<button type="button" class="hs-pj hs-pj-plus" data-voir="' + esc(PJ[12].chemin) + '"><span class="hs-pj-f">+' + (PJ.length - 12) + '</span><span class="hs-pj-t">les autres</span></button>' : '') + '</div>' : '';
-    var avis = !A.uniques ? '<p class="hs-gris">Aucune pièce déposée pour l\'instant.</p>'
-      : '<p class="hs-av-resume">' + (vu ? '<span class="hs-av-n ok"><b>' + A.conforme + '</b> conforme' + (A.conforme > 1 ? 's' : '') + '</span>' + (A.a_refaire.length ? '<span class="hs-av-n ko"><b>' + A.a_refaire.length + '</b> à refaire</span>' : '') + (A.doute.length ? '<span class="hs-av-n doute"><b>' + A.doute.length + '</b> à regarder</span>' : '') : '') +
-          (A.sans ? '<span class="hs-av-n">' + (vu ? '<b>' + A.sans + '</b> pas encore lue' + (A.sans > 1 ? 's' : '') : 'Pas encore lu par Claude') + '</span>' : '') + '</p>' +
-        (A.envois > A.uniques ? '<p class="hs-gris">' + A.envois + ' fichiers envoyés, dont ' + A.uniques + ' différents (les doublons ne comptent qu\'une fois).</p>' : '') +
-        (A.a_refaire.length + A.doute.length ? '<ul class="hs-av-l">' + A.a_refaire.concat(A.doute).slice(0, 6).map(ligneDoc).join('') + '</ul>' : '') + pieces;
-    // Ce qu'il vend
-    var P = e.prods || [];
-    var oui = function (v, t) { return '<span class="hs-b ' + (v ? 'ok' : 'non') + '">' + (v ? '' : 'pas ') + t + '</span>'; };
-    var vend = P.length ? '<ul class="hs-prods">' + P.slice(0, 8).map(function (p) {
-      return '<li><button type="button" data-fiche="' + e.id + '" data-vers="bloc-produits" title="Voir ses produits dans sa fiche"><span class="hs-pn">' + esc(p.nom || 'Sans nom') + '</span>' + (p.prix_public ? '<span class="hs-px mono">' + esc(String(p.prix_public).replace('.', ',')) + ' €</span>' : '') +
-        '<span class="hs-bs">' + oui(p.sans_gluten, 'sans gluten') + oui(p.sans_lactose, 'sans lactose') + (p.emballe ? '<span class="hs-b neutre">emballé</span>' : '') + '</span></button></li>';
-    }).join('') + '</ul>' + (P.length > 8 ? '<p class="hs-gris">et ' + (P.length - 8) + ' autre' + (P.length > 9 ? 's' : '') + ' dans sa fiche.</p>' : '') : '<p class="hs-gris">Aucun produit saisi pour l\'instant.</p>';
-    // Ce qu'on attend de lui (une ligne par partie du dossier)
-    var M = e.manqExp || [];
-    var groupes = ORDRE_PAGES.map(function (pg) { return { pg: pg, L: M.filter(function (m) { return m.page === pg; }) }; }).filter(function (g) { return g.L.length; });
-    var court = function (s) { s = String(s || '').split(' :')[0].replace(/^./, function (c) { return c.toLowerCase(); }); return s.length > 42 ? s.slice(0, 40).replace(/\s+\S*$/, '') + '…' : s; };
-    var dits = function (G) { var n = G.map(function (m) { return court(m.texte); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
-    var rel = (e.rel || []).filter(function (r) { return r.motif !== 'invitation'; }).slice(-1)[0];
-    var R = x.acces_ouvert && M.length ? relanceDe(e) : null;
-    var lui = !x.acces_ouvert ? '<p class="hs-gris">Son espace n\'est pas encore ouvert.</p>'
-      : groupes.length ? '<ul class="hl-lui">' + groupes.map(function (g) { return '<li><button type="button" data-fiche="' + e.id + '" data-vers="bloc-' + esc(g.pg) + '"><b>' + esc(HL_LUI[g.pg] || TITRES_PAGE[g.pg] || g.pg) + '</b> · ' + esc(dits(g.L)) + '</button></li>'; }).join('') + '</ul>' +
-        (R ? '<p class="hl-relance"><a class="btn sec" href="' + esc(mailto((x.emails_acces || []).join(','), R.objet, R.corps)) + '" data-relancer="' + e.id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Lui rappeler ce qui manque</a>' +
-          (rel ? '<span>Dernier rappel le ' + esc(dateC(rel.le)) + '</span>' : '') + '</p>' : '')
-      : '<p class="hs-gris">Tout est rempli de son côté.</p>';
+  // La fiche simplifiée (21/12/2026) : la même depuis la liste et depuis le hall. De haut en bas : son état et la phrase
+  // qui dit s'il peut être annoncé, la prochaine action avec son bouton, les 4 cases de l'annonce (chacune ouvre ce qui
+  // la concerne), puis son espace étape par étape avec les mêmes titres que l'exposant (un clic ouvre son espace en lecture,
+  // à la bonne page). Choix : la fiche simplifiée plutôt que l'espace seul, parce que l'espace montre ce que l'exposant
+  // remplit, pas notre verdict (pièces lues par Claude, paiement, ce qui bloque l'annonce) ; l'espace reste à un clic.
+  var V_OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  function boutonAction(e) {
+    var a = e.d.act, x = e.x, id = e.id;
+    if (a.k === 'acces') return estAdmin() ? '<button type="button" class="btn lime" data-acces-liste="' + id + '" title="Ouvre son espace. Aucun e-mail ne part.">Ouvrir son accès</button>' : '';
+    if (!peutEcrire() && (a.k === 'prevenir' || a.k === 'relance')) return '';   // lecture seule : rien qui écrit ni n'envoie
+    if (a.k === 'prevenir') {
+      var I = invitationDe(e);
+      return '<button type="button" class="btn lime" data-code-envoyer="' + id + '" title="Supabase envoie le code et le lien de connexion depuis contact@">Envoyer le code de connexion</button>' +
+        '<a class="btn sec" href="' + esc(mailto((x.emails_acces || []).join(','), I.objet, I.corps)) + '" data-relancer="' + id + '" data-motif="invitation" data-objet="' + esc(I.objet) + '">Écrire l\'invitation</a>';
+    }
+    if (a.k === 'relance') { var R = relanceDe(e); return '<a class="btn lime" href="' + esc(mailto((x.emails_acces || []).join(','), R.objet, R.corps)) + '" data-relancer="' + id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Lui écrire ce qui manque</a>'; }
+    if (a.voir) return '<button type="button" class="btn lime" data-voir="' + esc(a.voir[0].chemin) + '" data-format="' + esc(a.voir[0].format || '') + '">Voir ' + (a.voir.length > 1 ? 'les ' + a.voir.length + ' pièces' : 'la pièce') + '</button>';
+    if (a.vers && a.qui === 'toi') return '<button type="button" class="btn lime" data-fiche="' + id + '" data-vers="' + esc(a.vers) + '">' + esc(a.t) + '</button>';
+    return '';
+  }
+  // Ce que chaque case ouvre : la page de son espace, la pièce, ou la bonne partie de la fiche complète
+  function lienCase(e, k) {
+    var d = e.d, attr;
+    if (k === 'dossier') {
+      var pg = (d.manque[0] || {}).page;
+      return pg ? { a: true, h: lien('structure/' + e.id + '/exposant/' + pg), t: 'Voir dans son espace' } : { b: 'data-fiche="' + e.id + '" data-vers="ce-qui-manque"', t: 'Voir' };
+    }
+    if (k === 'pieces') {
+      var P = d.aTrancher.length ? d.aTrancher : d.aRefaire.length ? d.aRefaire : d.aLire.length ? d.aLire : d.docs;
+      return P.length ? { b: 'data-voir="' + esc(P[0].chemin) + '" data-format="' + esc(P[0].format || '') + '"', t: 'Voir les pièces' } : { b: 'data-fiche="' + e.id + '" data-vers="bloc-documents"', t: 'Voir' };
+    }
+    if (k === 'produits') return { b: 'data-fiche="' + e.id + '" data-vers="bloc-produits"', t: 'Voir' };
+    attr = gratuit(e.x) ? 'bloc-suivi' : 'bloc-paiements';
+    return { b: 'data-fiche="' + e.id + '" data-vers="' + attr + '"', t: 'Voir' };
+  }
+  function panneauDossier(e) {
+    var x = e.x, d = e.d, esp = hlEspace(e), a = d.act;
+    var L = etat.ordre || [], i = L.indexOf(e.id);
+    var prec = i > 0 ? PAR_ID[L[i - 1]] : null, suiv = i >= 0 && i < L.length - 1 ? PAR_ID[L[i + 1]] : null;
+    var phrase = d.k === 'annonce' ? 'Sa fiche est en ligne sur le site.' : d.k === 'pret' ? 'Les 4 cases sont vertes : tu peux l\'annoncer.'
+      : 'Encore ' + pluriel(4 - d.okN, 'case', 'cases') + ' avant de pouvoir l\'annoncer.';
+    var bouton = boutonAction(e);
+    var R = peutEcrire() && x.acces_ouvert && invite(e) && d.manque.length && a.k !== 'relance' ? relanceDe(e) : null;
+    var action = '<section class="dp-action dl-q-' + a.qui + '"><p class="dp-qui">' + (QUI_D[a.qui] ? esc(QUI_D[a.qui]) : 'Prochaine étape') + '</p><p class="dp-quoi">' + esc(a.t) + '</p>' +
+      (a.sous ? '<p class="dp-sous">' + esc(a.sous) + '</p>' : '') + (a.qui === 'claude' ? '<p class="dp-sous">Rien à faire pour toi : Claude lit les pièces et les étiquettes deux fois par jour.</p>' : '') +
+      (bouton || R ? '<div class="dp-boutons">' + bouton + (R ? '<a class="btn sec" href="' + esc(mailto((x.emails_acces || []).join(','), R.objet, R.corps)) + '" data-relancer="' + e.id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Lui rappeler ce qui manque</a>' : '') + '</div>' : '') + '</section>';
+    var crit = '<ol class="dp-crit">' + CRITERES.map(function (c) {
+      var v = d.C[c[0]], l = lienCase(e, c[0]);
+      var corps = '<i>' + (v.ok ? V_OK : '') + '</i><span class="dp-ct"><b>' + esc(c[1]) + '</b><small>' + esc(v.t) + '</small></span><span class="dp-voir">' + esc(l.t) + '</span>';
+      return '<li class="' + (v.ok ? 'ok' : '') + '">' + (l.a ? '<a href="' + esc(l.h) + '">' + corps + '</a>' : '<button type="button" ' + l.b + '>' + corps + '</button>') + '</li>';
+    }).join('') + '</ol>';
+    var ligneDoc = function (dd) { return '<li class="hs-av-' + dd.avis_verdict + '"><button type="button" data-voir="' + esc(dd.chemin) + '" data-format="' + esc(dd.format || '') + '"><b>' + esc(DOCS[dd.type] || dd.type) + '</b> ' + esc(dd.avis_claude || '') + '<span class="hs-voir">Voir</span></button></li>'; };
+    var avis = d.aTrancher.length ? '<p class="dp-st">L\'avis de Claude, à trancher</p><ul class="hs-av-l">' + d.aTrancher.slice(0, 6).map(ligneDoc).join('') + '</ul>' : '';
+    var etapes = e.bilan ? '<ol class="dp-etapes">' + e.bilan.etapes.map(function (s) {
+      var n = s.manque.length, c = s.sans ? 'sans' : s.fait ? 'ok' : PAGES_ANNONCE.indexOf(s.page) >= 0 ? 'manque' : 'plus-tard';
+      return '<li class="' + c + '"><a href="' + lien('structure/' + e.id + '/exposant/' + s.page) + '" title="Ouvrir « ' + esc(TITRES_PAGE[s.page]) + ' » dans son espace, en lecture"><i>' + (s.fait ? V_OK : s.num) + '</i><span>' + esc(TITRES_PAGE[s.page]) + '</span><small>' +
+        (s.sans ? 'sans objet' : s.fait ? 'complet' : n + ' à remplir' + (c === 'plus-tard' ? ', avant le ' + (s.page === 'stand' ? '15' : '31') + ' mars' : '')) + '</small></a></li>';
+    }).join('') + '</ol>' : '';
     var resp = x.responsable || [x.responsable_prenom, x.responsable_nom].filter(Boolean).join(' ');
-    var contact = '<ul class="hs-contact">' + (resp ? '<li>' + esc(resp) + '</li>' : '') + (e.mail ? '<li><a class="lien" href="mailto:' + esc(e.mail) + '">' + esc(e.mail) + '</a></li>' : '') + (e.tel ? '<li><a class="lien" href="tel:' + esc(String(e.tel).replace(/\s+/g, '')) + '">' + esc(e.tel) + '</a></li>' : '') + '</ul>';
-    var bloc = function (titre, corps) { return '<section class="hs-bloc"><h3>' + titre + '</h3>' + corps + '</section>'; };
+    var contact = '<ul class="hs-contact">' + (resp ? '<li>' + esc(resp) + '</li>' : '') + (e.mail ? '<li><a class="lien" href="mailto:' + esc(e.mail) + '">' + esc(e.mail) + '</a></li>' : '') + (e.tel ? '<li><a class="lien" href="tel:' + esc(String(e.tel).replace(/\s+/g, '')) + '">' + esc(e.tel) + '</a></li>' : '') +
+      '<li class="hs-gris">Dernier signe : ' + celSigne(e) + (x.derniere_connexion ? '' : ', jamais connecté') + '</li></ul>';
     return '<div class="hs-voile" data-hl-hall></div>' +
-      '<aside class="hs-panneau hs-' + esp + '" role="dialog" aria-modal="true" aria-label="' + esc(e.nom) + '" tabindex="-1">' +
+      '<aside class="hs-panneau dp hs-' + esp + '" role="dialog" aria-modal="true" aria-label="' + esc(e.nom) + '" tabindex="-1">' +
         '<header class="hs-pt"><span class="hs-store" aria-hidden="true"></span>' +
           '<div class="hs-pt-l">' + hlLogo(e, true) + '<div><h2>' + esc(e.nom) + '</h2><p>' + esc(esp === 'nd' ? 'Espace à choisir' : ESPACES[esp]) + (x.numero_emplacement ? ' · stand ' + esc(x.numero_emplacement) : '') + '</p></div></div>' +
           '<div class="hs-pt-b">' + (prec ? '<button type="button" class="hs-rond" data-hl-stand="' + prec.id + '" title="Précédent : ' + esc(prec.nom) + '" aria-label="Précédent">‹</button>' : '') +
             (suiv ? '<button type="button" class="hs-rond" data-hl-stand="' + suiv.id + '" title="Suivant : ' + esc(suiv.nom) + '" aria-label="Suivant">›</button>' : '') +
             '<button type="button" class="hs-rond" data-hl-hall title="Fermer (Échap)" aria-label="Fermer">×</button></div>' +
         '</header>' +
-        '<div class="hs-pc">' + parcours +
-          bloc(k ? 'Ce qui t\'attend <span class="hl-badge hl-attend">' + k + '</span>' : 'Ce qui t\'attend', attend) +
-          bloc('L\'avis de Claude sur ses pièces', avis) +
-          bloc('Ce qu\'il vend', vend) +
-          bloc('Ce qu\'on attend de lui', lui) +
-          bloc('Contact', contact) +
+        '<div class="hs-pc">' +
+          '<div class="dp-etat">' + pilule(d, true) + '<p>' + esc(phrase) + '</p></div>' +
+          action +
+          '<h3 class="dp-titre">Prêt à annoncer ? <span>' + d.okN + ' sur 4</span></h3>' + crit + avis +
+          '<h3 class="dp-titre">Son espace, étape par étape <span>comme il le voit</span></h3>' + etapes +
+          '<h3 class="dp-titre">Contact</h3>' + contact +
         '</div>' +
-        '<footer class="hs-pf"><button type="button" class="btn sec" data-fiche="' + e.id + '">Ouvrir sa fiche complète</button>' +
+        '<footer class="hs-pf"><a class="btn sec" href="' + lien('structure/' + e.id + '/exposant') + '">Voir son espace</a><button type="button" class="btn sec" data-fiche="' + e.id + '">Fiche complète</button>' +
           (x.numero_emplacement ? '<a class="lien" href="#/plan/plan-flore" data-plan-aller="plan-flore" data-plan-num="' + esc(x.numero_emplacement) + '">Voir sur le plan</a>' : '') + '</footer>' +
       '</aside>';
   }
+  // Ouvre (ou referme) la fiche simplifiée par-dessus la vue en cours, sans redessiner la liste ni le hall
+  function montrerPanneau() {
+    var vue = document.getElementById('vue'); if (!vue) return;
+    vue.querySelectorAll('.hs-voile, .hs-panneau').forEach(function (n) { n.remove(); });
+    vue.querySelectorAll('.dl-l.on, .hs-mag.on').forEach(function (n) { n.classList.remove('on'); });
+    var e = etat.stand && PAR_ID[etat.stand];
+    if (!e || !e.d) { etat.stand = null; return; }
+    vue.insertAdjacentHTML('beforeend', panneauDossier(e));
+    vue.querySelectorAll('.dl-l[data-hl-stand="' + e.id + '"], .hs-mag[data-hl-stand="' + e.id + '"]').forEach(function (n) { n.classList.add('on'); });
+    var p = vue.querySelector('.hs-panneau'); if (p) p.focus({ preventScroll: true });
+    if (!DEMO) chargerVignettes();
+  }
+  // Clic : une ligne ou un magasin ouvre sa fiche simplifiée ; le voile ou × la ferme ; une tuile filtre par état
   document.addEventListener('click', function (ev) {
-    if (!actif || etat.vue !== 'afaire') return;
-    var b = ev.target.closest && ev.target.closest('[data-hl-stand],[data-hl-hall],[data-hl-mode],[data-hl-filtre]');
+    if (!actif || (etat.vue !== 'afaire' && etat.vue !== 'suivi')) return;
+    var b = ev.target.closest && ev.target.closest('[data-hl-stand],[data-hl-hall],[data-d-filtre]');
     if (!b) return;
+    // Un vrai bouton dans une ligne (« Ouvrir l'accès ») garde son action
+    var inter = ev.target.closest('button, a');
+    if (inter && inter !== b && b.contains(inter)) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
-    var haut = false;
-    if (b.dataset.hlMode) { etat.aMode = b.dataset.hlMode; etat.stand = null; if (b.dataset.hlFiltre) etat.aFiltre = b.dataset.hlFiltre; haut = true; }
-    else if (b.dataset.hlFiltre) { etat.hFiltre = b.dataset.hlFiltre; etat.stand = null; }
-    else if (b.hasAttribute('data-hl-hall')) etat.stand = null;
-    else etat.stand = b.dataset.hlStand;
-    var y = window.scrollY;
-    vueAFaire(); window.scrollTo(0, haut ? 0 : y);
+    if (b.hasAttribute('data-d-filtre')) {
+      etat.dFiltre = etat.dFiltre === b.dataset.dFiltre ? '' : b.dataset.dFiltre; etat.stand = null;
+      var y0 = window.scrollY; rendre(true); window.scrollTo(0, y0); return;
+    }
+    etat.stand = b.hasAttribute('data-hl-hall') ? null : b.dataset.hlStand;
+    montrerPanneau();
   }, true);
-  // Clavier dans le panneau : Échap ferme, flèches gauche et droite pour le précédent et le suivant
+  // Clavier : Entrée ouvre une ligne ; dans la fiche, Échap ferme, flèches gauche et droite pour le précédent et le suivant
   document.addEventListener('keydown', function (ev) {
-    if (!actif || etat.vue !== 'afaire' || !etat.stand) return;
-    var el = document.activeElement; if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;
+    if (!actif || (etat.vue !== 'afaire' && etat.vue !== 'suivi')) return;
+    var el = document.activeElement;
+    if ((ev.key === 'Enter' || ev.key === ' ') && el && el.matches && el.matches('.dl-l[data-hl-stand]')) { ev.preventDefault(); etat.stand = el.dataset.hlStand; montrerPanneau(); return; }
+    if (!etat.stand || (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName))) return;
     var dest = null;
     if (ev.key === 'Escape') dest = '';
     else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-      var L = hlListe(), i = L.findIndex(function (z) { return z.id === etat.stand; }), j = i + (ev.key === 'ArrowRight' ? 1 : -1);
-      if (i >= 0 && L[j]) dest = L[j].id;
+      var L = etat.ordre || [], i = L.indexOf(etat.stand), j = i + (ev.key === 'ArrowRight' ? 1 : -1);
+      if (i >= 0 && L[j]) dest = L[j];
     }
     if (dest === null) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
-    var y = window.scrollY; etat.stand = dest || null; vueAFaire(); window.scrollTo(0, y);
+    var avant = etat.stand; etat.stand = dest || null; montrerPanneau();
+    if (!dest) { var ligne = document.querySelector('#vue [data-hl-stand="' + avant + '"]'); if (ligne) ligne.focus({ preventScroll: true }); }
   }, true);
+  // « À faire » (cartes) et « Le hall » ne font plus qu'un depuis le 21/12/2026 : le hall, avec les états de la liste
   function vueAFaire() {
-    if ((etat.aMode || 'hall') === 'hall') {
-      if (etat.stand && !PAR_ID[etat.stand]) etat.stand = null;
-      return vueHall();
-    }
-    if (!etat.aFiltre) etat.aFiltre = 'tout';
-    var tout = fileAdmin('tout'), F = fileAdmin(etat.aFiltre);
-    var n = function (k) { return fileAdmin(k).length; };
-    var engages = E.filter(function (e) { return e.engage; }), complets = engages.filter(function (e) { return e.point === 'vert'; }).length;
-    var prenomM = prenomMoi();
-    var detail = [[n('messages'), 'message sans réponse', 'messages sans réponse'], [n('ouvrir'), 'accès à ouvrir ou à prévenir', 'accès à ouvrir ou à prévenir'], [n('verifier'), 'dossier à vérifier', 'dossiers à vérifier'], [n('adresse'), 'exposant sans adresse', 'exposants sans adresse']]
-      .filter(function (d) { return d[0]; }).map(function (d) { return d[0] + ' ' + (d[0] > 1 ? d[2] : d[1]); }).join(' · ');
-    var pastille = function (k) {
-      var nb = k === 'tout' ? tout.length : n(k), on = etat.aFiltre === k;
-      if (!nb && !on && k !== 'tout') return '';
-      return '<button type="button" class="puce cm-filtre' + (on ? ' on' : '') + '" data-afiltre="' + k + '" aria-pressed="' + on + '">' + esc(FILTRES_A[k]) + ' <b class="mono">' + nb + '</b></button>';
-    };
-    var celeb = '', dernier = etat.cDernier && PAR_ID[etat.cDernier]; etat.cDernier = null;
-    if (dernier && !F.some(function (c) { return c.e.id === dernier.id; })) celeb = '<div class="cm-celeb" role="status">' + ICO(ICO_OK) + '<span><b>' + esc(dernier.nom) + '</b> : c\'est fait.</span></div>';
-    var vide = F.length ? '' : '<div class="cm-vide"><span class="cm-vide-ico">' + ICO(ICO_OK) + '</span><h2>Rien ne vous attend' + (prenomM ? ', ' + esc(prenomM) : '') + ' !</h2><p>Les exposants arrivent ici dès qu\'ils attendent quelque chose de FLORE.</p></div>';
-    $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
-      '<section class="cm-accueil">' +
-        '<div class="cm-bonjour"><p class="cm-salut">Bonjour' + (prenomM ? ' ' + esc(prenomM) : '') + '</p>' +
-          '<p class="cm-chiffre"><b class="mono">' + tout.length + '</b><span>' + (tout.length > 1 ? 'exposants attendent FLORE' : 'exposant attend FLORE') + '</span></p><p class="cm-sous-t">' + esc(detail || 'Tout est à jour.') + '</p></div>' +
-        '<div class="cm-prog">' + anneau(complets, engages.length, 'complets') + '<p class="cm-butoir"><b class="mono">' + engages.length + '</b><span>exposants engagés</span></p></div>' +
-      '</section>' +
-      '<p class="cm-retour"><a class="lien" href="' + lien('suivi') + '">Voir la liste complète (Suivi)</a> · <button type="button" class="lien" data-hl-mode="hall">Revenir au hall</button></p>' +
-      '<div class="puces cm-filtres" role="group" aria-label="Filtrer">' + Object.keys(FILTRES_A).map(pastille).join('') + '</div>' +
-      celeb + (vide || '<div class="cm-file">' + F.map(function (c, i) { return carteAdmin(c, i); }).join('') + '</div>');
-    if (!DEMO) chargerVignettes();
+    if (etat.stand && !PAR_ID[etat.stand]) etat.stand = null;
+    return vueHall();
   }
-  document.addEventListener('click', function (ev) {
-    if (!actif || etat.vue !== 'afaire') return;
-    var c = ev.target.closest && ev.target.closest('[data-carte]'), b = ev.target.closest && ev.target.closest('button, a');
-    if (c && b && (b.dataset.doc || b.dataset.docRefaireOk || b.dataset.action || b.dataset.accesListe || b.dataset.relancer || b.closest('.confirmer'))) etat.cDernier = c.dataset.carte;
-    if (b && b.dataset.afiltre) { etat.aFiltre = b.dataset.afiltre; etat.cDernier = null; vueAFaire(); }
-  }, true);
 
   // Données fictives du mode démo local (127.0.0.1 ou localhost, avec ?demo-comite) : en mémoire, rien n'est lu ni écrit en base
   function donneesDemo() {
@@ -1580,11 +1508,6 @@ window.QG_EXPOSANTS = (function () {
 
   // ================================================================== Fiche exposant
   // Frise des 5 temps : passés en marine, temps actuel en lime
-  function parcoursHtml(t) {
-    return '<ol class="parcours" aria-label="Parcours : temps ' + t + ' sur 5, ' + esc(TEMPS[t]) + '">' + [1, 2, 3, 4, 5].map(function (k) {
-      return '<li class="' + (k < t ? 'fait' : k === t ? 'ici' : '') + '"' + (k === t ? ' aria-current="step"' : '') + '><b>' + k + '</b><span>' + esc(TEMPS[k]) + '</span></li>';
-    }).join('') + '</ol>';
-  }
   var MODES = function (id, mode) {
     return '<div class="bascule" role="tablist">' +
       '<a role="tab" href="' + lien('structure/' + id) + '"' + (mode !== 'exposant' ? ' aria-current="page"' : '') + '>Dossier</a>' +
@@ -1599,11 +1522,12 @@ window.QG_EXPOSANTS = (function () {
           (peutEcrire() && mode !== 'exposant' ? '<button type="button" class="btn lime" id="btn-ecrire" data-action="ecrire">Écrire</button>' : '') +
           (estAdmin() ? '<button type="button" class="btn rouge petit st-suppr" data-action="supprimer-demande" title="Supprimer cette structure">' + CORBEILLE + '<span>Supprimer</span></button>' : '') +
         '</div></div>' +
-      '<div class="etat"><i class="p-' + e.point + '"></i>' + esc(e.raison) + (e.temps ? '' : ' · ' + esc(libTemps(e))) + ' · ' + esc(ESPACES[e.esp]) +
-        (e.exposant ? '' : ' · ' + esc(TYPES[x.type_contact])) + ' · ' + (x.acces_ouvert ? '<span class="tag lime">Accès ouvert</span>' : '<span class="tag">Accès fermé</span>') + '</div>' +
-      (e.engage ? '<div class="prochaine-flore">' + parcoursHtml(e.temps) + (e.prochaine
-        ? '<span>À faire par FLORE : <a class="lien" href="#' + e.prochaine.ancre + '" data-ancre="' + e.prochaine.ancre + '">' + esc(e.prochaine.t) + '</a></span>'
-        : '<span class="doux">Rien à faire côté FLORE pour l\'instant</span>') + '</div>' : '') +
+      // Exposant engagé : le même état, les mêmes 4 cases et la même prochaine action que la liste (21/12/2026)
+      (e.d ? '<div class="st-dossier">' + pilule(e.d) + cases(e.d, true) + '<span class="st-d-act"><em>' + esc(QUI_D[e.d.act.qui] || 'Prochaine étape') + '</em> ' +
+          (e.d.act.vers && e.d.act.qui === 'toi' ? '<a class="lien" href="#' + e.d.act.vers + '" data-ancre="' + e.d.act.vers + '">' + esc(e.d.act.t) + '</a>' : esc(e.d.act.t)) + '</span>' +
+          '<span class="st-d-esp">' + esc(ESPACES[e.esp]) + '</span></div>'
+        : '<div class="etat"><i class="p-' + e.point + '"></i>' + esc(e.raison) + (e.temps ? '' : ' · ' + esc(libTemps(e))) + ' · ' + esc(ESPACES[e.esp]) +
+          (e.exposant ? '' : ' · ' + esc(TYPES[x.type_contact])) + ' · ' + (x.acces_ouvert ? '<span class="tag lime">Accès ouvert</span>' : '<span class="tag">Accès fermé</span>') + '</div>') +
       '<div class="coord">' +
         (e.tel ? '<button type="button" class="cbtn" data-copier="' + esc(e.tel) + '" title="Copier le téléphone"><small>Tél.</small>' + esc(e.tel) + '</button>' : '<span class="cbtn manque"><small>Tél.</small>à récupérer</span>') +
         (e.mail ? '<button type="button" class="cbtn" data-copier="' + esc(e.mail) + '" title="Copier l\'e-mail"><small>E-mail</small>' + esc(e.mail) + '</button>' : '<span class="cbtn manque"><small>E-mail</small>à récupérer</span>') +
@@ -1650,8 +1574,8 @@ window.QG_EXPOSANTS = (function () {
     if (etat.mode === 'exposant') {
       $('#vue').innerHTML = '<div class="structure">' + teteFiche(e, 'exposant') +
         '<p class="histo st-note">Son espace, exactement comme l\'exposant le voit, en lecture seule. Au téléphone, guidez-le avec les mêmes intitulés.' + (x.acces_ouvert ? '' : ' Son accès est fermé : il ne peut pas encore s\'y connecter.') + '</p>' +
-        '<p class="st-grand"><a class="btn sec petit" href="apercu/?apercu=' + id + '#/accueil" target="_blank" rel="noopener">Ouvrir en grand, dans un nouvel onglet</a></p>' +
-        '<iframe class="vue-exposant" id="vue-exposant" src="apercu/?apercu=' + id + '&v=' + Date.now().toString(36) + '#/accueil" title="Espace de ' + esc(e.nom) + ', vu comme l\'exposant"></iframe></div>';
+        '<p class="st-grand"><a class="btn sec petit" href="apercu/?apercu=' + id + '#/' + (etat.pageEspace || 'accueil') + '" target="_blank" rel="noopener">Ouvrir en grand, dans un nouvel onglet</a></p>' +
+        '<iframe class="vue-exposant" id="vue-exposant" src="apercu/?apercu=' + id + '&v=' + Date.now().toString(36) + '#/' + (etat.pageEspace || 'accueil') + '" title="Espace de ' + esc(e.nom) + ', vu comme l\'exposant"></iframe></div>';
       return;
     }
     var lecture = !peutEcrire();
@@ -2151,35 +2075,97 @@ window.QG_EXPOSANTS = (function () {
   }
 
   // ================================================================== Exports
-  function vueExports() {
-    var bloc = function (k, titre, aide) { return '<div class="bloc"><h3>' + esc(titre) + '</h3><p class="histo" style="margin:0 0 10px">' + esc(aide) + '</p><button type="button" class="btn sec" data-export="' + k + '">Télécharger le CSV</button></div>'; };
-    $('#vue').innerHTML = '<div class="titre-vue"><h1>Exports</h1><p>Fichiers CSV pour Excel, Numbers ou Pennylane.</p></div><div class="cats">' +
-      bloc('options-ainterexpo', 'Options pour Ainterexpo', 'Commande groupée : total par option, puis le détail par exposant.') +
-      bloc('pennylane-tickets', 'Pennylane : emplacements', 'Une ligne par exposant engagé, avec l\'état du paiement.') +
-      bloc('pennylane-options', 'Pennylane : options', 'Après les options figées : une ligne par option commandée.') +
-      bloc('badges', 'Badges', 'Une ligne par personne de l\'équipe de chaque exposant.') +
-      bloc('parking', 'Parking', 'Véhicules, plaques et créneaux de montage.') +
-      bloc('codes-promo', 'Codes promo Weezevent', 'Nom de l\'exposant et son code, pour vérifier dans Weezevent.') +
-      bloc('complet', 'Liste complète', 'Toutes les structures et toutes leurs informations.') + '</div>';
-  }
-  function exporter(k) {
-    var engages = E.filter(function (e) { return e.engage; });
+  // Exports refaits le 21/12/2026 : chaque fichier dit à quoi il sert, pour qui, quand, et combien de lignes il contient
+  // aujourd'hui (le même calcul que le téléchargement). Logos officiels Ainterexpo et Pennylane sur le CDN FLORE ;
+  // emojis comme repères internes (jamais dans ce que voient les exposants).
+  var CDN_WEB = 'https://enjoylife.b-cdn.net/Flore/web/';
+  var EXPORTS = [
+    { k: 'options-ainterexpo', groupe: 'Pour Ainterexpo', logo: 'logo-ainterexpo', titre: 'Options à commander',
+      pour: 'La commande groupée à Ainterexpo : total par option, puis le détail par exposant et par stand.', quand: 'options' },
+    { k: 'pennylane-tickets', groupe: 'Pour Pennylane', logo: 'logo-pennylane', titre: 'Factures d\'emplacement',
+      pour: 'Une ligne par exposant qui paie son emplacement : client, SIRET, adresse, libellé, prix HT, TVA, état du paiement et ce qui manque pour facturer.', quand: 'factures' },
+    { k: 'pennylane-options', groupe: 'Pour Pennylane', logo: 'logo-pennylane', titre: 'Factures d\'options',
+      pour: 'Une ligne par option commandée, au prix figé, pour la facture des options.', quand: 'options' },
+    { k: 'badges', groupe: 'Pour le jour J', emoji: '🪪', titre: 'Badges exposants',
+      pour: 'Une ligne par personne de l\'équipe de chaque exposant, avec son espace et son stand.' },
+    { k: 'parking', groupe: 'Pour le jour J', emoji: '🚗', titre: 'Parking et arrivées',
+      pour: 'Véhicules, plaques, créneau d\'arrivée, téléphone du jour J et stand de chaque exposant.' },
+    { k: 'codes-promo', groupe: 'Pour vérifier', emoji: '🎟️', titre: 'Codes promo Weezevent',
+      pour: 'Chaque code décidé, et s\'il est déjà créé dans Weezevent.' },
+    { k: 'complet', groupe: 'Pour vérifier', emoji: '📋', titre: 'Liste complète',
+      pour: 'Toutes les structures et toutes leurs colonnes, avec l\'état du dossier et la prochaine action. Contient les notes internes : à garder pour nous.' }
+  ];
+  function lignesExport(k) {
+    var engages = E.filter(function (e) { return e.engage && !e.inactif; });
+    var parNom = function (a, b) { return String(a.exposant).localeCompare(String(b.exposant), 'fr'); };
+    var stand = function (e) { return e.x.numero_emplacement || ''; };
+    var espace = function (e) { return e.esp && e.esp !== 'nd' ? ESPACES[e.esp] : ''; };
     var client = function (x) { return { client: x.raison_sociale || x.nom_affiche, siret: x.siret || '', tva_intracommunautaire: x.tva_intra || '', adresse: x.adresse_facturation || '', ville: x.ville || '', email: x.email || (x.emails_acces || [])[0] || '' }; };
-    var tva = Number(D.p.tva) * 100;
-    if (k === 'pennylane-tickets') return csv('flore-pennylane-emplacements', engages.filter(function (e) { return !gratuit(e.x); }).map(function (e) { return Object.assign(client(e.x), { libelle: 'FLORE 2027 · Emplacement exposant ' + ESPACES[e.esp], quantite: 1, prix_unitaire_ht: D.p.prix_ticket_ht, taux_tva: tva, total_ht: D.p.prix_ticket_ht, paiement: EMPLACEMENT[e.x.facture_ticket] }); }));
-    if (k === 'pennylane-options') { var l = []; engages.forEach(function (e) { e.opts.forEach(function (o) { var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {}; l.push(Object.assign(client(e.x), { libelle: 'FLORE 2027 · ' + (c.libelle || o.option_code), quantite: o.quantite, prix_unitaire_ht: prixOption(o), taux_tva: tva, total_ht: o.quantite * prixOption(o), prix_fige: o.prix_ht_fige !== null ? 'oui' : 'non', facture: FACT_OPTIONS[e.x.facture_options] })); }); }); return csv('flore-pennylane-options', l); }
+    var aCompleter = function (x) {
+      return [!x.raison_sociale && 'raison sociale', !x.adresse_facturation && 'adresse de facturation', !(x.email || (x.emails_acces || []).length) && 'e-mail'].filter(Boolean).join(', ');
+    };
+    var tva = Math.round(Number(D.p.tva) * 10000) / 100;
+    if (k === 'pennylane-tickets') return { nom: 'flore-pennylane-emplacements', lignes: engages.filter(function (e) { return !gratuit(e.x); }).map(function (e) {
+      return Object.assign({ exposant: e.nom }, client(e.x), { libelle: 'FLORE 2027 · Emplacement exposant' + (espace(e) ? ' · ' + espace(e) : ''), quantite: 1, prix_unitaire_ht: D.p.prix_ticket_ht, taux_tva: tva, total_ht: D.p.prix_ticket_ht, paiement: EMPLACEMENT[e.x.facture_ticket] || EMPLACEMENT.a_faire, a_completer: aCompleter(e.x) });
+    }).sort(parNom) };
+    if (k === 'pennylane-options') { var l = []; engages.forEach(function (e) { e.opts.forEach(function (o) { var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {}; var fige = o.prix_ht_fige !== null && o.prix_ht_fige !== undefined;
+      l.push(Object.assign({ exposant: e.nom }, client(e.x), { libelle: 'FLORE 2027 · ' + (c.libelle || o.option_code), quantite: o.quantite, prix_unitaire_ht: prixOption(o), taux_tva: tva, total_ht: o.quantite * prixOption(o), prix_fige: fige ? 'oui' : 'non', facture: FACT_OPTIONS[e.x.facture_options] || FACT_OPTIONS.a_faire })); }); }); return { nom: 'flore-pennylane-options', lignes: l.sort(parNom) }; }
     if (k === 'options-ainterexpo') {
       var tot = {}, det = [];
-      D.options.forEach(function (o) { var e = PAR_ID[o.exposant_id]; if (!e || e.inactif) return; var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {};
-        tot[o.option_code] = tot[o.option_code] || { exposant: 'TOTAL', emplacement: '', option: c.libelle || o.option_code, quantite: 0 }; tot[o.option_code].quantite += o.quantite;
-        det.push({ exposant: e.nom, emplacement: e.x.numero_emplacement || '', option: c.libelle || o.option_code, quantite: o.quantite }); });
-      return csv('flore-options-ainterexpo', Object.keys(tot).map(function (c) { return tot[c]; }).concat(det.sort(function (a, b) { return a.exposant.localeCompare(b.exposant, 'fr'); })));
+      D.options.forEach(function (o) { var e = PAR_ID[o.exposant_id]; if (!e || e.inactif || !e.engage) return; var c = D.catalogue.find(function (z) { return z.code === o.option_code; }) || {};
+        tot[o.option_code] = tot[o.option_code] || { exposant: 'TOTAL', espace: '', stand: '', option: c.libelle || o.option_code, unite: c.unite || '', quantite: 0 }; tot[o.option_code].quantite += o.quantite;
+        det.push({ exposant: e.nom, espace: espace(e), stand: stand(e), option: c.libelle || o.option_code, unite: c.unite || '', quantite: o.quantite }); });
+      return { nom: 'flore-options-ainterexpo', lignes: Object.keys(tot).map(function (c) { return tot[c]; }).concat(det.sort(parNom)), detail: det.length };
     }
-    if (k === 'badges') { var b = []; engages.forEach(function (e) { (e.x.equipe || []).forEach(function (p) { b.push({ exposant: e.nom, prenom: p.prenom || '', nom: p.nom || '' }); }); }); return csv('flore-badges', b); }
-    if (k === 'parking') { var pk = []; engages.forEach(function (e) { (e.x.vehicules || []).forEach(function (v) { pk.push({ exposant: e.nom, vehicule: v.type, plaque: v.plaque, creneau: ARRIVEES[e.x.arrivee] || '', heure_prevue: e.x.heure_arrivee_precise || '', tel_jour_j: e.x.tel_jour_j || '' }); }); }); return csv('flore-parking', pk); }
-    if (k === 'codes-promo') return csv('flore-codes-promo', E.filter(function (e) { return e.x.code_promo; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }).map(function (e) { return { exposant: e.nom, code: e.x.code_promo }; }));
-    if (k === 'complet') return csv('flore-structures', E.map(function (e) { var x = Object.assign({}, e.x); x.emails_acces = (x.emails_acces || []).join(', '); x.etat = e.raison; x.temps = e.temps ? libTemps(e) : ''; x.prochaine_action = e.prochaine ? e.prochaine.t : ''; x.derniere_relance = e.derniereRelance || ''; return x; }));
+    if (k === 'badges') { var b = []; engages.forEach(function (e) { (e.x.equipe || []).forEach(function (p) { if (p.prenom || p.nom) b.push({ exposant: e.nom, espace: espace(e), stand: stand(e), prenom: p.prenom || '', nom: p.nom || '' }); }); }); return { nom: 'flore-badges', lignes: b.sort(parNom) }; }
+    if (k === 'parking') { var pk = []; engages.forEach(function (e) { (e.x.vehicules || []).forEach(function (v) { var t = String(v.type || '').trim();
+      pk.push({ exposant: e.nom, stand: stand(e), vehicule: t ? t.charAt(0).toUpperCase() + t.slice(1) : '', plaque: String(v.plaque || v.immatriculation || '').toUpperCase(), creneau: ARRIVEES[e.x.arrivee] || '', heure_prevue: e.x.heure_arrivee_precise || '', tel_jour_j: e.x.tel_jour_j || '' }); }); }); return { nom: 'flore-parking', lignes: pk.sort(parNom) }; }
+    if (k === 'codes-promo') return { nom: 'flore-codes-promo', lignes: E.filter(function (e) { return e.x.code_promo && !e.inactif; }).map(function (e) {
+      return { exposant: e.nom, code: e.x.code_promo, cree_dans_weezevent: e.x.code_promo_cree_le ? String(e.x.code_promo_cree_le).slice(0, 10) : 'à créer' }; }).sort(parNom) };
+    if (k === 'complet') return { nom: 'flore-structures', lignes: E.map(function (e) {
+      var x = Object.assign({}, e.x); x.emails_acces = (x.emails_acces || []).join(', ');
+      x.etat_dossier = e.d ? e.d.t : (e.raison || ''); x.cases_annonce = e.d ? e.d.okN + ' sur 4' : '';
+      x.prochaine_action = e.d ? e.d.act.t : (e.prochaine ? e.prochaine.t : ''); x.qui_agit = e.d ? (QUI_D[e.d.act.qui] || '') : '';
+      x.derniere_relance = e.derniereRelance || ''; return x;
+    }) };
+    return { nom: k, lignes: [] };
   }
+  // Ce que dit chaque carte aujourd'hui : nombre de lignes, et ce qui manque ou ce qu'il faut attendre
+  function etatExport(x, r) {
+    var n = r.lignes.length, pl = function (v, mot) { return v + ' ' + mot + (v > 1 ? 's' : ''); };
+    var aujourdhui = new Date().toISOString().slice(0, 10), figees = D.p.date_options_figees || '2027-03-15', factures = D.p.date_paiement_emplacement || DEBUT_FACTURES;
+    var note = '';
+    if (x.quand === 'options' && aujourdhui < figees) note = 'À faire après le ' + jourL(figees) + ' (options figées).';
+    if (x.quand === 'factures' && aujourdhui < factures) note = 'Factures à partir du ' + jourL(factures) + '.';
+    if (x.k === 'pennylane-tickets') {
+      var manque = r.lignes.filter(function (l) { return l.a_completer; }).length, af = r.lignes.filter(function (l) { return l.paiement === EMPLACEMENT.a_faire; }).length;
+      return { n: n, t: n ? pl(n, 'emplacement') + (af === n ? (n > 1 ? ', tous à facturer' : ', à facturer') : ', ' + af + ' à facturer') : 'Aucun emplacement à facturer', alerte: manque ? manque + ' sans leurs infos de facturation (raison sociale, adresse ou e-mail) : colonne a_completer' : '', note: note };
+    }
+    if (x.k === 'options-ainterexpo') return { n: n, t: n ? pl(r.detail, 'option') + ' commandée' + (r.detail > 1 ? 's' : '') : 'Aucune option commandée pour le moment', note: note };
+    if (x.k === 'pennylane-options') { var nf = r.lignes.filter(function (l) { return l.prix_fige === 'non'; }).length; return { n: n, t: n ? pl(n, 'option') : 'Aucune option commandée pour le moment', alerte: nf ? nf + ' prix pas encore figé' + (nf > 1 ? 's' : '') + ' (Réglages, après le ' + jourL(figees) + ')' : '', note: note }; }
+    if (x.k === 'badges') { var ne = new Set(r.lignes.map(function (l) { return l.exposant; })).size; return { n: n, t: n ? pl(n, 'personne') + ' pour ' + pl(ne, 'exposant') : 'Aucune équipe renseignée pour le moment' }; }
+    if (x.k === 'parking') return { n: n, t: n ? pl(n, 'véhicule') : 'Aucun véhicule renseigné pour le moment', alerte: n && r.lignes.some(function (l) { return !l.plaque; }) ? 'Plaque manquante pour au moins un véhicule' : '' };
+    if (x.k === 'codes-promo') { var cr = r.lignes.filter(function (l) { return l.cree_dans_weezevent !== 'à créer'; }).length; return { n: n, t: n ? pl(n, 'code') + ', ' + cr + ' créé' + (cr > 1 ? 's' : '') + ' dans Weezevent' : 'Aucun code décidé pour le moment' }; }
+    return { n: n, t: pl(n, 'structure') };
+  }
+  function vueExports() {
+    var groupes = [];
+    EXPORTS.forEach(function (x) { if (groupes.indexOf(x.groupe) < 0) groupes.push(x.groupe); });
+    $('#vue').innerHTML = '<div class="titre-vue"><h1>Exports</h1><p>Fichiers CSV pour Excel, Numbers, Ainterexpo ou Pennylane, tirés de la base au moment du clic. Le nombre de lignes est celui d\'aujourd\'hui.</p></div>' +
+      groupes.map(function (gr) {
+        return '<section class="ex-groupe"><h2>' + esc(gr) + '</h2><div class="ex-liste">' + EXPORTS.filter(function (x) { return x.groupe === gr; }).map(function (x) {
+          var r = lignesExport(x.k), st = etatExport(x, r);
+          var ico = x.logo ? '<span class="ex-ico' + (x.logo === 'logo-ainterexpo' ? ' fonce' : '') + '"><img src="' + CDN_WEB + x.logo + '-flore-festival.webp" alt="" width="22" height="22"></span>'
+                           : '<span class="ex-ico" aria-hidden="true">' + x.emoji + '</span>';
+          return '<article class="ex-carte' + (st.n ? '' : ' ex-zero') + '">' + ico +
+            '<div class="ex-corps"><h3>' + esc(x.titre) + '</h3><p>' + esc(x.pour) + '</p>' +
+              '<p class="ex-etat"><b>' + esc(st.t) + '</b>' + (st.note ? '<span>' + esc(st.note) + '</span>' : '') + '</p>' +
+              (st.alerte ? '<p class="ex-alerte">' + esc(st.alerte) + '</p>' : '') + '</div>' +
+            '<button type="button" class="btn sec" data-export="' + x.k + '"' + (st.n ? '' : ' disabled') + '>' + (st.n ? 'Télécharger (' + st.n + ')' : 'Rien à télécharger') + '</button></article>';
+        }).join('') + '</div></section>';
+      }).join('');
+  }
+  function exporter(k) { var r = lignesExport(k); csv(r.nom, r.lignes); }
 
   // ================================================================== Réglages (dont les textes et les documents à signer)
   function vueReglages() {
@@ -2386,8 +2372,7 @@ window.QG_EXPOSANTS = (function () {
     }
     if (ds.accesListe) { t.disabled = true; if (!(await majStructure(ds.accesListe, { acces_ouvert: true }, 'Accès ouvert : prévenez l\'exposant'))) t.disabled = false; return; }
     if (ds.temps) { etat.etape = etat.etape === ds.temps ? '' : ds.temps; etat.plusOuvert = false; vueSuivi(); return; }
-    if (ds.exOnglet) { etat.onglet = ds.exOnglet; etat.qui = ''; etat.recherche = ''; if (etat.filtre) { etat.filtre = ''; location.hash = lien('suivi'); return; } vueSuivi(); return; }
-    if (ds.exQui) { etat.qui = etat.qui === ds.exQui ? '' : ds.exQui; vueSuivi(); return; }
+    if (ds.exOnglet) { etat.onglet = ds.exOnglet; etat.dFiltre = ''; etat.stand = null; etat.recherche = ''; if (etat.filtre) { etat.filtre = ''; location.hash = lien('suivi'); return; } vueSuivi(); return; }
     // Paiements : la base vérifie tout (droits, chemin de la facture, états), l'écran ne fait que proposer
     if (ds.paieAutoriser) {
       var eA = PAR_ID[etat.fiche]; if (!eA) return;
@@ -2775,7 +2760,7 @@ window.QG_EXPOSANTS = (function () {
       }
       // Compte comité : la première ouverture de l'onglet arrive sur sa file de cartes
       // Admin : la première ouverture arrive sur « À faire » ; « Suivi » reste la liste complète
-      if (!dejaAccueilli) { dejaAccueilli = true; if (etat.racine && estComite()) { FLORE_ROUTE.aller(lien('comite'), true); return; } if (etat.racine && estAdmin()) { FLORE_ROUTE.aller(lien('afaire'), true); return; } }
+      if (!dejaAccueilli) { dejaAccueilli = true; if (etat.racine && estComite()) { FLORE_ROUTE.aller(lien('comite'), true); return; } if (etat.racine && estAdmin() && modeDossiers() === 'hall') { FLORE_ROUTE.aller(lien('afaire'), true); return; } }
       rendre();
     },
     quitter: function () { actif = false; },

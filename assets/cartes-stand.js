@@ -30,25 +30,41 @@
     };
     pret = Promise.all([
       police('400', 'telegraf-regular.woff2'), police('800', 'telegraf-ultrabold.woff2'),
-      image('assets/logo-flore-blanc.png', 'Logo FLORE indisponible'), image('assets/fond-carte-stand.jpg?v=1', 'Fond FLORE indisponible'),
-      Promise.all(MOTS.map(function (m) { return manuscrit(m, m === 'horaires' ? SOLEIL : '#FFFFFF'); }))
+      image('assets/logo-flore-blanc.png', 'Logo FLORE indisponible'), image('assets/fond-carte-stand.jpg?v=2', 'Fond FLORE indisponible'),
+      Promise.all(MOTS.map(function (m) { return manuscrit(m, COUL_MOT[m]); })),
+      image('assets/fleurs-carte-stand.webp?v=1', 'Marguerites FLORE indisponibles')
     ]).then(function (r) {
       var mots = {}; MOTS.forEach(function (m, i) { mots[m] = r[4][i]; });
-      return { logo: teinter(r[2], SOLEIL), logoNuit: teinter(r[2], NUIT), fond: r[3], mots: mots };
+      return { logo: teinter(r[2], SOLEIL), logoNuit: teinter(r[2], NUIT), fond: r[3], mots: mots, fleurs: r[5] };
     });
     pret.catch(function () { pret = null; });
     return pret;
   }
-  // Écriture à la main de l'affiche (SVG blancs, assets/manuscrit) ; jamais la phrase « 100 % » de l'affiche
+  // Écriture à la main de l'affiche (SVG blancs, assets/manuscrit) ; jamais la phrase « 100 % » de l'affiche.
+  // Couleurs de l'affiche officielle : « Samedi » et « 2027 » en blanc, « 17 », « avril » et les horaires en soleil.
   var MOTS = ['samedi', '17', 'avril', '2027', 'horaires'];
+  var COUL_MOT = { samedi: '#FFFFFF', '17': SOLEIL, avril: SOLEIL, '2027': '#FFFFFF', horaires: SOLEIL };
   function manuscrit(nom, couleur) {
     return fetch('assets/manuscrit/' + nom + '.svg?v=1').then(function (r) { if (!r.ok) throw new Error('Écriture FLORE indisponible'); return r.text(); })
       .then(function (t) { return image(URL.createObjectURL(new Blob([t.replace(/#FFFFFF/g, couleur)], { type: 'image/svg+xml' })), 'Écriture FLORE indisponible'); })
       .then(function (im) {
         // Rendu net à 300 dpi : l'image SVG est rastérisée une fois, assez grande
         var cv = document.createElement('canvas'), h = 400; cv.height = h; cv.width = Math.round(h * im.naturalWidth / im.naturalHeight);
-        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); return cv;
+        var g = cv.getContext('2d'); g.drawImage(im, 0, 0, cv.width, cv.height);
+        return rogner(cv);
       });
+  }
+  // Recadre un mot sur son encre (les SVG ont des marges inégales) : le bloc date s'aligne sur les lettres, pas sur les marges
+  function rogner(cv) {
+    try {
+      var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+      for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) {
+        if (d[(y * cv.width + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 < 0) return cv;
+      var out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+      out.getContext('2d').drawImage(cv, -x0, -y0); return out;
+    } catch (e) { return cv; }
   }
   // Logo FLORE en couleur soleil, comme sur l'affiche
   function teinter(im, couleur) {
@@ -102,80 +118,111 @@
   }
 
   // ------------------------------------------------------------------ Dessin d'une carte (en millimètres, fond perdu compris)
-  // Le bas de la carte est pris dans la fente du socle : FLORE et la date (écriture de l'affiche) en haut, rien d'important
-  // en bas (ZONE_SOCLE). Ordre de lecture : le stand, le nom, quoi faire (scanner), puis le QR code.
+  // Refaite le 21/12/2026 sur l'affiche officielle : fond bleu à grain, FLORE en soleil en haut à gauche, la date en bloc
+  // en haut à droite (Samedi / 17 / avril / 2027 / 11H-22H, comme l'affiche), les marguerites qui sortent du socle.
+  // Le bas de la carte est pris dans la fente du socle (ZONE_SOCLE) : rien d'important dessous.
+  // Ordre de lecture : quoi faire (scanner pour voir les allergènes), le stand, le nom, puis la mention légale.
+  // Mention légale : un QR code seul ne suffit pas pour les allergènes (Code de la consommation R412-14, DGCCRF) ;
+  // l'information écrite doit être sur le stand. La carte le dit, et rappelle que la fiche est déclarée par l'exposant.
   // avecQr : false pour le PDF (le QR code y est posé en vectoriel par-dessus)
   var ZONE_SOCLE = 14;
+  var MENTION = 'Liste écrite des allergènes disponible sur ce stand : ce QR code la complète. Informations déclarées par l’exposant.';
+  // Bloc date : cinq lignes empilées et centrées, de largeurs voisines, comme sur l'affiche. Renvoie sa hauteur.
+  var BLOC_DATE = [['samedi', 1], ['17', .9], ['avril', .98], ['2027', .86], ['horaires', .9]];
+  function blocDate(g, res, x, y, W, dessine) {
+    var y0 = y, esp = W * .075;
+    BLOC_DATE.forEach(function (m, i) {
+      var im = res.mots[m[0]], l = W * m[1], h = l * im.height / im.width;
+      if (dessine) g.drawImage(im, x + (W - l) / 2, y, l, h);
+      y += h + (i < BLOC_DATE.length - 1 ? esp : 0);
+    });
+    return y - y0;
+  }
   function dessiner(cv, c, fmt, res, avecQr, pxmm) {
     var F = FORMATS[fmt], L = F.l + 2 * FOND_PERDU, H = F.h + 2 * FOND_PERDU, k = pxmm;
     cv.width = Math.round(L * k); cv.height = Math.round(H * k);
     var g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0);
     var o = FOND_PERDU, carre = fmt === 'carre', m = carre ? 6 : 7;
-    // Fond FLORE (ciel, dessins de fleurs, grain), recadré pour couvrir toute la carte
+    var gauche = o + m, droite = o + F.l - m, haut0 = o + m, bas = o + F.h - ZONE_SOCLE;
+    // Fond de l'affiche (bleu, grain), recadré pour couvrir toute la carte
     var f = res.fond, ech = Math.max(L / f.naturalWidth, H / f.naturalHeight);
     g.drawImage(f, (L - f.naturalWidth * ech) / 2, (H - f.naturalHeight * ech) / 2, f.naturalWidth * ech, f.naturalHeight * ech);
 
-    // En-tête comme l'affiche : FLORE en soleil à gauche, « Samedi 17 avril 2027 » écrit à la main à droite, horaires en soleil
-    var lh = carre ? 8 : 10, lw = lh * res.logo.width / res.logo.height, yh = o + m;
-    g.drawImage(res.logo, o + m, yh, lw, lh);
-    var u = carre ? 3.9 : 4.8;                        // hauteur de référence de l'écriture
-    var mots = [['samedi', u], ['17', u * 1.15], ['avril', u * .86], ['2027', u]], esp = u * .42;
-    var largeur = mots.reduce(function (t, w) { var im = res.mots[w[0]]; return t + w[1] * im.width / im.height; }, 0) + esp * (mots.length - 1);
-    var x = o + F.l - m - largeur, base = yh + (carre ? 5.6 : 6.9);
-    mots.forEach(function (w) { var im = res.mots[w[0]], l = w[1] * im.width / im.height; g.drawImage(im, x, base - w[1], l, w[1]); x += l + esp; });
-    var hh = carre ? 2.5 : 3.1, hw = hh * res.mots.horaires.width / res.mots.horaires.height;
-    g.drawImage(res.mots.horaires, o + F.l - m - hw, base + (carre ? 1.6 : 2), hw, hh);
+    // En-tête : FLORE en soleil à gauche, la date en bloc à droite
+    var lh = carre ? 8 : 11, lw = lh * res.logo.width / res.logo.height;
+    g.drawImage(res.logo, gauche, haut0, lw, lh);
+    var W = carre ? 16.5 : 22, xd = droite - W, hd = blocDate(g, res, xd, haut0, W, true);
 
-    // Zone utile : entre l'en-tête et la fente du socle
-    var haut = yh + lh + (carre ? 3.5 : 5), bas = o + F.h - ZONE_SOCLE;
-    // A6 : QR à gauche, centré dans la hauteur utile. Carré : taille et position fixées après le texte.
-    var qr = carre ? { c: 0 } : { c: Math.min(56, bas - haut) };
-    if (!carre) { qr.x = o + m; qr.y = haut + (bas - haut - qr.c) / 2; }
+    // Les marguerites de l'affiche, sous la date : elles sortent du socle
+    var fw = carre ? 22 : 34, fh = fw * res.fleurs.naturalHeight / res.fleurs.naturalWidth;
+    var fx = L - fw + 1, fy = haut0 + hd + (carre ? 3 : 4);
+    g.drawImage(res.fleurs, fx, fy, fw, fh);
+    // Aucun texte sous la date ni sous les fleurs
+    var limite = Math.min(xd, fx + fw * .14) - (carre ? 3 : 4.5);
 
-    g.textAlign = carre ? 'center' : 'left'; g.textBaseline = 'alphabetic';
-    var xt = carre ? o + F.l / 2 : qr.x + qr.c + 6, lt = carre ? F.l - 2 * m : o + F.l - m - xt;
-    // Hiérarchie pensée pour la sécurité : ce que le visiteur cherche (allergènes) passe avant le nom,
-    // déjà visible sur l'enseigne du stand. Le nom reste là pour vérifier qu'on scanne le bon stand.
-    function ajuster(texte, poids, taille, maxL, mini) {
+    // Mention légale, en bas de la partie visible
+    var tm = carre ? 2.1 : 2.55;
+    g.font = '400 ' + tm + 'px Telegraf';
+    var lignesM = couper(g, MENTION, limite - gauche), hM = lignesM.length * tm * 1.3, yM = bas - 1.2 - hM;
+
+    function ajuster(texte, poids, taille, maxL, mini, lt) {
       var l;
       do { g.font = poids + ' ' + taille + 'px Telegraf'; l = couper(g, texte, lt); taille -= .2; }
       while ((l.length > maxL || l.some(function (x) { return g.measureText(x).width > lt; })) && taille > mini);
       return { l: l, t: taille + .2, p: poids };
     }
     // Coupure choisie (jamais un mot seul en fin de bloc) ; la taille baisse jusqu'à ce que chaque ligne tienne
-    function lignesFixes(l, poids, taille) {
+    function lignesFixes(l, poids, taille, lt) {
       do { g.font = poids + ' ' + taille + 'px Telegraf'; taille -= .2; }
-      while (l.some(function (x) { return g.measureText(x).width > lt; }) && taille > 3.5);
+      while (l.some(function (x) { return g.measureText(x).width > lt; }) && taille > 3.2);
       return { l: l, t: taille + .2, p: poids };
     }
-    var blocs = [
-      { c: SOLEIL, a: { l: ['SCANNEZ POUR VOIR'], t: carre ? 3 : 3.6, p: '800' }, apres: carre ? 1.4 : 2.2 },
-      { c: '#FFFFFF', a: carre ? ajuster('Allergènes, composition, prix', '800', 5.4, 2, 3.5) : lignesFixes(['Allergènes,', 'composition', 'et prix'], '800', 8.6), apres: carre ? 3.2 : 5.5, filet: true },
-    ];
-    if (c.emplacement) blocs.push({ c: SOLEIL, a: { l: ['STAND ' + String(c.emplacement).toUpperCase()], t: carre ? 2.6 : 3, p: '800' }, apres: carre ? 1 : 1.4 });
-    blocs.push({ c: '#FFFFFF', a: ajuster(c.nom, '600', carre ? 4 : 5.4, 2, 2.8), apres: 0 });
-    var hBloc = blocs.reduce(function (h, b) { return h + b.a.l.length * b.a.t * 1.12 + b.apres; }, 0);
-    if (carre) {
-      // QR le plus grand possible (44 mm au plus), puis QR + texte centrés ensemble dans la zone utile
-      qr.c = Math.min(44, bas - haut - 3 - hBloc - 2);
-      var bloc = qr.c + 3 + hBloc;
-      qr.x = o + (F.l - qr.c) / 2; qr.y = haut + (bas - haut - bloc) / 2;
+    var hauteur = function (blocs) { return blocs.reduce(function (h, b) { return h + b.a.l.length * b.a.t * 1.12 + b.apres; }, 0); };
+    function poser(blocs, x, y, centre) {
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      blocs.forEach(function (b) {
+        g.fillStyle = b.c; g.font = b.a.p + ' ' + b.a.t + 'px Telegraf';
+        b.a.l.forEach(function (t) { y += b.a.t * 1.12; g.fillText(t, x, y - b.a.t * .2); });
+        if (b.filet) { g.fillStyle = 'rgba(255, 255, 255, .5)'; g.fillRect(x, y + b.apres / 2 - .15, carre ? 12 : 18, .3); }
+        y += b.apres;
+      });
+      return y;
     }
-    g.fillStyle = '#FFFFFF'; arrondi(g, qr.x, qr.y, qr.c, qr.c, 2.5); g.fill();
-    if (avecQr) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); window.FLORE_QR.dessiner(g, c.url, Math.round(qr.x * k), Math.round(qr.y * k), Math.round(qr.c * k), NUIT, null); g.restore(); }
-    var y = carre ? qr.y + qr.c + 3 : haut + (bas - haut - hBloc) / 2;
-    g.shadowColor = 'rgba(8, 24, 50, .25)'; g.shadowBlur = .8 * k; g.shadowOffsetY = .15 * k;
-    blocs.forEach(function (b) {
-      g.fillStyle = b.c; g.font = b.a.p + ' ' + b.a.t + 'px Telegraf';
-      b.a.l.forEach(function (x) { y += b.a.t * 1.12; g.fillText(x, xt, y - b.a.t * .2); });
-      if (b.filet) {
-        // filet fin : sépare « quoi faire » de « chez qui »
-        var fl = carre ? 14 : 18, fx = carre ? xt - fl / 2 : xt, fy = y + b.apres / 2;
-        g.save(); g.shadowColor = 'transparent'; g.fillStyle = 'rgba(255, 255, 255, .45)'; g.fillRect(fx, fy - .15, fl, .3); g.restore();
-      }
-      y += b.apres;
-    });
-    g.shadowColor = 'transparent';
+    var haut = haut0 + lh + (carre ? 4 : 4.5), qr = {};
+    // Quoi faire (à droite du QR code) et chez qui (stand, nom)
+    var scan = function (lt) {
+      return [
+        { c: SOLEIL, a: { l: ['SCANNEZ POUR VOIR'], t: carre ? 2.5 : 3.4, p: '800' }, apres: carre ? 1.2 : 2 },
+        { c: '#FFFFFF', a: lignesFixes(['Allergènes,', 'composition', 'et prix'], '800', carre ? 5.2 : 8.2, lt), apres: carre ? 0 : 4.5, filet: !carre }
+      ];
+    };
+    var qui = function (lt) {
+      var b = [];
+      if (c.emplacement) b.push({ c: SOLEIL, a: { l: ['STAND ' + String(c.emplacement).toUpperCase()], t: carre ? 2.6 : 3, p: '800' }, apres: carre ? .8 : 1.2 });
+      b.push({ c: '#FFFFFF', a: ajuster(c.nom, '600', carre ? 4 : 5.2, 2, 2.8, lt), apres: 0 });
+      return b;
+    };
+    if (!carre) {
+      // A6 : QR code à gauche, le plus grand possible (54 mm), texte à sa droite, centré sur lui
+      var basU = yM - 3;
+      qr.c = Math.min(54, basU - haut); qr.x = gauche; qr.y = haut + (basU - haut - qr.c) / 2;
+      var xt = qr.x + qr.c + 6, lt = limite - xt, blocs = scan(lt).concat(qui(lt));
+      fondQr(); poser(blocs, xt, qr.y + (qr.c - hauteur(blocs)) / 2);
+    } else {
+      // Carré : QR code à gauche sous FLORE, « Scannez pour voir » à sa droite, stand et nom dessous
+      var dessous = qui(limite - gauche), hDes = hauteur(dessous);
+      qr.c = Math.min(38, yM - 2.5 - hDes - 3 - haut); qr.x = gauche; qr.y = haut;
+      var xs = qr.x + qr.c + 4, bs = scan(xd - 3 - xs);
+      fondQr(); poser(bs, xs, qr.y + (qr.c - hauteur(bs)) / 2);
+      poser(dessous, gauche, qr.y + qr.c + 3);
+    }
+    function fondQr() {
+      g.fillStyle = '#FFFFFF'; arrondi(g, qr.x, qr.y, qr.c, qr.c, 2.5); g.fill();
+      if (avecQr) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); window.FLORE_QR.dessiner(g, c.url, Math.round(qr.x * k), Math.round(qr.y * k), Math.round(qr.c * k), NUIT, null); g.restore(); }
+    }
+    // Mention légale
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255, 255, 255, .92)'; g.font = '400 ' + tm + 'px Telegraf';
+    lignesM.forEach(function (t, i) { g.fillText(t, gauche, yM + (i + 1) * tm * 1.3 - tm * .3); });
     return { qr: qr, L: L, H: H };
   }
   function arrondi(g, x, y, l, h, r) {
@@ -341,7 +388,7 @@
     var pl = function (n, mot) { return n + ' ' + mot + (n > 1 ? 's' : ''); };
     zone.innerHTML = '<div class="titre-vue"><h1>Cartes de stand</h1><p>' + (F
         ? 'Une feuille A5 par stand : les allergènes de chaque produit, en clair. Elle se lit sans téléphone ni réseau et sert de trace écrite sur le lieu de vente. Tirée de la fiche publiée, comme le site.'
-        : 'Une carte par exposant : le QR code de sa fiche (allergènes, composition, prix), son nom, l\'univers FLORE.') +
+        : 'Une carte par exposant, aux couleurs de l\'affiche : QR code de sa fiche, stand, nom, date en bloc. La mention du bas rappelle qu\'un QR code seul ne suffit pas pour les allergènes (règle DGCCRF) : la carte se pose avec la feuille allergènes du stand.') +
       ' Tout vient de la base au moment où vous ouvrez cette page : faites le PDF au dernier moment, il sera à jour.</p></div>' +
       (liste.length ? '<section class="bloc cartes-barre">' +
         '<div class="cartes-etat"><b>' + pl(prets.length, F ? 'feuille' : 'carte') + ' prête' + (prets.length > 1 ? 's' : '') + ' sur ' + liste.length + '</b>' +
