@@ -62,6 +62,9 @@
     if (!h.length && arrives(i) > 0) h = [{ n: arrives(i), le: i.present_le || null }];
     return h.map(function (a) { return { n: Math.floor(a.n), le: a.le }; });
   }
+  // Personnes nommées d'une invitation (ligne « Personnes : … » de la note, règle commune dans invitations.js)
+  function personnesDe(i) { return !estAcc(i) && window.FLORE_INV ? window.FLORE_INV.personnes(i) : null; }
+  function autresNoms(i) { var P = personnesDe(i); return P ? P.noms.filter(function (n) { return norm(n) !== norm(i.nom); }) : []; }
   function zonesDe(i) { return estAcc(i) ? (i.zones || []) : ZONES_INVITATION; }
   function personnes(n) { return n + ' ' + accorde(n, 'personne', 'personnes'); }
   function categorie(i) { return CAT[i.type] ? i.type : estAcc(i) ? 'equipe' : 'grand_public'; }
@@ -97,7 +100,7 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('invites').select('id,nom,structure,type,places,confirme,partenaire_id,arrives,arrivees,present_le,cree_le').order('nom'),
+      c.from('invites').select('id,nom,structure,type,places,confirme,partenaire_id,note,arrives,arrivees,present_le,cree_le').order('nom'),
       c.from('accreditations').select('id,type,nom,structure,role,zones,arrive_le').is('retiree_le', null).order('nom'),
       c.rpc('invitations_partenaires'),
       window.FLORE_ZONES ? window.FLORE_ZONES.lire().catch(function () { return []; }) : Promise.resolve([])
@@ -207,7 +210,7 @@
       partenaire_id: v.categorie === 'partenaire' ? v.partenaire : null };
     // « Déjà arrivé » : toutes les places de l'invitation sont arrivées
     if (v.arrive) Object.assign(ligne, { arrives: v.places, present_le: le, arrivees: [{ n: v.places, le: le }] });
-    var r = await api.client.from('invites').insert(ligne).select('id,nom,structure,type,places,confirme,partenaire_id,arrives,arrivees,present_le,cree_le');
+    var r = await api.client.from('invites').insert(ligne).select('id,nom,structure,type,places,confirme,partenaire_id,note,arrives,arrivees,present_le,cree_le');
     if (r.error || !r.data || !r.data[0] || !r.data[0].id) throw (r.error || new Error('ajout'));
     var i = Object.assign({ k: 'i' }, r.data[0]);
     if (S && !trouver(i.id)) S.invites.push(i);
@@ -285,6 +288,15 @@
     }).join('');
   }
 
+  // Sous le nom : les autres personnes de l'invitation (« avec Camille Martin ») et les places pas encore nommées
+  function lignePersonnes(i, q) {
+    var P = personnesDe(i); if (!P) return '';
+    var autres = autresNoms(i), h = '';
+    if (autres.length) h += '<span class="acc-avec">' + (P.titulaire ? 'avec ' : '') + autres.map(function (n) { return '<b>' + surligner(n, q) + '</b>'; }).join(', ') + '</span>';
+    if (P.aNommer) h += '<span class="acc-anommer">' + (P.noms.length ? '+ ' + P.aNommer + ' sans nom' : P.aNommer + ' ' + accorde(P.aNommer, 'place sans nom', 'places sans nom')) + '</span>';
+    return h ? '<span class="acc-pers">' + h + '</span>' : '';
+  }
+
   function rangLigne(i, q) {
     var c = '<span class="acc-cat cat-' + categorie(i) + '">' + esc(CAT[categorie(i)].titre) + '</span>';
     if (S.ecriture && !estAcc(i) && i.type !== 'partenaire') c = '<button type="button" class="acc-cat cat-' + categorie(i) + '" data-acc="categorie" aria-label="Catégorie : ' + esc(CAT[categorie(i)].titre) + '. Modifier">' + esc(CAT[categorie(i)].titre) + '</button>';
@@ -315,6 +327,7 @@
     return '<article class="acc-ligne' + (etat ? ' ' + etat : '') + (estAcc(i) ? ' accr' : '') + '" data-id="' + esc(i.id) + '">' +
       '<div class="acc-qui"><b class="acc-nom">' + surligner(i.nom, q) + '</b>' +
         '<span class="acc-detail">' + c + (st ? '<span class="acc-struct">' + surligner(st, q) + '</span>' : '') + '</span>' +
+        lignePersonnes(i, q) +
         (estAcc(i) && Zs ? '<span class="acc-zones" aria-label="Zones autorisées">' + Zs.puces(zonesDe(i)) + '</span>' : '') + '</div>' +
       (estAcc(i) ? '<span class="acc-places"></span>'
         : '<span class="acc-places" title="' + p + ' ' + accorde(p, 'place', 'places') + '"><b class="mono">' + p + '</b> ' + accorde(p, 'place', 'places') + '</span>') +
@@ -332,7 +345,7 @@
     var rangs = [];
     S.invites.forEach(function (i) {
       if (S.filtre !== 'tous' && categorie(i) !== S.filtre) return;
-      var nn = norm(i.nom), ns = norm(structure(i)), tout = nn + ' ' + ns;
+      var nn = norm(i.nom), ns = norm(structure(i)), tout = nn + ' ' + ns + ' ' + norm(autresNoms(i).join(' '));
       if (mots.some(function (m) { return tout.indexOf(m) < 0; })) return;
       var score = !q ? 0 : nn.indexOf(q) === 0 ? 0 : (' ' + tout).indexOf(' ' + mots[0]) >= 0 ? 1 : 2;
       rangs.push({ i: i, s: score });
