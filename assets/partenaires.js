@@ -327,11 +327,42 @@
     var pr = prenomContact(p), m = /(?:^|\s)à ([A-ZÀ-Ý][a-zà-ÿ'-]+)/.exec(j.texte);   // « mail de FLORE à Prénom »
     return { qui: pr && j.texte.indexOf(pr) >= 0 ? pr : (m ? m[1] : (pr || p.nom)), depuis: j.date, heure: j.heure, texte: j.texte, jours: -ecartJours(j.date), auto: auto };
   }
+  // Absence du contact (congés, vacances) lue dans la réponse automatique qui suit la demande : jusqu'à quand
+  // (« retour début janvier ») et quand relancer : donnees.prochaine si elle est datée, sinon la phrase du journal
+  // (« À relancer la première semaine de janvier »). Relance passée : la balle revient à FLORE (due).
+  var RE_CONGES = /cong[ée]s|vacances|absente?\b|en d[ée]placement/i;
+  function absence(p, att) {
+    att = att === undefined ? attente(p) : att;
+    if (!att || !att.auto || !RE_CONGES.test(att.auto.texte)) return null;
+    var tx = att.auto.texte, t = aujourdhui(), d = (p.donnees || {}).prochaine;
+    var ret = /retour\s+(?:le\s+|au\s+|pr[ée]vu\s+)?((?:d[ée]but|mi|fin)[\s-]+[a-zéû]+|\d{1,2}(?:er)?\s+[a-zéû]+|\d{2}\/\d{2}(?:\/\d{4})?)/i.exec(tx);
+    var rel = /relancer?\s+([^.;]+?)(?:\s+si\b|[.;]|$)/i.exec(tx), relance = null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= att.auto.date) relance = { date: d };
+    else if (rel) {
+      var m = /^le\s+(\d{2})\/(\d{2})(?:\/(\d{4}))?$/.exec(rel[1].trim());
+      relance = m ? { date: (m[3] || t.slice(0, 4)) + '-' + m[2] + '-' + m[1] } : { texte: rel[1].trim() };
+    }
+    if (relance && relance.date) relance.texte = relance.date === t ? 'aujourd\'hui' : 'le ' + dateMini(relance.date);
+    var due = !!(relance && relance.date && relance.date <= t);
+    if (!due && -ecartJours(att.auto.date) > 45) return null;
+    return { qui: att.qui, jusqua: ret ? ret[1].trim() : '', relance: relance, due: due, auto: att.auto };
+  }
+  function phraseAbsence(ab, court) {
+    return ab.qui + ' en congés' + (ab.jusqua && !court ? ' jusqu\'à ' + ab.jusqua : '') + (ab.relance ? ', relance ' + ab.relance.texte : '');
+  }
+  // Livrable : une seule règle avec le Tableau de bord (assets/tableau.js). En retard = prévu au contrat (pas « extra »),
+  // d'un mois passé, ni fait ni sans objet, sans rattrapage daté à venir. Rattrapage = mois passé, nouvelle échéance à venir.
+  function etatLiv(x) {
+    var t = aujourdhui(), passe = !!x.mois && String(x.mois) < t.slice(0, 7);
+    if (x.statut === 'fait' || x.statut === 'sans_objet') return x.statut;
+    if (passe && x.echeance && x.echeance >= t) return 'rattrapage';
+    return passe && x.source !== 'extra' ? 'retard' : 'ouvert';
+  }
   // Tout ce qui est daté pour un partenaire : échéances du contrat, livrables (fin du mois prévu), mise en place.
   // qui : « flore » (FLORE le fait) ou « partenaire » (lui, paiements compris). En retard : tâche de FLORE, livrable ou
   // élément de mise en place dont la date est passée, paiement non couvert par le BP. « Info » n'est pas une action.
   function agenda(p) {
-    var t = aujourdhui(), mc = t.slice(0, 7), L = [], et = etatsContrat(p);
+    var t = aujourdhui(), mc = t.slice(0, 7), L = [], et = etatsContrat(p), ab = absence(p);
     echContrat(p).forEach(function (e) {
       var v = et.get(e);
       if (e.sens === 'info' || v === 'fait' || v === 'recu' || v === 'passee') return;
@@ -339,9 +370,12 @@
         type: e.sens === 'encaissement' ? 'paiement' : 'contrat', montant: e.sens === 'encaissement' && e.montant_ht != null && e.montant_ht !== '' ? Number(e.montant_ht) : null });
     });
     D.livrables.forEach(function (x) {
-      if (x.partenaire_id !== p.id || x.statut === 'fait' || x.statut === 'sans_objet' || (!x.echeance && !x.mois)) return;
-      L.push({ date: x.echeance || finMois(x.mois), mois: x.echeance ? null : x.mois, qui: 'flore', quoi: x.libelle, type: 'livrable', onglet: 'livrables',
-        retard: x.source !== 'extra' && (x.echeance ? x.echeance < t : x.mois < mc) });   // hors contrat : jamais « en retard » (même règle que le Tableau de bord, 21/12)
+      if (x.partenaire_id !== p.id || (!x.echeance && !x.mois)) return;
+      var v = etatLiv(x), date = x.echeance && (x.echeance >= t || !x.mois) ? x.echeance : finMois(x.mois);
+      if (v === 'fait' || v === 'sans_objet') return;
+      if (v === 'ouvert' && x.mois && x.mois < mc) return;   // hors contrat d'un mois passé, sans nouvelle date : jamais « en retard », pas une échéance
+      L.push({ date: date, mois: date === x.echeance ? null : x.mois, qui: 'flore', quoi: x.libelle, type: 'livrable', onglet: 'livrables',
+        retard: v === 'retard', rattrapage: v === 'rattrapage', excuse: v === 'retard' && ab && !ab.due ? ab : null });
     });
     de(D.mep, p.id).forEach(function (x) {
       var e = x.donnees; if (e.etat === 'fait' || !e.echeance) return;
@@ -359,20 +393,26 @@
   function etatGlobal(p) {
     var A = agenda(p), att = attente(p), nl = nonLus(p.id), parts = [], ton = 'ok';
     var n = function (type) { return A.filter(function (r) { return r.retard && r.type === type; }).length; };
-    if (att) { parts.push('En attente de la réponse de ' + att.qui + ' depuis le ' + dateMini(att.depuis) + (att.auto ? ', réponse automatique reçue' : '')); ton = 'attente'; }
+    var ab = absence(p, att);
+    if (ab && ab.due) { parts.push('Relancer ' + ab.qui + ', prévu ' + ab.relance.texte); ton = 'action'; }
+    else if (ab) { parts.push(phraseAbsence(ab)); ton = 'attente'; }
+    else if (att) { parts.push('En attente de la réponse de ' + att.qui + ' depuis le ' + dateMini(att.depuis) + (att.auto ? ', réponse automatique reçue' : '')); ton = 'attente'; }
     if (nl) { parts.push(pluriel(nl, 'message') + ' à lire dans son espace'); if (ton === 'ok') ton = 'action'; }
     var rp = n('paiement'), rl = n('livrable'), ra = A.filter(function (r) { return r.retard; }).length - rp - rl;
     if (rp) parts.push(pluriel(rp, 'paiement') + ' en retard');
     if (rl) parts.push(pluriel(rl, 'livrable') + ' en retard');
     if (ra) parts.push(pluriel(ra, 'tâche') + ' en retard');
-    if (rp || rl || ra) ton = 'retard';
+    var excuses = A.filter(function (r) { return r.retard && r.excuse; }).length;   // livrables en retard pendant les congés du contact
+    if (rp || ra || rl > excuses) ton = 'retard';
     if (!parts.length) parts.push(A[0] ? 'À jour, prochaine échéance ' + libDate(A[0]) : 'À jour, rien de daté');
-    return { texte: parts.join(' · '), ton: ton, att: att, A: A };
+    return { texte: parts.join(' · '), ton: ton, att: att, ab: ab, A: A };
   }
   function libDate(r) { return r.mois ? 'fin ' + moisCourt(r.mois) : r.date === aujourdhui() ? 'aujourd\'hui' : 'le ' + dateMini(r.date); }
   function quandDe(r) {
     var n = ecartJours(r.date);
+    if (r.retard && r.excuse) return 'en retard, ' + phraseAbsence(r.excuse, true);
     if (r.retard) return 'prévu ' + libDate(r) + ', en retard de ' + pluriel(-n, 'jour');
+    if (r.rattrapage) return 'rattrapage ' + libDate(r) + (n ? ', ' + relatif(r.date) : '');
     return n === 0 && !r.mois ? 'pour aujourd\'hui' : 'pour ' + libDate(r) + ', ' + relatif(r.date);
   }
   // Qui : FLORE, ou le partenaire (son nom pour un paiement ou une clause du contrat, le prénom du contact sinon)
@@ -384,8 +424,8 @@
       if (x.partenaire_id !== pid || x.statut === 'sans_objet') return;
       r.total++;
       if (x.statut === 'fait') { r.fait++; return; }
-      if (x.source !== 'extra' && (x.echeance ? x.echeance < t : (x.mois && x.mois < mc))) r.retard++;
-      else if (x.echeance ? x.echeance.slice(0, 7) === mc : x.mois === mc) r.mois++;
+      if (etatLiv(x) === 'retard') r.retard++;
+      else if ((x.echeance && x.echeance >= t ? x.echeance.slice(0, 7) : x.mois) === mc) r.mois++;
     });
     r.afaire = r.total - r.fait - r.retard;
     return r;
@@ -482,9 +522,10 @@
   }
   function ligneAgenda(r, p, avecP) {
     return '<li class="' + (r.retard ? 'retard' : '') + '"><a href="' + lien(p.slug, r.onglet) + '">' +
-      '<span class="pa-d">' + esc(r.mois ? 'fin ' + moisCourt(r.mois) : dateMini(r.date)) + (r.retard ? '<small>en retard</small>' : '') + '</span>' +
+      '<span class="pa-d">' + esc(r.mois ? 'fin ' + moisCourt(r.mois) : dateMini(r.date)) + (r.retard ? '<small>en retard</small>' : r.rattrapage ? '<small class="ratt">rattrapage</small>' : '') + '</span>' +
       (avecP ? '<span class="pa-p">' + '<i class="part-pt" style="background:' + esc(p.couleur || '#15395B') + '"></i>' + esc(p.nom) + '</span>' : '') +
-      '<span class="pa-q">' + pastilleQui(r.qui, quiDe(r, p)) + '<span class="pa-t">' + esc(r.quoi) + (r.resp ? '<small class="doux"> · ' + esc(r.resp) + '</small>' : '') + '</span></span></a></li>';
+      '<span class="pa-q">' + pastilleQui(r.qui, quiDe(r, p)) + '<span class="pa-t">' + esc(r.quoi) + (r.resp ? '<small class="doux"> · ' + esc(r.resp) + '</small>' : '') +
+        (r.excuse ? '<small class="pa-x">' + esc(phraseAbsence(r.excuse, true)) + '</small>' : '') + '</span></span></a></li>';
   }
   var ETAT_ECH = { recu: ['vert', 'Reçue'], fait: ['vert', 'Fait'], retard: ['rouge', 'Non reçue'] };
   // Une échéance du contrat : date, partenaire (vue d'ensemble), quoi, article, sens, état, montant éventuel (lu dans la base)
@@ -1022,7 +1063,7 @@
   function blocSynthese(p, e, docs) {
     e = e || etatGlobal(p);
     var A = e.A, msg = actionMessage(p), a = argent(p);
-    var princ = e.att ? { attente: e.att } : msg || A[0] || null;
+    var princ = e.att ? { attente: e.att, absence: e.ab } : msg || A[0] || null;
     var ensuite = e.att || msg ? A[0] : A[1];
     var h = '';
     if (p.statut !== 'signe') h += '<p class="part-avert">Pas encore signé : ce partenaire n\'a pas de fiche dans la liste. Son suivi est dans la <a href="' + lien('prospection', p.slug) + '">prospection</a>.</p>';
@@ -1033,12 +1074,15 @@
     return h;
   }
   function tuileAction(p, x, ensuite) {
-    var h = '<section class="pf-tuile pf-action' + (x && x.attente ? ' ton-attente' : x && x.retard ? ' ton-retard' : x && x.message ? ' ton-action' : '') + '"><h3 class="pf-lib">Prochaine action</h3>';
+    var h = '<section class="pf-tuile pf-action' + (x && x.attente ? (x.absence && x.absence.due ? ' ton-action' : ' ton-attente') : x && x.retard && !x.excuse ? ' ton-retard' : x && x.message ? ' ton-action' : '') + '"><h3 class="pf-lib">Prochaine action</h3>';
     if (!x) return h + '<p class="pf-quoi">Rien de daté pour l\'instant</p><p class="pf-ctx">Aucune échéance ouverte au contrat, aux livrables ni à la mise en place.</p></section>';
     if (x.attente) {
-      var t = x.attente;
-      h += '<div class="pf-act">' + pastilleQui('partenaire', t.qui) + '<p class="pf-quoi">Réponse attendue</p>' +
-        '<p class="pf-ctx">' + esc(t.texte) + '</p><p class="pf-quand">depuis le ' + esc(dateMini(t.depuis)) + (t.heure ? ' à ' + esc(t.heure) : '') + (t.jours >= 2 ? ', ' + t.jours + ' jours' : '') + '</p>' +
+      var t = x.attente, ab = x.absence;
+      h += '<div class="pf-act">' + (ab && ab.due ? pastilleQui('flore', 'FLORE') + '<p class="pf-quoi">Relancer ' + esc(ab.qui) + '</p>'
+          : pastilleQui('partenaire', t.qui) + '<p class="pf-quoi">' + (ab ? 'En congés' + (ab.jusqua ? ' jusqu\'à ' + esc(ab.jusqua) : '') : 'Réponse attendue') + '</p>') +
+        '<p class="pf-ctx">' + esc(t.texte) + '</p>' +
+        (ab && ab.relance ? '<p class="pf-quand">' + (ab.due ? 'Prévu ' : 'Relance ') + esc(ab.relance.texte) + (ab.relance.date && ab.relance.date !== aujourdhui() ? ', ' + esc(relatif(ab.relance.date)) : '') + '</p>' : '') +
+        '<p class="pf-quand' + (ab && ab.relance ? ' pf-depuis' : '') + '">' + (ab ? 'Demande envoyée le ' + esc(dateMini(t.depuis)) : 'depuis le ' + esc(dateMini(t.depuis))) + (t.heure ? ' à ' + esc(t.heure) : '') + (!ab && t.jours >= 2 ? ', ' + t.jours + ' jours' : '') + '</p>' +
         (t.auto ? '<p class="pf-auto"><b>Réponse automatique, ' + esc(dateMini(t.auto.date)) + '</b>' + esc(t.auto.texte.replace(/^r[ée]ponse automatique( de [^:]+)?\s*:\s*/i, '')) + '</p>' : '') + '</div>';
     } else if (x.message) {
       h += '<a class="pf-act" href="' + lien(p.slug, 'espace') + '">' + pastilleQui('flore', 'FLORE') + '<p class="pf-quoi">' + esc(x.quoi) + '</p><p class="pf-quand">' + esc(x.quand) + '</p></a>';
@@ -1380,7 +1424,7 @@
   function blocLivrables(p) {
     var l = D.livrables.filter(function (x) { return x.partenaire_id === p.id; });
     if (!l.length) return '<div class="vide">Aucun livrable.</div>';
-    var ecr = peut('ecriture', p.slug), mois = aujourdhui().slice(0, 7);
+    var ecr = peut('ecriture', p.slug);
     var groupes = [['a_faire', 'À faire'], ['en_cours', 'En cours'], ['fait', 'Faits'], ['sans_objet', 'Sans objet']];
     var nExtra = l.filter(function (y) { return y.source === 'extra'; }).length;
     return (nExtra ? '<p class="part-liv-leg doux"><span class="tag">Contrat</span> prévu au contrat, avec son article · <span class="tag part-tag-extra">Hors contrat</span> ajouté en plus (' + nExtra + ')</p>' : '') + groupes.map(function (g) {
@@ -1389,11 +1433,11 @@
       var e = x.filter(function (y) { return y.source === 'extra'; }).length;
       return '<div class="bloc"><h3>' + g[1] + ' <small>' + x.length + (e ? ' dont ' + e + ' hors contrat' : '') + '</small></h3><div class="tb part-t"><table class="part-liv"><tbody>' + x.map(function (y) {
         var q = y.mois ? nomMois(y.mois) : ((y.donnees || {}).quand === 'apres' ? 'après le Festival' : '');
-        var retard = g[0] !== 'fait' && g[0] !== 'sans_objet' && y.mois && y.mois < mois;
+        var v = etatLiv(y), retard = v === 'retard';
         var extra = y.source === 'extra';
         return '<tr class="' + (extra ? 'extra' : '') + '"><td>' + (ecr ? '<input type="checkbox" data-part-liv="' + y.id + '"' + (y.statut === 'fait' ? ' checked' : '') + ' aria-label="Fait">' : '') + '</td>' +
           '<td><b>' + esc(y.libelle) + '</b>' + (y.note ? '<br><small class="doux">' + esc(y.note) + '</small>' : '') + '</td>' +
-          '<td class="doux part-quand">' + (retard ? '<span class="tag rouge">En retard</span> ' : '') + esc(q) + '</td><td class="part-quand part-art">' + (extra ? '<span class="tag part-tag-extra">Hors contrat</span>' : '<span class="doux">' + esc(y.article || 'Contrat') + '</span>') + '</td></tr>';
+          '<td class="doux part-quand">' + (retard ? '<span class="tag rouge">En retard</span> ' : v === 'rattrapage' ? '<span class="tag type">Rattrapage le ' + esc(dateMini(y.echeance)) + '</span> ' : '') + esc(q) + '</td><td class="part-quand part-art">' + (extra ? '<span class="tag part-tag-extra">Hors contrat</span>' : '<span class="doux">' + esc(y.article || 'Contrat') + '</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
     }).join('');
   }

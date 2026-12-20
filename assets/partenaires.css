@@ -512,6 +512,10 @@ a.pd-lien { text-decoration: none; background: #fff; border: 1px solid var(--ui-
 .pa-d { font-size: 13px; font-weight: 600; color: var(--ui-marine); white-space: nowrap; }
 .pa-d small { display: block; font-size: 11px; font-weight: 600; color: var(--ui-rouge-fonce); }
 .pa-liste li.retard .pa-d { color: var(--ui-rouge-fonce); }
+.pa-d small.ratt { color: var(--ui-bleu); }
+.pa-t:has(.pa-x) { -webkit-line-clamp: 3; }
+.pa-x { display: block; margin-top: 2px; font-size: var(--ui-t3); color: var(--ui-orange-fonce); }
+.pf-quand.pf-depuis { font-weight: 400; color: var(--ui-doux); }
 .pa-p { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; font-weight: 600; }
 .pa-q { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .pa-t { min-width: 0; font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
