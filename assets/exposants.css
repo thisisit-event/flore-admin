@@ -786,3 +786,106 @@ p.ech-form { margin: 0; }
 .hl-relance { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 0; }
 .hl-relance span { color: var(--pale); font-size: 13px; }
 .hl-autres { background: var(--zone); }
+
+/* ================================================================== Le hall en petits magasins (20/12/2026) */
+.hs-jardin, .hs-z-jardin { --c: #3E9A4D; --c2: #E4F2E4; }
+.hs-boutique, .hs-z-boutique { --c: #C24D8E; --c2: #F8E6EF; }
+.hs-cocon, .hs-z-cocon { --c: #7D57C1; --c2: #EEE8F8; }
+.hs-nd, .hs-z-nd { --c: #8A9AAB; --c2: #EEF1F4; }
+.hs-tete { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 4px 0 18px; }
+.hs-tete h1 { font-size: 28px; letter-spacing: -.02em; margin: 0; }
+.hs-phrase { font-size: 16px; color: var(--ui-doux); margin: 6px 0 0; }
+.hs-phrase b { color: var(--ui-texte); }
+.hs-tuiles { display: flex; gap: 8px; flex-wrap: wrap; }
+.hs-tuile { display: flex; flex-direction: column; align-items: flex-start; min-width: 112px; padding: 8px 12px; background: var(--ui-carte); border: 1px solid var(--ui-trait-fort); border-radius: 8px; cursor: pointer; text-align: left; font: inherit; color: var(--ui-texte); }
+.hs-tuile b { font-size: 22px; line-height: 1.15; }
+.hs-tuile span { font-size: 12.5px; color: var(--ui-doux); }
+.hs-tuile:hover { background: var(--ui-zone); }
+.hs-tuile.on { border-color: var(--ui-marine); box-shadow: inset 0 0 0 1px var(--ui-marine); background: var(--ui-marine-voile); }
+.hs-t-attend b { color: #8A5E00; } .hs-t-pret b { color: var(--ui-vert); }
+.hs-entree { background: var(--ui-zone); border: 1px dashed var(--ui-trait-fort); border-radius: 10px; padding: 12px 14px; margin: 0 0 24px; }
+.hs-entree h2 { font-size: 15px; margin: 0 0 10px; }
+.hs-entree h2 small { font-weight: 400; color: var(--ui-pale); margin-left: 6px; font-size: 13px; }
+.hs-file { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.hs-perso { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: 8px; padding: 8px 12px 8px 8px; text-align: left; cursor: pointer; text-decoration: none; color: var(--ui-texte); font: inherit; --c: #8A9AAB; }
+.hs-perso:hover { border-color: var(--ui-trait-fort); }
+.hs-perso .hs-logo { width: 34px; height: 34px; font-size: 13px; }
+.hs-perso b { display: block; font-size: 13.5px; }
+.hs-perso small { font-size: 12px; color: var(--ui-orange); }
+.hs-dem { --c: var(--ui-ciel); }
+.hs-dem small { color: var(--ui-ciel); }
+.hs-zone { margin: 0 0 28px; }
+.hs-zt { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 10px; }
+.hs-zt h2 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.hs-zt h2::before { content: ''; width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
+.hs-jauge { flex: 0 1 220px; height: 8px; background: var(--ui-gris-bg); border-radius: 4px; overflow: hidden; }
+.hs-jauge i { display: block; height: 100%; background: var(--c); }
+.hs-places { font-size: 13px; color: var(--ui-doux); }
+.hs-places b { color: var(--ui-texte); }
+.hs-manque { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; margin: -2px 0 12px; color: var(--ui-orange); }
+.hs-manque span { background: var(--ui-orange-bg); border: 1px solid var(--ui-orange-trait); padding: 2px 8px; border-radius: 999px; }
+.hs-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.hs-store { display: block; height: 24px; position: relative; background: repeating-linear-gradient(90deg, var(--c) 0 18px, var(--c2) 18px 36px); }
+.hs-store::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px;
+  background: radial-gradient(circle at 9px 0, var(--c) 8px, transparent 8.5px) 0 0 / 36px 8px repeat-x, radial-gradient(circle at 27px 0, var(--c2) 8px, transparent 8.5px) 0 0 / 36px 8px repeat-x; }
+.hs-mag { position: relative; display: flex; flex-direction: column; background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: 10px; overflow: hidden; padding: 0; text-align: center; cursor: pointer; font: inherit; color: var(--ui-texte); transition: transform .12s ease, box-shadow .12s ease; }
+.hs-mag:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(14, 36, 64, .12); }
+.hs-mag:focus-visible { box-shadow: var(--ui-focus); }
+.hs-mag.on { outline: 2px solid var(--ui-marine); outline-offset: 1px; }
+.hs-corps { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 12px 12px; flex: 1; }
+.hs-logo { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; background: var(--ui-carte) center / cover no-repeat; border: 1px solid var(--ui-trait); display: grid; place-items: center; font-weight: 800; color: #fff; }
+.hs-logo.hs-ini { background: var(--c); border-color: transparent; font-size: 18px; }
+.hs-logo-g { width: 60px; height: 60px; font-size: 20px; }
+.hs-nom { font-size: 15px; line-height: 1.2; }
+.hs-vend { font-size: 12.5px; color: var(--ui-doux); line-height: 1.3; min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hs-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.hs-p-attend { background: #FFF0BF; color: #6B4A00; }
+.hs-p-expo { background: var(--ui-gris-bg); color: var(--ui-doux); font-weight: 600; }
+.hs-p-pret { background: var(--ui-vert-bg); color: var(--ui-vert); }
+.hs-pas { display: flex; gap: 3px; width: 100%; margin-top: auto; padding-top: 4px; }
+.hs-pas i { flex: 1; height: 4px; border-radius: 2px; background: var(--ui-gris-bg); }
+.hs-pas i.ok { background: var(--ui-vert); } .hs-pas i.ici { background: var(--ui-marine); }
+.hs-num { position: absolute; top: 34px; left: 8px; font-size: 11px; font-weight: 700; background: var(--ui-marine); color: #fff; padding: 1px 6px; border-radius: 4px; }
+.hs-msg { position: absolute; top: 34px; right: 8px; display: flex; align-items: center; gap: 3px; background: var(--ui-rouge); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 800; padding: 2px 8px 2px 6px; }
+.hs-msg svg { width: 13px; height: 13px; stroke: #fff; fill: none; stroke-width: 2.2; stroke-linejoin: round; }
+.hs-voile { position: fixed; inset: 0; background: rgba(14, 30, 61, .28); z-index: var(--ui-z-panneau); }
+.hs-panneau { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--ui-fond); z-index: calc(var(--ui-z-panneau) + 1); display: flex; flex-direction: column; box-shadow: var(--ui-ombre); outline: none; animation: hsEntre .18s ease-out; }
+@keyframes hsEntre { from { transform: translateX(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hs-panneau { animation: none; } .hs-mag { transition: none; } }
+.hs-pt { position: relative; background: var(--ui-carte); border-bottom: 1px solid var(--ui-trait); padding: 0 16px 14px; }
+.hs-pt .hs-store { margin: 0 -16px 18px; height: 20px; }
+.hs-pt-l { display: flex; align-items: center; gap: 12px; padding-right: 124px; }
+.hs-pt h2 { font-size: 20px; margin: 0; line-height: 1.2; }
+.hs-pt p { margin: 2px 0 0; color: var(--ui-doux); font-size: 13.5px; }
+.hs-pt-b { position: absolute; right: 12px; top: 34px; display: flex; gap: 6px; }
+.hs-rond { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--ui-trait-fort); background: var(--ui-carte); font-size: 20px; line-height: 1; cursor: pointer; color: var(--ui-texte); }
+.hs-rond:hover { background: var(--ui-zone); }
+.hs-pc { flex: 1; overflow-y: auto; padding: 14px 16px 20px; }
+.hs-parcours { list-style: none; display: flex; gap: 4px; margin: 0 0 18px; padding: 0; }
+.hs-parcours li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--ui-pale); }
+.hs-parcours i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ui-gris-bg); font-weight: 700; font-size: 12px; color: var(--ui-doux); }
+.hs-parcours li.ok { color: var(--ui-vert); } .hs-parcours li.ok i { background: var(--ui-vert); color: #fff; }
+.hs-parcours li.ici { color: var(--ui-marine); font-weight: 700; } .hs-parcours li.ici i { background: var(--ui-marine); color: #fff; }
+.hs-bloc { margin: 0 0 18px; }
+.hs-bloc h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.hs-gris { color: var(--ui-pale); font-size: 13.5px; margin: 0; }
+.hs-av-resume { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.hs-av-n { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--ui-gris-bg); color: var(--ui-doux); }
+.hs-av-n.ok { background: var(--ui-vert-bg); color: var(--ui-vert); } .hs-av-n.ko { background: var(--ui-rouge-bg); color: var(--ui-rouge); } .hs-av-n.doute { background: var(--ui-orange-bg); color: var(--ui-orange); }
+.hs-av-l, .hs-prods { list-style: none; margin: 6px 0 0; padding: 0; background: var(--ui-carte); border: 1px solid var(--ui-trait); border-radius: 8px; }
+.hs-av-l li, .hs-prods li { padding: 8px 12px; border-top: 1px solid var(--ui-trait); font-size: 13px; }
+.hs-av-l li:first-child, .hs-prods li:first-child { border-top: 0; }
+.hs-av-l b { margin-right: 4px; } .hs-av-a_refaire b { color: var(--ui-rouge); } .hs-av-doute b { color: var(--ui-orange); }
+.hs-prods li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
+.hs-pn { flex: 1 1 auto; font-weight: 600; } .hs-px { color: var(--ui-doux); } .hs-bs { display: flex; gap: 4px; flex-basis: 100%; }
+.hs-b { font-size: 11.5px; padding: 1px 7px; border-radius: 4px; }
+.hs-b.ok { background: var(--ui-vert-bg); color: var(--ui-vert); } .hs-b.non { background: var(--ui-orange-bg); color: var(--ui-orange); } .hs-b.neutre { background: var(--ui-gris-bg); color: var(--ui-doux); }
+.hs-contact { list-style: none; margin: 0; padding: 0; font-size: 14px; display: grid; gap: 4px; }
+.hs-pf { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--ui-carte); border-top: 1px solid var(--ui-trait); }
+.hs-panneau .hl-carte .cm-carte { border-radius: 8px; }
+@media (max-width: 760px) {
+  .hs-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hs-tuile { min-width: 0; flex: 1 1 40%; }
+  .hs-pt-l { padding-right: 0; padding-top: 30px; }
+  .hs-pt-b { top: 26px; }
+}

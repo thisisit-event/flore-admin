@@ -630,7 +630,8 @@ window.QG_EXPOSANTS = (function () {
     if (DEMO) return [['comite', 'Ma file']];
     var L = VUES.filter(function (v) { return v[0] !== 'reglages' || peutEcrire(); });
     // Admin : « À faire » en premier, une carte par exposant qui attend FLORE (15/12/2026)
-    if (estAdmin()) L = [['afaire', 'Le hall']].concat(L);
+    // Admin (20/12/2026) : « Qui vend quoi » est fondu dans le hall (jauges et manques par espace), « Suivi » devient « La liste »
+    if (estAdmin()) L = [['afaire', 'Le hall']].concat(L.filter(function (v) { return v[0] !== 'offre'; }).map(function (v) { return v[0] === 'suivi' ? ['suivi', 'La liste'] : v; }));
     // Comité : ni chiffres ni argent (règle de Morgan du 15/12)
     return D && estComite() ? [['comite', 'Ma file']].concat(L.filter(function (v) { return v[0] !== 'argent'; })) : L;
   };
@@ -1176,95 +1177,184 @@ window.QG_EXPOSANTS = (function () {
   function hlBascule() {
     return '<div class="hl-bascule" role="group" aria-label="Affichage"><button type="button" class="on" data-hl-mode="hall" aria-pressed="true">Le hall</button><button type="button" data-hl-mode="liste" aria-pressed="false">La liste</button></div>';
   }
+  // Le hall, 20/12/2026 (Morgan : « j'ai besoin d'être visuel ») : un petit magasin par exposant engagé, rangé dans son
+  // espace avec la jauge des places et ce qui manque (l'ancien « Qui vend quoi » fondu ici). Un clic ouvre un panneau
+  // sur le côté, sans quitter le hall : où il en est, ce qui t'attend (mêmes boutons qu'avant), l'avis de Claude sur
+  // ses pièces, ce qu'il vend, ce qu'on attend de lui, ses coordonnées, puis sa fiche complète.
+  var HL_ETATS = [['tous', 'Tous'], ['attend', 'Il t\'attend'], ['expo', 'On attend l\'exposant'], ['pret', 'Prêts']];
+  function hlEspace(e) { return ['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd'; }
+  function hlEtapes(e) { var x = e.x; return [['Accès', x.acces_ouvert && invite(e)], ['Dossier', !e.manqExp.length], ['Place', placeOk(x)], ['En ligne', !!x.fiche_site_active], ['Jour J', false]]; }
+  function hlLogo(e, grand) {
+    var d = (e.docs || []).filter(function (z) { return z.type === 'logo' && /image\/(jpeg|png)/.test(z.format || ''); })[0];
+    return d ? '<span class="hs-logo' + (grand ? ' hs-logo-g' : '') + '" data-vignette="' + esc(d.chemin) + '" data-format="' + esc(d.format) + '" aria-hidden="true"></span>'
+      : '<span class="hs-logo hs-ini' + (grand ? ' hs-logo-g' : '') + '" aria-hidden="true">' + esc(initiales(e.nom)) + '</span>';
+  }
+  function hlVend(e) {
+    var c = e.x.categorie_offre, n = (e.prods || []).length;
+    if (c) return c + (n ? ', ' + pluriel(n, 'produit') : '');
+    if (n) return (e.prods || []).slice(0, 2).map(function (p) { return p.nom; }).join(', ') + (n > 2 ? ' et ' + (n - 2) + ' autre' + (n > 3 ? 's' : '') : '');
+    return 'Offre pas encore décrite';
+  }
+  // Avis de Claude sur les pièces : une étiquette envoyée plusieurs fois ne compte qu'une fois
+  function hlAvis(e) {
+    var vus = {}, r = { conforme: 0, a_refaire: [], doute: [], sans: 0, envois: 0, uniques: 0 };
+    (e.docs || []).forEach(function (d) {
+      r.envois++;
+      var k = (d.type || '') + '|' + (d.nom_original || d.chemin) + '|' + (d.taille || '');
+      if (vus[k]) return; vus[k] = 1; r.uniques++;
+      if (d.avis_verdict === 'conforme') r.conforme++;
+      else if (d.avis_verdict === 'a_refaire') r.a_refaire.push(d);
+      else if (d.avis_verdict === 'doute') r.doute.push(d);
+      else r.sans++;
+    });
+    return r;
+  }
+  function hlMagasin(e) {
+    var s = hlEtat(e), k = hlPourMoi(e), esp = hlEspace(e), x = e.x;
+    var pas = hlEtapes(e), ici = pas.findIndex(function (p) { return !p[1]; });
+    var pill = s === 'attend' ? '<span class="hs-pill hs-p-attend"><b>' + k + '</b> pour toi</span>' : s === 'pret' ? '<span class="hs-pill hs-p-pret">Prêt</span>' : '<span class="hs-pill hs-p-expo">On attend l\'exposant</span>';
+    return '<button type="button" class="hs-mag hs-' + esp + (etat.stand === e.id ? ' on' : '') + '" data-hl-stand="' + e.id + '" title="' + esc(e.nom) + '">' +
+      '<span class="hs-store" aria-hidden="true"></span>' +
+      (x.numero_emplacement ? '<span class="hs-num">' + esc(x.numero_emplacement) + '</span>' : '') +
+      (e.demOuvertes ? '<span class="hs-msg" title="' + esc(pluriel(e.demOuvertes, 'message') + ' sans réponse') + '">' + ICO('M5 6h14v9H10l-5 4z') + e.demOuvertes + '</span>' : '') +
+      '<span class="hs-corps">' + hlLogo(e) + '<b class="hs-nom">' + esc(e.nom) + '</b><span class="hs-vend">' + esc(hlVend(e)) + '</span>' + pill +
+        '<span class="hs-pas" aria-label="' + esc('Étape : ' + (ici < 0 ? 'tout est fait' : pas[ici][0])) + '">' + pas.map(function (p, i) { return '<i class="' + (p[1] ? 'ok' : i === ici ? 'ici' : '') + '" title="' + esc(p[0]) + '"></i>'; }).join('') + '</span>' +
+      '</span></button>';
+  }
+  function hlZone(z, L) {
+    var k = z[0], c = Number(D.p['capacite_' + k]) || 0;
+    var prises = L.filter(function (e) { return placeOk(e.x) || PRISES.indexOf(e.x.etape) >= 0; }).length;
+    var cats = {}; L.forEach(function (e) { if (e.x.categorie_offre) cats[e.x.categorie_offre] = 1; });
+    var attendues = k === 'jardin' ? SALE.concat(['Pâtisserie et douceurs', 'Glaces et desserts frais']) : [];
+    var manque = attendues.filter(function (cc) { return !cats[cc]; });
+    var jauge = k === 'nd' ? '' : '<div class="hs-jauge" title="' + esc(prises + ' place' + (prises > 1 ? 's' : '') + ' prise' + (prises > 1 ? 's' : '') + (c ? ' sur ' + c : '')) + '"><i style="width:' + (c ? Math.min(100, prises / c * 100) : L.length ? prises / L.length * 100 : 0).toFixed(1) + '%"></i></div>' +
+      '<span class="hs-places"><b>' + prises + '</b>' + (c ? ' / ' + c : '') + ' place' + (prises > 1 ? 's' : '') + ' prise' + (prises > 1 ? 's' : '') + '</span>';
+    return '<section class="hs-zone hs-z-' + k + '"><header class="hs-zt"><h2>' + esc(z[1]) + '</h2>' + jauge + '</header>' +
+      (manque.length ? '<p class="hs-manque"><b>Il manque</b>' + manque.map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</p>' : '') +
+      '<div class="hs-grille">' + L.map(hlMagasin).join('') + '</div></section>';
+  }
+  function hlListe() {
+    var G = E.filter(function (e) { return e.engage && !e.inactif && !hlDehors(e); });
+    var f = etat.hFiltre || 'tous';
+    var o = { attend: 0, expo: 1, pret: 2 };
+    return G.filter(function (e) { return f === 'tous' || hlEtat(e) === f; })
+      .sort(function (a, b) { return HL_ESP.findIndex(function (z) { return z[0] === hlEspace(a); }) - HL_ESP.findIndex(function (z) { return z[0] === hlEspace(b); }) || o[hlEtat(a)] - o[hlEtat(b)] || a.nom.localeCompare(b.nom, 'fr'); });
+  }
   function vueHall() {
     var G = E.filter(function (e) { return e.engage && !e.inactif; });
     var dedans = G.filter(function (e) { return !hlDehors(e); }), dehors = G.filter(hlDehors);
-    var nA = dedans.filter(function (e) { return hlEtat(e) === 'attend'; }).length, nE = dedans.filter(function (e) { return hlEtat(e) === 'expo'; }).length, nP = dedans.filter(function (e) { return hlEtat(e) === 'pret'; }).length;
-    var demandes = (D.entree || []).length;
-    var phrase = (nA ? '<b>' + pluriel(nA, 'stand') + ' t\'attend' + (nA > 1 ? 'ent' : '') + '</b>' : '<b>Aucun stand ne t\'attend</b>') +
-      (nE ? ', ' + nE + ' attend' + (nE > 1 ? 'ent' : '') + ' que l\'exposant avance' : '') + (nP ? ', ' + nP + ' ' + (nP > 1 ? 'sont prêts' : 'est prêt') : '') + '.' +
-      (dehors.length + demandes ? ' Et ' + (dehors.length + demandes) + ' à l\'entrée.' : '');
+    var nb = { tous: dedans.length, attend: 0, expo: 0, pret: 0 };
+    dedans.forEach(function (e) { nb[hlEtat(e)]++; });
+    var f = etat.hFiltre || 'tous', demandes = (D.entree || []).length, msgs = dedans.reduce(function (t, e) { return t + (e.demOuvertes || 0); }, 0);
+    var tuiles = '<div class="hs-tuiles" role="group" aria-label="Montrer">' + HL_ETATS.map(function (t) {
+      return '<button type="button" class="hs-tuile hs-t-' + t[0] + (f === t[0] ? ' on' : '') + '" data-hl-filtre="' + t[0] + '" aria-pressed="' + (f === t[0]) + '"><b class="mono">' + nb[t[0]] + '</b><span>' + esc(t[1]) + '</span></button>';
+    }).join('') + '</div>';
     var personne = function (e) {
       var t = tacheAdmin(e);
-      return '<button type="button" class="hl-perso" data-hl-stand="' + e.id + '"><svg viewBox="0 0 34 40" aria-hidden="true"><circle cx="17" cy="10" r="8"/><path d="M3 40c0-9 6-16 14-16s14 7 14 16z"/></svg><b>' + esc(e.nom) + '</b><small>' + esc(t.k === 'ouvrir' ? 'Accès à ouvrir' : t.k === 'prevenir' ? 'À prévenir' : 'Sans adresse') + '</small></button>';
+      return '<button type="button" class="hs-perso" data-hl-stand="' + e.id + '">' + hlLogo(e) + '<span><b>' + esc(e.nom) + '</b><small>' + esc(t.k === 'ouvrir' ? 'Accès à ouvrir' : t.k === 'prevenir' ? 'À prévenir' : 'Sans adresse e-mail') + '</small></span></button>';
     };
-    var aAccueillir = dehors.filter(function (e) { return tacheAdmin(e).k !== 'adresse'; }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
-    var vus = aAccueillir.slice(0, 6), autres = aAccueillir.length - vus.length, sansAdr = dehors.length - aAccueillir.length;
-    var entree = '<aside class="hl-entree"><h2>L\'entrée</h2><p>Ceux qui ne sont pas encore dans leur espace.</p>' +
-      (demandes ? '<a class="hl-perso hl-demandes" href="#/demandes"><b>' + pluriel(demandes, 'demande') + ' de stand</b><small>À accueillir ou non</small></a>' : '') +
-      vus.map(personne).join('') +
-      (autres ? '<button type="button" class="hl-perso hl-autres" data-hl-mode="liste" data-hl-filtre="ouvrir"><b>et ' + autres + ' autre' + (autres > 1 ? 's' : '') + '</b><small>Voir la liste</small></button>' : '') +
-      (sansAdr ? '<p class="hl-vide">' + pluriel(sansAdr, 'exposant') + ' sans adresse e-mail</p>' : '') +
-      (demandes || dehors.length ? '' : '<p class="hl-vide">Personne n\'attend.</p>') + '</aside>';
-    var zones = HL_ESP.map(function (z) {
-      var L = dedans.filter(function (e) { return (['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd') === z[0]; });
-      if (!L.length) return '';
-      L.sort(function (a, b) { var o = { attend: 0, expo: 1, pret: 2 }; return o[hlEtat(a)] - o[hlEtat(b)] || a.nom.localeCompare(b.nom, 'fr'); });
-      var n = L.filter(function (e) { return hlEtat(e) === 'attend'; }).length;
-      return '<section class="hl-zone hl-' + z[0] + '"><h2>' + esc(z[1]) + '<small>' + (n ? n + ' t\'attend' + (n > 1 ? 'ent' : '') : 'rien pour toi') + '</small></h2><div class="hl-stands">' +
-        L.map(function (e) {
-          var s = hlEtat(e), k = hlPourMoi(e);
-          return '<button type="button" class="hl-stand hl-' + s + '" data-hl-stand="' + e.id + '" title="' + esc(e.nom + ' : ' + (s === 'attend' ? pluriel(k, 'chose') + ' pour toi' : s === 'pret' ? 'prêt' : 'on attend l\'exposant')) + '">' +
-            '<span class="hl-badge hl-' + s + '">' + (s === 'attend' ? k : s === 'pret' ? '✓' : '…') + '</span>' + hlStandSvg(HL_COUL[z[0]]) + '<span class="hl-nom">' + esc(e.nom) + '</span></button>';
-        }).join('') + '</div></section>';
-    }).join('');
+    var entree = demandes || dehors.length ? '<section class="hs-entree"><h2>À l\'entrée <small>pas encore dans leur espace</small></h2><div class="hs-file">' +
+      (demandes ? '<a class="hs-perso hs-dem" href="#/demandes"><span class="hs-logo hs-ini" aria-hidden="true">+</span><span><b>' + pluriel(demandes, 'demande') + ' de stand</b><small>À accueillir ou non</small></span></a>' : '') +
+      dehors.sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }).map(personne).join('') + '</div></section>' : '';
+    var L = hlListe();
+    var zones = HL_ESP.map(function (z) { var Z = L.filter(function (e) { return hlEspace(e) === z[0]; }); return Z.length ? hlZone(z, Z) : ''; }).join('');
+    var st = etat.stand && PAR_ID[etat.stand];
     $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
-      '<section class="hl-tete"><div><h1>Le hall</h1><p class="hl-phrase">' + phrase + '</p>' + hlLegende() + '</div>' + hlBascule() + '</section>' +
-      '<div class="hl-plan">' + entree + '<div class="hl-zones">' + (zones || '<div class="cm-vide"><h2>Aucun exposant engagé pour l\'instant.</h2></div>') + '</div></div>';
+      '<section class="hs-tete"><div><h1>Le hall</h1><p class="hs-phrase">' + (nb.attend ? '<b>' + pluriel(nb.attend, 'magasin') + ' t\'attend' + (nb.attend > 1 ? 'ent' : '') + '.</b>' : '<b>Rien ne t\'attend.</b>') +
+        (msgs ? ' Dont ' + pluriel(msgs, 'message') + ' sans réponse.' : '') + ' Clique sur un magasin pour t\'en occuper.</p></div>' + tuiles + '</section>' +
+      entree + (zones || '<div class="cm-vide"><h2>' + (dedans.length ? 'Personne dans ce filtre.' : 'Aucun exposant engagé pour l\'instant.') + '</h2></div>') +
+      (st ? panneauStand(st) : '');
+    if (!DEMO) chargerVignettes();
+    if (st) { var p = document.querySelector('.hs-panneau'); if (p) p.focus({ preventScroll: true }); }
   }
-  // Un stand ouvert : ce qui t'attend (une carte, ses boutons), ce qu'on attend de l'exposant, et le stand suivant
-  function hlSuivant(id) {
-    var L = E.filter(function (e) { return e.engage && !e.inactif && hlPourMoi(e); }).sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
-    if (!L.length) return null;
-    var i = L.findIndex(function (e) { return e.id === id; });
-    var s = L[(i + 1) % L.length];
-    return s && s.id !== id ? s : null;
-  }
-  function vueStand(e) {
-    var x = e.x, esp = ['jardin', 'boutique', 'cocon'].indexOf(e.esp) >= 0 ? e.esp : 'nd', t = tacheAdmin(e), k = hlPourMoi(e);
-    var etapes = [['Accès', x.acces_ouvert && invite(e)], ['Dossier', !e.manqExp.length], ['Place', placeOk(x)], ['En ligne', !!x.fiche_site_active], ['Jour J', false]];
-    var ici = etapes.findIndex(function (s) { return !s[1]; });
-    var parcours = '<ol class="hl-parcours">' + etapes.map(function (s, i) { return '<li class="' + (s[1] ? 'ok' : i === ici ? 'ici' : '') + '">' + (s[1] ? '✓ ' : '') + esc(s[0]) + '</li>'; }).join('') + '</ol>';
-    var attend = t ? '<div class="hl-carte">' + carteAdmin({ e: e, t: t }, 1) + '</div>' : '<div class="hl-rien">' + ICO(ICO_OK) + '<span>Rien ne t\'attend ici' + (prenomMoi() ? ', ' + esc(prenomMoi()) : '') + '.</span></div>';
-    // Ce qu'on attend de l'exposant : une ligne par partie de son dossier, jamais la liste de tous les champs
+  // Le panneau d'un magasin : tout pour s'en occuper sans quitter le hall
+  function panneauStand(e) {
+    var x = e.x, esp = hlEspace(e), t = tacheAdmin(e), k = hlPourMoi(e);
+    var L = hlListe(), i = L.findIndex(function (z) { return z.id === e.id; });
+    var prec = i > 0 ? L[i - 1] : null, suiv = i >= 0 && i < L.length - 1 ? L[i + 1] : null;
+    var pas = hlEtapes(e), ici = pas.findIndex(function (p) { return !p[1]; });
+    var parcours = '<ol class="hs-parcours">' + pas.map(function (p, j) { return '<li class="' + (p[1] ? 'ok' : j === ici ? 'ici' : '') + '"><i>' + (p[1] ? '✓' : j + 1) + '</i>' + esc(p[0]) + '</li>'; }).join('') + '</ol>';
+    var attend = t ? '<div class="hl-carte">' + carteAdmin({ e: e, t: t }, 1) + '</div>' : '<div class="hl-rien">' + ICO(ICO_OK) + '<span>Rien ne t\'attend ici.</span></div>';
+    // Avis de Claude
+    var A = hlAvis(e), vu = A.conforme + A.a_refaire.length + A.doute.length;
+    var ligneDoc = function (d) { return '<li class="hs-av-' + d.avis_verdict + '"><b>' + esc(DOCS[d.type] || d.type) + '</b> ' + esc(d.avis_claude || '') + '</li>'; };
+    var avis = !A.uniques ? '<p class="hs-gris">Aucune pièce déposée pour l\'instant.</p>'
+      : '<p class="hs-av-resume">' + (vu ? '<span class="hs-av-n ok"><b>' + A.conforme + '</b> conforme' + (A.conforme > 1 ? 's' : '') + '</span>' + (A.a_refaire.length ? '<span class="hs-av-n ko"><b>' + A.a_refaire.length + '</b> à refaire</span>' : '') + (A.doute.length ? '<span class="hs-av-n doute"><b>' + A.doute.length + '</b> à regarder</span>' : '') : '') +
+          (A.sans ? '<span class="hs-av-n">' + (vu ? '<b>' + A.sans + '</b> pas encore lue' + (A.sans > 1 ? 's' : '') : 'Pas encore lu par Claude') + '</span>' : '') + '</p>' +
+        (A.envois > A.uniques ? '<p class="hs-gris">' + A.envois + ' fichiers envoyés, dont ' + A.uniques + ' différents (les doublons ne comptent qu\'une fois).</p>' : '') +
+        (A.a_refaire.length + A.doute.length ? '<ul class="hs-av-l">' + A.a_refaire.concat(A.doute).slice(0, 6).map(ligneDoc).join('') + '</ul>' : '');
+    // Ce qu'il vend
+    var P = e.prods || [];
+    var oui = function (v, t) { return '<span class="hs-b ' + (v ? 'ok' : 'non') + '">' + (v ? '' : 'pas ') + t + '</span>'; };
+    var vend = P.length ? '<ul class="hs-prods">' + P.slice(0, 8).map(function (p) {
+      return '<li><span class="hs-pn">' + esc(p.nom || 'Sans nom') + '</span>' + (p.prix_public ? '<span class="hs-px mono">' + esc(String(p.prix_public).replace('.', ',')) + ' €</span>' : '') +
+        '<span class="hs-bs">' + oui(p.sans_gluten, 'sans gluten') + oui(p.sans_lactose, 'sans lactose') + (p.emballe ? '<span class="hs-b neutre">emballé</span>' : '') + '</span></li>';
+    }).join('') + '</ul>' + (P.length > 8 ? '<p class="hs-gris">et ' + (P.length - 8) + ' autre' + (P.length > 9 ? 's' : '') + ' dans sa fiche.</p>' : '') : '<p class="hs-gris">Aucun produit saisi pour l\'instant.</p>';
+    // Ce qu'on attend de lui (une ligne par partie du dossier)
     var M = e.manqExp || [];
     var groupes = ORDRE_PAGES.map(function (pg) { return { pg: pg, L: M.filter(function (m) { return m.page === pg; }) }; }).filter(function (g) { return g.L.length; });
     var court = function (s) { s = String(s || '').split(' :')[0].replace(/^./, function (c) { return c.toLowerCase(); }); return s.length > 42 ? s.slice(0, 40).replace(/\s+\S*$/, '') + '…' : s; };
-    var dits = function (L) { var n = L.map(function (m) { return court(m.texte); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
+    var dits = function (G) { var n = G.map(function (m) { return court(m.texte); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
     var rel = (e.rel || []).filter(function (r) { return r.motif !== 'invitation'; }).slice(-1)[0];
     var R = x.acces_ouvert && M.length ? relanceDe(e) : null;
-    var lui = !x.acces_ouvert ? '<p class="hl-ok">Son espace n\'est pas encore ouvert : rien à lui demander pour l\'instant.</p>'
+    var lui = !x.acces_ouvert ? '<p class="hs-gris">Son espace n\'est pas encore ouvert.</p>'
       : groupes.length ? '<ul class="hl-lui">' + groupes.map(function (g) { return '<li><b>' + esc(HL_LUI[g.pg] || TITRES_PAGE[g.pg] || g.pg) + '</b> · ' + esc(dits(g.L)) + '</li>'; }).join('') + '</ul>' +
         (R ? '<p class="hl-relance"><a class="btn sec" href="' + esc(mailto((x.emails_acces || []).join(','), R.objet, R.corps)) + '" data-relancer="' + e.id + '" data-motif="' + R.motif + '" data-objet="' + esc(R.objet) + '">Lui rappeler ce qui manque</a>' +
           (rel ? '<span>Dernier rappel le ' + esc(dateC(rel.le)) + '</span>' : '') + '</p>' : '')
-      : '<p class="hl-ok">' + (x.acces_ouvert ? 'Tout est rempli de son côté.' : 'Son espace n\'est pas encore ouvert.') + '</p>';
-    var suiv = hlSuivant(e.id);
-    $('#vue').innerHTML = (DEMO ? '<p class="cm-demo">Démo locale : données fictives, rien n\'est enregistré.</p>' : '') +
-      '<div class="hl-barre"><button type="button" class="btn sec" data-hl-hall>← Le hall</button>' + (suiv ? '<button type="button" class="btn sec" data-hl-stand="' + suiv.id + '">Suivant : ' + esc(suiv.nom) + ' →</button>' : '') + '</div>' +
-      '<section class="hl-focus hl-' + esp + '">' +
-        '<div class="hl-scene">' + hlStandSvg(HL_COUL[esp], true, e.nom) + '<p class="hl-scene-l"><b>' + esc(e.nom) + '</b> · ' + esc(esp === 'nd' ? 'espace à choisir' : ESPACES[esp]) + (x.numero_emplacement ? ' · stand ' + esc(x.numero_emplacement) : '') + '</p>' + parcours + '</div>' +
-        '<div class="hl-cote">' +
-          '<h2>' + (k ? 'Ce qui t\'attend <span class="hl-badge hl-attend">' + k + '</span>' : 'Ce qui t\'attend') + '</h2>' + attend +
-          '<h2>Ce qu\'on attend de ' + esc(e.nom) + '</h2>' + lui +
-          '<p class="hl-tout"><button type="button" class="lien" data-fiche="' + e.id + '">Ouvrir tout son dossier</button></p>' +
+      : '<p class="hs-gris">Tout est rempli de son côté.</p>';
+    var resp = x.responsable || [x.responsable_prenom, x.responsable_nom].filter(Boolean).join(' ');
+    var contact = '<ul class="hs-contact">' + (resp ? '<li>' + esc(resp) + '</li>' : '') + (e.mail ? '<li><a class="lien" href="mailto:' + esc(e.mail) + '">' + esc(e.mail) + '</a></li>' : '') + (e.tel ? '<li><a class="lien" href="tel:' + esc(String(e.tel).replace(/\s+/g, '')) + '">' + esc(e.tel) + '</a></li>' : '') + '</ul>';
+    var bloc = function (titre, corps) { return '<section class="hs-bloc"><h3>' + titre + '</h3>' + corps + '</section>'; };
+    return '<div class="hs-voile" data-hl-hall></div>' +
+      '<aside class="hs-panneau hs-' + esp + '" role="dialog" aria-modal="true" aria-label="' + esc(e.nom) + '" tabindex="-1">' +
+        '<header class="hs-pt"><span class="hs-store" aria-hidden="true"></span>' +
+          '<div class="hs-pt-l">' + hlLogo(e, true) + '<div><h2>' + esc(e.nom) + '</h2><p>' + esc(esp === 'nd' ? 'Espace à choisir' : ESPACES[esp]) + (x.numero_emplacement ? ' · stand ' + esc(x.numero_emplacement) : '') + '</p></div></div>' +
+          '<div class="hs-pt-b">' + (prec ? '<button type="button" class="hs-rond" data-hl-stand="' + prec.id + '" title="Précédent : ' + esc(prec.nom) + '" aria-label="Précédent">‹</button>' : '') +
+            (suiv ? '<button type="button" class="hs-rond" data-hl-stand="' + suiv.id + '" title="Suivant : ' + esc(suiv.nom) + '" aria-label="Suivant">›</button>' : '') +
+            '<button type="button" class="hs-rond" data-hl-hall title="Fermer (Échap)" aria-label="Fermer">×</button></div>' +
+        '</header>' +
+        '<div class="hs-pc">' + parcours +
+          bloc(k ? 'Ce qui t\'attend <span class="hl-badge hl-attend">' + k + '</span>' : 'Ce qui t\'attend', attend) +
+          bloc('L\'avis de Claude sur ses pièces', avis) +
+          bloc('Ce qu\'il vend', vend) +
+          bloc('Ce qu\'on attend de lui', lui) +
+          bloc('Contact', contact) +
         '</div>' +
-      '</section>';
-    if (!DEMO) chargerVignettes();
+        '<footer class="hs-pf"><button type="button" class="btn sec" data-fiche="' + e.id + '">Ouvrir sa fiche complète</button>' +
+          (x.numero_emplacement ? '<a class="lien" href="#/plan/plan-flore" data-plan-aller="plan-flore" data-plan-num="' + esc(x.numero_emplacement) + '">Voir sur le plan</a>' : '') + '</footer>' +
+      '</aside>';
   }
   document.addEventListener('click', function (ev) {
     if (!actif || etat.vue !== 'afaire') return;
-    var b = ev.target.closest && ev.target.closest('[data-hl-stand],[data-hl-hall],[data-hl-mode]');
+    var b = ev.target.closest && ev.target.closest('[data-hl-stand],[data-hl-hall],[data-hl-mode],[data-hl-filtre]');
     if (!b) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
-    if (b.dataset.hlMode) { etat.aMode = b.dataset.hlMode; etat.stand = null; if (b.dataset.hlFiltre) etat.aFiltre = b.dataset.hlFiltre; }
+    var haut = false;
+    if (b.dataset.hlMode) { etat.aMode = b.dataset.hlMode; etat.stand = null; if (b.dataset.hlFiltre) etat.aFiltre = b.dataset.hlFiltre; haut = true; }
+    else if (b.dataset.hlFiltre) { etat.hFiltre = b.dataset.hlFiltre; etat.stand = null; }
     else if (b.hasAttribute('data-hl-hall')) etat.stand = null;
     else etat.stand = b.dataset.hlStand;
-    vueAFaire(); window.scrollTo(0, 0);
+    var y = window.scrollY;
+    vueAFaire(); window.scrollTo(0, haut ? 0 : y);
+  }, true);
+  // Clavier dans le panneau : Échap ferme, flèches gauche et droite pour le précédent et le suivant
+  document.addEventListener('keydown', function (ev) {
+    if (!actif || etat.vue !== 'afaire' || !etat.stand) return;
+    var el = document.activeElement; if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;
+    var dest = null;
+    if (ev.key === 'Escape') dest = '';
+    else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+      var L = hlListe(), i = L.findIndex(function (z) { return z.id === etat.stand; }), j = i + (ev.key === 'ArrowRight' ? 1 : -1);
+      if (i >= 0 && L[j]) dest = L[j].id;
+    }
+    if (dest === null) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    var y = window.scrollY; etat.stand = dest || null; vueAFaire(); window.scrollTo(0, y);
   }, true);
   function vueAFaire() {
     if ((etat.aMode || 'hall') === 'hall') {
-      var st = etat.stand && PAR_ID[etat.stand];
-      return st ? vueStand(st) : vueHall();
+      if (etat.stand && !PAR_ID[etat.stand]) etat.stand = null;
+      return vueHall();
     }
     if (!etat.aFiltre) etat.aFiltre = 'tout';
     var tout = fileAdmin('tout'), F = fileAdmin(etat.aFiltre);
