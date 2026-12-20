@@ -36,7 +36,15 @@
   // Auditorium des causeries, entre les deux halls : emplacement indicatif (226 places)
   var AUDI = { x: 52.2, y: 44, w: 13.2, h: 18, places: 226 };
   var ST_ART = { pressenti: 'Pressenti', option: 'En option', confirme: 'Confirmé', contrat_signe: 'Contrat signé' };
-  var HOR = { arrivee: 'Arrivée', balance: 'Balances', balances: 'Balances', soundcheck: 'Balances', set: 'Concert', concert: 'Concert', depart: 'Départ', fin: 'Fin' };
+  var HOR = { arrivee: 'Arrivée', arr: 'Arrivée', inst: 'Installation', balance: 'Balances', balances: 'Balances', bal: 'Balances', soundcheck: 'Balances', check: 'Line check', set: 'Concert', concert: 'Concert', depart: 'Départ', fin: 'Fin' };
+  var JOUR_C = { lun: 'Lun.', mar: 'Mar.', mer: 'Mer.', jeu: 'Jeu.', ven: 'Ven.', sam: 'Sam.', dim: 'Dim.' };
+  function heureFr(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) + ' h ' + m[2] : String(t || ''); }
+  function creneauFr(v) {
+    if (!Array.isArray(v)) return heureFr(v);
+    var j = /^(lun|mar|mer|jeu|ven|sam|dim)/i.test(String(v[0] || '')) ? JOUR_C[String(v[0]).slice(0, 3).toLowerCase()] : '', r = j ? v.slice(1) : v.slice(0);
+    var t = (r[0] ? heureFr(r[0]) : '') + (r[1] ? ' à ' + heureFr(r[1]) : ''), d = r[2] ? String(r[2]).split(' (')[0] : '';
+    return [j, t].filter(Boolean).join(' ') + (d ? ' (' + d + ')' : '');
+  }
   var JOURS = { vendredi: 'Ven.', samedi: 'Sam.', dimanche: 'Dim.' };
   var ESPACES = { hall_a: 'Hall A', hall_b: 'Hall B', accueil: 'Accueil, entrée 2', auditorium: 'Auditorium', scene: 'Scène', backstage: 'Coulisses', parvis: 'Parvis', parking: 'Parking', exterieur: 'Extérieur' };
   function initiales(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (m) { return m.charAt(0).toUpperCase(); }).join(''); }
@@ -109,6 +117,7 @@
     gutsense: CDN_LOGOS + 'logo-gutsense-flore-festival.webp', afdiag: CDN_LOGOS + 'logo-afdiag-flore-festival.webp',
     'radio-scoop': CDN_LOGOS + 'logo-radio-scoop-flore-festival.webp', 'sans-gluten-pizza': CDN_LOGOS + 'logo-sans-gluten-pizza-flore-festival.webp'
   };
+  function nbPersonnes(L) { var m = {}; (L || []).forEach(function (x) { m[x.id || x.prenom] = 1; }); return Object.keys(m).length; }
   function normer(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
   // Côté ouvert d'un stand dans le plan (y vers le bas)
   var FACES = { bas: [0, 1], haut: [0, -1], gauche: [-1, 0], droite: [1, 0] };
@@ -236,7 +245,7 @@
     var artistes = ['Artiste exemple 1', 'Artiste exemple 2', 'Artiste exemple 3', 'Artiste exemple 4'].map(function (nom, j) {
       return { id: 'demo-art-' + j, nom: nom, statut: j < 2 ? 'contrat_signe' : j === 2 ? 'confirme' : 'option', scene: 'Scène principale',
         horaires: { arrivee: (14 + j) + ':00', balance: (16 + j % 2) + ':30', set: (19 + j) + ':00' },
-        log: { loge: 'Loge ' + (j + 1), arrivee_moyen: j % 2 ? 'Train' : 'Voiture', repas: 'Repas chaud en loge', regimes: j % 2 ? 'Végétarien' : '', allergies: '', hebergement: 'Hôtel partenaire' } };
+        log: { loge_num: j < 3 ? 'A-L' + (j + 1) : null, loge: 'Fermant à clé, miroir', arrivee_moyen: j % 2 ? 'Train' : 'Voiture', repas: 'Repas chaud en loge', regimes: j % 2 ? 'Végétarien' : '', allergies: '', hebergement: 'Hôtel partenaire' } };
     });
     var EQ = ['Accueil', 'Bars', 'Jardin des Saveurs', 'Scène et technique', 'Propreté et tri', 'Billetterie et contrôle'];
     var ESP = ['accueil', 'bars', 'hall_a', 'scene', 'hall_b', 'accueil'];
@@ -246,6 +255,15 @@
       { h: '12:00', t: 'Vivre sans gluten au quotidien', q: 'Intervenante exemple' }, { h: '14:00', t: 'Cuisiner pour toute la tablée', q: 'Chef exemple' },
       { h: '15:30', t: 'Intestin et stress : ce qu\'on sait', q: 'Médecin exemple' }, { h: '17:00', t: 'Questions ouvertes à nos experts', q: 'Table ronde' }] };
     return { L: L, demo: true, artistes: artistes, benevoles: benevoles, causeries: causeries };
+  }
+  // Loge attribuée (loge_num, migration du 20/12) ; sans la colonne, on lit le reste et l'attribution attend
+  var avecLogeNum = true;
+  function lireLogistique(c) {
+    var col = 'artiste_id,loge,arrivee_date,arrivee_heure,arrivee_moyen,depart_date,depart_heure,repas,regimes,allergies,hebergement,accompagnants,contact_nom,besoins_tech';
+    return c.from('artistes_logistique').select(col + ',loge_num').then(function (r) {
+      if (!r.error) { avecLogeNum = true; return r; }
+      avecLogeNum = false; return c.from('artistes_logistique').select(col);
+    });
   }
   async function lire(ctx) {
     if (ctx.demo) return demo();
@@ -261,8 +279,8 @@
     }
     var cadP = lireCad(c);
     var extra = await Promise.all([
-      c.from('artistes').select('id,nom,statut,scene,horaires,ordre').neq('statut', 'annule').order('ordre'),
-      c.from('artistes_logistique').select('artiste_id,loge,arrivee_date,arrivee_heure,arrivee_moyen,repas,regimes,allergies,hebergement'),
+      c.from('artistes').select('id,nom,statut,scene,horaires,ordre,fiche_tech').neq('statut', 'annule').order('ordre'),
+      lireLogistique(c),
       c.from('affectations').select('poste_id,personne_id,arrive_le'),
       c.from('postes').select('id,nom,espace,lieu,jour,debut,fin,equipe_id,mission'),
       c.from('personnes').select('id,prenom,equipe_id').eq('type', 'benevole'),
@@ -286,7 +304,7 @@
       e.largeur = Number(e.largeur) || 3; e.profondeur = Number(e.profondeur) || 3; e.x = Number(e.x); e.y = Number(e.y);
     });
     var signes = (extra[7] || []).map(function (x) { return x.slug; });
-    return { L: L, demo: false, artistes: artistes, benevoles: benevoles, causeries: causeries, cad: cad, signes: signes };
+    return { L: L, demo: false, artistes: artistes, benevoles: benevoles, causeries: causeries, cad: cad, signes: signes, logeNum: avecLogeNum };
   }
 
   // ---------- Chiffres ----------
@@ -344,7 +362,7 @@
         '<ul class="ob-hall-cats">' + cats + '</ul>' +
         '<div class="ob-hall-vie">' +
           '<button type="button" data-hva="loges"><b>' + (D.artistes || []).length + '</b><span>artistes en loge</span></button>' +
-          '<button type="button" data-hva="benevoles"><b>' + (D.benevoles || []).length + '</b><span>bénévoles placés</span></button>' +
+          '<button type="button" data-hva="benevoles"><b>' + nbPersonnes(D.benevoles) + '</b><span>bénévoles placés</span></button>' +
           '<button type="button" data-hva="audi"><b>' + ((D.causeries && D.causeries.sessions) || []).length + '</b><span>causeries</span></button>' +
         '</div>' +
         '<div class="ob-hall-kw"><span>Électricité engagée, Hall A</span><b>' + fmt(b.kwA) + ' kW</b><small>sur 400</small><i class="ob-hall-jauge"><i style="width:' + Math.min(100, b.kwA / 4) + '%"></i></i></div>' +
@@ -390,21 +408,40 @@
       '<button type="button" class="ob-hall-x" data-hfermer aria-label="Fermer">×</button></div>';
   }
   function lignesHTML(L) { return L.length ? '<ul class="ob-hall-lignes">' + L.map(function (l) { return '<li><span>' + esc(l[0]) + '</span><b>' + esc(l[1]) + '</b></li>'; }).join('') + '</ul>' : ''; }
-  function ficheArtiste(a, loge, propose) {
+  function court2(t, n) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).replace(/[\s,;.]+\S*$/, '') + '…' : t; }
+  function ficheArtiste(a, loge, propose, D, partage) {
     var h = a.horaires || {}, lg = a.log || {};
-    var L = Object.keys(h).filter(function (k) { return h[k] && typeof h[k] !== 'object'; }).map(function (k) { return [HOR[k] || (k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ')), String(h[k])]; });
-    var arr = [dateFr(lg.arrivee_date), String(lg.arrivee_heure || '').slice(0, 5), lg.arrivee_moyen].filter(Boolean).join(', ');
-    if (arr) L.push(['Arrivée', arr]);
-    if (lg.repas) L.push(['Repas', lg.repas]); if (lg.regimes) L.push(['Régime', lg.regimes]); if (lg.allergies) L.push(['Allergies', lg.allergies]); if (lg.hebergement) L.push(['Hébergement', lg.hebergement]);
+    var L = ['arr', 'arrivee', 'inst', 'bal', 'balance', 'balances', 'soundcheck', 'check', 'set', 'concert', 'depart', 'fin'].filter(function (k) { return h[k]; }).map(function (k) { return [HOR[k], creneauFr(h[k])]; });
+    var arr = [dateFr(lg.arrivee_date), heureFr(String(lg.arrivee_heure || '').slice(0, 5)), lg.arrivee_moyen].filter(Boolean).join(', ');
+    var dep = [dateFr(lg.depart_date), heureFr(String(lg.depart_heure || '').slice(0, 5))].filter(Boolean).join(', ');
+    if (arr) L.push(['Arrivée sur site', arr]); if (dep) L.push(['Départ', dep]);
+    if (lg.repas) L.push(['Repas', court2(lg.repas, 90)]); if (lg.regimes) L.push(['Régime', lg.regimes]); if (lg.allergies) L.push(['Allergies', lg.allergies]);
+    if (lg.hebergement) L.push(['Hébergement', court2(lg.hebergement, 90)]);
+    if (lg.accompagnants) L.push(['Accompagnants', String(lg.accompagnants)]); if (lg.contact_nom) L.push(['Contact sur place', lg.contact_nom]);
+    if (lg.loge) L.push(['Demande de loge', court2(lg.loge, 110)]);
+    if (partage && partage.length) L.push(['Partage la loge avec', partage.join(', ')]);
+    var T = (Array.isArray(a.fiche_tech) ? a.fiche_tech : []).filter(function (x) { return Array.isArray(x) && x[0] && x[1] && !/^sc[eè]ne$/i.test(x[0]); }).slice(0, 3).map(function (x) { return [String(x[0]), court2(x[1], 100)]; });
+    if (lg.besoins_tech) T.push(['Besoins', court2(lg.besoins_tech, 140)]);
+    var act = '';
+    if (D && !D.demo && D.logeNum) act = propose ? '<button type="button" class="ob-hall-btn" data-hattribuer="' + esc(a.id) + '" data-hloge="' + esc(loge.num) + '">Attribuer ' + esc(loge.num) + ' à cet artiste</button>' : '<button type="button" class="ob-hall-btn sec" data-hliberer="' + esc(a.id) + '">Libérer la loge</button>';
     return tete(a.nom, ST_ART[a.statut] || a.statut, '#B9A7F5', initiales(a.nom)) +
       '<p class="ob-hall-type">' + esc(loge.num || 'Loge') + (propose ? ', loge proposée (pas encore attribuée)' : ', sa loge') + (a.scene ? ', ' + esc(a.scene) : '') + '</p>' +
       (L.length ? lignesHTML(L) : '<p class="ob-hall-qui vide">Horaires et logistique à compléter.</p>') +
-      '<div class="ob-hall-actions"><button type="button" class="ob-hall-btn" data-hlien="/artistes">Ouvrir les artistes</button></div>';
+      (T.length ? '<p class="ob-hall-sous">Technique</p>' + lignesHTML(T) : '') +
+      (D && !D.demo && !D.logeNum ? '<p class="ob-hall-qui vide">Attribution des loges : en attente de la mise à jour de la base.</p>' : '') +
+      '<p class="ob-hall-msg" data-hmsg role="status"></p>' +
+      '<div class="ob-hall-actions">' + act + '<button type="button" class="ob-hall-btn sec" data-hlien="/artistes">Ouvrir les artistes</button></div>';
   }
-  function ficheLogeVide(e) {
+  function ficheLogeVide(e, D) {
+    var libres = ((D && D.artistes) || []).filter(function (a) { return !(a.log && a.log.loge_num); });
+    var choix = D && !D.demo && D.logeNum && libres.length ? '<div class="ob-hall-attrib"><select data-hartiste aria-label="Artiste à installer dans ' + esc(e.num || 'la loge') + '"><option value="">Choisir un artiste</option>' +
+      libres.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.nom) + (ST_ART[a.statut] ? ' (' + esc(ST_ART[a.statut]).toLowerCase() + ')' : '') + '</option>'; }).join('') +
+      '</select><button type="button" class="ob-hall-btn" data-hattribuer="" data-hchoix data-hloge="' + esc(e.num) + '">Attribuer</button></div>' : '';
     return tete(e.num || 'Loge', 'Sans artiste', '#E3E8EF') +
       '<p class="ob-hall-type">' + esc(e.libelle || 'Loge') + (e.largeur ? ', ' + String(e.largeur).replace('.', ',') + ' × ' + String(e.profondeur).replace('.', ',') + ' m' : '') + '</p>' +
-      '<p class="ob-hall-qui vide">Aucun artiste n\'y est encore attribué. La loge se remplit depuis la logistique artistes.</p>' +
+      '<p class="ob-hall-qui vide">Aucun artiste n\'y est encore attribué.</p>' + choix +
+      (D && !D.demo && !D.logeNum ? '<p class="ob-hall-qui vide">Attribution des loges : en attente de la mise à jour de la base.</p>' : '') +
+      '<p class="ob-hall-msg" data-hmsg role="status"></p>' +
       '<div class="ob-hall-actions"><button type="button" class="ob-hall-btn sec" data-hlien="/artistes">Ouvrir les artistes</button></div>';
   }
   function ficheBenevole(b) {
@@ -1550,7 +1587,6 @@
 
     // Artistes dans leurs loges : la loge notée dans la logistique, sinon une loge libre proposée
     var loges = groupes.filter(function (g) { return g.userData.e.type === 'loge'; }).sort(function (a, b) { return String(a.userData.e.num).localeCompare(String(b.userData.e.num), 'fr', { numeric: true }); });
-    function numLoge(t) { var m = String(t || '').match(/(?:^|[^a-z])l(?:oge)?\s*-?\s*(\d+)/i) || String(t || '').match(/(\d+)/); return m ? Number(m[1]) : null; }
     var prises = {}, artistesPlaces = 0;
     function poserArtiste(a, g, propose) {
       prises[g.uuid] = 1; artistesPlaces++;
@@ -1561,9 +1597,11 @@
       poserEtiquette(a.nom, propose ? '#E3E8EF' : '#B9A7F5', new THREE.Vector3(g.position.x, 0, g.position.z), 3.6, { max: 80, taille: 1.15 });
     }
     (D.artistes || []).forEach(function (a) {
-      var n = numLoge(a.log && a.log.loge); if (n == null) return;
-      var g = loges.filter(function (l) { return numLoge(l.userData.e.num) === n && !prises[l.uuid]; })[0];
-      if (g) { a._place = 1; poserArtiste(a, g, false); }
+      var n = a.log && a.log.loge_num; if (!n) return;
+      var g = loges.filter(function (l) { return l.userData.e.num === n; })[0]; if (!g) return;
+      a._place = 1;
+      if (prises[g.uuid]) { (g.userData.partage = g.userData.partage || []).push(a.nom); return; }
+      poserArtiste(a, g, false);
     });
     (D.artistes || []).filter(function (a) { return !a._place && (a.statut === 'confirme' || a.statut === 'contrat_signe'); }).forEach(function (a) {
       var g = loges.filter(function (l) { return !prises[l.uuid]; })[0]; if (g) poserArtiste(a, g, true);
@@ -1887,11 +1925,29 @@
         else if (b.hasAttribute('data-hfiche')) { if (!ctx.demo && ctx.aller) ctx.aller('#/exposants/structure/' + encodeURIComponent(b.getAttribute('data-hfiche'))); }
         else if (b.hasAttribute('data-hplanlien')) { if (ctx.aller) ctx.aller('#/plan'); }
         else if (b.hasAttribute('data-hlien')) { if (ctx.aller) ctx.aller(b.getAttribute('data-hlien')); }
+        else if (b.hasAttribute('data-hattribuer') || b.hasAttribute('data-hliberer')) { attribuer(b); }
         else if (b.hasAttribute('data-hva')) {
           if (E.aller) E.aller(b.getAttribute('data-hva'));
           var sc = el.querySelector('.ob-hall-scene'); if (sc && sc.getBoundingClientRect().top < 0) sc.scrollIntoView({ behavior: reduit() ? 'auto' : 'smooth', block: 'start' });
         }
         else if (b.hasAttribute('data-hcalque')) { var on2 = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on2); if (E.calque) E.calque(b.getAttribute('data-hcalque'), on2); var hz = el.querySelector('.ob-hall'); if (hz && b.getAttribute('data-hcalque') === 'circulation') hz.classList.toggle('circu', on2); if (hz && b.getAttribute('data-hcalque') === 'benevoles') hz.classList.toggle('sans-benevoles', !on2); }
+      }
+      function attribuer(b) {
+        var c = ctx.api && ctx.api.client; if (!c || ctx.demo) return;
+        var id = b.getAttribute('data-hattribuer') || b.getAttribute('data-hliberer'), msg = el.querySelector('[data-hmsg]');
+        if (b.hasAttribute('data-hchoix')) { var sel = el.querySelector('[data-hartiste]'); id = sel && sel.value; if (!id) { if (msg) msg.textContent = 'Choisissez d\'abord un artiste.'; return; } }
+        var num = b.hasAttribute('data-hliberer') ? null : b.getAttribute('data-hloge');
+        b.disabled = true; if (msg) msg.textContent = 'Enregistrement…';
+        c.from('artistes_logistique').upsert({ artiste_id: id, loge_num: num }, { onConflict: 'artiste_id' }).then(function (r) {
+          if (r.error) { b.disabled = false; if (msg) msg.textContent = /n'existe pas sur le plan/.test(r.error.message || '') ? r.error.message : 'Enregistrement refusé : ' + (r.error.message || 'droits insuffisants'); return; }
+          relancer();
+        }, function () { b.disabled = false; if (msg) msg.textContent = 'Réseau indisponible, rien n\'a changé.'; });
+      }
+      // Relit la base et reconstruit la maquette (la loge attribuée apparaît avec son artiste)
+      function relancer() {
+        E.fini = true; cancelAnimationFrame(E.raf);
+        E.off.forEach(function (f) { try { f(); } catch (e) { /* déjà retiré */ } }); E.off = [];
+        E.suivant = window.FLORE_OBJETS.hall.monter(el, ctx);
       }
       function heureTxt(m) { return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
       function horloge(ev) {
@@ -1922,7 +1978,7 @@
         E.surChoix = function (g) {
           if (!g) { fiche.hidden = true; fiche.innerHTML = ''; return; }
           var u = g.userData;
-          fiche.innerHTML = u.artiste ? ficheArtiste(u.artiste, u.e, u.propose) : (u.e && u.e.type === 'loge') ? ficheLogeVide(u.e) : u.fiche ? (u.fiche.type === 'audi' ? ficheAudi(D.causeries || {}) : ficheBenevole(u.fiche.b)) : ficheHTML(u.e, D.demo);
+          fiche.innerHTML = u.artiste ? ficheArtiste(u.artiste, u.e, u.propose, D, u.partage) : (u.e && u.e.type === 'loge') ? ficheLogeVide(u.e, D) : u.fiche ? (u.fiche.type === 'audi' ? ficheAudi(D.causeries || {}) : ficheBenevole(u.fiche.b)) : ficheHTML(u.e, D.demo);
           fiche.hidden = false; fiche.classList.remove('entre'); void fiche.offsetWidth; fiche.classList.add('entre');
         };
         if (!webgl()) { secours(el, D); return; }
@@ -1942,7 +1998,8 @@
         detruire: function () {
           E.fini = true; cancelAnimationFrame(E.raf);
           E.off.forEach(function (f) { try { f(); } catch (e) { /* déjà retiré */ } });
-          E.off = []; el.innerHTML = '';
+          E.off = [];
+          if (E.suivant) { E.suivant.detruire(); E.suivant = null; } else el.innerHTML = '';
         }
       };
     }
