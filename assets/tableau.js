@@ -132,6 +132,7 @@
 
   // Toutes les lignes ouvertes (actions de la table + lignes repérées par le QG), triées : l'en-tête et la liste comptent les mêmes
   // Questions pour Morgan (titre « À trancher : … ») : bloc à part en tête, il y répond en vocal et Claude applique (20/12/2026)
+  // Numéro fixe = ordre de la question (celui de QUESTIONS-A-TRANCHER.md) : il ne bouge pas quand une question est cochée (21/12/2026)
   function estQuestion(x) { return /^À trancher\s*:/.test(x.titre || ''); }
   function questions(D) { return (D.actions || []).filter(function (x) { return !x.fait_le && estQuestion(x); }).sort(function (a, b) { return (a.ordre || 0) - (b.ordre || 0); }); }
   function blocQuestions(D) {
@@ -140,7 +141,7 @@
       '<p class="tbx-q-aide">Une réponse à voix haute suffit : Claude applique.</p></header><ol class="tbx-q-liste">' +
       Q.map(function (x) {
         var t = esc(x.titre.replace(/^À trancher\s*:\s*/, '')), av = x.detail ? esc(x.detail) : '';
-        return '<li>' + (x.lien ? '<a href="' + esc(x.lien) + '">' + t + '</a>' : '<b>' + t + '</b>') + (av ? '<span>' + av + '</span>' : '') + '</li>';
+        return '<li' + (x.ordre ? ' value="' + x.ordre + '"' : '') + '>' + (x.lien ? '<a href="' + esc(x.lien) + '">' + t + '</a>' : '<b>' + t + '</b>') + (av ? '<span>' + av + '</span>' : '') + '</li>';
       }).join('') + '</ol></section>';
   }
   function lignes(D) {
