@@ -114,7 +114,7 @@
     return O.articles.filter(function (a) {
       if (!sansRayon && O.cat && a.categorie !== O.cat) return false;
       if (!f(a)) return false;
-      if (q && norm(a.libelle + ' ' + (a.description || '') + ' ' + (CAT[a.categorie] || '')).indexOf(q) < 0) return false;
+      if (q && norm(a.libelle + ' ' + desc(a) + ' ' + (CAT[a.categorie] || '')).indexOf(q) < 0) return false;
       return true;
     }).sort(function (x, y) { return PRIO[etat(x).cle] - PRIO[etat(y).cle] || x.ordre - y.ordre || (x.code < y.code ? -1 : 1); });
   }
@@ -178,10 +178,15 @@
     }
   }
 
+  // Photo d'exemple (Wikimedia Commons) : chemin « articles/<code>/exemple-… », crédit noté en fin de description entre crochets ; caché dès que la photo est remplacée
+  var RE_CREDIT = /\s*\[Photo d'exemple : ([^\]]+)\]\s*$/;
+  function desc(a) { return String(a.description || '').replace(RE_CREDIT, ''); }
+  function credit(a) { var m = /\/exemple-/.test(a.photo_path || '') && RE_CREDIT.exec(a.description || ''); return m ? m[1] : ''; }
   function photoZone(a, e) {
-    var url = a.photo_path && O.urls[a.photo_path], w = ecriture();
+    var url = a.photo_path && O.urls[a.photo_path], w = ecriture(), cr = credit(a);
     if (url) return '<div class="ax-photo-zone a-photo"><button type="button" class="ax-photo" data-ax="photo-voir" aria-label="Voir la photo de ' + esc(a.libelle) + '"><img src="' + esc(url) + '" alt="' + esc(a.libelle) + '" loading="lazy"></button>' +
-      (w ? '<label class="ax-photo-changer"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>Changer</label>' : '') + '</div>';
+      (cr ? '<span class="ax-photo-exemple" title="Photo d\'exemple : ' + esc(cr) + '">Exemple</span>' : '') +
+      (w ? '<label class="ax-photo-changer"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' + (cr && site() ? 'Mettre la tienne' : 'Changer') + '</label>' : '') + '</div>';
     if (w) return '<div class="ax-photo-zone"><label class="ax-photo-vide"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' + SVG_PHOTO +
       '<b>' + (site() ? 'Photo de ton matériel' : 'Ajouter une photo') + '</b><span>Clique ou glisse une photo ici</span></label></div>';
     return '<div class="ax-photo-zone"><div class="ax-photo-vide muet">' + picto(a.categorie) + '<span>Pas encore de photo</span></div></div>';
@@ -202,7 +207,7 @@
       (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') +
       '</div>';
     h += '<h3><button type="button" class="ax-lien" data-ax="fiche">' + tx(a.libelle) + '</button></h3>';
-    if (a.description) h += '<p class="ax-desc">' + tx(a.description) + '</p>';
+    if (desc(a)) h += '<p class="ax-desc">' + tx(desc(a)) + '</p>';
     if (a.ce_qu_on_sait) h += '<p class="ax-sait">' + tx(a.ce_qu_on_sait) + '</p>';
     if (a.commentaire_ainterexpo) h += '<p class="ax-com"><b>Ainterexpo :</b> ' + tx(a.commentaire_ainterexpo) + '</p>';
     // Prix affiché
@@ -432,7 +437,8 @@
 
   function voirPhoto(a) {
     var url = a.photo_path && O.urls[a.photo_path]; if (!url) return fiche(a);
-    if (UI && UI.visionneuse) UI.visionneuse.ouvrir({ titre: a.libelle, elements: [{ titre: a.libelle, sous: CAT[a.categorie] || '', format: 'image/jpeg', nom: a.code + '.jpg', url: function () { return url; } }] });
+    var cr = credit(a), webp = /\.webp$/i.test(a.photo_path);
+    if (UI && UI.visionneuse) UI.visionneuse.ouvrir({ titre: a.libelle, elements: [{ titre: a.libelle, sous: cr ? 'Photo d\'exemple : ' + cr : (CAT[a.categorie] || ''), format: webp ? 'image/webp' : 'image/jpeg', nom: a.code + (webp ? '.webp' : '.jpg'), url: function () { return url; } }] });
     else fiche(a);
   }
 
@@ -442,11 +448,11 @@
     var el = document.createElement('div');
     el.className = 'ax-fiche';
     var url = a.photo_path && O.urls[a.photo_path];
-    el.innerHTML = (url ? '<div class="ax-fiche-photo"><img src="' + esc(url) + '" alt="' + esc(a.libelle) + '"></div>' : '') +
+    el.innerHTML = (url ? '<div class="ax-fiche-photo"><img src="' + esc(url) + '" alt="' + esc(a.libelle) + '"></div>' + (credit(a) ? '<p class="ax-credit">Photo d\'exemple : ' + esc(credit(a)) + '.' + (site() ? ' Remplace-la par celle de ton matériel quand tu peux.' : '') + '</p>' : '') : '') +
       (w ? '<label class="ax-depot" tabindex="0">' + SVG_PHOTO + '<span>Glisse une photo ici, ou <u>choisis un fichier</u></span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden></label>' : '') +
       '<p><span class="ax-pill ax-pill-' + e.cle + '">' + e.lib + '</span> · ' + esc(CAT[a.categorie] || a.categorie) + '</p>' +
       '<p class="ax-prix">' + (a.cout_ht != null ? '<b>' + eur(a.cout_ht) + '</b> HT / ' + esc(UNITES[a.unite] || a.unite) : 'Prix à indiquer') + '</p>' +
-      (a.description ? '<p>' + tx(a.description) + '</p>' : '') +
+      (desc(a) ? '<p>' + tx(desc(a)) + '</p>' : '') +
       (a.ce_qu_on_sait ? '<p class="ax-aide">Ce qu\'on sait : ' + tx(a.ce_qu_on_sait) + '</p>' : '') +
       '<form class="ax-form-panneau" data-fiche="infos">' +
       '<label>Dimensions, modèle, couleur<input name="dimensions" maxlength="200" value="' + esc(a.dimensions || '') + '"' + (w ? '' : ' disabled') + '></label>' +

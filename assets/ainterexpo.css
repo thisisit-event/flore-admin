@@ -64,6 +64,8 @@
 .ax-photo:focus-visible { outline: 2px solid var(--ax-marine); outline-offset: -3px; }
 .ax-photo-changer { position: absolute; right: 8px; bottom: 8px; padding: 4px 10px; background: #fff; border: 1px solid #C8C8C0; border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--ax-marine); cursor: pointer; }
 .ax-photo-changer:hover { border-color: var(--ax-marine); }
+.ax-photo-exemple { position: absolute; left: 8px; top: 8px; padding: 2px 8px; background: #fff; border: 1px solid #C8C8C0; border-radius: 4px; font-size: 11px; font-weight: 600; color: var(--ax-marine); pointer-events: none; }
+.ax-credit { margin: 6px 0 0; font-size: 12px; color: var(--ax-gris); }
 .ax-photo-changer:focus-within { outline: 2px solid var(--ax-marine); outline-offset: 2px; }
 .ax-photo-vide { box-sizing: border-box; height: 100%; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; padding: 10px; cursor: pointer; border: 1px dashed transparent; }
 label.ax-photo-vide:hover, .ax-photo-zone.survol .ax-photo-vide { border-color: var(--ax-marine); background: var(--ui-marine-voile, #E6EDF4); }
@@ -324,6 +326,7 @@ label.ax-photo-vide:hover, .ax-photo-zone.survol .ax-photo-vide { border-color: 
   .ax-photo-zone { height: auto; min-height: 92px; border-bottom: 0; border-right: 1px solid var(--ax-trait); }
   .ax-photo-vide { padding: 6px; } .ax-photo-vide span { display: none; } .ax-photo-vide b { font-size: 11px; }
   .ax-photo-changer { right: 4px; bottom: 4px; padding: 2px 6px; font-size: 11px; }
+  .ax-photo-exemple { left: 4px; top: 4px; padding: 1px 6px; font-size: 10px; }
   .ax-corps { padding: 10px 12px 12px; min-width: 0; }
   .ax-prix b { font-size: 19px; }
   .ax-saisie { grid-template-columns: 1fr; }
