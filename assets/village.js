@@ -665,8 +665,8 @@
   }
   function webgl() { try { var c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
   // ------------------------------------------------------------ Les objets : chaque bâtiment s'ouvre sur sa maquette (/village/hall…)
-  var VOBJ = '20261220o2';
-  var OBJETS = { hall: 'hall', billetterie: 'billets', benevoles: 'pass' };   // calendrier et usine : branchés quand ils sont prêts
+  var VOBJ = '20261220o3';
+  var OBJETS = { hall: 'hall', billetterie: 'billets', benevoles: 'pass', calendrier: 'calendrier', usine: 'usine' };
   var chargesObj = {};
   function chargerObjet(nom) {
     if (window.FLORE_OBJETS && window.FLORE_OBJETS[nom]) return Promise.resolve(window.FLORE_OBJETS[nom]);
