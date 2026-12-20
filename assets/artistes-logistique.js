@@ -5,6 +5,10 @@
 // la base le garantit (rubrique artistes_logistique : table artistes_logistique et fonction artistes_liste(),
 // migration qg_artistes_logistique de flore-exposants). L'écran ne protège rien. Aucune donnée dans ce fichier.
 // Sur le modèle du mode accueil des Invitations (assets/accueil.js), sans le modifier.
+// Balances et line checks (décision de Morgan du 20/12/2026) : aucune heure n'est arrêtée. Les créneaux saisis sont des
+// hypothèses de travail, à caler avec le directeur technique ; ils se lisent partout comme tels (balanceHyp, aCaler).
+// Le prénom du directeur technique est lu dans le document de la direction technique (outils_docs « technique-rider »),
+// jamais écrit ici. Loges : un numéro attribué (loge_num) reste provisoire tant que Morgan ne l'a pas arrêté.
 (function () {
   'use strict';
   var api = window.FLORE_API, MD = window.FLORE_MD;
@@ -89,8 +93,30 @@
     var j = a.balance_jour === 'vendredi' ? 'Ven.' : a.balance_jour === 'line_check' ? 'Line check' : 'Sam.';
     return j + ' ' + hm(a.balance_debut) + (a.balance_fin ? ' à ' + hm(a.balance_fin) : '');
   }
-  // Balances : aucun créneau officiel, les horaires se calent avec le directeur technique (décision du 11/12/2026)
+  // Balances : aucun créneau officiel, les horaires se calent avec le directeur technique (décisions du 11/12 et du 20/12/2026)
   function horsCreneau() { return false; }
+  var DT = { nom: '', promesse: null };
+  /** Prénom du directeur technique, lu une fois dans le document de la direction technique (si la personne peut le lire). */
+  function chargerDT() {
+    if (DT.promesse) return DT.promesse;
+    DT.promesse = (async function () {
+      if (!api || !peut('technique', 'lecture')) return '';
+      try {
+        var r = await api.client.from('outils_docs').select('contacts:donnees->TECH_CONTACTS').eq('outil', 'technique-rider').eq('chemin', 'donnees').eq('doc_id', 'rider').maybeSingle();
+        var C = (r.data && Array.isArray(r.data.contacts)) ? r.data.contacts : [];
+        var x = C.map(function (k) { return (k && k.c) || []; }).find(function (c) { return /direction technique/i.test(String(c[0] || '')) && c[1]; });
+        DT.nom = x ? String(Array.isArray(x[1]) ? x[1][0] : x[1]).trim().split(/\s+/)[0] : '';
+      } catch (e) { DT.nom = ''; }
+      return DT.nom;
+    })();
+    return DT.promesse;
+  }
+  function aCaler() { return 'à caler avec ' + (DT.nom || 'la direction technique'); }
+  /** Créneau de balance lu comme une hypothèse de travail (jamais comme un horaire arrêté). */
+  function balanceHyp(a) { var b = balance(a); return b ? b + ' · hypothèse, ' + aCaler() : ''; }
+  function lineCheckHyp(a) { return a.line_check ? hm(a.line_check) + ' · hypothèse, ' + aCaler() : ''; }
+  /** Loge attribuée sur le plan (provisoire) ; sinon « à attribuer ». */
+  function logeTexte(g) { g = g || {}; return g.loge_num ? 'Loge ' + g.loge_num + ' (provisoire)' : ''; }
   function passage(a) { return a.passage_debut ? hm(a.passage_debut) + (a.passage_fin ? ' à ' + hm(a.passage_fin) : '') : ''; }
   function repas(g) {
     g = g || {};
@@ -118,8 +144,10 @@
       ['Arrivée', esc(arrivee(g))],
       ['Départ', esc(depart(g))],
       ['Passage', esc(passage(a)) + (a.passage_duree ? ' <span class="ca-pale">(' + esc(a.passage_duree) + ')</span>' : '')],
-      ['Balances', esc(balance(a)) + (horsCreneau(a) ? ' <span class="tag manque">hors du créneau 8 h à 11 h</span>' : '')],
-      ['Loge', esc(g.loge || '')],
+      ['Balances', balance(a) ? esc(balance(a)) + ' <span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : ''],
+      ['Line check', a.line_check ? esc(hm(a.line_check)) + ' <span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : ''],
+      ['Loge', g.loge_num ? esc('Loge ' + g.loge_num) + ' <span class="tag">provisoire</span>' : '<span class="ca-pale">à attribuer</span>'],
+      ['Loge demandée', esc(g.loge || '')],
       ['Repas', esc(g.repas || '')],
       ['Régimes', esc(g.regimes || '')],
       ['Allergies', g.allergies ? '<b class="ca-alerte">' + esc(g.allergies) + '</b>' : ''],
@@ -160,7 +188,7 @@
       '<datalist id="lg-moyens">' + MOYENS.map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>' +
       '<p class="ca-form-info">Aucun montant ici : la base les refuse. Ils vont dans le budget des artistes.</p>' +
       quand('arrivee', 'Arrivée') + quand('depart', 'Départ') +
-      '<div class="ca-ligne">' + texte('loge', 'Loge', { max: 300 }) +
+      '<div class="ca-ligne">' + texte('loge', 'Loge demandée', { max: 300, aide: 'le numéro se donne sur le plan' }) +
         '<div class="ca-champ"><span>Accompagnants annoncés</span><div class="ca-pas"><button type="button" data-ca="moins" aria-label="Un de moins">−</button>' +
         '<input type="number" data-lg="accompagnants" inputmode="numeric" min="0" max="50" value="' + (Number(g.accompagnants) || 0) + '" aria-label="Accompagnants">' +
         '<button type="button" data-ca="plus" aria-label="Un de plus">+</button></div></div></div>' +
@@ -215,56 +243,76 @@
   window.FLORE_ART = {
     lire: lire, enregistrer: enregistrer, erreur: erreur, details: details, formulaire: formulaire, lireFormulaire: lireFormulaire,
     arrivee: arrivee, depart: depart, balance: balance, passage: passage, repas: repas, horsCreneau: horsCreneau, hm: hm,
+    balanceHyp: balanceHyp, lineCheckHyp: lineCheckHyp, aCaler: aCaler, chargerDT: chargerDT, logeTexte: logeTexte,
     heureDe: heureDe, STATUTS: STATUTS, peut: peut, lecture: lecture, ecriture: ecriture, TEXTES: TEXTES,
     accompagnants: accompagnants, accompagnantsListe: accompagnantsListe, ZONES: ZONES, moment: moment, JOURS: JOURS, JOUR_J: JOUR_J, jourCourt: jourCourt
   };
 
-  // ================================================================== Mode « chargé des artistes »
+  // ================================================================== Mode « chargé des artistes » (bénévole, jour J)
+  // Refait le 20/12/2026 pour un bénévole au téléphone : où est mon artiste, quoi faire maintenant, qui appeler.
+  // En haut, une consigne à la fois (« Accueillir X », « Emmener X au plateau »), puis une carte par artiste avec
+  // un seul gros bouton pour l'étape suivante. Les balances restent des hypothèses : la régie donne l'heure.
   var S = null;
   function toast(t) { if (window.QG && window.QG.toast) window.QG.toast(t); }
   var ICONES = {
-    loupe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
     croix: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     coche: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5l3 3-2 2.5a12 12 0 0 0 7.5 7.5l2.5-2 3 3-2 3C12 20.5 3.5 12 3.5 5.5z"/></svg>'
   };
-  // Les trois gestes du jour J
+  // Les trois gestes du jour J, dans l'ordre
   var GESTES = [
     { id: 'arrive', champ: 'arrive_le', faire: 'Arrivé', fait: 'Arrivé', annule: 'Arrivée annulée' },
     { id: 'balances', champ: 'balances_faites_le', faire: 'Balances faites', fait: 'Balances faites', annule: 'Balances remises à faire' },
     { id: 'parti', champ: 'parti_le', faire: 'Parti', fait: 'Parti', annule: 'Départ annulé' }
   ];
+  var ETATS = { attendu: 'Attendu', sur_place: 'Sur place', parti: 'Parti' };
 
   function maintenant() { return Date.now(); }
   function log(a) { return (S && S.log[a.id]) || {}; }
-  // Les moments d'un artiste, dans l'ordre : arrivée, balances, passage, départ
+  // Nom court du contact pour les boutons « Appeler » : sans parenthèse ; une adresse e-mail laisse place au numéro
+  function nomContact(g) {
+    var n = String((g && g.contact_nom) || '').replace(/\s*\([^)]*\)/g, '').trim();
+    return n && !/@/.test(n) ? n : '';
+  }
+  function tel(g) { return g && g.contact_tel ? String(g.contact_tel).replace(/[^0-9+]/g, '') : ''; }
+  // Heure d'un moment ; un moment hors du jour J (balance du vendredi) porte son jour
+  function hDe(t) {
+    var d = new Date(t), h = d.getHours() + 'h' + String(d.getMinutes()).padStart(2, '0'), j0 = moment(JOUR_J, '00:00');
+    return j0 && (t < j0 || t >= j0 + 864e5) ? d.toLocaleDateString('fr-FR', { weekday: 'short' }) + ' ' + h : h;
+  }
+  // Les moments d'un artiste, écrits comme des consignes : accueillir, balance (hypothèse), au plateau, sur scène, raccompagner
   function moments(a) {
-    var g = log(a), L = [];
+    var g = log(a), L = [], n = maintenant();
     var arr = moment(g.arrivee_date, g.arrivee_heure);
-    if (arr) L.push({ t: arr, quoi: 'Arrivée', fait: !!g.arrive_le, detail: [g.arrivee_moyen, g.arrivee_lieu].filter(Boolean).join(' · ') });
+    if (arr) L.push({ t: arr, quoi: 'Arrivée', texte: 'Accueillir ' + a.nom, detail: [g.arrivee_moyen, g.arrivee_lieu].filter(Boolean).join(' · '), fait: !!g.arrive_le });
     var bal = moment(JOURS[a.balance_jour], a.balance_debut);
-    if (bal) L.push({ t: bal, quoi: a.balance_jour === 'line_check' ? 'Line check' : 'Balances', fait: !!g.balances_faites_le, detail: balance(a) });
+    if (bal) L.push({ t: bal, hyp: true, quoi: a.balance_jour === 'line_check' ? 'Line check' : 'Balance', texte: (a.balance_jour === 'line_check' ? 'Line check de ' : 'Balance de ') + a.nom,
+      detail: 'heure donnée par la régie, prévue vers ' + hm(a.balance_debut), fait: !!g.balances_faites_le });
     var pas = moment(JOUR_J, a.passage_debut), fin = moment(JOUR_J, a.passage_fin) || (pas ? pas + 45 * 6e4 : null);
-    if (pas) L.push({ t: pas, quoi: 'Passage', fait: fin && maintenant() > fin, detail: passage(a) });
+    var lc = moment(JOUR_J, a.line_check);
+    if (lc) L.push({ t: lc, hyp: true, quoi: 'Line check', texte: 'Line check de ' + a.nom, detail: 'heure donnée par la régie, prévu vers ' + hm(a.line_check), fait: pas && n > pas });
+    if (pas) {
+      L.push({ t: (lc && lc < pas ? lc : pas) - 15 * 6e4, quoi: 'Au plateau', texte: 'Emmener ' + a.nom + ' au plateau', detail: 'passage à ' + hm(a.passage_debut) + ', côté scène', fait: n > pas });
+      L.push({ t: pas, quoi: 'Sur scène', texte: a.nom + ' sur scène', detail: passage(a), fait: fin && n > fin, scene: true });
+    }
     var dep = moment(g.depart_date, g.depart_heure);
-    if (dep) L.push({ t: dep, quoi: 'Départ', fait: !!g.parti_le, detail: [g.depart_moyen, g.depart_lieu].filter(Boolean).join(' · ') });
+    if (dep) L.push({ t: dep, quoi: 'Départ', texte: 'Raccompagner ' + a.nom, detail: [g.depart_moyen, g.depart_lieu].filter(Boolean).join(' · '), fait: !!g.parti_le });
     return L.sort(function (x, y) { return x.t - y.t; });
   }
-  // Le prochain moment non fait (un moment en retard de moins d'une heure reste « à suivre »)
+  // Le prochain moment non fait (un moment en retard de moins d'une heure reste à suivre)
   function prochain(a) {
     var n = maintenant();
-    var L = moments(a).filter(function (m) { return !m.fait; });
-    return L.find(function (m) { return m.t >= n - 36e5; }) || null;
+    return moments(a).filter(function (m) { return !m.fait; }).find(function (m) { return m.t >= n - 36e5; }) || null;
   }
-  function suivant() {
-    if (!S) return null;
-    var best = null;
+  function aVenir(k) {
+    if (!S) return [];
+    var L = [];
     S.artistes.forEach(function (a) {
       if (log(a).parti_le) return;
-      var p = prochain(a);
-      if (p && (!best || p.t < best.p.t)) best = { a: a, p: p };
+      var n = maintenant();
+      moments(a).filter(function (m) { return !m.fait && m.t >= n - 36e5; }).forEach(function (m) { L.push({ a: a, p: m }); });
     });
-    return best;
+    return L.sort(function (x, y) { return x.p.t - y.p.t; }).slice(0, k || 3);
   }
   function etat(a) { var g = log(a); return g.parti_le ? 'parti' : g.arrive_le ? 'sur_place' : 'attendu'; }
   function relatif(t) {
@@ -275,9 +323,10 @@
     if (m < 24 * 60) return 'dans ' + Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
     return 'dans ' + Math.round(m / 1440) + ' j';
   }
-  function quandLong(t) {
-    var d = new Date(t);
-    return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + d.getHours() + 'h' + String(d.getMinutes()).padStart(2, '0');
+  function quand(t) {
+    var d = new Date(t), j = new Date(JOUR_J + 'T12:00:00');
+    var meme = d.toDateString() === j.toDateString();
+    return (meme ? '' : d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }) + ', ') + hDe(t);
   }
 
   function squelette() {
@@ -286,7 +335,7 @@
     return '<div class="ca" id="ca">' +
       '<header class="ca-tete">' +
         '<img class="ca-logo" src="assets/logo-flore-blanc.png" alt="FLORE" width="74" height="32">' +
-        '<div class="ca-titre"><h1>Artistes · logistique</h1><span>Ainterexpo · vendredi 16 et samedi 17 avril 2027</span></div>' +
+        '<div class="ca-titre"><h1>Artistes · jour J</h1><span>Ainterexpo · samedi 17 avril 2027</span></div>' +
         '<span class="ca-direct" id="ca-direct" role="status"></span>' +
         '<span class="ca-heure" id="ca-heure"></span>' +
         '<div class="ca-tete-actions">' +
@@ -294,88 +343,85 @@
           (retour ? '<a class="ca-btn-tete" href="' + retour + '">Quitter</a>' : '') +
         '</div>' +
       '</header>' +
-      '<section class="ca-chiffres" id="ca-chiffres" aria-live="polite"></section>' +
-      '<section class="ca-suivant" id="ca-suivant" aria-live="polite"></section>' +
-      '<div class="ca-barre-outils">' +
-        '<label class="ca-recherche">' + ICONES.loupe + '<span class="sr">Rechercher un artiste</span>' +
-          '<input type="search" id="ca-q" placeholder="Rechercher un artiste" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
-          '<button type="button" class="ca-effacer" data-ca="effacer" aria-label="Effacer la recherche" hidden>' + ICONES.croix + '</button>' +
-        '</label>' +
+      '<div class="ca-defile" id="ca-defile">' +
+        '<section class="ca-maintenant" id="ca-maintenant" aria-live="polite"></section>' +
+        '<div class="ca-barre" id="ca-barre"></div>' +
+        '<div class="ca-liste" id="ca-liste"><div class="ca-vide">Chargement…</div></div>' +
+        '<p class="ca-regle">Balances et line checks : la régie vous donne l\'heure. Loges : numéros provisoires tant que l\'organisation ne les a pas arrêtés.</p>' +
       '</div>' +
-      '<nav class="ca-onglets" id="ca-onglets" aria-label="Filtrer"></nav>' +
-      '<div class="ca-liste" id="ca-liste"><div class="ca-vide">Chargement…</div></div>' +
       '</div>' +
       '<dialog class="ca-feuille" id="ca-feuille"></dialog>';
   }
 
-  function chiffres() {
-    var el = document.getElementById('ca-chiffres'); if (!el) return;
-    var n = S.artistes.length, arr = 0, bal = 0, par = 0;
-    S.artistes.forEach(function (a) { var g = log(a); if (g.arrive_le) arr++; if (g.balances_faites_le) bal++; if (g.parti_le) par++; });
-    var cpt = function (v, lib, cls) { return '<div class="ca-cpt ' + cls + '"><b>' + v + '<small>/' + n + '</small></b><span>' + lib + '</span></div>'; };
-    el.innerHTML = cpt(arr, arr > 1 ? 'arrivés' : 'arrivé', 'arr') + cpt(bal, 'balances faites', 'bal') + cpt(par, par > 1 ? 'partis' : 'parti', 'par');
-  }
-
-  function blocSuivant() {
-    var el = document.getElementById('ca-suivant'); if (!el) return;
-    var s = suivant();
-    if (!s) { el.innerHTML = ''; el.hidden = true; return; }
-    el.hidden = false;
-    var retard = s.p.t < maintenant();
-    el.innerHTML = '<button type="button" class="ca-suivant-carte' + (retard ? ' retard' : '') + '" data-ca="voir" data-id="' + esc(s.a.id) + '">' +
-      '<span class="ca-suivant-lib">À suivre</span>' +
-      '<span class="ca-suivant-nom">' + esc(s.a.nom) + '</span>' +
-      '<span class="ca-suivant-quoi"><b>' + esc(s.p.quoi) + '</b> ' + esc(quandLong(s.p.t)) + (s.p.detail && s.p.quoi !== 'Passage' && s.p.quoi !== 'Balances' ? ' · ' + esc(s.p.detail) : '') + '</span>' +
-      '<span class="ca-suivant-quand">' + esc(relatif(s.p.t)) + '</span></button>';
-  }
-
-  function onglets() {
-    var el = document.getElementById('ca-onglets'); if (!el) return;
-    var c = { tous: S.artistes.length, attendu: 0, sur_place: 0, parti: 0 };
-    S.artistes.forEach(function (a) { c[etat(a)]++; });
-    var L = [['tous', 'Tous'], ['attendu', 'Attendus'], ['sur_place', 'Sur place'], ['parti', 'Partis']];
-    el.innerHTML = L.map(function (o) {
-      return '<button type="button" class="ca-onglet" data-ca="filtre" data-f="' + o[0] + '" aria-pressed="' + (S.filtre === o[0]) + '"><span>' + o[1] + '</span><small>' + c[o[0]] + '</small></button>';
-    }).join('');
-  }
-
-  function geste(a, G) {
-    var g = log(a), fait = g[G.champ];
-    if (fait) {
-      return '<div class="ca-geste fait' + (S.juste === a.id + G.id ? ' nouveau' : '') + '">' +
-        '<span class="ca-fait">' + ICONES.coche + '<span>' + esc(G.fait) + ' <small>' + esc(heureDe(fait)) + '</small></span></span>' +
-        (S.ecriture ? '<button type="button" class="ca-annuler" data-ca="defaire" data-g="' + G.id + '" aria-label="Annuler : ' + esc(G.fait) + '">Annuler</button>' : '') + '</div>';
+  // « Maintenant » : la consigne du moment, puis les deux suivantes
+  function blocMaintenant() {
+    var el = document.getElementById('ca-maintenant'); if (!el) return;
+    var L = aVenir(3);
+    if (!L.length) {
+      el.innerHTML = S.artistes.length ? '<div class="ca-mt ca-mt-calme"><span class="ca-mt-lib">Maintenant</span><b class="ca-mt-texte">Rien à faire pour l\'instant</b><span class="ca-mt-detail">Toutes les étapes renseignées sont faites.</span></div>' : '';
+      return;
     }
-    if (!S.ecriture) return '<div class="ca-geste"><span class="ca-attente">' + esc(G.faire) + ' : pas encore</span></div>';
-    return '<div class="ca-geste"><button type="button" class="ca-faire ca-' + G.id + '" data-ca="faire" data-g="' + G.id + '">' + esc(G.faire) + '</button></div>';
+    var s = L[0], g = log(s.a), t = tel(g), retard = s.p.t < maintenant() - 5 * 6e4, proche = s.p.t <= maintenant() + 15 * 6e4;
+    el.innerHTML = '<div class="ca-mt' + (retard ? ' retard' : '') + '">' +
+        '<span class="ca-mt-lib">' + (retard ? 'En retard' : proche ? 'À faire maintenant' : 'Prochaine étape') + '</span>' +
+        '<span class="ca-mt-quand"><b>' + (s.p.hyp ? 'vers ' : '') + esc(hDe(s.p.t)) + '</b>' + esc(relatif(s.p.t)) + '</span>' +
+        '<b class="ca-mt-texte">' + esc(s.p.texte) + '</b>' +
+        (s.p.detail ? '<span class="ca-mt-detail">' + esc(s.p.detail) + '</span>' : '') +
+        (logeTexte(g) && !s.p.scene ? '<span class="ca-mt-detail">' + esc(logeTexte(g)) + '</span>' : '') +
+        '<div class="ca-mt-act">' +
+          (t ? '<a class="ca-mt-btn" href="tel:' + esc(t) + '">' + ICONES.tel + '<span>Appeler ' + esc(nomContact(g) || g.contact_tel || 'le contact') + '</span></a>' : '') +
+          '<button type="button" class="ca-mt-btn sec" data-ca="voir" data-id="' + esc(s.a.id) + '">Tout sur ' + esc(s.a.nom) + '</button>' +
+        '</div></div>' +
+      (L.length > 1 ? '<ol class="ca-ensuite">' + L.slice(1).map(function (x) {
+        return '<li><button type="button" data-ca="voir" data-id="' + esc(x.a.id) + '"><b>' + esc(hDe(x.p.t)) + '</b><span>' + esc(x.p.texte) + (x.p.hyp ? ' <small>(heure donnée par la régie)</small>' : '') + '</span></button></li>';
+      }).join('') + '</ol>' : '');
   }
 
-  function carte(a, s) {
-    var g = log(a), p = prochain(a), ouvert = S.ouvert === a.id;
+  // Compteurs et filtres sur une seule ligne
+  function barre() {
+    var el = document.getElementById('ca-barre'); if (!el) return;
+    var n = S.artistes.length, c = { tous: n, attendu: 0, sur_place: 0, parti: 0 }, bal = 0;
+    S.artistes.forEach(function (a) { c[etat(a)]++; if (log(a).balances_faites_le) bal++; });
+    var L = [['tous', 'Tous'], ['attendu', 'Attendus'], ['sur_place', 'Sur place'], ['parti', 'Partis']];
+    el.innerHTML = '<nav class="ca-onglets" aria-label="Filtrer">' + L.map(function (o) {
+        return '<button type="button" class="ca-onglet" data-ca="filtre" data-f="' + o[0] + '" aria-pressed="' + (S.filtre === o[0]) + '"><span>' + o[1] + '</span><small>' + c[o[0]] + '</small></button>';
+      }).join('') + '</nav>' +
+      '<span class="ca-cumul">Balances faites <b>' + bal + '</b>/' + n + '</span>';
+  }
+
+  // Une carte par artiste : qui, où, l'étape suivante en un seul gros bouton, appeler
+  function carte(a) {
+    var g = log(a), p = prochain(a), t = tel(g), e = etat(a);
+    var suivant = GESTES.find(function (G) { return !g[G.champ]; });
     var st = a.statut === 'confirme' || a.statut === 'contrat_signe' ? '' : '<span class="tag manque">' + esc(STATUTS[a.statut] || a.statut) + '</span>';
-    var resume = [
-      ['Passage', passage(a)],
-      ['Balances', balance(a)],
-      ['Arrivée', arrivee(g)],
-      ['Loge', g.loge || '']
-    ].filter(function (x) { return x[1]; });
-    var lignes = details(a, g).filter(function (x) { return x[1]; });
-    return '<article class="ca-carte etat-' + etat(a) + (s && s.a.id === a.id ? ' a-suivre' : '') + '" data-id="' + esc(a.id) + '">' +
+    var faits = GESTES.filter(function (G) { return g[G.champ]; });
+    var autres = GESTES.filter(function (G) { return !g[G.champ] && G !== suivant; });
+    return '<article class="ca-carte etat-' + e + '" data-id="' + esc(a.id) + '">' +
       '<div class="ca-carte-tete">' +
-        '<div class="ca-qui"><h2 class="ca-nom">' + esc(a.nom) + '</h2>' + st +
-          (p ? '<span class="ca-prochain">' + esc(p.quoi) + ' ' + esc(relatif(p.t)) + '</span>' : '') + '</div>' +
-        '<span class="ca-passage">' + (a.passage_debut ? '<b>' + esc(hm(a.passage_debut)) + '</b><small>passage</small>' : '<small>passage à définir</small>') + '</span>' +
+        '<div class="ca-qui"><h2 class="ca-nom">' + esc(a.nom) + '</h2><span class="ca-etat e-' + e + '">' + ETATS[e] + '</span>' + st + '</div>' +
+        '<span class="ca-passage">' + (a.passage_debut ? '<b>' + esc(hm(a.passage_debut)) + '</b><small>sur scène</small>' : '<small>passage à définir</small>') + '</span>' +
       '</div>' +
-      '<dl class="ca-resume">' + resume.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + (x[0] === 'Balances' && horsCreneau(a) ? ' <span class="tag manque">hors 8 h à 11 h</span>' : '') + '</dd></div>'; }).join('') +
-        (g.allergies ? '<div class="ca-allergies"><dt>Allergies</dt><dd>' + esc(g.allergies) + '</dd></div>' : '') + '</dl>' +
-      '<div class="ca-gestes">' + GESTES.map(function (G) { return geste(a, G); }).join('') + '</div>' +
+      (p ? '<p class="ca-prochain"><span>Ensuite</span><b>' + esc(p.texte) + '</b><em>' + esc(hDe(p.t)) + (p.hyp ? ', heure donnée par la régie' : ', ' + relatif(p.t)) + '</em></p>' : '') +
+      '<dl class="ca-ou">' +
+        '<div><dt>Loge</dt><dd>' + (g.loge_num ? esc(g.loge_num) + ' <small>provisoire</small>' : '<span class="ca-pale">à attribuer</span>') + '</dd></div>' +
+        '<div><dt>Contact</dt><dd>' + (nomContact(g) || g.contact_tel ? esc(nomContact(g) || g.contact_tel) : '<span class="ca-pale">aucun</span>') + '</dd></div>' +
+      '</dl>' +
+      (g.allergies ? '<p class="ca-allergies"><b>Allergies</b> ' + esc(g.allergies) + '</p>' : '') +
+      '<div class="ca-gestes">' +
+        (suivant ? (S.ecriture ? '<button type="button" class="ca-faire" data-ca="faire" data-g="' + suivant.id + '">' + ICONES.coche + '<span>' + esc(suivant.faire) + '</span></button>'
+          : '<span class="ca-attente">' + esc(suivant.faire) + ' : pas encore</span>') : '') +
+        (faits.length || autres.length ? '<div class="ca-gestes-autres">' +
+          faits.map(function (G) {
+            return '<span class="ca-fait' + (S.juste === a.id + G.id ? ' nouveau' : '') + '">' + ICONES.coche + esc(G.fait) + ' <small>' + esc(heureDe(g[G.champ])) + '</small>' +
+              (S.ecriture ? '<button type="button" class="ca-annuler" data-ca="defaire" data-g="' + G.id + '" aria-label="Annuler : ' + esc(G.fait) + '">Annuler</button>' : '') + '</span>';
+          }).join('') +
+          (S.ecriture ? autres.map(function (G) { return '<button type="button" class="ca-petit" data-ca="faire" data-g="' + G.id + '">' + esc(G.faire) + '</button>'; }).join('') : '') +
+        '</div>' : '') +
+      '</div>' +
       '<div class="ca-plus">' +
-        '<button type="button" class="ca-lien" data-ca="details" aria-expanded="' + ouvert + '">' + (ouvert ? 'Masquer le détail' : 'Tout le détail') + '</button>' +
-        (g.contact_tel ? '<a class="ca-lien ca-appel" href="tel:' + esc(String(g.contact_tel).replace(/[^0-9+]/g, '')) + '">' + ICONES.tel + '<span>Appeler ' + esc(g.contact_nom || 'le contact') + '</span></a>' : '') +
-        (S.ecriture ? '<button type="button" class="ca-lien" data-ca="modifier">Modifier</button>' : '') +
-        (window.FLORE_ART_PDF ? '<button type="button" class="ca-lien" data-ca="feuille-pdf">Feuille de route (PDF)</button>' : '') +
+        (t ? '<a class="ca-appel" href="tel:' + esc(t) + '">' + ICONES.tel + '<span>Appeler ' + esc(nomContact(g) || 'le contact') + '</span></a>' : '') +
+        '<button type="button" class="ca-voir" data-ca="voir">Tout voir</button>' +
       '</div>' +
-      (ouvert ? '<dl class="ca-details">' + (lignes.length ? lignes.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') : '<div><dd>Rien de renseigné pour l\'instant.</dd></div>') + '</dl>' : '') +
       '</article>';
   }
 
@@ -385,19 +431,11 @@
       el.innerHTML = '<div class="ca-vide">' + (S.erreur ? 'Lecture impossible pour l\'instant. <button type="button" class="ca-lien" data-ca="relire">Réessayer</button>' : 'Chargement…') + '</div>';
       return;
     }
-    var q = norm(S.q).trim();
-    var s = suivant();
-    var L = S.artistes.filter(function (a) {
-      if (S.filtre !== 'tous' && etat(a) !== S.filtre) return false;
-      return !q || norm(a.nom).indexOf(q) >= 0 || norm(log(a).contact_nom).indexOf(q) >= 0;
-    });
+    var L = S.artistes.filter(function (a) { return S.filtre === 'tous' || etat(a) === S.filtre; });
     var cle = function (a) { var p = prochain(a); return (etat(a) === 'parti' ? 2e13 : 0) + (p ? p.t : 1e13 + (moment(JOUR_J, a.passage_debut) || 0)); };
     L.sort(function (x, y) { return cle(x) - cle(y) || String(x.nom).localeCompare(String(y.nom), 'fr'); });
-    if (!L.length) {
-      el.innerHTML = '<div class="ca-vide">' + (!S.artistes.length ? 'Aucun artiste pour le moment.' : q ? 'Aucun artiste ne correspond à « ' + esc(S.q.trim()) + ' ».' : 'Personne dans cette liste.') + '</div>';
-      return;
-    }
-    el.innerHTML = L.map(function (a) { return carte(a, s); }).join('');
+    if (!L.length) { el.innerHTML = '<div class="ca-vide">' + (!S.artistes.length ? 'Aucun artiste pour le moment.' : 'Personne dans cette liste.') + '</div>'; return; }
+    el.innerHTML = L.map(carte).join('');
   }
 
   function etatDirect() {
@@ -412,9 +450,11 @@
   }
   function rendre() {
     if (!S || !document.getElementById('ca')) return;
-    var z = document.getElementById('ca-liste'), y = z.scrollTop;
-    chiffres(); blocSuivant(); onglets(); liste(); etatDirect();
+    var z = document.getElementById('ca-defile'), y = z.scrollTop;
+    blocMaintenant(); barre(); liste(); etatDirect();
     z.scrollTop = y;
+    var f = document.getElementById('ca-feuille');
+    if (f && f.open && S.feuille && S.feuille.type === 'voir') feuilleVoir(S.feuille.id, true);
   }
 
   // ------------------------------------------------------------------ Lecture et écriture
@@ -446,7 +486,7 @@
     rendre();
     try {
       S.log[id] = await enregistrer(id, champs);
-      if (!oui) toast(G.annule + ' : ' + a.nom);
+      toast(oui ? G.fait + ' : ' + a.nom : G.annule + ' : ' + a.nom);
     } catch (e) {
       if (S) { if (avant) S.log[id] = avant; else delete S.log[id]; }
       toast(erreur(e));
@@ -456,16 +496,40 @@
     }
   }
 
-  // ------------------------------------------------------------------ Feuille de modification
+  // ------------------------------------------------------------------ Feuilles : tout voir, modifier
   function feuille(html) {
     var d = document.getElementById('ca-feuille');
     d.innerHTML = html;
     if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
     return d;
   }
-  function fermerFeuille() { var d = document.getElementById('ca-feuille'); if (d && d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } }
+  function fermerFeuille() { var d = document.getElementById('ca-feuille'); if (S) S.feuille = null; if (d && d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } }
+  function feuilleVoir(id, garder) {
+    var a = S.artistes.find(function (x) { return x.id === id; }); if (!a) return;
+    var g = log(a), t = tel(g), d = document.getElementById('ca-feuille'), y = garder && d ? d.scrollTop : 0;
+    S.feuille = { type: 'voir', id: id };
+    var prog = moments(a);
+    var lignes = details(a, g).filter(function (x) { return x[1] && ['Passage', 'Balances', 'Line check'].indexOf(x[0]) < 0; });
+    d = feuille('<div class="ca-feuille-tete"><h2>' + esc(a.nom) + '</h2><button type="button" class="ca-fermer" data-ca="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
+      '<div class="ca-feuille-corps">' +
+        (t ? '<a class="ca-mt-btn ca-feuille-appel" href="tel:' + esc(t) + '">' + ICONES.tel + '<span>Appeler ' + esc(nomContact(g) || 'le contact') + ' · ' + esc(g.contact_tel) + '</span></a>' : '') +
+        (g.allergies ? '<p class="ca-allergies"><b>Allergies</b> ' + esc(g.allergies) + '</p>' : '') +
+        '<h3 class="ca-feuille-h">Sa journée</h3>' +
+        (prog.length ? '<ol class="ca-prog">' + prog.map(function (m) {
+          return '<li class="' + (m.fait ? 'fait' : '') + (m.scene ? ' scene' : '') + '"><b>' + esc(hDe(m.t)) + '</b><span>' + esc(m.texte) + (m.detail ? '<small>' + esc(m.detail) + '</small>' : '') + '</span>' +
+            (m.hyp ? '<em class="tag manque">heure donnée par la régie</em>' : m.fait ? '<em class="tag vert">fait</em>' : '') + '</li>';
+        }).join('') + '</ol>' : '<p class="ca-pale">Aucun horaire renseigné.</p>') +
+        '<h3 class="ca-feuille-h">À savoir</h3>' +
+        '<dl class="ca-details">' + (lignes.length ? lignes.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') : '<div><dd>Rien de renseigné pour l\'instant.</dd></div>') + '</dl>' +
+      '</div>' +
+      '<div class="ca-feuille-actions">' +
+        (S.ecriture ? '<button type="button" class="ca-sec" data-ca="modifier" data-id="' + esc(id) + '">Modifier</button>' : '<span></span>') +
+        '<button type="button" class="ca-principal" data-ca="fermer">Fermer</button></div>');
+    d.scrollTop = y;
+  }
   function feuilleModifier(id) {
     var a = S.artistes.find(function (x) { return x.id === id; }); if (!a) return;
+    S.feuille = { type: 'modifier', id: id };
     var d = feuille('<div class="ca-feuille-tete"><h2>' + esc(a.nom) + '</h2><button type="button" class="ca-fermer" data-ca="fermer" aria-label="Fermer">' + ICONES.croix + '</button></div>' +
       '<div class="ca-feuille-corps">' + formulaire(a, log(a)) + '</div>' +
       '<div class="ca-feuille-actions"><button type="button" class="ca-sec" data-ca="fermer">Annuler</button><button type="button" class="ca-principal" data-ca="enregistrer" data-id="' + esc(id) + '">Enregistrer</button></div>');
@@ -490,25 +554,17 @@
   function clic(ev) {
     if (!S) return;
     var t = ev.target.closest('[data-ca]'); if (!t) return;
-    var a = t.getAttribute('data-ca'), c = t.closest('.ca-carte'), id = (c && c.getAttribute('data-id')) || t.getAttribute('data-id');
+    var a = t.getAttribute('data-ca'), c = t.closest('.ca-carte'), id = t.getAttribute('data-id') || (c && c.getAttribute('data-id'));
     if (a === 'faire') pointer(id, t.getAttribute('data-g'), true);
     else if (a === 'defaire') pointer(id, t.getAttribute('data-g'), false);
-    else if (a === 'details') { S.ouvert = S.ouvert === id ? null : id; liste(); }
-    else if (a === 'voir') {
-      S.ouvert = id; S.filtre = 'tous'; S.q = ''; var qi = document.getElementById('ca-q'); if (qi) qi.value = ''; majEffacer(); rendre();
-      var el = document.querySelector('.ca-carte[data-id="' + id + '"]'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }
+    else if (a === 'voir') feuilleVoir(id);
     else if (a === 'modifier') feuilleModifier(id);
     else if (a === 'enregistrer') enregistrerFeuille(id, t);
     else if (a === 'fermer') fermerFeuille();
-    else if (a === 'filtre') { S.filtre = t.getAttribute('data-f'); onglets(); liste(); document.getElementById('ca-liste').scrollTop = 0; }
-    else if (a === 'effacer') { S.q = ''; var q = document.getElementById('ca-q'); q.value = ''; q.focus(); majEffacer(); liste(); }
+    else if (a === 'filtre') { S.filtre = t.getAttribute('data-f'); barre(); liste(); }
     else if (a === 'relire') { S.erreur = false; liste(); actualiser(); }
     else if (a === 'plein') pleinEcran();
-    else if (a === 'feuille-pdf') window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.feuilleDeRoute(id); });
   }
-  function majEffacer() { var b = document.querySelector('[data-ca="effacer"]'); if (b) b.hidden = !S || !S.q; }
-  function saisie(ev) { if (!S || ev.target.id !== 'ca-q') return; S.q = ev.target.value; majEffacer(); liste(); document.getElementById('ca-liste').scrollTop = 0; }
   function pleinEcran() {
     var r = document.documentElement, actif = document.fullscreenElement || document.webkitFullscreenElement;
     if (actif) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -524,7 +580,7 @@
 
   function ouvrir(conteneur) {
     if (S) quitter();
-    S = { artistes: [], log: {}, enCours: {}, filtre: 'tous', q: '', ouvert: null, charge: false, erreur: false, direct: false,
+    S = { artistes: [], log: {}, enCours: {}, filtre: 'tous', feuille: null, charge: false, erreur: false, direct: false,
       lecture: 0, minuterie: null, canaux: [], intervalles: [], eveil: null, juste: null, ecriture: ecriture() };
     document.body.classList.add('qg-charge-artistes');
     conteneur.innerHTML = squelette();
@@ -532,15 +588,15 @@
     if (!S.ecriture) ca.classList.add('lecture');
     ca.addEventListener('click', clic);
     document.getElementById('ca-feuille').addEventListener('click', function (ev) { if (ev.target === ev.currentTarget) { fermerFeuille(); return; } clic(ev); });
-    ca.addEventListener('input', saisie);
-    ca.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && ev.target.id === 'ca-q' && S && S.q) { S.q = ''; ev.target.value = ''; majEffacer(); liste(); } });
+    document.getElementById('ca-feuille').addEventListener('close', function () { if (S) S.feuille = null; });
     document.addEventListener('fullscreenchange', majPlein);
     document.addEventListener('visibilitychange', visibilite);
     window.addEventListener('online', reseau);
     window.addEventListener('offline', reseau);
     horloge(); etatDirect();
-    // Horloge, « à suivre » et temps relatifs à jour chaque minute ; relecture de secours toutes les 30 s
-    S.intervalles.push(setInterval(function () { horloge(); if (S && S.charge && !document.getElementById('ca-feuille').open) rendre(); }, 30000));
+    chargerDT().then(function () { if (S && S.charge) rendre(); });
+    // Horloge et « maintenant » à jour ; relecture de secours toutes les 30 s
+    S.intervalles.push(setInterval(function () { horloge(); if (S && S.charge && !(S.feuille && S.feuille.type === 'modifier')) rendre(); }, 30000));
     S.intervalles.push(setInterval(function () { if (document.visibilityState === 'visible') actualiser(); }, 30000));
     actualiser();
     var ch = api.client.channel('qg-artistes-logistique-' + Math.random().toString(36).slice(2))

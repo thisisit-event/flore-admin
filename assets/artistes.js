@@ -6,6 +6,8 @@
 // Une seule saisie par information : passage, balances et line check dans artistes.horaires ; arrivée, départ, loge, repas,
 // hébergement, contacts et accompagnants dans artistes_logistique ; montants dans artistes_couts ; fichiers dans artistes_docs.
 // La base décide (RLS) ; l'écran cache seulement les boutons. Aucune donnée réelle dans ce fichier.
+// Balances et line checks (Morgan, 20/12/2026) : rien n'est arrêté ; les créneaux saisis sont des hypothèses de travail,
+// affichés partout « hypothèse, à caler avec » le directeur technique (FLORE_ART.aCaler). Les passages restent tels quels.
 (function () {
   'use strict';
   var api = window.FLORE_API, MD = window.FLORE_MD;
@@ -43,6 +45,8 @@
   function euros(n) { return n === null || n === undefined ? '<span class="ar-pale">à chiffrer</span>' : '<span class="chiffre">' + fmt(n) + ' €</span>'; }
   function dateCourte(s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function hhmm(t) { if (!t) return ''; var p = String(t).split(':'); return pad(Number(p[0])) + ':' + (p[1] || '00').slice(0, 2); }
+  // Créneau de balance ou de line check : toujours une hypothèse de travail, à caler avec le directeur technique
+  function hyp(texte) { return texte ? '<span class="chiffre ar-hyp">' + esc(texte) + '</span> <span class="tag manque">hypothèse, ' + esc(A().aCaler()) + '</span>' : ''; }
   function lien(slug, onglet) { return '#/artistes/lineup' + (slug ? '/' + encodeURIComponent(slug) + (onglet ? '/' + onglet : '') : ''); }
   function courant() { return D.artistes.find(function (a) { return a.slug === vue.slug; }) || null; }
   function droitsBudget() { return { lecture: peut('artistes_contrats', 'lecture') || peut('compta', 'lecture'), ecriture: peut('artistes_contrats', 'ecriture') }; }
@@ -84,6 +88,7 @@
     }
     D.photos = {}; Object.keys(ph).forEach(function (k) { if (urls[ph[k]]) D.photos[k] = urls[ph[k]]; });
     sousMenu();
+    if (A().chargerDT) A().chargerDT().then(function (n) { if (n && vue.ouverte && !vue.edition) rendre(); });
   }
   function ecouter() {
     var c = api.client, m = null;
@@ -225,7 +230,7 @@
         '<span class="ar-af-fl" aria-hidden="true"></span></summary>' +
       '<div class="ar-af-corps"><dl class="ar-af-faits">' +
           '<div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
-          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' : 'à définir') + (l.line_check ? ' · line check <span class="chiffre">' + esc(A().hm(l.line_check)) + '</span>' : '') + '</dd></div>' +
+          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? hyp(A().balance(l) + (l.line_check ? ' · line check ' + A().hm(l.line_check) : '')) : 'à caler') + '</dd></div>' +
           '<div><dt>Arrivée</dt><dd>' + esc(arr) + '</dd></div>' +
           '<div><dt>Ce qui manque</dt><dd class="ar-manque">' + (a.statut === 'annule' ? '' : m.length ? m.map(pilule).join('') : '<span class="tag vert">Complet</span>') + '</dd></div>' +
         '</dl>' +
@@ -248,7 +253,7 @@
       '<header class="ar-tete">' + photo(a, 'ar-tete-photo') + '<div><h1>' + esc(a.nom) + '</h1><p><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
           (a.annonce_publique ? ' <span class="tag type">Annoncé</span>' : ' <span class="tag">Pas encore annoncé</span>') + (a.scene ? ' · ' + esc(a.scene) : '') + '</p></div>' +
         '<dl class="ar-horaires"><div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
-          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' : 'à définir') + '</dd></div>' +
+          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre ar-hyp">' + esc(A().balance(l)) + '</span><small class="ar-hyp-note">hypothèse, ' + esc(A().aCaler()) + '</small>' : 'à caler') + '</dd></div>' +
           '<div><dt>Contrat</dt><dd>' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</dd></div></dl>' +
         (window.FLORE_ART_PDF ? '<div class="ar-tete-act"><button type="button" class="btn sec petit" data-ar="pdf-feuille">Feuille de route (PDF)</button></div>' : '') + '</header>' +
       '<nav class="ar-nav" aria-label="Sections de la fiche">' + onglets.map(function (o) {
@@ -308,19 +313,20 @@
       var H = a.horaires || {}, bal = Array.isArray(H.bal) ? H.bal : [], set = Array.isArray(H.set) ? H.set : [];
       var heure = function (id, lib, v) { return '<div class="champ"><label for="' + id + '">' + esc(lib) + '</label><input type="time" id="' + id + '" value="' + esc(hhmm(v)) + '"></div>'; };
       h = carte('Horaires', '<form class="ar-form-h" id="ar-form-h" novalidate>' +
-        '<fieldset class="ca-bloc"><legend>Balances</legend><div class="ca-ligne"><div class="champ"><label for="fh-bal-j">Jour</label><select id="fh-bal-j">' +
+        '<p class="ca-form-info">Balances et line check : hypothèses de travail, ' + esc(A().aCaler()) + '. Rien n\'est arrêté ni annoncé à l\'artiste.</p>' +
+        '<fieldset class="ca-bloc"><legend>Balances (hypothèse de travail)</legend><div class="ca-ligne"><div class="champ"><label for="fh-bal-j">Jour</label><select id="fh-bal-j">' +
           [['sam', 'Samedi 17'], ['ven', 'Vendredi 16'], ['line', 'Line check (samedi)']].map(function (o) { return '<option value="' + o[0] + '"' + ((bal[0] || 'sam') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
           '</select></div>' + heure('fh-bal-d', 'Début', bal[1]) + heure('fh-bal-f', 'Fin', bal[2]) + '</div></fieldset>' +
         '<fieldset class="ca-bloc"><legend>Passage (samedi 17)</legend><div class="ca-ligne">' + heure('fh-set-d', 'Début', set[0]) + heure('fh-set-f', 'Fin', set[1]) +
           '<div class="champ"><label for="fh-set-t">Durée</label><input id="fh-set-t" maxlength="120" value="' + esc(set[2] || '') + '" placeholder="45 min"></div></div></fieldset>' +
-        '<div class="ca-ligne">' + heure('fh-check', 'Line check avant le passage (facultatif)', H.check) + '</div>' +
+        '<div class="ca-ligne">' + heure('fh-check', 'Line check avant le passage (hypothèse, facultatif)', H.check) + '</div>' +
         '<p class="ar-msg" id="fh-msg" role="alert"></p>' +
         '<div class="ar-actions"><button type="button" class="btn sec" data-ar="annuler">Annuler</button><button type="button" class="btn lime" data-ar="enregistrer-horaires">Enregistrer</button></div></form>');
     } else {
       h = carte('Horaires', champs([
-        ['Balances', A().balance(l) ? '<span class="chiffre">' + esc(A().balance(l)) + '</span>' + (A().horsCreneau(l) ? ' <span class="tag manque">hors 8 h à 11 h</span>' : '') : ''],
         ['Passage', A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' + (l.passage_duree ? ' · ' + esc(l.passage_duree) : '') : ''],
-        ['Line check', l.line_check ? '<span class="chiffre">' + esc(A().hm(l.line_check)) + '</span>' : '<span class="ar-pale">Aucun</span>']
+        ['Balances', A().balance(l) ? hyp(A().balance(l)) : '<span class="ar-pale">à caler</span>', true],
+        ['Line check', l.line_check ? hyp(A().hm(l.line_check)) : '<span class="ar-pale">Aucun</span>', true]
       ]), ecr ? '<button type="button" class="btn sec petit" data-ar="modifier-horaires">Modifier</button>' : '');
     }
     var lg;
@@ -328,20 +334,21 @@
       lg = carte('Logistique', A().formulaire(l, g) +
         '<div class="ar-actions"><button type="button" class="btn sec" data-ar="annuler">Annuler</button><button type="button" class="btn lime" data-ar="enregistrer-log">Enregistrer</button></div>', '', 'ar-log');
     } else {
-      var lignes = A().details(l, g).filter(function (x) { return x[0] !== 'Passage' && x[0] !== 'Balances'; })
-        .map(function (x) { return [x[0], x[1], /Notes|Hébergement|Besoins|Repas|Accompagnants/.test(x[0])]; });
+      var lignes = A().details(l, g).filter(function (x) { return x[0] !== 'Passage' && x[0] !== 'Balances' && x[0] !== 'Line check'; })
+        .map(function (x) { return [x[0], x[1], /Notes|Hébergement|Besoins|Repas|Accompagnants|Loge demandée/.test(x[0])]; });
       lg = carte('Logistique', '<p class="ar-pointage">' + pointage(g) + '</p>' + champs(lignes),
         ecrLog ? '<button type="button" class="btn sec petit" data-ar="modifier-log">Modifier</button>' : '', 'ar-log');
     }
     return h + lg + '<p class="ar-note">Ces informations nourrissent la vue Jour J et le mode chargé des artistes. Aucun montant ici : la base les refuse.</p>';
   }
 
-  // Technique : rider, besoins plateau, lien vers l'onglet Technique
+  // Technique : ce que l'artiste a reçu de nous (fiche_tech), besoins plateau, et son onglet dans le rider technique global
   function ongletTechnique(a) {
     var lignes = riderLignes(a), g = D.log[a.id] || {}, tech = peut('technique', 'lecture');
-    return carte('Rider', lignes.length ? champs(lignes.map(function (l) { return [l[0], esc(String(l[1] || '')), true]; })) : '<p class="ar-pale">Rider pas encore reçu.</p>',
-        (window.FLORE_ART_PDF && (peut('artistes', 'lecture') || tech) ? '<button type="button" class="btn sec petit" data-ar="pdf-fiche-tech">Fiche technique (PDF)</button>' : '') +
-        (window.QG_ARTISTES_RIDER && window.QG_ARTISTES_RIDER.visible() ? '<a class="btn sec petit" href="#/artistes/rider">Rider technique global</a>' : '')) +
+    var rider = window.QG_ARTISTES_RIDER && window.QG_ARTISTES_RIDER.visible();
+    return (rider ? '<a class="ar-vers-rider" href="#/artistes/rider/' + esc(a.slug) + '"><b>Rider technique de ' + esc(a.nom) + '</b><span>Patch, retours, backline, ce qui manque et les questions de la direction technique</span></a>' : '') +
+      carte('Fiche transmise à l\'artiste', lignes.length ? champs(lignes.map(function (l) { return [l[0], esc(String(l[1] || '')), true]; })) : '<p class="ar-pale">Rien de transmis pour l\'instant.</p>',
+        (window.FLORE_ART_PDF && (peut('artistes', 'lecture') || tech) ? '<button type="button" class="btn sec petit" data-ar="pdf-fiche-tech">Fiche technique (PDF)</button>' : '')) +
       carte('Besoins plateau', g.besoins_tech ? '<p class="ar-texte">' + esc(g.besoins_tech) + '</p>' : '<p class="ar-pale">Pas encore renseignés (Planning et logistique).</p>') +
       listeDocs(a, ['rider'], 'Rider en PDF');
   }
@@ -643,8 +650,8 @@
       if (J.filtre && a.slug !== J.filtre) return;
       var g = d.log[a.id] || {};
       if (g.arrivee_heure) E.push({ date: g.arrivee_date || F.JOUR_J, h: hhmm(g.arrivee_heure), type: 'arrivee', a: a, info: [g.arrivee_moyen, g.arrivee_lieu].filter(Boolean).join(' · '), jourAConfirmer: !g.arrivee_date, fait: g.arrive_le });
-      if (a.balance_debut) E.push({ date: F.JOURS[a.balance_jour] || F.JOUR_J, h: hhmm(a.balance_debut), fin: hhmm(a.balance_fin), type: a.balance_jour === 'line_check' ? 'line' : 'balances', a: a, hors: F.horsCreneau(a), fait: g.balances_faites_le });
-      if (a.line_check) E.push({ date: F.JOUR_J, h: hhmm(a.line_check), type: 'line', a: a });
+      if (a.balance_debut) E.push({ date: F.JOURS[a.balance_jour] || F.JOUR_J, h: hhmm(a.balance_debut), fin: hhmm(a.balance_fin), type: a.balance_jour === 'line_check' ? 'line' : 'balances', a: a, hyp: true, fait: g.balances_faites_le });
+      if (a.line_check) E.push({ date: F.JOUR_J, h: hhmm(a.line_check), type: 'line', a: a, hyp: true });
       if (a.passage_debut) E.push({ date: F.JOUR_J, h: hhmm(a.passage_debut), fin: hhmm(a.passage_fin), type: 'passage', a: a, info: a.passage_duree || '' });
       if (g.depart_heure) E.push({ date: g.depart_date || F.JOUR_J, h: hhmm(g.depart_heure), type: 'depart', a: a, info: [g.depart_moyen, g.depart_lieu].filter(Boolean).join(' · '), jourAConfirmer: !g.depart_date, fait: g.parti_le });
     });
@@ -670,15 +677,16 @@
         return '<section class="jj-jour"><h2>' + esc(jourLong(j)) + '</h2><ol class="jj-liste">' + E.filter(function (e) { return e.date === j; }).map(function (e) {
           if (e.type === 'repere') return '<li class="jj-repere"><span class="jj-h chiffre">' + esc(F.hm(e.h)) + '</span><span>' + esc(e.texte) + '</span></li>';
           var creneau = false;
-          return '<li class="jj-ev t-' + e.type + (creneau ? ' creneau' : '') + (e.fait ? ' fait' : '') + '">' +
+          return '<li class="jj-ev t-' + e.type + (creneau ? ' creneau' : '') + (e.fait ? ' fait' : '') + (e.hyp ? ' hyp' : '') + '">' +
             '<span class="jj-h chiffre">' + esc(F.hm(e.h)) + (e.fin && e.fin !== e.h ? '<small>à ' + esc(F.hm(e.fin)) + '</small>' : '') + '</span>' +
             '<span class="jj-type">' + esc(TYPES[e.type]) + '</span>' +
             '<span class="jj-quoi"><b>' + esc(e.a.nom) + '</b>' + (e.info ? '<small>' + esc(e.info) + '</small>' : '') + '</span>' +
-            '<span class="jj-etat">' + (e.hors ? '<span class="tag manque">hors 8 h à 11 h</span>' : '') + (e.jourAConfirmer ? '<span class="tag">jour à confirmer</span>' : '') +
+            '<span class="jj-etat">' + (e.hyp ? '<span class="tag manque">hypothèse, ' + esc(F.aCaler()) + '</span>' : '') + (e.jourAConfirmer ? '<span class="tag">jour à confirmer</span>' : '') +
               (e.fait ? '<span class="tag vert">Fait à ' + esc(F.heureDe(e.fait)) + '</span>' : '') + '</span></li>';
         }).join('') + '</ol></section>';
       }).join('')) +
       recapitulatif(d) +
+      '<p class="ar-note">Balances et line checks : hypothèses de travail, ' + esc(F.aCaler()) + ' ; aucun de ces horaires n\'est arrêté. Loges : numéros provisoires.</p>' +
       '<p class="ar-note jj-ecran">Rien à saisir ici : la timeline se met à jour quand les horaires (fiche artiste) ou la logistique changent. Aucun montant n\'apparaît.</p>';
   }
   function recapitulatif(d) {
@@ -687,14 +695,14 @@
     return '<section class="jj-recap"><h2>Par artiste</h2><div class="ar-table"><table><thead><tr><th>Artiste</th><th>Loge</th><th>Contact sur place</th><th>Accompagnants</th><th>Repas et régimes</th><th>Hébergement</th></tr></thead><tbody>' +
       L2.map(function (a) {
         var g = d.log[a.id] || {};
-        return '<tr><th scope="row">' + esc(a.nom) + '</th><td>' + esc(g.loge || '') + '</td>' +
+        return '<tr><th scope="row">' + esc(a.nom) + '</th><td>' + (g.loge_num ? esc(g.loge_num) + '<small>provisoire</small>' : '<span class="ar-pale">à attribuer</span>') + (g.loge ? '<small>' + esc(g.loge) + '</small>' : '') + '</td>' +
           '<td>' + esc(g.contact_nom || '') + (g.contact_tel ? '<small class="chiffre">' + esc(g.contact_tel) + '</small>' : '') + '</td>' +
           '<td>' + (F.accompagnants(g) || '') + '</td>' +
           '<td>' + esc([g.repas, g.regimes].filter(Boolean).join(' · ')) + (g.allergies ? '<small class="ar-alerte">Allergies : ' + esc(g.allergies) + '</small>' : '') + '</td>' +
           '<td>' + esc(g.hebergement || '') + '</td></tr>';
       }).join('') + '</tbody></table></div></section>';
   }
-  async function lireJ() { J.d = await A().lire(); rendreJ(); }
+  async function lireJ() { J.d = await A().lire(); rendreJ(); if (A().chargerDT) A().chargerDT().then(function (n) { if (n && J.ouverte) rendreJ(); }); }
   async function ouvrirJ(conteneur) {
     J.ouverte = true; document.body.classList.add('qg-jour-j');
     conteneur.innerHTML = '<div class="jj" id="jj-vue"><div class="chargement">Chargement…</div></div>';
