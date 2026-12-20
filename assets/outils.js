@@ -17,7 +17,7 @@
   var AUSSI = {
     'scene@technique': { ordre: 2 },
     // Marketing : le même BP 2027 que Compta, ouvert sur son onglet « Budget Meta » (une seule source, donc synchronisé)
-    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta', garde: true },
+    'bp2027@marketing': { titre: 'Budget et campagnes', ordre: 1, sousOnglet: 'meta', garde: true, bande: 'marketing' },   // bande « Pub Meta du mois » (assets/marketing.js)
     'bp2027@archives': { titre: 'Ancien BP 2027 (vérification)', archive: 'Ancien outil du BP, remplacé le 13/12 par l\'écran BP 2027 de Compta (mêmes calculs, au centime). Gardé pour vérification ; le budget Meta reste dans Marketing.',
       lien: { href: '#/compta/budget', texte: 'Ouvrir le BP 2027' } },
     'pilotage@archives': { titre: 'Pilotage du 22/10', archive: 'Ancien pilotage du 22/10, remplacé par le BP 2027. Gardé en lecture pour mémoire.',
