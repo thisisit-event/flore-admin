@@ -229,7 +229,10 @@
     if (it.espace === 'exposant' && !esp) { toast('Choisissez d\'abord l\'espace : Jardin des Saveurs ou Boutique.', 'erreur'); return; }
     var paramLisible = Object.keys(S.param || {}).length > 0;
     var envoyer = (espaceOuvert(it) || (!paramLisible && it.src === 'acces')) && !!it.email;
-    if (envoyer && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email + '.', ok: 'Ouvrir et envoyer' }))) return;
+    // Équipe (20/12) : ouvrir l'accès ne vaut pas acceptation, la personne reste candidate jusqu'à l'Organigramme
+    var eqAcces = it.src === 'acces' && it.espace === 'equipe';
+    if (envoyer && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email + '.' +
+        (eqAcces ? ' Son espace s\'ouvre sur sa fiche seulement : la personne reste candidate tant que vous ne l\'acceptez pas dans l\'Organigramme.' : ''), ok: 'Ouvrir et envoyer' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
       if (it.src === 'acces') {
@@ -259,7 +262,7 @@
         toast('Comité : cochez sa majorité puis Accepter dans l\'Organigramme pour finir.', 'ok');
         if (envoyer) { try { await window.FLORE_CODE.envoyer(it.email); } catch (e) { toast('Le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); } }
       } else if (envoyer) {
-        try { await window.FLORE_CODE.envoyer(it.email); toast('Accès ouvert. Code envoyé à ' + it.email, 'ok'); }
+        try { await window.FLORE_CODE.envoyer(it.email); toast(eqAcces ? 'Accès ouvert, code envoyé à ' + it.email + '. Candidature à accepter dans l\'Organigramme.' : 'Accès ouvert. Code envoyé à ' + it.email, 'ok'); }
         catch (e) { toast('Accès ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
       } else toast('Accès prêt. Espace ' + k.titre.toLowerCase() + ' fermé : aucun code envoyé.', 'ok');
     } catch (e) { toast(erreurTexte(e), 'erreur'); }
