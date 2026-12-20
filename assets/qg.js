@@ -21,6 +21,9 @@
   // (assets/outils.js) ; un onglet d'outils encore vide garde « bientôt » et n'est visible que par l'admin.
   // Onglet à module : tant que son module (window[module]) n'est pas livré, l'admin voit « En construction » et un membre ne le voit pas.
   var ONGLETS = [
+    // Le village (assets/village.js) : le Dashboard en petit monde 3D, un bâtiment par rubrique avec ses vrais chiffres (20/12/2026).
+    // Admin complet seulement (il montre la banque et les billets).
+    { id: 'village', titre: 'Le village', admin: true, module: 'QG_VILLAGE' },
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     // Demandes d'accès (assets/demandes.js) : une boîte pour tous les espaces, valider = ouvrir l'accès + envoyer le code (13/12/2026)
     { id: 'demandes', titre: 'Demandes d\'accès', rubriques: ['exposants', 'partenaires', 'equipes', 'club', 'presse'], module: 'QG_DEMANDES' },
@@ -116,12 +119,12 @@
   // Membre qui n'a que l'espace comptable (l'expert-comptable) : vouvoiement, barre latérale aux couleurs de l'espace
   function comptableSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'comptable'; }); }
 
-  // Point d'entrée par rôle : l'admin sur Aujourd'hui ; la technique pour qui a la technique ; les exposants pour le comité ;
+  // Point d'entrée par rôle : l'admin sur le village (20/12, sinon Aujourd'hui) ; la technique pour qui a la technique ; les exposants pour le comité ;
   // les options pour l'espace Ainterexpo ; sinon la première rubrique visible.
   function accueil() {
     var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
     var par = function (id) { return vis.find(function (o) { return o.id === id; }); };
-    if (moi.admin) return par('tableau') || vis[0];
+    if (moi.admin) return par('village') || par('tableau') || vis[0];
     if (lignes('technique').length && par('technique')) return par('technique');
     if (lignes('exposants').length && par('exposants')) return par('exposants');
     if (ainterexpoSeul()) return vis.find(function (o) { return o.groupe === 'ainterexpo'; }) || vis[0];
@@ -815,11 +818,13 @@
   // Démo locale de l'Affiche officielle (assets/affiche.js) : même garde (127.0.0.1 ou localhost ET ?demo-affiche),
   // l'onglet Affiche officielle seul, partenaires fictifs en mémoire, aucune lecture ni écriture en base.
   var DEMO_AFFICHE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-affiche(?:[=&]|$)/.test(location.search);
+  // Démo locale du village (assets/village.js) : même garde (127.0.0.1 ou localhost ET ?demo-village), chiffres fictifs, aucune lecture en base.
+  var DEMO_VILLAGE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-village(?:[=&]|$)/.test(location.search);
   async function demarrerDemoMediatheque(onglet) {
     onglet = onglet || 'mediatheque';
     await pret;
     UI = window.FLORE_UI || UI;
-    if (!window[onglet === 'affiche' ? 'QG_AFFICHE' : 'QG_MEDIATHEQUE']) return ecranConnexion();
+    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
     moi.email = 'morgan.demo@exemple.invalid'; moi.admin = false; moi.demo = true; moi.demoOnglet = onglet;
     moi.acces = [];
     profil = { nom: 'Admin Démo', fonction: 'Démonstration', prenom: 'Admin' };
@@ -846,7 +851,9 @@
     router();
   }
 
-  if (DEMO_AFFICHE && api) {
+  if (DEMO_VILLAGE && api) {
+    demarrerDemoMediatheque('village');
+  } else if (DEMO_AFFICHE && api) {
     demarrerDemoMediatheque('affiche');
   } else if (DEMO_MEDIATHEQUE && api) {
     demarrerDemoMediatheque();
