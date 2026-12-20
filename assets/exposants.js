@@ -95,7 +95,7 @@ window.QG_EXPOSANTS = (function () {
   var D = null, E = [], PAR_ID = {};
   var CAP = { echanges: false, champ: false, notifications: false };
   var contenus = null;
-  var etat = { vue: 'suivi', fiche: null, mode: null, retour: 'suivi', filtre: '', recherche: '', espace: '', etape: '', type: '', acces: '', membre: '', place: '', inactifs: false,
+  var etat = { vue: 'suivi', fiche: null, mode: null, retour: 'suivi', filtre: '', recherche: '', espace: '', etape: '', type: '', acces: '', membre: '', place: '', inactifs: false, onglet: 'exposants', qui: '',
     plusOuvert: false, ancre: null, texte: null, ech: null, histoTout: false, filTout: false };
 
   var SIG = window.QG_SIGNATURES || null;
@@ -751,71 +751,143 @@ window.QG_EXPOSANTS = (function () {
     return [qui, JOURNAL_ACTIONS[act] || act, JOURNAL_MOTS[sec] || sec.replace(/_/g, ' ')].filter(Boolean).join(' ');
   }
 
-  function celluleDossier(e) {
-    if (!e.exposant || e.inactif) return '<span class="dos-ferme">' + (e.inactif ? 'Inactive' : 'Sans stand') + '</span>';
-    if (e.prospect) return '<span class="dos-ferme">Prospect</span>';
-    if (e.temps) {
-      var n = e.manqExp.length, b = e.bilan;
-      return '<span class="mini-parc" title="' + esc('Temps ' + e.temps + ' sur 5 : ' + TEMPS[e.temps]) + '"><span class="mp-seg" aria-hidden="true">' + [1, 2, 3, 4, 5].map(function (k) { return '<i class="' + (k < e.temps ? 'fait' : k === e.temps ? 'ici' : '') + '"></i>'; }).join('') + '</span>' +
-        '<b>' + esc(TEMPS[e.temps]) + '</b><small>' + (!e.suivi ? 'accès fermé' : !b ? '' : n ? 'dossier ' + b.pourcent + ' %' : 'dossier complet') + '</small></span>';
-    }
-    if (!e.suivi) return '<span class="dos-ferme">Accès fermé</span>';
-    return '<span class="dos-cel"><span class="dos-tag d-' + e.dossier + '">' + (e.dossier === 'confirmee' ? 'Confirmée' : 'À confirmer') + '</span>' +
-      '<span class="dos-ligne">' + avancement(e) + (e.manqExp.length ? '<small>' + e.manqExp.length + ' manquante' + (e.manqExp.length > 1 ? 's' : '') + '</small>' : '') + '</span></span>';
+  // ================================================================== La liste (refaite le 20/12/2026)
+  // Morgan : « la page liste exposant est toujours aussi galère à comprendre ». Avant : 159 lignes mêlées (exposants, prospects,
+  // partenaires), cinq compteurs à zéro, une colonne « Parcours » identique pour tous. Maintenant : trois onglets (Exposants,
+  // Prospects, Autres contacts) ; les exposants rangés par espace, comme dans le hall ; pour chacun quatre faits en mots simples :
+  // son dossier, son emplacement, qui doit agir maintenant (toi ou l'exposant), son dernier signe. Les filtres rapides
+  // (À vérifier, À relancer…) restent dans « Plus de filtres » et aux mêmes adresses.
+  var ONGLETS_L = [['exposants', 'Exposants'], ['prospects', 'Prospects'], ['contacts', 'Autres contacts']];
+  var ORDRE_ESP = ['jardin', 'boutique', 'cocon', 'foodtruck', 'nd'];
+  var MINEURES = /^(Choisir le code promo|Créer le code dans Weezevent)$/;
+  // Lire les pièces et les étiquettes, c'est Claude (décision de Morgan du 20/12/2026) : ces actions ne comptent pas « à toi »
+  var LECTURE_CLAUDE = /^(Vérifier \d+ documents?|Vérifier les produits)$/;
+  function ongletDe(e) { return e.prospect ? 'prospects' : e.exposant ? 'exposants' : 'contacts'; }
+  // Qui doit agir maintenant : FLORE d'abord (messages, accès, documents…), sinon l'exposant (son dossier), sinon le code promo
+  function quiAgit(e) {
+    if (!e.engage) return { qui: 'rien', t: e.inactif ? ETAPES[e.x.etape] : '' };
+    var p = e.prochaine, n = e.manqExp.length;
+    if (p && LECTURE_CLAUDE.test(p.t)) return { qui: 'claude', t: p.t.replace(/^Vérifier (\d+) documents?$/, function (m, k) { return 'Lit ' + pluriel(+k, 'document reçu', 'documents reçus'); }).replace(/^Vérifier les produits$/, 'Lit ses produits et ses étiquettes'), p: p,
+      puis: n ? 'Puis l\'exposant : ' + pluriel(n, 'info à remplir', 'infos à remplir') : '' };
+    if (p && !MINEURES.test(p.t)) return { qui: 'toi', t: p.k === 'acces' ? 'Ouvrir son accès' : p.t, p: p };
+    if (n) return { qui: 'lui', t: pluriel(n, 'info à remplir', 'infos à remplir'), puis: p ? p.t : '' };
+    if (p) return { qui: 'toi', t: p.t, p: p };
+    return { qui: 'rien', t: 'Rien à faire' };
   }
-  function signaux(e) {
-    var x = e.x, tags = [];
-    // Accès fermé avec une adresse de connexion : on l'ouvre d'ici, sans entrer dans la fiche (aucun e-mail ne part)
-    if (e.prochaine && e.prochaine.k === 'acces' && estAdmin() && (x.emails_acces || []).length) tags.push('<button type="button" class="btn petit acces-1clic" data-acces-liste="' + e.id + '" title="Ouvre son espace exposant. Aucun e-mail ne part : prévenez-le vous-même.">Ouvrir l\'accès</button>');
-    else if (e.prochaine) tags.push('<span class="tag prochaine" title="Prochaine action FLORE">' + esc(e.prochaine.t) + '</span>');
-    if (e.demOuvertes && !(e.prochaine && e.prochaine.ancre === 'echanges')) tags.push('<span class="tag rouge">' + pluriel(e.demOuvertes, 'message') + ' à traiter</span>');
-    if (e.relOuvertes.length) tags.push('<span class="tag manque" title="Demandes de complément pas encore traitées par l\'exposant">' + pluriel(e.relOuvertes.length, 'demande ouverte', 'demandes ouvertes') + '</span>');
-    if (etat.filtre === 'a-signer' && SIG) { var n = SIG.aSigner(e.id).length; if (n) tags.push('<span class="tag manque">' + pluriel(n, 'document') + ' à signer</span>'); }
-    if (etat.filtre === 'a-relancer') ORDRE_GROUPES.forEach(function (k) { if (dansGroupe(e, k)) tags.push('<span class="tag">' + esc(k === 'sans_nouvelles' ? e.age + ' j sans nouvelles' : k === 'pieces_manquantes' ? 'Dossier incomplet' : 'Devis envoyé') + '</span>'); });
-    else if (e.point === 'rouge') tags.push('<span class="tag rouge">' + esc(e.age > SANS_NOUVELLES ? e.age + ' j sans nouvelles' : e.raison) + '</span>');
-    if (e.pubModifiee) tags.push('<span class="tag manque">Fiche publique à mettre à jour</span>');
-    if (x.code_promo && etat.filtre !== 'sans-promo') tags.push('<span class="tag promo" title="Code promo Weezevent"><b class="mono">' + esc(x.code_promo) + '</b></span>');
-    return tags.slice(0, 4).join('');
+  function avecArobase(s) { return /@/.test(s || ''); }
+  function celNom(e) {
+    var x = e.x, nouv = e.nouv && e.nouv.length ? ' <span class="nouv-pastille" title="' + esc(pluriel(e.nouv.length, 'nouveauté') + ' depuis votre dernière visite') + '">' + e.nouv.length + ' nouv.</span>' : '';
+    if (avecArobase(e.nom)) return '<b class="ex-sans-nom">Nom à venir' + nouv + '</b><small>' + esc(e.nom) + '</small>';
+    return '<b>' + esc(e.nom) + nouv + '</b>' + (x.responsable ? '<small>' + esc(x.responsable) + '</small>' : '');
   }
-  function ligneHtml(e) {
+  function celDossier(e) {
     var x = e.x;
-    var espace = e.esp !== 'nd' ? ESPACES[e.esp] : (e.exposant ? 'Espace à définir' : TYPES[x.type_contact]);
-    var sous = e.temps ? espace : [espace, libTemps(e)].filter(Boolean).join(' · ');
-    return '<tr class="cl esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom + ', ' + e.raison) + '">' +
-      '<td class="qg-pt"><i class="pt p-' + e.point + '" title="' + esc(e.raison) + '"></i></td>' +
-      '<td class="qg-nom"><b>' + esc(e.nom) + (e.nouv && e.nouv.length ? ' <span class="nouv-pastille" title="' + esc(pluriel(e.nouv.length, 'nouveauté') + ' depuis votre dernière visite') + '">' + e.nouv.length + ' nouv.</span>' : '') + '</b><small>' + esc(sous) + '</small></td>' +
-      '<td class="qg-m qg-dos">' + celluleDossier(e) + '</td>' +
-      '<td class="qg-tags-c"><span class="qg-tags">' + signaux(e) + '</span></td>' +
-      '<td class="qg-x num">' + (e.derniere ? '<span title="' + esc(dateC(e.derniere)) + '">' + (e.age === null ? esc(dateC(e.derniere)) : e.age === 0 ? 'aujourd\'hui' : e.age === 1 ? 'hier' : 'il y a ' + e.age + ' j') + '</span>' : '<span class="qg-zero">·</span>') + '</td></tr>';
+    if (e.inactif) return '<span class="ex-doux">' + esc(ETAPES[x.etape]) + '</span>';
+    if (!x.acces_ouvert && !placeOk(x)) return '<span class="ex-doux">Pas encore d\'accès</span>';
+    if (x.fiche_site_active) return '<span class="ex-ok">En ligne sur le site</span>';
+    var b = e.bilan; if (!b) return '';
+    var n = e.manqExp.length;
+    return '<span class="ex-dos' + (n ? '' : ' complet') + '"><span class="dos-barre" aria-hidden="true"><i style="width:' + (n ? b.pourcent : 100) + '%"></i></span><b>' + (n ? b.pourcent + ' %' : 'Complet') + '</b></span>';
   }
-  var ENTETE = '<thead><tr><th></th><th>Structure</th><th>Parcours</th><th>Prochaine action</th><th class="qg-x num">Dernière nouvelle</th></tr></thead>';
-  function groupeHtml(titre, n, aide, lignes) {
-    return '<tr class="qg-groupe"><td colspan="5"><b>' + esc(titre) + '</b><span class="mono">' + n + '</span>' + (aide ? ' · ' + esc(aide) : '') + '</td></tr>' + lignes;
+  function celPlace(e) {
+    var x = e.x;
+    if (!e.engage) return '';
+    var num = x.numero_emplacement ? ' <span class="ex-num mono">' + esc(x.numero_emplacement) + '</span>' : '';
+    if (gratuit(x)) return placeOk(x) ? '<span class="ex-ok">Gratuite, confirmée</span>' + num : '<span class="ex-doux">Gratuite, à confirmer</span>';
+    if (x.facture_ticket === 'payee') return '<span class="ex-ok">Payé</span>' + num;
+    if (x.facture_ticket === 'envoyee') return '<span>Facture envoyée</span>';
+    return auj() < DEBUT_FACTURES ? '' : '<span class="ex-doux">À facturer</span>';
   }
+  function celQui(e) {
+    var q = quiAgit(e), x = e.x;
+    if (q.qui === 'toi') {
+      var bouton = q.p && q.p.k === 'acces' && estAdmin() && (x.emails_acces || []).length
+        ? '<button type="button" class="btn petit acces-1clic" data-acces-liste="' + e.id + '" title="Ouvre son espace exposant. Aucun e-mail ne part : prévenez-le vous-même.">Ouvrir l\'accès</button>' : '';
+      return '<span class="ex-qui toi"><span class="ex-pill">À toi</span><span class="ex-quoi">' + esc(q.t) + '</span>' + bouton + '</span>';
+    }
+    if (q.qui === 'claude') return '<span class="ex-qui claude"><span class="ex-pill">Claude</span><span class="ex-quoi">' + esc(q.t) + '</span>' + (q.puis ? '<small>' + esc(q.puis) + '</small>' : '') + '</span>';
+    if (q.qui === 'lui') return '<span class="ex-qui lui"><span class="ex-pill">L\'exposant</span><span class="ex-quoi">' + esc(q.t) + '</span>' +
+      (q.puis ? '<small>Puis à toi : ' + esc(q.puis.charAt(0).toLowerCase() + q.puis.slice(1)) + '</small>' : '') + '</span>';
+    return q.t ? '<span class="ex-qui rien">' + (e.engage ? '<span class="ex-ok">' + esc(q.t) + '</span>' : '<span class="ex-doux">' + esc(q.t) + '</span>') + '</span>' : '';
+  }
+  function celSigne(e) {
+    if (!e.derniere) return '<span class="qg-zero">·</span>';
+    return '<span title="' + esc(dateC(e.derniere)) + '">' + (e.age === null ? esc(dateC(e.derniere)) : e.age === 0 ? 'aujourd\'hui' : e.age === 1 ? 'hier' : 'il y a ' + e.age + ' j') + '</span>';
+  }
+  function ligneHtml(e, sansPlace) {
+    return '<tr class="cl ex-l esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom) + '">' +
+      '<td class="ex-nom">' + celNom(e) + '</td><td class="ex-c-dos">' + celDossier(e) + '</td>' + (sansPlace === true ? '' : '<td class="ex-c-place">' + celPlace(e) + '</td>') +
+      '<td class="ex-c-qui">' + celQui(e) + '</td><td class="ex-c-signe">' + celSigne(e) + '</td></tr>';
+  }
+  // Prospects et autres contacts : une ligne courte (qui, quoi, dernier signe)
+  function ligneCourte(e) {
+    var x = e.x, quoi = e.exposant ? (e.esp !== 'nd' ? ESPACES[e.esp] : 'Exposant') : TYPES[x.type_contact] || 'Contact';
+    if (!e.prospect && !e.exposant) quoi += ' · ' + (ETAPES[x.etape] || '');
+    if (e.inactif) quoi += ' · ' + ETAPES[x.etape];
+    return '<tr class="cl ex-l ex-court esp-' + e.esp + '" data-fiche="' + e.id + '" tabindex="0" aria-label="' + esc(e.nom) + '">' +
+      '<td class="ex-nom">' + (avecArobase(e.nom) ? '<b class="ex-sans-nom">' + esc(e.nom) + '</b>' : '<b>' + esc(e.nom) + '</b>') + '</td>' +
+      '<td class="ex-c-quoi">' + esc(quoi) + '</td><td class="ex-c-signe">' + celSigne(e) + '</td></tr>';
+  }
+  function entete(sansPlace) { return '<thead><tr><th>Exposant</th><th>Son dossier</th>' + (sansPlace ? '' : '<th>Emplacement</th>') + '<th>Maintenant</th><th class="ex-c-signe">Dernier signe</th></tr></thead>'; }
+  var ENTETE_C = '<thead><tr><th>Nom</th><th>Quoi</th><th class="ex-c-signe">Dernier signe</th></tr></thead>';
+  function groupeHtml(titre, n, aide, lignes, esp, cols) {
+    return '<tr class="qg-groupe ex-groupe"><td colspan="' + (cols || 5) + '">' + (esp ? '<span class="esp-carre esp-' + esp + '"></span>' : '') + '<b>' + esc(titre) + '</b><span class="mono">' + n + '</span>' + (aide ? '<em>' + esc(aide) + '</em>' : '') + '</td></tr>' + lignes;
+  }
+  var parNom = function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); };
+  // Dans un espace : d'abord ce qui t'attend, puis ce qui attend l'exposant (le plus avancé d'abord), puis ce qui est prêt
+  var RANG_QUI = { toi: 0, claude: 1, lui: 2, rien: 3 };
+  function triExposants(a, b) {
+    var qa = quiAgit(a), qb = quiAgit(b);
+    return (RANG_QUI[qa.qui] - RANG_QUI[qb.qui]) || (b.demOuvertes - a.demOuvertes) ||
+      ((b.bilan ? b.bilan.pourcent : 0) - (a.bilan ? a.bilan.pourcent : 0)) || parNom(a, b);
+  }
+  function tableExposants(F) {
+    // Avant le 1er janvier, personne ne paie : la colonne Emplacement n'apparaît que si une ligne a quelque chose à dire
+    var sansPlace = !F.some(function (e) { return celPlace(e); });
+    var corps = ORDRE_ESP.map(function (k) {
+      var G = F.filter(function (e) { return e.esp === k; }).sort(triExposants);
+      if (!G.length) return '';
+      var nToi = G.filter(function (e) { return quiAgit(e).qui === 'toi'; }).length;
+      return groupeHtml(ESPACES[k], G.length, nToi ? nToi + ' à toi' : '', G.map(function (e) { return ligneHtml(e, sansPlace); }).join(''), k, sansPlace ? 4 : 5);
+    }).join('');
+    return '<div class="tb"><table class="qg-liste ex-liste' + (sansPlace ? ' sans-place' : '') + '">' + entete(sansPlace) + '<tbody>' + corps + '</tbody></table></div>';
+  }
+  function tableCourte(F, tri) {
+    return '<div class="tb"><table class="qg-liste ex-liste ex-liste-c">' + ENTETE_C + '<tbody>' + F.slice().sort(tri || parNom).map(ligneCourte).join('') + '</tbody></table></div>';
+  }
+  var parRecent = function (a, b) { return String(b.derniere || '').localeCompare(String(a.derniere || '')) || parNom(a, b); };
   function listeHtml(F) {
     if (!E.length) return '<div class="vide">Aucune structure pour le moment.' + (estAdmin() ? ' <a href="' + lien('nouvelle') + '">Créer la première</a>.' : '') + '</div>';
-    if (!F.length) return '<div class="vide">' + (etat.recherche ? 'Aucune structure ne correspond à « ' + esc(etat.recherche) + ' ».' : etat.filtre === 'messages' ? 'Aucun message à traiter. Tout est à jour.' : 'Aucune structure ne correspond à ces filtres.') + '</div>';
-    var parNom = function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); };
-    var corps;
+    if (!F.length) return '<div class="vide">' + (etat.recherche ? 'Aucune structure ne correspond à « ' + esc(etat.recherche) + ' ».' : etat.filtre === 'messages' ? 'Aucun message à traiter. Tout est à jour.' : etat.qui === 'toi' ? 'Rien ne t\'attend. Tout est à jour.' : 'Aucune structure ne correspond à ces filtres.') + '</div>';
+    // Recherche : tous les onglets à la fois, les exposants d'abord
+    if (etat.recherche.trim()) {
+      var X = F.filter(function (e) { return ongletDe(e) === 'exposants'; }), A = F.filter(function (e) { return ongletDe(e) !== 'exposants'; });
+      return (X.length ? tableExposants(X) : '') + (A.length ? '<h2 class="ex-sous">Prospects et autres contacts <span class="mono">' + A.length + '</span></h2>' + tableCourte(A) : '');
+    }
+    var sp = !F.some(function (e) { return celPlace(e); }), tableau = function (corps) { return '<div class="tb"><table class="qg-liste ex-liste' + (sp ? ' sans-place' : '') + '">' + entete(sp) + '<tbody>' + corps + '</tbody></table></div>'; };
     if (etat.filtre === 'a-relancer') {
       var vus = {};
-      corps = ORDRE_GROUPES.map(function (k) {
+      return tableau(ORDRE_GROUPES.map(function (k) {
         var G = F.filter(function (e) { if (vus[e.id] || !dansGroupe(e, k)) return false; vus[e.id] = true; return true; }).sort(parNom);
-        return G.length ? groupeHtml(GROUPES[k].titre, G.length, '', G.map(ligneHtml).join('')) : '';
-      }).join('');
-    } else if (etat.filtre === 'messages') {
-      var plusVieux = function (e) { return e.dem.filter(nonTraite).map(function (d) { return d.cree_le; }).sort()[0] || ''; };
-      corps = F.slice().sort(function (a, b) { return String(plusVieux(a)).localeCompare(String(plusVieux(b))); }).map(ligneHtml).join('');
-    } else if (etat.filtre || etat.recherche) {
-      corps = F.slice().sort(function (a, b) { return (b.demOuvertes - a.demOuvertes) || parNom(a, b); }).map(ligneHtml).join('');
-    } else {
-      var tri = function (a, b) { return (b.demOuvertes - a.demOuvertes) || ((b.age || 0) - (a.age || 0)) || parNom(a, b); };
-      corps = [['rouge', 'À traiter', 'bloqués ou sans nouvelles'], ['orange', 'En cours', ''], ['vert', 'Complets', ''], ['gris', 'Prospects', etat.inactifs ? 'et refusés ou désistés' : '']].map(function (g) {
-        var G = F.filter(function (e) { return e.point === g[0]; }).sort(tri);
-        return G.length ? groupeHtml(g[1], G.length, g[2], G.map(ligneHtml).join('')) : '';
-      }).join('');
+        return G.length ? groupeHtml(GROUPES[k].titre, G.length, '', G.map(function (e) { return e.engage ? ligneHtml(e, sp) : ligneCourte(e).replace(/<\/tr>$/, sp ? '<td></td></tr>' : '<td></td><td></td></tr>'); }).join(''), '', sp ? 4 : 5) : '';
+      }).join(''));
     }
-    return '<div class="tb"><table class="qg-liste">' + ENTETE + '<tbody>' + corps + '</tbody></table></div>';
+    if (etat.filtre === 'messages') {
+      var plusVieux = function (e) { return e.dem.filter(nonTraite).map(function (d) { return d.cree_le; }).sort()[0] || ''; };
+      return tableau(F.slice().sort(function (a, b) { return String(plusVieux(a)).localeCompare(String(plusVieux(b))); }).map(function (e) { return ligneHtml(e, sp); }).join(''));
+    }
+    if (etat.filtre === 'prospects' || etat.onglet === 'prospects') return tableCourte(F, parRecent);
+    if (etat.onglet === 'contacts' && !etat.filtre) return tableCourte(F);
+    var Xs = F.filter(function (e) { return e.exposant && !e.prospect; }), As = F.filter(function (e) { return !(e.exposant && !e.prospect); });
+    return (Xs.length ? tableExposants(Xs) : '') + (As.length ? tableCourte(As) : '');
+  }
+  // Ce que montre la liste : l'onglet choisi (sauf filtre rapide ou recherche, qui cherchent partout), puis « à toi » ou « l'exposant »
+  function listeVisible() {
+    var F = filtrer();
+    if (etat.recherche.trim() || etat.filtre) return F;
+    F = F.filter(function (e) { return ongletDe(e) === etat.onglet; });
+    if (etat.onglet === 'exposants' && etat.qui) F = F.filter(function (e) { return quiAgit(e).qui === etat.qui; });
+    return F;
   }
   // Relance groupée : adresses en Cci, texte commun, puis « Noter la relance groupée »
   function blocRelances() {
@@ -828,66 +900,71 @@ window.QG_EXPOSANTS = (function () {
         (peutEcrire() ? '<button type="button" class="btn petit" data-groupe="' + k + '">Noter la relance groupée</button>' : '') + '</div></div>';
     }).join('') + '</div>';
   }
-  // Bande du parcours : combien de structures à chaque temps, un clic filtre la liste
-  var ICO_TEMPS = { prospect: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v4l2.5 2.5', t1: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6', t2: 'M3 10l2-6h14l2 6M3 10h18M5 10v10h14V10', t3: 'M9 12l2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', t4: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', t5: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z' };
-  function bandeParcours(actifs) {
-    var cases = [['prospect', 'Prospects'], ['t1', TEMPS[1]], ['t2', TEMPS[2]], ['t3', TEMPS[3]], ['t4', TEMPS[4]], ['t5', TEMPS[5]]];
-    return '<div class="bande-parcours" role="group" aria-label="Parcours des exposants">' + cases.map(function (c, i) {
-      var nb = actifs.filter(function (e) { return e.codeTemps === c[0]; }).length, on = etat.etape === c[0];
-      return '<button type="button" class="bp-case' + (on ? ' on' : '') + (nb ? '' : ' vide') + '" data-temps="' + c[0] + '" aria-pressed="' + on + '">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICO_TEMPS[c[0]] + '"/></svg><b class="mono">' + nb + '</b><span>' + (i ? '<small>' + i + '</small> ' : '') + esc(c[1]) + '</span></button>';
-    }).join('') + '</div>';
-  }
   function vueSuivi() {
-    var actifs = E.filter(function (e) { return !e.inactif; });
-    var n = function (f) { return actifs.filter(f).length; };
-    var F = filtrer();
+    var tous = E.filter(function (e) { return etat.inactifs || !e.inactif; });
+    var par = function (k) { return tous.filter(function (e) { return ongletDe(e) === k; }); };
+    var X = par('exposants').filter(function (e) { return e.engage; });
+    var nQui = function (k) { return X.filter(function (e) { return quiAgit(e).qui === k; }).length; };
+    var nToi = nQui('toi'), nLui = nQui('lui'), nClaude = nQui('claude');
+    var nPayes = X.filter(function (e) { return placeOk(e.x); }).length;
+    var F = listeVisible();
     var mails = adresses(F);
     var membres = equipe();
+    var cherche = !!etat.recherche.trim(), filtreActif = !!etat.filtre;
     var puce = function (k) {
       var nb = compteFiltre(k), on = etat.filtre === k;
       if (k === 'a-signer' && !(SIG && SIG.disponible())) return '';
-      if (k === 'prospects') return ''; // déjà dans la bande du parcours
+      if (k === 'prospects') return '';
       return '<a class="puce' + (on ? ' on' : '') + '" href="' + lien(on ? 'suivi' : 'suivi/' + k) + '" aria-current="' + (on ? 'true' : 'false') + '">' + esc(FILTRES[k]) + ' <span class="mono">' + nb + '</span></a>';
     };
-    var nbPlus = ['espace', 'type', 'acces', 'membre', 'place'].filter(function (k) { return etat[k]; }).length + (etat.inactifs ? 1 : 0);
-    var stats = [
-      pluriel(actifs.length, 'structure'),
-      n(function (e) { return ['appele', 'devis_envoye'].indexOf(e.x.etape) >= 0; }) + ' en contact',
-      pluriel(n(function (e) { return e.x.acces_ouvert; }), 'accès ouvert', 'accès ouverts'),
-      pluriel(n(function (e) { return e.x.facture_ticket === 'payee'; }), 'emplacement payé', 'emplacements payés'),
-      pluriel(n(function (e) { return e.exposant && e.point === 'vert'; }), 'complet', 'complets')
-    ];
+    var nbPlus = ['espace', 'etape', 'type', 'acces', 'membre', 'place'].filter(function (k) { return etat[k]; }).length + (etat.inactifs ? 1 : 0);
     var D3 = dates();
+    var onglets = '<div class="ex-onglets" role="tablist" aria-label="Qui voir">' + ONGLETS_L.map(function (o) {
+      var on = !cherche && !filtreActif && etat.onglet === o[0], n = o[0] === 'exposants' ? par('exposants').length : par(o[0]).length;
+      return '<button type="button" role="tab" class="ex-onglet' + (on ? ' on' : '') + '" data-ex-onglet="' + o[0] + '" aria-selected="' + on + '">' + esc(o[1]) + ' <span class="mono">' + n + '</span></button>';
+    }).join('') + '</div>';
+    var chiffre = function (k, n, lib, aide) {
+      var on = etat.qui === k;
+      return '<button type="button" class="ex-chiffre ex-' + k + (on ? ' on' : '') + '" data-ex-qui="' + k + '" aria-pressed="' + on + '" title="' + esc(aide) + '"><b class="mono">' + n + '</b><span>' + esc(lib) + '</span></button>';
+    };
+    var resume = etat.onglet === 'exposants' && !cherche && !filtreActif
+      ? '<div class="ex-resume">' + chiffre('toi', nToi, nToi > 1 ? 'attendent ton action' : 'attend ton action', 'Un clic : seulement ceux qui t\'attendent') +
+        chiffre('claude', nClaude, nClaude > 1 ? 'dossiers à lire par Claude' : 'dossier à lire par Claude', 'Pièces et étiquettes reçues : Claude les lit et tranche, toi tu gardes les vrais doutes') +
+        chiffre('lui', nLui, nLui > 1 ? 'remplissent leur dossier' : 'remplit son dossier', 'Un clic : seulement ceux qui doivent compléter leur dossier') +
+        '<div class="ex-chiffre fixe"><b class="mono">' + nPayes + '/' + X.length + '</b><span>emplacements payés' + (auj() < DEBUT_FACTURES ? '<small>paiement dès le 1er janvier</small>' : '') + '</span></div></div>' : '';
+    var bandeFiltre = filtreActif ? '<p class="ex-filtre-actif">Filtre : <b>' + esc(FILTRES[etat.filtre] || etat.filtre) + '</b> <a class="lien" href="' + lien('suivi') + '">Revenir à la liste</a></p>' : '';
     $('#vue').innerHTML =
-      '<div class="titre-vue expo-tete"><h1>Exposants</h1><p class="expo-stats">' + esc(stats[0]) +
-        (D3.prochaine ? ' · <span title="Les trois dates se règlent dans Réglages">prochaine date : ' + esc(D3.prochaine.quand.replace(/^À partir du /, '').replace(/ \d{4}$/, '')) + ', ' + esc(D3.prochaine.titre.toLowerCase()) + '</span>' : '') + '</p>' +
+      '<div class="titre-vue expo-tete"><h1>Exposants</h1>' +
+        (D3.prochaine ? '<p class="expo-stats"><span title="Les trois dates se règlent dans Réglages">Prochaine date : ' + esc(D3.prochaine.quand.replace(/^À partir du /, '').replace(/ \d{4}$/, '')) + ', ' + esc(D3.prochaine.titre.toLowerCase()) + '</span></p>' : '') +
         '<div class="expo-tete-actions">' +
           '<button type="button" class="btn sec" id="copier-adresses" data-copier="' + esc(mails.join(', ')) + '" data-msg="' + mails.length + ' adresses copiées"' + (mails.length ? '' : ' disabled') + '>Copier les adresses (' + mails.length + ')</button>' +
           (estComite() ? '' : '<a class="btn sec" href="' + lien('comite') + '" title="La file de cartes que voit un membre du comité">Vue comité</a>') +
           (estAdmin() ? '<a class="btn lime" href="' + lien('nouvelle') + '">Nouvelle structure</a>' : '') +
         '</div></div>' +
-      bandeParcours(actifs) +
-      '<div class="filtres expo-filtres">' +
-        '<input type="search" id="recherche" placeholder="Nom, e-mail, téléphone, ville" value="' + esc(etat.recherche) + '" aria-label="Rechercher dans la liste">' +
-        '<div class="puces expo-puces" role="group" aria-label="Filtres rapides">' + Object.keys(FILTRES).map(puce).join('') + '</div>' +
+      onglets + resume + bandeFiltre +
+      '<div class="filtres expo-filtres ex-filtres">' +
+        '<input type="search" id="recherche" placeholder="Chercher : nom, e-mail, téléphone, ville" value="' + esc(etat.recherche) + '" aria-label="Rechercher dans toutes les structures">' +
+        '<details class="plus-filtres"' + (etat.plusOuvert || nbPlus ? ' open' : '') + '><summary class="lien">Plus de filtres' + (nbPlus ? ' (' + nbPlus + ')' : '') + '</summary>' +
+          '<div class="puces expo-puces" role="group" aria-label="Filtres rapides">' + Object.keys(FILTRES).map(puce).join('') + '</div><div class="filtres">' +
+          '<select data-filtre="espace" aria-label="Espace">' + options(ESPACES, etat.espace, 'Tous les espaces') + '</select>' +
+          '<select data-filtre="etape" aria-label="Temps du parcours">' + options(FILTRE_TEMPS, etat.etape, 'Tous les temps') + '</select>' +
+          '<select data-filtre="type" aria-label="Type">' + options(TYPES, etat.type, 'Tous les types') + '</select>' +
+          '<select data-filtre="acces" aria-label="Accès">' + options({ 'true': 'Accès ouvert', 'false': 'Accès fermé' }, etat.acces, 'Accès ouvert ou fermé') + '</select>' +
+          '<select data-filtre="place" aria-label="Place">' + options(PLACES, etat.place, 'Toutes les places') + '</select>' +
+          (Object.keys(membres).length ? '<select data-filtre="membre" aria-label="Comité">' + options(membres, etat.membre, 'Tout le comité') + '</select>' : '') +
+          '<label class="case-cocher"><input type="checkbox" id="inactifs"' + (etat.inactifs ? ' checked' : '') + '> Refusés et désistés</label>' +
+          (nbPlus ? '<button type="button" class="lien" data-action="filtres-effacer">Effacer ces filtres</button>' : '') +
+        '</div></details>' +
       '</div>' +
-      '<details class="plus-filtres"' + (etat.plusOuvert || nbPlus ? ' open' : '') + '><summary class="lien">Plus de filtres' + (nbPlus ? ' (' + nbPlus + ')' : '') + '</summary><div class="filtres">' +
-        '<select data-filtre="espace" aria-label="Espace">' + options(ESPACES, etat.espace, 'Tous les espaces') + '</select>' +
-        '<select data-filtre="etape" aria-label="Temps du parcours">' + options(FILTRE_TEMPS, etat.etape, 'Tous les temps') + '</select>' +
-        '<select data-filtre="type" aria-label="Type">' + options(TYPES, etat.type, 'Tous les types') + '</select>' +
-        '<select data-filtre="acces" aria-label="Accès">' + options({ 'true': 'Accès ouvert', 'false': 'Accès fermé' }, etat.acces, 'Accès ouvert ou fermé') + '</select>' +
-        '<select data-filtre="place" aria-label="Place">' + options(PLACES, etat.place, 'Toutes les places') + '</select>' +
-        (Object.keys(membres).length ? '<select data-filtre="membre" aria-label="Comité">' + options(membres, etat.membre, 'Tout le comité') + '</select>' : '') +
-        '<label class="case-cocher"><input type="checkbox" id="inactifs"' + (etat.inactifs ? ' checked' : '') + '> Refusés et désistés</label>' +
-        (nbPlus ? '<button type="button" class="lien" data-action="filtres-effacer">Effacer ces filtres</button>' : '') +
-      '</div></details>' +
       (etat.filtre === 'a-relancer' ? blocRelances() : '') +
       '<div id="suivi-liste">' + listeHtml(F) + '</div>';
     var r = $('#recherche');
     r.addEventListener('input', function () {
+      var avant = !!etat.recherche.trim();
       etat.recherche = r.value;
-      var F2 = filtrer(), m2 = adresses(F2), b = document.getElementById('copier-adresses');
+      // Entrer ou sortir d'une recherche change les onglets et le résumé : l'écran se redessine, le curseur reste dans le champ
+      if (avant !== !!etat.recherche.trim()) { var pos = r.selectionStart; vueSuivi(); var r2 = $('#recherche'); r2.focus(); r2.setSelectionRange(pos, pos); return; }
+      var F2 = listeVisible(), m2 = adresses(F2), b = document.getElementById('copier-adresses');
       document.getElementById('suivi-liste').innerHTML = listeHtml(F2);
       if (b) { b.dataset.copier = m2.join(', '); b.dataset.msg = m2.length + ' adresses copiées'; b.textContent = 'Copier les adresses (' + m2.length + ')'; b.disabled = !m2.length; }
     });
@@ -2256,6 +2333,8 @@ window.QG_EXPOSANTS = (function () {
     }
     if (ds.accesListe) { t.disabled = true; if (!(await majStructure(ds.accesListe, { acces_ouvert: true }, 'Accès ouvert : prévenez l\'exposant'))) t.disabled = false; return; }
     if (ds.temps) { etat.etape = etat.etape === ds.temps ? '' : ds.temps; etat.plusOuvert = false; vueSuivi(); return; }
+    if (ds.exOnglet) { etat.onglet = ds.exOnglet; etat.qui = ''; etat.recherche = ''; if (etat.filtre) { etat.filtre = ''; location.hash = lien('suivi'); return; } vueSuivi(); return; }
+    if (ds.exQui) { etat.qui = etat.qui === ds.exQui ? '' : ds.exQui; vueSuivi(); return; }
     // Paiements : la base vérifie tout (droits, chemin de la facture, états), l'écran ne fait que proposer
     if (ds.paieAutoriser) {
       var eA = PAR_ID[etat.fiche]; if (!eA) return;
