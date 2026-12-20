@@ -20,6 +20,10 @@
   function moi() { return (window.QG && window.QG.moi) || { admin: false, acces: [] }; }
   function peut(r, niv) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === r && (niv !== 'ecriture' || a.niveau === 'ecriture'); }); }
   function ecriture() { return peut('compta', 'ecriture') && !moi().apercu; }
+  // Simulateur verrouillé par défaut : ses réglages changent le plan de tout le comité (verdict, synthèse, trésorerie).
+  // On le débloque d'un clic confirmé ; il se reverrouille en changeant d'onglet ou en rechargeant (Morgan, 20/12/2026).
+  var simDebloque = false;
+  function ecritureSim() { return ecriture() && simDebloque; }
 
   var V = { ouverte: false, vue: 'synthese', filtre: 'tout', q: '', opProjet: '', opQ: '', planPt: null, planCa: null, tout: false };
   var D = null, B = null, st = null, minuteur = null;
@@ -252,14 +256,17 @@
       '<div><dt>Résultat avant impôt</dt><dd>' + e0(r.res) + '</dd></div><div><dt>Une fois tout réglé</dt><dd>' + e0(r.cash) + '</dd></div></dl>';
   }
   function vueSimulateur() {
-    var ec = ecriture(), mod = JSON.stringify(D.etat.simulateur || {}) !== '{}';
-    var h = '<div class="bp-sim"><div class="bp-sim-g">' + CURSEURS.map(function (g) {
+    var ec = ecritureSim(), mod = JSON.stringify(D.etat.simulateur || {}) !== '{}';
+    var h = (ecriture() ? (simDebloque
+      ? '<div class="bp-verrou bp-verrou-ouvert" role="status"><p><b>Simulateur débloqué.</b> Chaque réglage change le plan de tout le comité : verdict, synthèse et trésorerie.</p><button class="bp-btn" data-bp="sim-verrou">Verrouiller</button></div>'
+      : '<div class="bp-verrou" role="status"><p><b>Simulateur verrouillé.</b> Il règle le plan de tout le comité (verdict, synthèse, trésorerie), donc rien ne bouge par erreur.</p><button class="bp-btn bp-btn-fort" data-bp="sim-debloquer">Débloquer le simulateur</button></div>') : '') +
+      '<div class="bp-sim"><div class="bp-sim-g">' + CURSEURS.map(function (g) {
       return '<section class="bp-carte"><h3>' + g[0] + '</h3>' + g[1].map(function (c) {
         var v = Number(st[c[0]]);
         return '<label class="bp-cur"><span><b>' + c[1] + '</b><output data-o="' + c[0] + '">' + fmtC(c[5], v) + '</output></span><input type="range" data-sim="' + c[0] + '" data-f="' + c[5] + '" min="' + c[2] + '" max="' + c[3] + '" step="' + c[4] + '" value="' + v + '"' + (ec ? '' : ' disabled') + '></label>';
       }).join('') + (g[0] === 'Ce qui rentre' ? cases().map(function (k) { return '<label class="bp-case"><input type="checkbox" data-simc="' + k[0] + '"' + (st[k[0]] ? ' checked' : '') + (ec ? '' : ' disabled') + '> ' + k[1] + '</label>'; }).join('') : '') + '</section>';
     }).join('') + '</div><aside class="bp-sim-a"><div class="bp-carte bp-sticky" id="bp-sim-res">' + resultatsSim() + '</div>' +
-      (ec ? '<p class="bp-note">Réglages enregistrés pour tout le comité.' + (mod ? ' <button class="bp-lien" data-bp="sim-raz">Revenir au budget de base</button>' : '') + '</p>' : '<p class="bp-note">Lecture seule.</p>') + '</aside></div>';
+      (ec ? '<p class="bp-note">Réglages enregistrés pour tout le comité.' + (mod ? ' <button class="bp-lien" data-bp="sim-raz">Revenir au budget de base</button>' : '') + '</p>' : '<p class="bp-note">' + (ecriture() ? 'Verrouillé : débloquez pour changer le plan.' : 'Lecture seule.') + '</p>') + '</aside></div>';
     // Plans de secours
     var S = B.synthese(st), nMin = S.pointMort.total, nObj = S.cible.total, cp = B.caPlan(st, nMin, nObj);
     var pt = B.PLAN_PTS.filter(function (p) { return p.d === V.planPt; })[0] || B.PLAN_PTS[0], J = D.etat.journal || {};
@@ -279,7 +286,7 @@
     return h;
   }
   function sauverSim() {
-    if (!ecriture()) return;
+    if (!ecritureSim()) return;
     clearTimeout(minuteur);
     minuteur = setTimeout(async function () {
       var o = {}; Object.keys(st).forEach(function (k) { if (k !== 'ov' && st[k] !== B.DEF[k]) o[k] = st[k]; });
@@ -290,6 +297,7 @@
   }
   var minJ = null;
   function sauverJournal(cle, val) {
+    if (!ecritureSim()) return;
     clearTimeout(minJ);
     minJ = setTimeout(async function () {
       var J = Object.assign({}, D.etat.journal || {}); if (val === '' || val == null) delete J[cle]; else J[cle] = val;
@@ -314,7 +322,12 @@
   function clic(ev) {
     var b = ev.target.closest('[data-bp]'); if (!b || !V.ouverte || !b.closest('#bp-vue')) return;
     var a = b.dataset.bp, v = b.dataset.v;
-    if (a === 'vue') { V.vue = v; rendre(); window.scrollTo(0, 0); return; }
+    if (a === 'vue') { if (v !== 'simulateur') simDebloque = false; V.vue = v; rendre(); window.scrollTo(0, 0); return; }
+    if (a === 'sim-debloquer') {
+      UI.confirmer(b, { texte: 'Débloquer le simulateur ? Chaque réglage changera le plan de tout le comité (verdict, synthèse, trésorerie).', ok: 'Débloquer' }).then(function (ok) { if (ok) { simDebloque = true; rendre(); } });
+      return;
+    }
+    if (a === 'sim-verrou') { simDebloque = false; rendre(); return; }
     if (a === 'filtre') { V.filtre = v; return rendre(); }
     if (a === 'tout') { V.tout = !V.tout; return rendre(); }
     if (a === 'cat') { V['cat-' + v] = b.getAttribute('aria-expanded') !== 'true'; return rendre(); }

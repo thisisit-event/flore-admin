@@ -201,3 +201,9 @@
   .bp-cascade li { grid-template-columns: 1fr 96px; }
   .bp-cascade i { display: none; }
 }
+
+/* Simulateur verrouillé par défaut (20/12/2026) */
+.bp-verrou { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 16px; border: 1px solid #D8DEE6; border-left: 4px solid var(--ui-marine, #163657); border-radius: 6px; background: #F5F7FA; }
+.bp-verrou p { margin: 0; font-size: 14px; color: #2A3442; max-width: 62ch; }
+.bp-verrou-ouvert { border-left-color: #C77700; background: #FFF6E8; }
+.bp-btn-fort { background: var(--ui-marine, #163657); color: #fff; border-color: var(--ui-marine, #163657); }
