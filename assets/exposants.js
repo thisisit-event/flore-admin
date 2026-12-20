@@ -2077,8 +2077,14 @@ window.QG_EXPOSANTS = (function () {
   // ================================================================== Exports
   // Exports refaits le 21/12/2026 : chaque fichier dit à quoi il sert, pour qui, quand, et combien de lignes il contient
   // aujourd'hui (le même calcul que le téléchargement). Logos officiels Ainterexpo et Pennylane sur le CDN FLORE ;
-  // emojis comme repères internes (jamais dans ce que voient les exposants).
+  // icônes au trait pour les autres, du même dessin que le menu (aucun emoji dans le QG).
   var CDN_WEB = 'https://enjoylife.b-cdn.net/Flore/web/';
+  var ICO_EX = {
+    badges: '<rect x="4.5" y="5" width="15" height="15.5" rx="1.5"/><path d="M10 5V3h4v2"/><circle cx="12" cy="11" r="2.4"/><path d="M8 17.5c.6-1.9 2.1-2.9 4-2.9s3.4 1 4 2.9"/>',
+    parking: '<path d="M6.2 16.5H5a1 1 0 0 1-1-1V12l1.9-4.6a1.5 1.5 0 0 1 1.4-.9h9.4a1.5 1.5 0 0 1 1.4.9L20 12v3.5a1 1 0 0 1-1 1h-1.2M9.8 16.5h4.4M4 12h16"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="16" cy="16.5" r="1.8"/>',
+    codes: '<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M9.5 14.5l5-5"/><circle cx="10" cy="10" r=".9"/><circle cx="14" cy="14" r=".9"/>',
+    liste: '<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M8 8h8M8 12h8M8 16h5"/>'
+  };
   var EXPORTS = [
     { k: 'options-ainterexpo', groupe: 'Pour Ainterexpo', logo: 'logo-ainterexpo', titre: 'Options à commander',
       pour: 'La commande groupée à Ainterexpo : total par option, puis le détail par exposant et par stand.', quand: 'options' },
@@ -2086,13 +2092,13 @@ window.QG_EXPOSANTS = (function () {
       pour: 'Une ligne par exposant qui paie son emplacement : client, SIRET, adresse, libellé, prix HT, TVA, état du paiement et ce qui manque pour facturer.', quand: 'factures' },
     { k: 'pennylane-options', groupe: 'Pour Pennylane', logo: 'logo-pennylane', titre: 'Factures d\'options',
       pour: 'Une ligne par option commandée, au prix figé, pour la facture des options.', quand: 'options' },
-    { k: 'badges', groupe: 'Pour le jour J', emoji: '🪪', titre: 'Badges exposants',
+    { k: 'badges', groupe: 'Pour le jour J', ico: 'badges', titre: 'Badges exposants',
       pour: 'Une ligne par personne de l\'équipe de chaque exposant, avec son espace et son stand.' },
-    { k: 'parking', groupe: 'Pour le jour J', emoji: '🚗', titre: 'Parking et arrivées',
+    { k: 'parking', groupe: 'Pour le jour J', ico: 'parking', titre: 'Parking et arrivées',
       pour: 'Véhicules, plaques, créneau d\'arrivée, téléphone du jour J et stand de chaque exposant.' },
-    { k: 'codes-promo', groupe: 'Pour vérifier', emoji: '🎟️', titre: 'Codes promo Weezevent',
+    { k: 'codes-promo', groupe: 'Pour vérifier', ico: 'codes', titre: 'Codes promo Weezevent',
       pour: 'Chaque code décidé, et s\'il est déjà créé dans Weezevent.' },
-    { k: 'complet', groupe: 'Pour vérifier', emoji: '📋', titre: 'Liste complète',
+    { k: 'complet', groupe: 'Pour vérifier', ico: 'liste', titre: 'Liste complète',
       pour: 'Toutes les structures et toutes leurs colonnes, avec l\'état du dossier et la prochaine action. Contient les notes internes : à garder pour nous.' }
   ];
   function lignesExport(k) {
@@ -2156,7 +2162,7 @@ window.QG_EXPOSANTS = (function () {
         return '<section class="ex-groupe"><h2>' + esc(gr) + '</h2><div class="ex-liste">' + EXPORTS.filter(function (x) { return x.groupe === gr; }).map(function (x) {
           var r = lignesExport(x.k), st = etatExport(x, r);
           var ico = x.logo ? '<span class="ex-ico' + (x.logo === 'logo-ainterexpo' ? ' fonce' : '') + '"><img src="' + CDN_WEB + x.logo + '-flore-festival.webp" alt="" width="22" height="22"></span>'
-                           : '<span class="ex-ico" aria-hidden="true">' + x.emoji + '</span>';
+                           : '<span class="ex-ico trait" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">' + ICO_EX[x.ico] + '</svg></span>';
           return '<article class="ex-carte' + (st.n ? '' : ' ex-zero') + '">' + ico +
             '<div class="ex-corps"><h3>' + esc(x.titre) + '</h3><p>' + esc(x.pour) + '</p>' +
               '<p class="ex-etat"><b>' + esc(st.t) + '</b>' + (st.note ? '<span>' + esc(st.note) + '</span>' : '') + '</p>' +
