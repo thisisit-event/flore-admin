@@ -2780,6 +2780,7 @@ window.QG_EXPOSANTS = (function () {
     },
     quitter: function () { actif = false; },
     demarrer: function () { if (db) demarrerVeille(); },
+    veillePropre: true,   // relue toutes les 60 s et en temps réel par demarrerVeille : le QG ne la relance pas
     messagesATraiter: function () { return veille.n; },
     reinitialiser: function () {
       arreterVeille(); veille.n = null;

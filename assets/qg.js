@@ -138,9 +138,18 @@
   function htmlPastille(id) { var p = pastilles[id]; return p && p.n > 0 ? '<span class="lat-pastille" title="' + esc(p.titre || '') + '" aria-label="' + esc(p.titre || p.n + ' à traiter') + '">' + p.n + '</span>' : ''; }
   function pastille(id, n, titre) {
     pastilles[id] = { n: Number(n) || 0, titre: titre || '' };
-    var a = document.querySelector('#onglets .lat-ligne > a[href="#/' + id + '"]');
+    // routes.js réécrit « #/demandes » en « /demandes » : sans les deux formes, la pastille ne se posait qu'au prochain menu (20/12/2026)
+    var a = document.querySelector('#onglets .lat-ligne > a[href="#/' + id + '"], #onglets .lat-ligne > a[href="/' + id + '"]');
     if (a) { var v = a.querySelector('.lat-pastille'); if (v) v.remove(); a.insertAdjacentHTML('beforeend', htmlPastille(id)); }
     document.body.classList.toggle('qg-a-pastille', Object.keys(pastilles).some(function (k) { return pastilles[k].n > 0; }));
+    majTitre();
+  }
+  // Total des pastilles des onglets visibles : « (4) » devant le titre de l'onglet du navigateur, et sur l'icône de l'app si installée
+  function totalPastilles() {
+    return Object.keys(pastilles).reduce(function (t, k) {
+      var o = ONGLETS.filter(function (x) { return x.id === k; })[0];
+      return t + (pastilles[k].n > 0 && (!o || visible(o)) ? pastilles[k].n : 0);
+    }, 0);
   }
 
   // Compléments du sous-menu, posés par un onglet : QG.complementSous('partenaires', function (reste) { return html; })
@@ -269,8 +278,10 @@
     var h = null;
     document.querySelectorAll('#vue h1').forEach(function (x) { if (!h && x.offsetParent !== null) h = x; });
     var t = (h && h.textContent.trim()) || (courant ? courant.titre : '') || 'Dashboard';
-    var doc = t + ' · Dashboard FLORE';
+    var n = totalPastilles();
+    var doc = (n ? '(' + n + ') ' : '') + t + ' · Dashboard FLORE';
     if (document.title !== doc) document.title = doc;
+    try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) { /* pas d'icône d'app */ }
     var mt = $('#mt-titre'); if (mt && mt.textContent !== t) mt.textContent = t;
   }
   new MutationObserver(function () { if (!titreEnAttente) titreEnAttente = requestAnimationFrame(majTitre); }).observe($('#vue'), { childList: true, subtree: true });
@@ -640,6 +651,24 @@
   function demarrerVeilles() {
     var vus = [];
     ONGLETS.forEach(function (o) { var m = module(o); if (o.module && m && m.demarrer && visible(o) && vus.indexOf(m) < 0) { vus.push(m); m.demarrer(); } });
+    if (!relire.minuterie) {
+      relire.minuterie = setInterval(relire, 60000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) relire(); });
+      window.addEventListener('focus', relire);
+    }
+  }
+  // Pastilles vivantes (20/12/2026, Morgan : « il faut des vraies notifs ») : avant, chaque onglet ne comptait qu'une
+  // fois, à la connexion. Les onglets qui ont leur propre veille (veillePropre) et l'écran ouvert ne sont pas relus ici.
+  function relire() {
+    if (document.hidden || !document.body.classList.contains('connecte') || Date.now() - (relire.le || 0) < 20000) return;
+    relire.le = Date.now();
+    var vus = [], ouvert = courant && module(courant);
+    ONGLETS.forEach(function (o) {
+      var m = module(o);
+      if (!o.module || !m || !m.demarrer || m.veillePropre || m === ouvert || !visible(o) || vus.indexOf(m) >= 0) return;
+      vus.push(m);
+      try { var p = m.demarrer(); if (p && p.catch) p.catch(function () { /* la prochaine relecture réessaiera */ }); } catch (e) { /* idem */ }
+    });
   }
 
   // ================================================================== Aperçu « Voir comme » (admin complet)

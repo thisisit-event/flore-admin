@@ -72,7 +72,8 @@
       c.from('artistes').select('statut,annonce_publique'),
       c.from('personnes').select('statut').eq('type', 'benevole').limit(5000),
       c.from('mails_sortants').select('statut,envoye_le').gte('cree_le', new Date(Date.now() - 7 * 864e5).toISOString()).limit(2000),
-      window.QG_BUDGET && window.QG_BUDGET.synthese ? window.QG_BUDGET.synthese().catch(function () { return null; }) : Promise.resolve(null)
+      window.QG_BUDGET && window.QG_BUDGET.synthese ? window.QG_BUDGET.synthese().catch(function () { return null; }) : Promise.resolve(null),
+      window.QG_DEMANDES && window.QG_DEMANDES.demarrer ? window.QG_DEMANDES.demarrer() : Promise.resolve(null)
     ].map(function (p) { return Promise.resolve(p).catch(function () { return null; }); }));
     var ex = ok(r[0]), dem = ok(r[1]), pa = ok(r[2]), pr = ok(r[3]), ac = ok(r[4]), ar = ok(r[5]), be = ok(r[6]), ms = ok(r[7]), B = r[8];
     if (B) {
@@ -87,7 +88,9 @@
       var pay = reel.filter(function (e) { return e.place_confirmee_le; }).length, dex = dem ? dem.filter(function (d) { return d.espace === 'exposant'; }).length : 0;
       D.hall = { v: fmt(acc), l: 'exposants', alerte: dex, lignes: [[fmt(acc), 'exposants avec un accès'], [fmt(pay), pay > 1 ? 'places payées' : 'place payée']].concat(dex ? [[fmt(dex), dex > 1 ? 'demandes à traiter' : 'demande à traiter']] : []) };
     }
-    if (dem) D.poste = { v: fmt(dem.length), l: dem.length > 1 ? 'demandes' : 'demande', alerte: dem.length, lignes: [[fmt(dem.length), 'demandes d\'accès à traiter']] };
+    // La poste compte comme la pastille du menu (20/12/2026) : toutes les demandes à traiter, pas seulement la table demandes_acces
+    var nDem = window.QG_DEMANDES && window.QG_DEMANDES.aTraiter ? window.QG_DEMANDES.aTraiter().length : dem ? dem.length : null;
+    if (nDem !== null) D.poste = { v: fmt(nDem), l: nDem > 1 ? 'demandes' : 'demande', alerte: nDem, lignes: [[fmt(nDem), nDem > 1 ? 'demandes d\'accès à traiter' : 'demande d\'accès à traiter']] };
     if (pa) {
       var sg = pa.filter(function (p) { return p.statut === 'signe'; }).length, an = pa.filter(function (p) { return p.annonce_publique; }).length;
       D.partenaires = { v: fmt(sg), l: 'signés', lignes: [[fmt(sg), 'partenaires signés'], [fmt(an), 'annoncés sur le site']] };
