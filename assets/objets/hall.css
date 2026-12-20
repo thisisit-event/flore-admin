@@ -163,3 +163,26 @@
 .ob-hall-scene.plein { position: fixed; inset: 0; z-index: 1000; width: auto; height: auto; min-height: 0; border-radius: 0; border: 0; }
 html.ob-hall-fige, html.ob-hall-fige body { overflow: hidden; }
 @media (max-width: 760px) { .ob-hall-ecran { margin-left: 0; } }
+
+/* Navigation : Aller à, pavé de boutons */
+.ob-hall-lieux select { border: 0; background: transparent; color: var(--marine); font: 600 13px/1 Inter, system-ui, sans-serif; padding: 8px 26px 8px 11px; border-radius: 9px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.ob-hall-lieux select:hover { background-color: rgba(16, 35, 63, .06); }
+.ob-hall-lieux select:focus-visible { outline: 2px solid var(--bleu); outline-offset: 2px; }
+.ob-hall-nav { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--trait); box-shadow: 0 6px 18px -10px rgba(16, 35, 63, .4); }
+.ob-hall-nav button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--marine); cursor: pointer; transition: background .2s; }
+.ob-hall-nav button:hover { background: rgba(16, 35, 63, .07); }
+.ob-hall-nav button:focus-visible { outline: 2px solid var(--bleu); outline-offset: 1px; }
+.ob-hall-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ob-hall-nav button[data-hnav="centre"] { margin-top: 3px; box-shadow: 0 -1px 0 rgba(16, 35, 63, .1); border-radius: 0 0 9px 9px; }
+@media (max-width: 760px) {
+  .ob-hall-nav { right: 10px; }
+  .ob-hall-nav button { width: 40px; height: 40px; }
+}
+.ob-hall-lieux select { width: 150px; min-width: 0; }
+.ob-hall-navaide { width: 34px; height: 26px; display: grid; place-items: center; font: 700 12px/1 Inter, system-ui, sans-serif; color: rgba(16, 35, 63, .55); cursor: help; border-radius: 0 0 9px 9px; }
+.ob-hall-navaide:focus-visible { outline: 2px solid var(--bleu); }
+/* L'aide écrite seulement en plein écran, là où il y a la place */
+.ob-hall-aide { display: none; }
+.ob-hall-scene.plein .ob-hall-aide, .ob-hall-scene:fullscreen .ob-hall-aide { display: block; }
+@media (max-width: 760px) { .ob-hall-scene.plein .ob-hall-aide, .ob-hall-scene:fullscreen .ob-hall-aide { display: none; } }
