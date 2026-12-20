@@ -1,8 +1,10 @@
 // FLORE QG · Les halls en 3D (20/12/2026)
-// Maquette d'Ainterexpo : Hall A (scène, tribune, Jardin des Saveurs) et Hall B (Boutique, partenaires, activation).
-// Les emplacements viennent de la base (table emplacements, lecture seule, droits gérés par la base).
+// Maquette d'Ainterexpo : Hall A (scène, tribune, Jardin des Saveurs), Hall B (Boutique, partenaires, activation),
+// foyer d'entrée et auditorium. Les emplacements viennent de la base (table emplacements, lecture seule).
+// Le reste vient du plan ImplantCAD et du plan d'architecte, lus en base à chaque ouverture (outils_docs),
+// jamais recopiés dans ce fichier public : scène en praticables, tours, ponts, pendrillons, Vauban, mobilier,
+// issues de secours, flux, murs du foyer et de l'auditorium. Sans accès au plan : maquette simplifiée.
 // En démonstration : un plan fictif, aucun nom réel. Forme = type d'emplacement, couleur = statut.
-// Scène, régie et espace assis : position de travail tant que l'implantation officielle n'est pas publiée.
 // Modèles 3D : Kenney (CC0), dans assets/village/3d.
 (function () {
   'use strict';
@@ -25,8 +27,8 @@
 
   // Faces intérieures des halls, relevées sur le plan A0 (mètres, origine du plan d'ensemble)
   var HALLS = {
-    A: { x: 4.93, y: 39.98, w: 44.80, h: 62.80, nom: 'Hall A', sous: 'Scène, tribune et Jardin des Saveurs', porte: [25.13, 29.53], kw: 400 },
-    B: { x: 67.93, y: 8.72, w: 44.82, h: 62.81, nom: 'Hall B', sous: 'Boutique, partenaires et activations', porte: [88.13, 92.53], kw: null }
+    A: { x: 4.93, y: 39.98, w: 44.80, h: 62.80, nom: 'Hall A', sous: 'Scène, tribune et Jardin des Saveurs', porte: [25.13, 29.53], trous: { e: [[51.4, 56.6]] }, kw: 400 },
+    B: { x: 67.93, y: 8.72, w: 44.82, h: 62.81, nom: 'Hall B', sous: 'Boutique, partenaires et activations', porte: [88.13, 92.53], trous: { o: [[47.2, 52.3]] }, kw: null }
   };
   var TRIBUNE = { x: 8.78, y: 87.37, w: 37.11, h: 15.24, rangs: 12, parRang: 58 };
   var TRAVAIL = { scene: { x: 22.33, y: 44.6, w: 10, h: 10 }, regie: { x: 24.33, y: 73, w: 6, h: 3 }, assis: { x: 15, y: 79.2, w: 25, h: 6.7 } };
@@ -38,6 +40,144 @@
   var ESPACES = { hall_a: 'Hall A', hall_b: 'Hall B', accueil: 'Accueil, entrée 2', auditorium: 'Auditorium', scene: 'Scène', backstage: 'Coulisses', parvis: 'Parvis', parking: 'Parking', exterieur: 'Extérieur' };
   function initiales(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (m) { return m.charAt(0).toUpperCase(); }).join(''); }
   function dateFr(d) { return d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; }
+
+  // ---------- Plan CAD (ImplantCAD et plan d'architecte, lus en base à chaque ouverture, jamais copiés ici) ----------
+  var ZONE_CAD = { x0: -1, y0: 0, x1: 116, y1: 122 };
+  var HALL_C = { x: 95.2, y: 85.8, w: 72, h: 47.6 };
+  // Bâtiment entre les halls (foyer, sanitaires, couloir sud, auditorium) : teinte du sol sous le plan d'architecte
+  var BATI = [{ x: 49.73, y: 26.4, w: 18.2, h: 45.1 }, { x: 49.73, y: 71.5, w: 66.3, h: 14.4 }, { x: 49.73, y: 85.9, w: 4.9, h: 17.2 }, { x: 81.2, y: 85.9, w: 13.9, h: 21.5 }];
+  function dansR(x, y, r, m) { m = m || 0; return x >= r.x - m && x <= r.x + r.w + m && y >= r.y - m && y <= r.y + r.h + m; }
+  function centreO(o) {
+    if (o.pts && o.pts.length) { var sx = 0, sy = 0; o.pts.forEach(function (p) { sx += p[0]; sy += p[1]; }); return [sx / o.pts.length, sy / o.pts.length]; }
+    return [Number(o.x) + (Number(o.w) || 0) / 2, Number(o.y) + (Number(o.h) || 0) / 2];
+  }
+  function coinsO(o) {
+    var a = (o.rot || 0) * Math.PI / 180, c = centreO(o), cs = Math.cos(a), sn = Math.sin(a);
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (k) { var lx = k[0] * o.w / 2, ly = k[1] * o.h / 2; return [c[0] + lx * cs - ly * sn, c[1] + lx * sn + ly * cs]; });
+  }
+  function boiteO(o) {
+    var pts = o.pts && o.pts.length ? o.pts : coinsO(o), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    pts.forEach(function (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  // Hauteur écrite dans le libellé : « h 0,80 », « à 3,30 m », « 7 m »
+  function hauteurLib(t, def) {
+    t = String(t || '');
+    var m = t.match(/\bh\s+(\d+(?:[.,]\d+)?)/i) || t.match(/\bà\s+(\d+(?:[.,]\d+)?)\s*m\b/i) || t.match(/(\d+(?:[.,]\d+)?)\s*m\b(?!²)/);
+    var v = m ? parseFloat(m[1].replace(',', '.')) : NaN;
+    return isFinite(v) && v > 0 && v < 15 ? v : def;
+  }
+  // Libellé court et lisible : « ESPACE BIEN-ÊTRE » → « Espace bien-être »
+  function court(t) {
+    t = String(t || '').split(/ · | : |\(| ≈ | — | – |, /)[0].replace(/[↑↖→←↓]/g, '').trim();
+    if (t && t === t.toUpperCase()) t = t.charAt(0) + t.slice(1).toLowerCase();
+    return t.replace(/\bpc\b/gi, 'PC').replace(/\bflore\b/gi, 'FLORE').replace(/\bfoh\b/gi, 'FOH').replace(/\bschär\b/gi, 'Schär').replace(/\bhall ([ab])\b/gi, function (m, l) { return 'Hall ' + l.toUpperCase(); });
+  }
+  async function degz(b64) {
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  }
+  async function lireCad(c) {
+    try {
+      if (typeof DecompressionStream === 'undefined') return null;
+      var r = await Promise.all([
+        c.from('outils_docs').select('doc_id,maj_le,nom:donnees->>name').eq('outil', 'implantcad').eq('chemin', 'projects').order('maj_le', { ascending: false }).limit(12),
+        c.from('outils_docs').select('donnees').eq('outil', 'implantcad').eq('chemin', '_fichiers').eq('doc_id', 'site/global.json').limit(1)
+      ]);
+      var liste = r[0].data || [];
+      // Le plan de travail : le plus récent qui n'est ni une sauvegarde ni une proposition
+      var p = liste.filter(function (x) { return !/sauvegarde|copie|proposition|backup|essai/i.test(x.nom || ''); })[0] || liste[0];
+      if (!p) return null;
+      var q = await c.from('outils_docs').select('donnees').eq('outil', 'implantcad').eq('chemin', 'projects').eq('doc_id', p.doc_id).limit(1);
+      var dn = q.data && q.data[0] && q.data[0].donnees; if (!dn) return null;
+      var plan = dn.dataz ? await degz(dn.dataz) : (typeof dn.data === 'string' ? JSON.parse(dn.data) : dn.data);
+      var fond = [];
+      try { var g = r[1].data && r[1].data[0] && r[1].data[0].donnees; fond = g && g.texte ? (JSON.parse(g.texte).objects || []) : []; } catch (e) { fond = []; }
+      if (!plan || !plan.objects || !plan.objects.length) return null;
+      return { nom: dn.name || plan.name || '', rev: dn.rev || '', maj: p.maj_le, objets: plan.objects, fond: fond };
+    } catch (e) { return null; }
+  }
+  // Tri du plan : ce qui se peint au sol, ce qui se construit, la scène, l'auditorium, l'entrée
+  function prepCad(cad, L) {
+    var stands = (L || []).filter(function (e) { return !e.hors_plan && isFinite(e.x) && isFinite(e.y) && e.type !== 'loge'; });
+    function dansStand(x, y) {
+      for (var i = 0; i < stands.length; i++) { var e = stands[i]; if (x > e.x + 0.05 && x < e.x + e.largeur - 0.05 && y > e.y + 0.05 && y < e.y + e.profondeur - 0.05) return true; }
+      return false;
+    }
+    var R = { nom: cad.nom, rev: cad.rev, maj: cad.maj, objets: [], lignes: [], zones: [], fleches: [], textes: [], eau: [], estrades: [], accroches: [], ponts: [], fond: [], murs: [], scene: null, audi: null, entree: null, regie: null, obstacles: [] };
+    (cad.objets || []).forEach(function (o) {
+      if (!o || !o.layer) return;
+      var c = centreO(o); if (!isFinite(c[0]) || !isFinite(c[1])) return;
+      if (c[0] < ZONE_CAD.x0 || c[0] > ZONE_CAD.x1 || c[1] < ZONE_CAD.y0 || c[1] > ZONE_CAD.y1 || dansR(c[0], c[1], HALL_C)) return;
+      var lay = o.layer, t = String(o.label || o.text || '');
+      if (lay === 'miseenpage') { if (/^auditorium/i.test(t)) R.audi = { x: o.x, y: o.y, w: o.w, h: o.h }; return; }
+      if (lay === 'notes') { if (o.type === 'text' && t) R.textes.push({ x: Number(o.x), y: Number(o.y), t: t }); return; }
+      if (lay === 'eauax') { R.eau.push(c); return; }
+      if (/^(cotes|guides|reperes|regles|elecB|stands)$/.test(lay)) return;
+      if (o.type === 'zone' && o.pts && o.pts.length > 2) {
+        R.zones.push(o);
+        if (/^ENTR[ÉE]E PUBLIC/i.test(t)) R.entree = c;
+        if (/sc[èe]ne existante/i.test(t)) { var bz = boiteO(o); R.estrades.push({ b: bz, top: 0.4, audi: true }); R.audiScene = bz; }
+        return;
+      }
+      if (o.type === 'line' && o.pts && o.pts.length > 1) {
+        if (o.lstyle === 'flux') { R.fleches.push(o); return; }
+        if (o.lstyle === 'cable' || o.lstyle === 'plain' || lay === 'technique') return;
+        R.lignes.push(o);
+        if (o.lstyle === 'truss') R.ponts.push(o);
+        var bl = boiteO(o); R.obstacles.push({ x: bl.x - 0.15, y: bl.y - 0.15, w: bl.w + 0.3, h: bl.h + 0.3 });
+        return;
+      }
+      if (o.type !== 'rect' || !(o.w > 0) || !(o.h > 0)) return;
+      if (lay === 'mobilier' && dansStand(c[0], c[1])) return;
+      if (lay === 'securite' && !o.sym) return;
+      if (lay === 'technique' && /^(bloc|prise16)$/.test(o.sym || '')) return;
+      if (lay === 'salle' && o.sym !== 'fauteuilsSalle') return;
+      R.objets.push(o);
+      var b = boiteO(o);
+      if (o.sym === 'praticable') { var hp = hauteurLib(t, 0.8); R.estrades.push({ b: b, top: hp, lib: t }); }
+      if (o.sym === 'accroche') R.accroches.push({ c: c, b: b, h: hauteurLib(t, 3), o: o });
+      if (o.sym === 'foh') R.regie = R.regie || c;
+      if (b.w * b.h > 0.08 && o.sym !== 'fauteuilsSalle') R.obstacles.push({ x: b.x - 0.1, y: b.y - 0.1, w: b.w + 0.2, h: b.h + 0.2 });
+    });
+    // La scène : les praticables hauts du Hall A
+    var sc = R.estrades.filter(function (e) { return !e.audi && e.top >= 0.7 && !/delay|r[ée]gie/i.test(e.lib || '') && dansR(e.b.x + e.b.w / 2, e.b.y + e.b.h / 2, HALLS.A); });
+    if (sc.length) {
+      var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      sc.forEach(function (e) { x0 = Math.min(x0, e.b.x); y0 = Math.min(y0, e.b.y); x1 = Math.max(x1, e.b.x + e.b.w); y1 = Math.max(y1, e.b.y + e.b.h); });
+      R.scene = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, top: 0.8 };
+    }
+    // Plan d'architecte : murs du bâtiment hors des halls (les halls ont déjà leurs murs)
+    var HA = HALLS.A, HB = HALLS.B, cand = [];
+    (cad.fond || []).forEach(function (o) {
+      if (o.type !== 'line' || !o.pts || o.pts.length < 2) return;
+      var dedans = o.pts.some(function (p) { return p[0] >= ZONE_CAD.x0 && p[0] <= ZONE_CAD.x1 && p[1] >= ZONE_CAD.y0 && p[1] <= ZONE_CAD.y1; });
+      if (!dedans) return;
+      R.fond.push(o);
+      if (o.fill !== '#2a2f3a') return;
+      for (var i = 0; i < o.pts.length - 1; i++) {
+        var a = o.pts[i], b2 = o.pts[i + 1], lg = Math.hypot(b2[0] - a[0], b2[1] - a[1]); if (lg < 0.6) continue;
+        var mx = (a[0] + b2[0]) / 2, my = (a[1] + b2[1]) / 2;
+        if (dansR(mx, my, HA, 1.1) || dansR(mx, my, HB, 1.1) || dansR(mx, my, HALL_C, 1)) continue;
+        if (!BATI.some(function (r) { return dansR(mx, my, r, 0.8); })) continue;   // hors du bâtiment central : peint, pas monté
+        var ang = Math.atan2(b2[1] - a[1], b2[0] - a[0]); if (ang < 0) ang += Math.PI; if (ang >= Math.PI - 1e-6) ang = 0;
+        if (Math.min(ang, Math.abs(ang - Math.PI / 2), Math.PI - ang) > 0.09) continue;   // traits en biais : rampes et symboles, peints seulement
+        cand.push({ a: a, b: b2, l: lg, ang: ang, mx: mx, my: my });
+      }
+    });
+    // Les escaliers et les hachures (beaucoup de traits parallèles serrés) restent peints, pas montés
+    cand.forEach(function (s) {
+      var n = 0, ux = Math.cos(s.ang), uy = Math.sin(s.ang);
+      for (var j = 0; j < cand.length && n < 4; j++) {
+        var t2 = cand[j]; if (t2 === s || Math.abs(t2.ang - s.ang) > 0.05) continue;
+        var dx = t2.mx - s.mx, dy = t2.my - s.my, perp = Math.abs(-uy * dx + ux * dy); if (perp > 1.4 || perp < 0.01) continue;
+        var long = Math.abs(ux * dx + uy * dy); if (long < (s.l + t2.l) / 2) n++;
+      }
+      if (n < 4) R.murs.push(s);
+    });
+    return R;
+  }
 
   // ---------- Données ----------
   function alea(s) { return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
@@ -93,6 +233,7 @@
       var q = await c.from('exposants').select('id,nom_affiche,raison_sociale').in('id', ids);
       (q.data || []).forEach(function (x) { noms[x.id] = x.nom_affiche || x.raison_sociale || 'Exposant'; });
     }
+    var cadP = lireCad(c);
     var extra = await Promise.all([
       c.from('artistes').select('id,nom,statut,scene,horaires,ordre').neq('statut', 'annule').order('ordre'),
       c.from('artistes_logistique').select('artiste_id,loge,arrivee_date,arrivee_heure,arrivee_moyen,repas,regimes,allergies,hebergement'),
@@ -110,13 +251,14 @@
       return { prenom: pe.prenom, equipe: eqs[po.equipe_id] || eqs[pe.equipe_id] || '', poste: po.nom, espace: po.espace || '', debut: String(po.debut || '').slice(0, 5), fin: String(po.fin || '').slice(0, 5), arrive: !!af.arrive_le };
     }).filter(Boolean);
     var nam = extra[6].filter(function (x) { return x.statut === 'signe'; })[0];
-    var causeries = { naming: nam ? nam.nom : '', places: 226, sessions: [] };
+    var cad = await cadP;
+    var causeries = { naming: nam ? nam.nom : '', places: 226, sessions: [], lieu: cad ? 'Au sud du Hall B, par la porte sud-est puis le couloir latéral' : '', plan: !!cad };
     L.forEach(function (e) {
       e.nom = e.exposant_id ? (noms[e.exposant_id] || 'Exposant') : '';
       if (!STATUTS[e.statut]) e.statut = 'libre';
       e.largeur = Number(e.largeur) || 3; e.profondeur = Number(e.profondeur) || 3; e.x = Number(e.x); e.y = Number(e.y);
     });
-    return { L: L, demo: false, artistes: artistes, benevoles: benevoles, causeries: causeries };
+    return { L: L, demo: false, artistes: artistes, benevoles: benevoles, causeries: causeries, cad: cad };
   }
 
   // ---------- Chiffres ----------
@@ -159,7 +301,7 @@
       '</section>' +
       '<aside class="ob-hall-panneau">' +
         '<header><p class="ob-hall-sur">Ainterexpo, samedi 17 avril 2027</p><h2>Les halls</h2>' +
-          (D.demo ? '<p class="ob-hall-demo">Démonstration : plan, statuts et noms fictifs.</p>' : '<p class="ob-hall-demo vrai">Plan en base, mis à jour en direct.</p>') +
+          (D.demo ? '<p class="ob-hall-demo">Démonstration : plan, statuts et noms fictifs.</p>' : '<p class="ob-hall-demo vrai">' + (D.cad ? 'Plan d\'implantation' + (D.cad.rev ? ' (version ' + esc(D.cad.rev) + (D.cad.maj ? ' du ' + esc(new Date(D.cad.maj).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })) : '') + ')' : '') + ' et emplacements en base, en direct.' : 'Plan en base, mis à jour en direct.') + '</p>') +
         '</header>' +
         '<div class="ob-hall-kpi">' +
           '<div><b data-compte="' + b.attribue + '">0</b><span>attribués</span></div>' +
@@ -243,9 +385,9 @@
   function ficheAudi(C) {
     var ses = (C.sessions || []).map(function (x) { return '<li><span>' + esc(x.h) + '</span><b>' + esc(x.t) + '<small>' + esc(x.q || '') + '</small></b></li>'; }).join('');
     return tete('Auditorium', AUDI.places + ' places', '#9FD4F2') +
-      '<p class="ob-hall-type">Les causeries' + (C.naming ? ' by ' + esc(C.naming) : '') + ', entre les deux halls</p>' +
+      '<p class="ob-hall-type">Les causeries' + (C.naming ? ' by ' + esc(C.naming) : '') + (C.lieu ? '. ' + esc(C.lieu) : ', entre les deux halls') + '</p>' +
       (ses ? '<ul class="ob-hall-lignes ob-hall-prog">' + ses + '</ul>' : '<p class="ob-hall-qui vide">Le programme des causeries se construit : il apparaîtra ici.</p>') +
-      '<p class="ob-hall-note">Emplacement indicatif, à caler avec Ainterexpo.</p>';
+      (C.plan ? '<p class="ob-hall-note">Salle existante d\'Ainterexpo : fauteuils fixes, estrade et régie de captation, d\'après le plan d\'implantation.</p>' : '<p class="ob-hall-note">Emplacement indicatif, à caler avec Ainterexpo.</p>');
   }
   function secours(el, D) {
     var parHall = { A: [], B: [] };
@@ -263,6 +405,8 @@
     var GLTFLoader = (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader;
     var SU = await import('three/addons/utils/SkeletonUtils.js');
     if (E.fini) return;
+    var CADP = null;
+    try { CADP = D.cad ? prepCad(D.cad, D.L) : null; } catch (e) { CADP = null; if (window.Sentry && Sentry.captureException) Sentry.captureException(e); }
     try { await Promise.race([document.fonts.load('700 40px Inter'), new Promise(function (r) { setTimeout(r, 1500); })]); } catch (e) { /* police système */ }
 
     var W = sceneEl.clientWidth, H = sceneEl.clientHeight;
@@ -369,6 +513,7 @@
       x.fillStyle = gr; x.fillRect(0, 0, cw, ch);
       for (var i = 0; i <= h.w; i++) { x.fillStyle = i % 3 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.07)'; x.fillRect(Math.round(i * PX), 0, 1, ch); }
       for (i = 0; i <= h.h; i++) { x.fillStyle = i % 3 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.07)'; x.fillRect(0, Math.round(i * PX), cw, 1); }
+      peindreCad(x, h, PX);
       x.font = '600 ' + Math.round(PX * 0.42) + 'px Inter, system-ui, sans-serif'; x.textBaseline = 'top';
       liste.forEach(function (e) {
         var rx = (e.x - h.x) * PX, ry = (e.y - h.y) * PX, rw = e.largeur * PX, rh = e.profondeur * PX;
@@ -381,6 +526,348 @@
       });
       var tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       return tex;
+    }
+
+    // ---------- Plan CAD : peinture au sol et objets montés ----------
+    // Zones, flux et points d'eau peints sur un sol (r = rectangle du site couvert par la toile)
+    function peindreCad(x, r, PX) {
+      if (!CADP) return;
+      function px(p) { return [(p[0] - r.x) * PX, (p[1] - r.y) * PX]; }
+      function chemin(pts, ferme) { x.beginPath(); pts.forEach(function (p, i) { var q = px(p); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); if (ferme) x.closePath(); }
+      function rgba(hex, a) { var h = String(hex || '#10233F').replace('#', ''); if (h.length === 3) h = h.replace(/(.)/g, '$1$1'); var n = parseInt(h, 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; }
+      CADP.zones.forEach(function (z) {
+        var k = z.zkind || '', t = String(z.label || '');
+        var issue = k === 'interdite' || /issue de secours/i.test(t);
+        chemin(z.pts, true);
+        if (issue) {
+          x.fillStyle = 'rgba(47,163,107,0.22)'; x.fill();
+          x.save(); chemin(z.pts, true); x.clip(); x.strokeStyle = 'rgba(47,163,107,0.55)'; x.lineWidth = Math.max(1, PX * 0.06);
+          var bb = boiteO(z), p0 = px([bb.x, bb.y]), lw = bb.w * PX, lh = bb.h * PX;
+          for (var s = -lh; s < lw; s += PX * 0.45) { x.beginPath(); x.moveTo(p0[0] + s, p0[1] + lh); x.lineTo(p0[0] + s + lh, p0[1]); x.stroke(); }
+          x.restore(); chemin(z.pts, true); x.strokeStyle = 'rgba(47,163,107,0.9)'; x.lineWidth = Math.max(1, PX * 0.07); x.stroke();
+          return;
+        }
+        if (k === 'circulation') { x.fillStyle = 'rgba(255,255,255,0.07)'; x.fill(); x.setLineDash([PX * 0.4, PX * 0.3]); x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = Math.max(1, PX * 0.05); x.stroke(); x.setLineDash([]); return; }
+        if (k === 'reserve') { x.fillStyle = 'rgba(16,35,63,0.22)'; x.fill(); return; }
+        if (k === 'public') { x.fillStyle = rgba(z.fill || '#9FD4F2', 0.08); x.fill(); x.strokeStyle = rgba(z.fill || '#9FD4F2', 0.4); x.lineWidth = Math.max(1, PX * 0.05); x.stroke(); return; }
+        x.fillStyle = rgba(z.fill || '#F6A9C6', 0.22); x.fill(); x.strokeStyle = rgba(z.fill || '#F6A9C6', 0.7); x.lineWidth = Math.max(1, PX * 0.06); x.stroke();
+      });
+      CADP.eau.forEach(function (c) { var q = px([c[0] - 0.22, c[1] - 0.22]); x.fillStyle = 'rgba(74,155,209,0.85)'; x.fillRect(q[0], q[1], 0.44 * PX, 0.44 * PX); });
+      CADP.fleches.forEach(function (f) {
+        var sortie = /sortie|retour/i.test(f.label || ''), coul = sortie ? 'rgba(246,169,198,0.9)' : 'rgba(218,239,82,0.92)';
+        var ep = Math.max(2, (f.thick || 0.6) * PX * 0.45), pts = f.pts;
+        x.lineCap = 'round'; x.lineJoin = 'round'; chemin(pts, false); x.strokeStyle = coul; x.lineWidth = ep; x.stroke();
+        var a = px(pts[pts.length - 2]), b = px(pts[pts.length - 1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]), L = ep * 2.6;
+        x.beginPath(); x.moveTo(b[0] + Math.cos(an) * L * 0.6, b[1] + Math.sin(an) * L * 0.6);
+        x.lineTo(b[0] + Math.cos(an + 2.5) * L, b[1] + Math.sin(an + 2.5) * L); x.lineTo(b[0] + Math.cos(an - 2.5) * L, b[1] + Math.sin(an - 2.5) * L); x.closePath(); x.fillStyle = coul; x.fill();
+      });
+    }
+
+    function planCad() {
+      var R = CADP, BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14), SPH = new THREE.SphereGeometry(0.5, 14, 10);
+      var LOTS = {}, o3 = new THREE.Object3D();
+      function lot(cle, geo, m) { return LOTS[cle] || (LOTS[cle] = { geo: geo, mat: m, m: [] }); }
+      function poser(geo, m, x, y, z, sx, sy, sz, ry, cle) { o3.position.set(x, y, z); o3.rotation.set(0, ry || 0, 0); o3.scale.set(sx, sy, sz); o3.updateMatrix(); lot((cle || '') + geo.uuid + m.uuid, geo, m).m.push(o3.matrix.clone()); }
+      function finirLots() {
+        Object.keys(LOTS).forEach(function (k) {
+          var L = LOTS[k], im = new THREE.InstancedMesh(L.geo, L.mat, L.m.length);
+          L.m.forEach(function (m, i) { im.setMatrixAt(i, m); });
+          im.castShadow = true; im.receiveShadow = true; im.raycast = function () {}; scene.add(im);
+        });
+      }
+      function solA(x, y) { var t = 0; R.estrades.forEach(function (e) { if (dansR(x, y, e.b, -0.02)) t = Math.max(t, e.top); }); return 0.2 + t; }
+      // Repère local d'un objet du plan : lx le long de sa largeur, lz le long de sa profondeur
+      function loc(o, lx, lz) {
+        var a = (o.rot || 0) * Math.PI / 180, c = centreO(o);
+        return P(c[0] + lx * Math.cos(a) - lz * Math.sin(a), c[1] + lx * Math.sin(a) + lz * Math.cos(a));
+      }
+      function vers(o, px, py) { var a = -(o.rot || 0) * Math.PI / 180, c = centreO(o), dx = px - c[0], dy = py - c[1]; return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)]; }
+      function ry(o) { return -(o.rot || 0) * Math.PI / 180; }
+      function B(o, lx, lz, lw, ld, y0, hy, couleur, opts, geo) {
+        var p = loc(o, lx, lz); poser(geo || BOX, typeof couleur === 'string' ? mat(couleur, opts) : couleur, p.x, y0 + hy / 2, p.z, lw, hy, ld, ry(o));
+      }
+      var LUM = { emissive: '#FFF6D8', emissiveIntensity: 0.9 };
+
+      // 1. Plan d'architecte au sol : murs, portes et sanitaires du bâtiment, peints sous la maquette
+      var F = { x: ZONE_CAD.x0 - 1, y: ZONE_CAD.y0, w: ZONE_CAD.x1 - ZONE_CAD.x0 + 2, h: ZONE_CAD.y1 - ZONE_CAD.y0 + 1 }, PXF = 14;
+      var cf = document.createElement('canvas'); cf.width = Math.round(F.w * PXF); cf.height = Math.round(F.h * PXF);
+      var xf = cf.getContext('2d');
+      xf.fillStyle = '#ECE5D6'; BATI.forEach(function (b) { xf.fillRect((b.x - F.x) * PXF, (b.y - F.y) * PXF, b.w * PXF, b.h * PXF); });
+      if (R.audi) { xf.fillStyle = '#E7E0F5'; xf.fillRect((R.audi.x - F.x) * PXF, (R.audi.y - F.y) * PXF, R.audi.w * PXF, R.audi.h * PXF); }
+      peindreCad(xf, F, PXF);
+      var TEINTE = { '#2a2f3a': 'rgba(16,35,63,0.85)', '#0097a7': 'rgba(0,151,167,0.9)', '#d62828': 'rgba(214,40,40,0.85)' };
+      xf.lineCap = 'round';
+      R.fond.forEach(function (o) {
+        xf.beginPath(); o.pts.forEach(function (p, i) { var X = (p[0] - F.x) * PXF, Y = (p[1] - F.y) * PXF; if (i) xf.lineTo(X, Y); else xf.moveTo(X, Y); });
+        xf.strokeStyle = TEINTE[o.fill] || 'rgba(90,96,110,0.55)'; xf.lineWidth = Math.max(1, (o.thick || 0.04) * PXF * 1.4); xf.stroke();
+      });
+      [HALLS.A, HALLS.B].forEach(function (h) { xf.clearRect((h.x - F.x) * PXF - 1, (h.y - F.y) * PXF - 1, h.w * PXF + 2, h.h * PXF + 2); });
+      var tf = new THREE.CanvasTexture(cf); tf.colorSpace = THREE.SRGBColorSpace; tf.anisotropy = 8;
+      var planSol = new THREE.Mesh(new THREE.PlaneGeometry(F.w, F.h), new THREE.MeshStandardMaterial({ map: tf, transparent: true, alphaTest: 0.35, roughness: 0.9 }));
+      var pc = P(F.x + F.w / 2, F.y + F.h / 2); planSol.rotation.x = -Math.PI / 2; planSol.position.set(pc.x, 0.204, pc.z); planSol.receiveShadow = true;
+      planSol.userData.sansContour = true; planSol.raycast = function () {}; scene.add(planSol);
+
+      // 2. Murs du bâtiment (foyer, sanitaires, auditorium) montés à 2 m en maquette coupée, coiffés de marine
+      var mMur = mat('#F4EEE2', { roughness: 0.92 }), mChap = plat('#10233F');
+      R.murs.forEach(function (s) {
+        var a = P(s.a[0], s.a[1]), b = P(s.b[0], s.b[1]), ang = Math.atan2(b.z - a.z, b.x - a.x);
+        poser(BOX, mMur, (a.x + b.x) / 2, 0.2 + 1.0, (a.z + b.z) / 2, s.l + 0.04, 2.0, 0.12, -ang);
+        poser(BOX, mChap, (a.x + b.x) / 2, 0.2 + 2.02, (a.z + b.z) / 2, s.l + 0.05, 0.05, 0.16, -ang);
+      });
+
+      // 3. Treillis (tours, ponts, cerce) : un motif en croix sur des boîtes, sans géométrie lourde
+      var cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; var xv = cv.getContext('2d');
+      xv.strokeStyle = '#FFFFFF'; xv.lineWidth = 6; xv.strokeRect(3, -4, 58, 72); xv.lineWidth = 4; xv.beginPath(); xv.moveTo(3, 0); xv.lineTo(61, 64); xv.moveTo(61, 0); xv.lineTo(3, 64); xv.stroke();
+      var tT = new THREE.CanvasTexture(cv); tT.wrapS = tT.wrapT = THREE.RepeatWrapping;
+      var mTreillis = new THREE.MeshStandardMaterial({ map: tT, color: '#C9CED6', metalness: 0.45, roughness: 0.4, alphaTest: 0.5, side: THREE.DoubleSide });
+      var geoT = {};
+      function treillis(long, cote) {   // boîte de section « cote », longue de « long » sur l'axe y, motif répété
+        var k = long.toFixed(2) + '/' + cote; if (geoT[k]) return geoT[k];
+        var g = new THREE.BoxGeometry(cote, long, cote), uv = g.attributes.uv, rep = Math.max(1, Math.round(long / cote));
+        for (var i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * rep);
+        return (geoT[k] = g);
+      }
+      function hauteurPont(o) {
+        var t = String(o.label || ''); if (/\bà\s+\d/.test(t)) return hauteurLib(t, 6);
+        var best = null, dmin = 1.6;
+        o.pts.forEach(function (p) { R.accroches.forEach(function (a) { var d = Math.hypot(a.c[0] - p[0], a.c[1] - p[1]); if (d < dmin) { dmin = d; best = a; } }); });
+        if (best) return best.h - 0.15;
+        return /portique/i.test(t) ? 3.2 : 6;
+      }
+      R.ponts.forEach(function (o) {
+        var hb = hauteurPont(o); o._h = hb;
+        for (var i = 0; i < o.pts.length - 1; i++) {
+          var a = P(o.pts[i][0], o.pts[i][1]), b = P(o.pts[i + 1][0], o.pts[i + 1][1]), lg = Math.hypot(b.x - a.x, b.z - a.z); if (lg < 0.05) continue;
+          var m = new THREE.Mesh(treillis(lg, 0.29), mTreillis); m.castShadow = true;
+          m.position.set((a.x + b.x) / 2, 0.2 + hb, (a.z + b.z) / 2); m.rotation.set(0, -Math.atan2(b.z - a.z, b.x - a.x), Math.PI / 2, 'YXZ');
+          m.userData.sansContour = true; m.raycast = function () {}; scene.add(m);
+        }
+      });
+      function distPont(x, y) {   // pont le plus proche d'un point : distance et hauteur
+        var best = { d: 1e9, h: 6 };
+        R.ponts.forEach(function (o) {
+          for (var i = 0; i < o.pts.length - 1; i++) {
+            var a = o.pts[i], b = o.pts[i + 1], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1;
+            var t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / l2)), d = Math.hypot(a[0] + t * vx - x, a[1] + t * vy - y);
+            if (d < best.d) best = { d: d, h: o._h || 6 };
+          }
+        });
+        return best;
+      }
+
+      // 4. Les objets du plan, un par un
+      var C = { blanc: '#FFFFFF', creme: '#F4EEE2', marine: '#10233F', noir: '#151B26', gris: '#2C3545', metal: '#C9CED6', bois: '#E8C9A2', vert: '#5FA36B' };
+      var PAST = ['#F6A9C6', '#FFB65C', '#B9A7F5', '#9FD4F2'], np = 0;
+      var sieges = [], toiles = [], plateau = [], scn = R.scene, audiS = R.audiScene;
+      var cibleAudi = audiS ? [audiS.x + audiS.w / 2, audiS.y + audiS.h / 2] : null;
+      function tableau(o, b, couleur) { B(o, 0, 0, o.w, o.h, b + 0.72, 0.04, C.blanc); B(o, 0, 0, o.w - 0.06, o.h - 0.06, b, 0.72, couleur || '#E9E3D6'); }
+      function chaise(o, lx, lz, b, rot, coul) {
+        var p = loc(o, lx, lz), r = ry(o) + (rot || 0);
+        poser(BOX, mat(coul), p.x, b + 0.23, p.z, 0.42, 0.46, 0.42, r);
+        var dx = Math.sin(r) * -0.19, dz = Math.cos(r) * -0.19;
+        poser(BOX, mat(coul), p.x + dx, b + 0.7, p.z + dz, 0.42, 0.48, 0.05, r);
+      }
+      function panneau(o, b, hy, couleur, opts) { var long = Math.max(o.w, o.h), ep = Math.min(o.w, o.h, 0.12); B(o, 0, 0, o.w >= o.h ? long : ep, o.w >= o.h ? ep : long, b, hy, couleur, opts); }
+      var lyres = 0;
+      R.objets.forEach(function (o) {
+        var s = o.sym || '', t = String(o.label || ''), lt = t.toLowerCase(), c = centreO(o), b = s === 'praticable' ? 0.2 : solA(c[0], c[1]), w = o.w, d = o.h;
+        switch (s) {
+          case 'table':
+            if (/basse/.test(lt)) { B(o, 0, 0, w, d, b, 0.42, C.blanc); break; }
+            tableau(o, b, /pr[ée]paration/.test(lt) ? '#C9D1DB' : null); break;
+          case 'tableChaises':
+            B(o, 0, 0, 1.8, 0.8, b + 0.72, 0.04, C.bois); B(o, 0, 0, 0.12, 0.6, b, 0.72, C.marine);
+            for (var k = 0; k < 6; k++) chaise(o, (k % 3 - 1) * 0.6, k < 3 ? -0.62 : 0.62, b, k < 3 ? 0 : Math.PI, PAST[(np + (k < 3 ? 0 : 1)) % 4]);
+            np++; break;
+          case 'chaise': chaise(o, 0, 0, b, 0, PAST[np++ % 4]); break;
+          case 'comptoir':
+            B(o, 0, 0, w, d, b, 1.0, /croque/.test(lt) ? '#FFB65C' : C.blanc); B(o, 0, 0, w + 0.04, d + 0.04, b + 1.0, 0.05, C.marine); break;
+          case 'brasserie':
+            var lg = Math.max(w, d), pr = Math.min(w, d), long = w >= d;
+            B(o, 0, 0, long ? lg : 0.62, long ? 0.62 : lg, b + 0.72, 0.05, C.bois); B(o, 0, 0, long ? lg - 0.3 : 0.1, long ? 0.1 : lg - 0.3, b, 0.72, C.marine);
+            [-1, 1].forEach(function (sg) { B(o, long ? 0 : sg * (pr / 2 - 0.15), long ? sg * (pr / 2 - 0.15) : 0, long ? lg : 0.28, long ? 0.28 : lg, b, 0.45, C.bois); });
+            break;
+          case 'tireuse': B(o, 0, 0, w, d * 0.5, b + 1.05, 0.42, '#D7DCE3', { metalness: 0.6, roughness: 0.3 }); break;
+          case 'vestiaire':
+            var lgv = Math.max(w, d), lx = w >= d;
+            [-1, 1].forEach(function (sg) { B(o, lx ? sg * (lgv / 2 - 0.03) : 0, lx ? 0 : sg * (lgv / 2 - 0.03), 0.04, 0.04, b, 1.65, C.metal); });
+            B(o, 0, 0, lx ? lgv : 0.03, lx ? 0.03 : lgv, b + 1.62, 0.03, C.metal);
+            for (var v = 0; v < 5; v++) { var off = -lgv / 2 + 0.18 + v * (lgv - 0.36) / 4; B(o, lx ? off : 0, lx ? 0 : off, lx ? 0.1 : 0.34, lx ? 0.34 : 0.1, b + 0.7, 0.88, PAST[(v + np) % 4]); }
+            np++; break;
+          case 'fauteuil':
+            var coulF = /plateau/.test(lt) ? '#FFB65C' : '#B9A7F5';
+            if (/plateau/.test(lt)) { var pf = loc(o, 0, 0); plateau.push(new THREE.Vector3(pf.x, b + 0.2, pf.z)); }
+            B(o, 0, 0, w * 0.92, d * 0.92, b, 0.42, coulF); B(o, 0, -d / 2 + 0.12, w * 0.92, 0.2, b, 0.85, coulF); break;
+          case 'plante':
+            var pl = copie('mobilier/pottedPlant.glb', 2.4);
+            if (pl) { var pp = loc(o, 0, 0); pl.position.set(pp.x, b, pp.z); scene.add(pl); }
+            else { B(o, 0, 0, 0.45, 0.45, b, 0.45, C.bois, null, CYL); B(o, 0, 0, 0.8, 0.8, b + 0.45, 0.8, C.vert, null, SPH); }
+            break;
+          case 'totem': var ht = hauteurLib(t, 2.2); B(o, 0, 0, w, d, b, ht, C.marine); B(o, 0, 0, w + 0.02, d + 0.02, b + ht, 0.12, '#DAEF52'); break;
+          case 'grille': panneau(o, b, 2, C.metal, { metalness: 0.4, roughness: 0.5 }); break;
+          case 'banc': B(o, 0, 0, w, d, b, 0.45, C.bois); break;
+          case 'mangedebout':
+            B(o, 0, 0, w, d, b + 1.06, 0.04, C.blanc, null, CYL); B(o, 0, 0, 0.08, 0.08, b, 1.06, C.marine, null, CYL); B(o, 0, 0, 0.5, 0.5, b, 0.03, C.marine, null, CYL); break;
+          case 'caisse': B(o, 0, 0, w, d, b + 1.02, 0.22, C.noir); break;
+          case 'borne': B(o, 0, 0, w, d, b, 1.4, C.blanc); B(o, 0, 0, w * 0.8, d + 0.02, b + 0.95, 0.35, '#9FD4F2', LUM); break;
+          case 'planxxl': panneau(o, b, 2.1, C.blanc); break;
+          case 'toileTendue':
+            if (R.audi && dansR(c[0], c[1], R.audi, 0.5)) { toiles.push(o); break; }
+            panneau(o, b, 2.6, C.blanc); break;
+          case 'praticable':
+            var hp = hauteurLib(t, 0.8);
+            B(o, 0, 0, w, d, 0.2, hp - 0.03, C.noir); B(o, 0, 0, w - 0.04, d - 0.04, 0.2 + hp - 0.03, 0.03, C.gris); break;
+          case 'escalier':
+            var nm = Number((t.match(/(\d+)\s*marches/) || [])[1]) || 4, hm = hauteurLib(t, 0.8), cote = scn ? vers(o, scn.x + scn.w / 2, scn.y + scn.h / 2) : [0, -1];
+            var surY = Math.abs(cote[1]) >= Math.abs(cote[0]), sg = (surY ? cote[1] : cote[0]) < 0 ? -1 : 1, prof = (surY ? d : w) / nm;
+            for (var m = 0; m < nm; m++) {
+              var hh = hm * (m + 1) / nm, pos = sg * (-(surY ? d : w) / 2 + prof * (m + 0.5));
+              B(o, surY ? 0 : pos, surY ? pos : 0, surY ? w : prof, surY ? prof : d, 0.2, hh, C.gris);
+            }
+            break;
+          case 'rampeCharge':
+            var pr2 = loc(o, 0, 0), lr = Math.max(w, d), rp = new THREE.Mesh(BOX, mat(C.metal, { metalness: 0.4 }));
+            rp.scale.set(lr, 0.06, Math.min(w, d)); rp.position.set(pr2.x, 0.2 + 0.4, pr2.z); rp.rotation.set(0, ry(o) + (w >= d ? 0 : Math.PI / 2), Math.atan(0.8 / lr), 'YXZ');
+            rp.castShadow = true; scene.add(rp); break;
+          case 'accroche':
+            var ha = hauteurLib(t, 3);
+            if (/genie|levage/i.test(t)) { B(o, 0, 0, w, d, 0.2, 0.12, C.gris); B(o, 0, 0, 0.26, 0.26, 0.2, ha, '#8A94A3', { metalness: 0.5, roughness: 0.4 }); break; }
+            if (w >= 0.75) B(o, 0, 0, w, d, 0.2, 0.06, C.noir);
+            var pa = loc(o, 0, 0), tm = new THREE.Mesh(treillis(ha, 0.29), mTreillis); tm.position.set(pa.x, 0.2 + ha / 2, pa.z); tm.rotation.y = ry(o); tm.castShadow = true; tm.userData.sansContour = true; tm.raycast = function () {}; scene.add(tm);
+            break;
+          case 'enceinte':
+            var pend = /grappe|delay|accroch/i.test(t), yE = pend ? 0.2 + 5.2 : b;
+            B(o, 0, 0, w, d, yE, pend ? 1.6 : 1.1, C.noir); break;
+          case 'sub': B(o, 0, 0, w, d, b, 0.62, C.noir); break;
+          case 'retour': B(o, 0, 0, w, d, b, 0.34, C.noir); break;
+          case 'lyre': case 'par': case 'projo': case 'rampe':
+            var dp = distPont(c[0], c[1]), yL;
+            if (dp.d < 0.9) yL = 0.2 + dp.h - 0.5;
+            else { var tour = R.accroches.filter(function (a) { return Math.hypot(a.c[0] - c[0], a.c[1] - c[1]) < 0.9; })[0]; yL = tour ? 0.2 + tour.h - 0.4 : (/pied|trépied|tr[ée]pied/i.test(t) ? b + 1.5 : b); }
+            if (s === 'rampe') { B(o, 0, 0, w, d, yL, 0.12, C.noir); break; }
+            if (s === 'lyre' && dp.d < 0.9 && lyres < 14 && dansR(c[0], c[1], HALLS.A)) {
+              var lp = loc(o, 0, 0), ly = new THREE.Group(); ly.position.set(lp.x, yL, lp.z);
+              var corps = boite(0.42, 0.46, 0.42, C.noir, 0.06); corps.position.y = -0.2; ly.add(corps);
+              var lc = yL + 1.2, COUL = ['#DAEF52', '#F6A9C6', '#9FD4F2', '#B9A7F5'];
+              var fx = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 2.4, lc, 20, 1, true), new THREE.MeshBasicMaterial({ color: COUL[lyres % 4], transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+              fx.position.y = -lc / 2 - 0.3; fx.userData.sansContour = true; fx.raycast = function () {}; fx.visible = false; ly.add(fx); faisceaux.push(fx);
+              ly.rotation.x = 0.45; ly.userData.ph = lyres * 1.1; scene.add(ly); spots.push(ly); lyres++;
+              break;
+            }
+            B(o, 0, 0, Math.min(w, 0.4), Math.min(d, 0.4), yL, 0.38, s === 'projo' && /vintage/i.test(t) ? '#8A6A4A' : C.noir);
+            if (/pied|trépied|tr[ée]pied/i.test(t)) B(o, 0, 0, 0.05, 0.05, b, yL - b, C.noir);
+            break;
+          case 'foh':
+            B(o, 0, 0, w, d, b, 0.9, C.noir);
+            B(o, 0, -d * 0.15, w * 0.8, 0.04, b + 1.0, 0.36, '#9FD4F2', { emissive: '#9FD4F2', emissiveIntensity: 0.6 }); break;
+          case 'ecran': B(o, 0, 0, w, Math.min(d, 0.1), b + 1.0, w * 0.6, '#9FD4F2', { emissive: '#9FD4F2', emissiveIntensity: 0.5 }); break;
+          case 'camera': B(o, 0, 0, 0.05, 0.05, b, 1.45, C.noir); B(o, 0, 0, 0.22, 0.4, b + 1.45, 0.24, C.noir); break;
+          case 'lightbox': B(o, 0, 0, 0.04, 0.04, b, 1.7, C.noir); B(o, 0, 0, w, Math.min(d, 0.08), b + 1.7, 0.45, '#FFFFFF', LUM); break;
+          case 'armoire': B(o, 0, 0, w, d, b, 1.9, '#B9C2CE'); break;
+          case 'ria': B(o, 0, 0, w, Math.min(d, 0.22), b + 0.9, 0.7, '#D62828'); break;
+          case 'ext': B(o, 0, 0, 0.2, 0.2, b, 0.55, '#D62828', null, CYL); break;
+          case 'fauteuilsSalle':
+            var mr = t.match(/(\d+)\s*rangs?\s*de\s*(\d+)/i), nr = mr ? Number(mr[1]) : 1, nc = mr ? Number(mr[2]) : (Number((t.match(/rang de (\d+)/i) || [])[1]) || Math.max(1, Math.round(w / 0.55)));
+            var face = cibleAudi ? vers(o, cibleAudi[0], cibleAudi[1]) : [0, 1], sgF = face[1] >= 0 ? 1 : -1, pas = d / nr, larg = w / nc;
+            for (var rI = 0; rI < nr; rI++) {
+              var lz = sgF * (d / 2 - pas * (rI + 0.5)), ys = b + (nr > 2 ? 0.14 * rI : 0);
+              if (nr > 2) B(o, 0, lz, w + 0.3, pas, 0.2, ys - 0.2 + 0.01, '#D9D2E8');
+              for (var cI = 0; cI < nc; cI++) {
+                var lx2 = -w / 2 + larg * (cI + 0.5), p2 = loc(o, lx2, lz), rr = ry(o) + (sgF > 0 ? 0 : Math.PI), coulS = (rI + cI) % 5 ? '#4A9BD1' : '#9FD4F2';
+                poser(BOX, mat(coulS), p2.x, ys + 0.22, p2.z, larg * 0.84, 0.44, 0.46, rr);
+                var bx = Math.sin(rr) * -0.24, bz = Math.cos(rr) * -0.24;
+                poser(BOX, mat(coulS), p2.x + bx, ys + 0.62, p2.z + bz, larg * 0.84, 0.5, 0.07, rr);
+                sieges.push({ p: new THREE.Vector3(p2.x, ys + 0.27, p2.z), r: rr });
+              }
+            }
+            break;
+          default:
+            if (/adh[ée]sif|micro/i.test(lt)) break;
+            if (/casier/.test(lt)) { B(o, 0, 0, w, d, b, 1.9, '#9FD4F2'); break; }
+            if (/armoire/.test(lt)) { B(o, 0, 0, w, d, b, 1.9, '#B9C2CE'); break; }
+            if (/\blit\b|brancard/.test(lt)) { B(o, 0, 0, w, d, b, 0.62, C.blanc); B(o, 0, -d / 2 + 0.25, w * 0.8, 0.35, b + 0.62, 0.1, '#9FD4F2'); break; }
+            if (/frigo|poubelle/.test(lt)) { B(o, 0, 0, w, d, b, 0.9, '#E3E8EF'); break; }
+            if (/maquillage/.test(lt)) { tableau(o, b); B(o, 0, -d / 2 + 0.04, w * 0.8, 0.04, b + 1.05, 0.7, '#FFFFFF', { emissive: '#FFF2C4', emissiveIntensity: 0.5 }); break; }
+            if (/machine à pince/.test(lt)) { B(o, 0, 0, w, d, b, 1.1, '#F6A9C6'); B(o, 0, 0, w * 0.9, d * 0.9, b + 1.1, 0.75, '#CFE9F7', { transparent: true, opacity: 0.6 }); break; }
+            if (/caisson|kak[ée]mono|totem/.test(lt)) { panneau(o, b, 2.1, C.blanc, /caisson/.test(lt) ? LUM : null); break; }
+            if (/comptoir/.test(lt)) { B(o, 0, 0, w, d, b, 1.0, C.blanc); B(o, 0, 0, w + 0.04, d + 0.04, b + 1.0, 0.05, C.marine); break; }
+            if (/bureau|table/.test(lt)) { tableau(o, b); break; }
+            if (/bac/.test(lt)) { B(o, 0, 0, w, d, b, 0.8, '#9FD4F2'); break; }
+            if (/arche|portique/i.test(t) && o.layer === 'structure') {
+              var hA = hauteurLib(t, 3), long2 = w >= d, L2 = Math.max(w, d);
+              [-1, 1].forEach(function (sg2) { B(o, long2 ? sg2 * (L2 / 2 - 0.15) : 0, long2 ? 0 : sg2 * (L2 / 2 - 0.15), 0.3, 0.3, 0.2, hA, C.blanc); });
+              B(o, 0, 0, long2 ? L2 : 0.3, long2 ? 0.3 : L2, 0.2 + hA - 0.5, 0.5, /bien/i.test(t) ? '#B9A7F5' : '#9FD4F2');
+              var ens = enseigne(court(t.replace(/^(arche|portique)\s*/i, '')), L2 - 0.4, 0.34, /bien/i.test(t) ? '#B9A7F5' : '#9FD4F2', '#10233F');
+              var pe = loc(o, 0, 0); ens.position.set(pe.x, 0.2 + hA - 0.25, pe.z); ens.rotation.y = ry(o) + (long2 ? 0 : Math.PI / 2);
+              var ens2 = ens.clone(); ens.translateZ(0.17); ens2.rotation.y += Math.PI; ens2.translateZ(0.17); scene.add(ens); scene.add(ens2);
+              break;
+            }
+            if (/aile/i.test(t) && o.layer === 'structure') { panneau(o, 0.2, hauteurLib(t, 2.5), '#B9A7F5'); break; }
+            if (o.layer === 'technique') { if (w * d >= 0.08) B(o, 0, 0, w, d, b, 0.9, C.gris); break; }
+            if (o.layer === 'fluides') { B(o, 0, 0, w, d, b, 0.9, '#D7DCE3', { metalness: 0.5, roughness: 0.35 }); break; }
+            if (w * d >= 0.05) B(o, 0, 0, w, d, b, 0.8, '#E3E8EF');
+        }
+      });
+
+      // 5. Les lignes : Vauban, potelets, paravents, pendrillons
+      var cvV = document.createElement('canvas'); cvV.width = 64; cvV.height = 64; var xV = cvV.getContext('2d');
+      xV.fillStyle = '#FFFFFF'; xV.fillRect(0, 2, 64, 5); xV.fillRect(0, 57, 64, 5); for (var bI = 0; bI < 5; bI++) xV.fillRect(4 + bI * 13, 0, 3, 64);
+      var tV = new THREE.CanvasTexture(cvV); tV.wrapS = THREE.RepeatWrapping;
+      var cvG = document.createElement('canvas'); cvG.width = 512; cvG.height = 256; var xG = cvG.getContext('2d');
+      var gg = xG.createRadialGradient(256, 128, 10, 256, 128, 128); gg.addColorStop(0, 'rgba(218,239,82,0.85)'); gg.addColorStop(0.6, 'rgba(185,167,245,0.35)'); gg.addColorStop(1, 'rgba(0,0,0,0)');
+      xG.fillStyle = gg; xG.fillRect(0, 0, 512, 256); xG.fillStyle = 'rgba(255,255,255,0.95)'; xG.font = '800 70px Inter, system-ui, sans-serif'; xG.textAlign = 'center'; xG.textBaseline = 'middle'; xG.fillText('FLORE', 256, 132);
+      var tG = new THREE.CanvasTexture(cvG); tG.colorSpace = THREE.SRGBColorSpace;
+      R.lignes.forEach(function (o) {
+        var st = o.lstyle || '', t = String(o.label || '');
+        if (st === 'truss') return;
+        for (var i = 0; i < o.pts.length - 1; i++) {
+          var a = P(o.pts[i][0], o.pts[i][1]), b = P(o.pts[i + 1][0], o.pts[i + 1][1]), lg = Math.hypot(b.x - a.x, b.z - a.z); if (lg < 0.05) continue;
+          var mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, an = -Math.atan2(b.z - a.z, b.x - a.x);
+          if (st === 'barriere') {
+            var tv = tV.clone(); tv.needsUpdate = true; tv.repeat.set(Math.max(1, lg / 0.7), 1);
+            var bv = new THREE.Mesh(new THREE.PlaneGeometry(lg, 1.1), new THREE.MeshStandardMaterial({ map: tv, color: '#B9C2CE', metalness: 0.5, roughness: 0.4, alphaTest: 0.5, side: THREE.DoubleSide }));
+            bv.position.set(mx, 0.2 + 0.58, mz); bv.rotation.y = an; bv.userData.sansContour = true; bv.raycast = function () {}; scene.add(bv);
+          } else if (st === 'potelets') {
+            [a, b].forEach(function (q) { poser(CYL, mat(C.marine), q.x, 0.2 + 0.48, q.z, 0.06, 0.96, 0.06, 0); poser(CYL, mat(C.marine), q.x, 0.21, q.z, 0.3, 0.02, 0.3, 0); });
+            poser(BOX, mat('#DAEF52'), mx, 0.2 + 0.9, mz, lg, 0.05, 0.015, an);
+          } else if (st === 'cloison') {
+            var noir = /noir/i.test(t), hc = /photocall/i.test(t) ? 2.4 : 1.9;
+            poser(BOX, mat(noir ? C.noir : /photocall/i.test(t) ? C.blanc : C.gris), mx, 0.2 + hc / 2, mz, lg, hc, Math.max(0.04, o.thick || 0.05), an);
+          } else if (st === 'rideau') {
+            var hr = hauteurLib(t, 6);
+            poser(BOX, mat('#0E1116', { roughness: 1 }), mx, 0.2 + hr / 2, mz, lg, hr, 0.06, an);
+            if (/fond/i.test(t)) {
+              var gobo = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(lg * 0.6, 7), Math.min(lg * 0.3, 3.5)), new THREE.MeshBasicMaterial({ map: tG, transparent: true, depthWrite: false, toneMapped: false }));
+              var nx = Math.sin(an), nz = Math.cos(an), sc0 = scn ? P(scn.x + scn.w / 2, scn.y + scn.h / 2) : new THREE.Vector3(mx, 0, mz + 1);
+              if ((sc0.x - mx) * nx + (sc0.z - mz) * nz < 0) { nx = -nx; nz = -nz; }
+              gobo.position.set(mx + nx * 0.05, 0.2 + hr * 0.62, mz + nz * 0.05); gobo.rotation.y = Math.atan2(nx, nz); gobo.userData.sansContour = true; gobo.raycast = function () {}; scene.add(gobo);
+            }
+          }
+        }
+      });
+      finirLots();
+
+      // 6. Nez de scène lime et halos du soir
+      if (scn) {
+        var nz2 = P(scn.x + scn.w / 2, scn.y + scn.h);
+        var nez = boite(scn.w, 0.14, 0.05, '#DAEF52'); nez.position.set(nz2.x, 0.2 + scn.top - 0.2, nz2.z + 0.03); scene.add(nez);
+        halo(nz2.x, nz2.z + 6, 10, '#B9A7F5', 0.55); halo(nz2.x - 5, nz2.z + 3, 6, '#F6A9C6', 0.5); halo(nz2.x + 5, nz2.z + 3, 6, '#9FD4F2', 0.5);
+        poserEtiquette('Scène', '#DAEF52', P(scn.x + scn.w / 2, scn.y + scn.h / 2), 9.5, { max: 160 });
+      }
+      if (R.regie) poserEtiquette('Régie FOH', null, P(R.regie[0], R.regie[1]), 3.4, { max: 90, taille: 1.2 });
+
+      // 7. Noms des espaces, tirés du plan
+      var vus = {};
+      function nommer(t, x, y, couleur, haut, max) { var k = court(t); if (!k || k.length < 3 || vus[k.toLowerCase()]) return; vus[k.toLowerCase()] = 1; poserEtiquette(k, couleur, P(x, y), haut || 3.6, { max: max || 110, taille: 1.2 }); }
+      R.zones.forEach(function (z) {
+        var t = String(z.label || ''); if (!t || /issue de secours|parvis|sas|zone libre|arriv[ée]e/i.test(t)) return;
+        if (!/espace|boutique|accueil|green room|pc s|poste de secours/i.test(t)) return;
+        var c = centreO(z); nommer(t, c[0], c[1], /secours|pc s/i.test(t) ? '#2FA36B' : '#F6A9C6');
+      });
+      R.textes.forEach(function (n) {
+        if (/^(BACKSTAGE|ALLÉE DES PARTENAIRES|COULOIR INTER-HALLS|FOSSE|PLONGE EXPOSANTS)/.test(n.t)) nommer(n.t, n.x + 2, n.y, null, 2.6, 95);
+      });
+      return { sieges: sieges, toiles: toiles, plateau: plateau };
     }
 
     // Murs d'un hall (coupés devant la caméra)
@@ -398,12 +885,21 @@
         var chap = new THREE.Mesh(new THREE.BoxGeometry(x1 !== x0 ? long + EP : EP + 0.06, 0.12, x1 !== x0 ? EP + 0.06 : long + EP), plat('#10233F'));
         chap.position.set(p.x, HM + 0.26, p.z); chap.userData.sansContour = true; m.userData.chapeau = chap; g.add(chap);
       }
-      var x0 = h.x, x1 = h.x + h.w, y0 = h.y, y1 = h.y + h.h;
-      mur(x0, y0, h.porte[0], y0, new THREE.Vector3(0, 0, -1)); mur(h.porte[1], y0, x1, y0, new THREE.Vector3(0, 0, -1));
-      mur(x0, y1, x1, y1, new THREE.Vector3(0, 0, 1));
-      mur(x0, y0, x0, y1, new THREE.Vector3(-1, 0, 0)); mur(x1, y0, x1, y1, new THREE.Vector3(1, 0, 0));
-      // Porte : seuil lime discret
-      var pp = P((h.porte[0] + h.porte[1]) / 2, y0); var seuil = boite(h.porte[1] - h.porte[0], 0.06, 0.8, '#DAEF52'); seuil.position.set(pp.x, 0.23, pp.z); g.add(seuil);
+      var x0 = h.x, x1 = h.x + h.w, y0 = h.y, y1 = h.y + h.h, T = h.trous || {};
+      // Un mur coupé aux portes : [début, fin] le long du mur, seuil lime discret à chaque passage
+      function murTrous(ax, ay, bx, by, n, trous) {
+        var horiz = ay === by, a1 = horiz ? bx : by, cur = horiz ? ax : ay;
+        (trous || []).slice().sort(function (p, q) { return p[0] - q[0]; }).forEach(function (t) {
+          if (t[0] > cur) mur(horiz ? cur : ax, horiz ? ay : cur, horiz ? t[0] : ax, horiz ? ay : t[0], n);
+          var pm = horiz ? P((t[0] + t[1]) / 2, ay) : P(ax, (t[0] + t[1]) / 2), sl = boite(horiz ? t[1] - t[0] : 0.8, 0.06, horiz ? 0.8 : t[1] - t[0], '#DAEF52'); sl.position.set(pm.x, 0.23, pm.z); g.add(sl);
+          cur = Math.max(cur, t[1]);
+        });
+        if (cur < a1) mur(horiz ? cur : ax, horiz ? ay : cur, horiz ? a1 : ax, horiz ? ay : a1, n);
+      }
+      murTrous(x0, y0, x1, y0, new THREE.Vector3(0, 0, -1), [h.porte].concat(T.n || []));
+      murTrous(x0, y1, x1, y1, new THREE.Vector3(0, 0, 1), T.s);
+      murTrous(x0, y0, x0, y1, new THREE.Vector3(-1, 0, 0), T.o);
+      murTrous(x1, y0, x1, y1, new THREE.Vector3(1, 0, 0), T.e);
       scene.add(g);
       poserEtiquette(h.nom, null, P(h.x + h.w / 2, h.y + h.h / 2), 15, { min: 165, taille: 2.3 });
       return g;
@@ -647,12 +1143,13 @@
     }
     // Abords : entrée 2, arbres, camions
     function abords() {
-      var e2 = P(58.84, 96), g = new THREE.Group(); g.position.copy(e2);
+      // Entrée 2 : au nord, entre les deux halls, d'après le plan (sinon position de travail)
+      var nord = !!(CADP && CADP.entree), e2 = nord ? P(CADP.entree[0], 25.2) : P(58.84, 96), g = new THREE.Group(); g.position.copy(e2);
       [-3.2, 3.2].forEach(function (sx) { var p = boite(0.5, 3.4, 0.5, '#3A8F5C', 0.05); p.position.set(sx, 1.7, 0); g.add(p); });
       var trav = boite(7, 0.7, 0.3, '#3A8F5C', 0.05); trav.position.set(0, 3.5, 0); g.add(trav);
       contour(g); scene.add(g);
       poserEtiquette('Entrée 2, public', '#DAEF52', e2, 5.6, { taille: 1.6 });
-      for (var i = 0; i < 9; i++) { var dalle = boite(2.6, 0.06, 1.4, '#FFFFFF', 0.02); var dp = P(58.84 + (i % 2 ? 0.3 : -0.3), 94 - i * 2.4); dalle.position.set(dp.x, 0.03, dp.z); dalle.receiveShadow = true; scene.add(dalle); }
+      for (var i = 0; i < 9; i++) { var dalle = boite(2.6, 0.06, 1.4, '#FFFFFF', 0.02); var dp = nord ? P(CADP.entree[0] + (i % 2 ? 0.3 : -0.3), 23 - i * 2.4) : P(58.84 + (i % 2 ? 0.3 : -0.3), 94 - i * 2.4); dalle.position.set(dp.x, 0.03, dp.z); dalle.receiveShadow = true; scene.add(dalle); }
       var arbres = ['nature/tree_default.glb', 'nature/tree_oak.glb', 'nature/tree_fat.glb', 'nature/tree_pineRoundB.glb'];
       var places = [];
       for (i = 0; i < 46; i++) {
@@ -717,6 +1214,32 @@
       return pa;
     }
 
+    // Auditorium d'après le plan : estrade existante, fauteuils fixes, toile « Les causeries », régie de captation
+    function auditoriumCad(info) {
+      var A = CADP.audi, c = P(A.x + A.w / 2, A.y + A.h / 2), s = CADP.audiScene;
+      if (s) { var sc = P(s.x + s.w / 2, s.y + s.h / 2), es = boite(s.w, 0.4, s.h, '#3A3F52', 0.04); es.position.set(sc.x, 0.4, sc.z); contour(es); scene.add(es); }
+      var cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; var x = cv.getContext('2d');
+      var gr = x.createLinearGradient(0, 0, 1024, 512); gr.addColorStop(0, '#9FD4F2'); gr.addColorStop(1, '#B9A7F5'); x.fillStyle = gr; x.fillRect(0, 0, 1024, 512);
+      x.fillStyle = '#10233F'; x.textAlign = 'center'; x.font = '800 120px Inter, system-ui, sans-serif'; x.fillText('Les causeries', 512, 250);
+      x.font = '600 50px Inter, system-ui, sans-serif'; x.fillText(D.causeries && D.causeries.naming ? 'by ' + D.causeries.naming : 'FLORE Festival', 512, 350);
+      var tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+      (info.toiles || []).forEach(function (o) {
+        var oc = centreO(o), lg = Math.max(o.w, o.h), long = o.w >= o.h, a = (o.rot || 0) * Math.PI / 180 + (long ? 0 : Math.PI / 2);
+        var b = 0.2 + (s && dansR(oc[0], oc[1], s, 0.1) ? 0.4 : 0), p = P(oc[0], oc[1]);
+        var m = new THREE.Mesh(new THREE.PlaneGeometry(lg, lg / 2), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false, side: THREE.DoubleSide }));
+        m.position.set(p.x, b + 0.35 + lg / 4, p.z); m.rotation.y = -a; m.userData.sansContour = true; m.raycast = function () {};
+        var nx = Math.sin(-a), nz = Math.cos(-a); if ((c.x - p.x) * nx + (c.z - p.z) * nz < 0) m.rotation.y += Math.PI;
+        scene.add(m);
+        var cadreT = boite(lg + 0.12, lg / 2 + 0.12, 0.05, '#E9E3D6'); cadreT.position.copy(m.position); cadreT.rotation.y = m.rotation.y; cadreT.translateZ(-0.04); scene.add(cadreT);
+      });
+      // L'intervenante et sa voisine sur les fauteuils du plateau, quelques personnes dans la salle
+      (info.plateau || []).forEach(function (pp, i) { perso(2 + i, i ? 'idle' : 'sit', pp, Math.atan2(c.x - pp.x, c.z - pp.z)); });
+      var S2 = info.sieges || [];
+      for (var i = 0; i < Math.min(9, S2.length); i++) { var st = S2[Math.floor(rnd() * S2.length)]; perso(i + 4, 'sit', st.p.clone(), st.r); }
+      poserEtiquette('Auditorium, causeries', '#9FD4F2', c, 5.5, { max: 150 });
+      return porteur({ type: 'audi' }, new THREE.Vector3(c.x, 0, c.z), A.w, 3.2, A.h, '<b>Auditorium</b> <span style="--c:#9FD4F2">' + AUDI.places + ' places</span><small>Les causeries</small>');
+    }
+
     // Grille de circulation pour les promeneurs (cellules de 1 m)
     function grille(code, liste) {
       var h = HALLS[code], gw = Math.floor(h.w), gh = Math.floor(h.h), occ = new Uint8Array(gw * gh);
@@ -726,7 +1249,8 @@
       }
       liste.forEach(function (e) { bloquer(e.x, e.y, e.largeur, e.profondeur, 0.2); });
       bloquer(h.x, h.y, h.w, 1, 0); bloquer(h.x, h.y + h.h - 1, h.w, 1, 0); bloquer(h.x, h.y, 1, h.h, 0); bloquer(h.x + h.w - 1, h.y, 1, h.h, 0);
-      if (code === 'A') { var T = TRIBUNE; bloquer(T.x, T.y, T.w, T.h, 0.3); [TRAVAIL.scene, TRAVAIL.regie, TRAVAIL.assis].forEach(function (z) { bloquer(z.x, z.y, z.w, z.h, 0.6); }); }
+      if (code === 'A') { var T = TRIBUNE; bloquer(T.x, T.y, T.w, T.h, 0.3); if (!INFO) [TRAVAIL.scene, TRAVAIL.regie, TRAVAIL.assis].forEach(function (z) { bloquer(z.x, z.y, z.w, z.h, 0.6); }); }
+      if (INFO) CADP.obstacles.forEach(function (z) { bloquer(z.x, z.y, z.w, z.h, 0); });
       var libres = []; for (var k = 0; k < occ.length; k++) if (!occ[k]) libres.push(k);
       return { h: h, gw: gw, gh: gh, occ: occ, libres: libres };
     }
@@ -752,11 +1276,14 @@
     var parHall = { A: [], B: [] };
     D.L.forEach(function (e) { if (!e.hors_plan && parHall[e.hall] && isFinite(e.x) && isFinite(e.y)) parHall[e.hall].push(e); });
     construireHall('A', parHall.A); construireHall('B', parHall.B);
-    tribune(); scenePlateau();
+    tribune();
+    var INFO = null;
+    if (CADP) { try { INFO = planCad(); } catch (e) { INFO = null; if (window.Sentry && Sentry.captureException) Sentry.captureException(e); } }
+    if (!INFO) scenePlateau();
     guirlandes('A', [50, 58, 66, 74, 82]); guirlandes('B', [16, 28, 40, 52, 64]);
     abords();
     parHall.A.concat(parHall.B).forEach(standGroupe);
-    E.audi = auditorium();
+    E.audi = INFO && CADP.audi ? auditoriumCad(INFO) : auditorium();
     poserEtiquette('Jardin des Saveurs', '#FFB65C', P(13, 70), 5.2, { max: 120 });
     poserEtiquette('Loges', '#F2D27A', P(27.3, 43), 4.6, { max: 90, taille: 1.3 });
     poserEtiquette('Boutique', '#F6A9C6', P(90, 30), 5.2, { max: 120 });
@@ -771,9 +1298,9 @@
       if (pp) pp.userData.stand = g;
     });
     // Public devant la scène, en tribune, et promeneurs
-    var S = TRAVAIL.scene;
+    var S = (INFO && CADP.scene) || TRAVAIL.scene;
     for (var i = 0; i < 18; i++) {
-      var px = S.x - 4 + rnd() * (S.w + 8), py = S.y + S.h + 2 + rnd() * 9;
+      var px = S.x - 4 + rnd() * (S.w + 8), py = S.y + S.h + (INFO ? 3.2 : 2) + rnd() * 9;
       perso(i + 3, rnd() < 0.35 ? 'emote-yes' : 'idle', P(px, py).setY(0.2), Math.PI + (rnd() - 0.5) * 0.6);
     }
     for (i = 0; i < 10; i++) {
@@ -816,9 +1343,9 @@
     function lieu(esp) {
       var G;
       if (esp === 'hall_a' || esp === 'hall_b') { G = grilles[esp === 'hall_a' ? 'A' : 'B']; if (G.libres.length) return cellule(G, G.libres[Math.floor(rnd() * G.libres.length)]); }
-      if (esp === 'accueil') return P(55.5 + rnd() * 6.5, 89 + rnd() * 5);
-      if (esp === 'auditorium') return P(AUDI.x + 2 + rnd() * (AUDI.w - 4), AUDI.y + AUDI.h - 1.6);
-      if (esp === 'scene') return P(rnd() < 0.5 ? TRAVAIL.scene.x - 2.4 : TRAVAIL.scene.x + TRAVAIL.scene.w + 2.4, TRAVAIL.scene.y + 3 + rnd() * 6);
+      if (esp === 'accueil') return INFO ? P(55.8 + rnd() * 1.4, 35.5 + rnd() * 5) : P(55.5 + rnd() * 6.5, 89 + rnd() * 5);
+      if (esp === 'auditorium') { var AU = INFO && CADP.audi ? CADP.audi : AUDI; return INFO && CADP.audi ? P(AU.x + 1.2 + rnd() * 2.5, AU.y + 1.5 + rnd() * (AU.h - 3)) : P(AU.x + 2 + rnd() * (AU.w - 4), AU.y + AU.h - 1.6); }
+      if (esp === 'scene') return P(rnd() < 0.5 ? S.x - 2.4 : S.x + S.w + 2.4, S.y + 1 + rnd() * Math.max(1, S.h - 2));
       if (esp === 'backstage') return P(21 + rnd() * 12, 44.8 + rnd() * 1.2);
       return P(14 + rnd() * 90, 106 + rnd() * 4);
     }
