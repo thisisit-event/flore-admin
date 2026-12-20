@@ -46,3 +46,12 @@
 .bv-vide, .bv-plus { margin: 0; padding: 14px; font-size: 13px; color: var(--ui-doux, #4A525C); }
 @media (max-width: 1100px) { .bv-cols { grid-template-columns: 1fr 1fr; } .bv-kpis { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .bv-cols { grid-template-columns: 1fr; } .bv-site { grid-template-columns: 1fr; } .bv-site-ico { display: none; } .bv-q { min-width: 0; width: 100%; } }
+
+/* Onglets Candidatures / Pass et présence (20/12/2026) */
+.bv-onglets { display: flex; gap: 2px; border-bottom: 1px solid var(--trait); margin: 4px 0 16px; overflow-x: auto; }
+.bv-onglet { appearance: none; background: none; border: 0; padding: 10px 14px 11px; font: 600 16px var(--police); color: var(--doux); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+.bv-onglet:hover { color: var(--marine); }
+.bv-onglet.on { color: var(--marine); box-shadow: inset 0 -2px 0 var(--marine); }
+.bv-onglet span { font-size: var(--t3); font-weight: 600; padding: 1px 7px; border-radius: 9px; background: var(--lime); color: var(--nuit); }
+.bv-pass { position: relative; min-height: 560px; }
+.bv-charge { color: var(--doux); padding: 40px 0; text-align: center; }
