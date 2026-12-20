@@ -37,6 +37,7 @@
   var AUDI = { x: 52.2, y: 44, w: 13.2, h: 18, places: 226 };
   var ST_ART = { pressenti: 'Pressenti', option: 'En option', confirme: 'Confirmé', contrat_signe: 'Contrat signé' };
   var HOR = { arrivee: 'Arrivée', balance: 'Balances', balances: 'Balances', soundcheck: 'Balances', set: 'Concert', concert: 'Concert', depart: 'Départ', fin: 'Fin' };
+  var JOURS = { vendredi: 'Ven.', samedi: 'Sam.', dimanche: 'Dim.' };
   var ESPACES = { hall_a: 'Hall A', hall_b: 'Hall B', accueil: 'Accueil, entrée 2', auditorium: 'Auditorium', scene: 'Scène', backstage: 'Coulisses', parvis: 'Parvis', parking: 'Parking', exterieur: 'Extérieur' };
   function initiales(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (m) { return m.charAt(0).toUpperCase(); }).join(''); }
   function dateFr(d) { return d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : ''; }
@@ -99,6 +100,19 @@
     } catch (e) { return null; }
   }
   // Tri du plan : ce qui se peint au sol, ce qui se construit, la scène, l'auditorium, l'entrée
+  // Logos : FLORE (fichiers du Dashboard) ; partenaires déjà annoncés et publiés sur flore-festival.fr (CDN du site).
+  // Un logo de partenaire ne s'affiche que si la base le dit signé et annoncé (lu à chaque ouverture).
+  var LOGO_FLORE = { blanc: '/assets/logo-flore-blanc.png', noir: '/assets/logo-flore-noir.png' };
+  var CDN_LOGOS = 'https://enjoylife.b-cdn.net/Flore/web/';
+  var LOGOS_PUBLICS = {
+    schar: CDN_LOGOS + 'logo-schar-flore-festival.webp', 'schar-blanc': CDN_LOGOS + 'logo-schar-badge-blanc-flore-festival.webp',
+    gutsense: CDN_LOGOS + 'logo-gutsense-flore-festival.webp', afdiag: CDN_LOGOS + 'logo-afdiag-flore-festival.webp',
+    'radio-scoop': CDN_LOGOS + 'logo-radio-scoop-flore-festival.webp', 'sans-gluten-pizza': CDN_LOGOS + 'logo-sans-gluten-pizza-flore-festival.webp'
+  };
+  function normer(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+  // Côté ouvert d'un stand dans le plan (y vers le bas)
+  var FACES = { bas: [0, 1], haut: [0, -1], gauche: [-1, 0], droite: [1, 0] };
+
   function prepCad(cad, L) {
     // Stands dont la maquette garde son modèle (le plan ne dessine rien dedans) : partenaires et Boutique.
     // Activation, bars et Jardin des Saveurs : on montre ce que le plan dessine (cerce, comptoirs, tables).
@@ -107,7 +121,7 @@
       for (var i = 0; i < stands.length; i++) { var e = stands[i]; if (x > e.x + 0.05 && x < e.x + e.largeur - 0.05 && y > e.y + 0.05 && y < e.y + e.profondeur - 0.05) return true; }
       return false;
     }
-    var R = { nom: cad.nom, rev: cad.rev, maj: cad.maj, objets: [], lignes: [], zones: [], fleches: [], textes: [], eau: [], estrades: [], accroches: [], ponts: [], fond: [], murs: [], scene: null, audi: null, entree: null, regie: null, obstacles: [] };
+    var R = { nom: cad.nom, rev: cad.rev, maj: cad.maj, standsPlan: {}, objets: [], lignes: [], zones: [], fleches: [], textes: [], eau: [], estrades: [], accroches: [], ponts: [], fond: [], murs: [], scene: null, audi: null, entree: null, regie: null, obstacles: [] };
     (cad.objets || []).forEach(function (o) {
       if (!o || !o.layer) return;
       var c = centreO(o); if (!isFinite(c[0]) || !isFinite(c[1])) return;
@@ -116,7 +130,16 @@
       if (lay === 'miseenpage') { if (/^auditorium/i.test(t)) R.audi = { x: o.x, y: o.y, w: o.w, h: o.h }; return; }
       if (lay === 'notes') { if (o.type === 'text' && t) R.textes.push({ x: Number(o.x), y: Number(o.y), t: t }); return; }
       if (lay === 'eauax') { R.eau.push(c); return; }
-      if (lay === 'stands') { if (o.type === 'zone' && o.pts && o.pts.length > 2) { o._stand = true; R.zones.push(o); } return; }
+      if (lay === 'stands') {
+        if (o.type === 'zone' && o.pts && o.pts.length > 2) { o._stand = true; R.zones.push(o); }
+        else if (o.type === 'rect' && o.num && o.w > 0 && o.h > 0) {
+          // Un numéro peut couvrir plusieurs modules (bar 4 × 3 × 3) : on garde l'emprise totale
+          var bo = boiteO(o), sp = R.standsPlan[o.num];
+          if (!sp) R.standsPlan[o.num] = { x: bo.x, y: bo.y, w: bo.w, h: bo.h, face: o.face || '', walls: o.walls || '', label: t, sub: o.sub || '', rot: o.rot || 0, n: 1 };
+          else { var xa = Math.min(sp.x, bo.x), ya = Math.min(sp.y, bo.y); sp.w = Math.max(sp.x + sp.w, bo.x + bo.w) - xa; sp.h = Math.max(sp.y + sp.h, bo.y + bo.h) - ya; sp.x = xa; sp.y = ya; sp.n++; }
+        }
+        return;
+      }
       if (/^(cotes|guides|reperes|regles|elecB)$/.test(lay)) return;
       if (o.type === 'zone' && o.pts && o.pts.length > 2) {
         R.zones.push(o);
@@ -218,7 +241,7 @@
     var EQ = ['Accueil', 'Bars', 'Jardin des Saveurs', 'Scène et technique', 'Propreté et tri', 'Billetterie et contrôle'];
     var ESP = ['accueil', 'bars', 'hall_a', 'scene', 'hall_b', 'accueil'];
     var PRENOMS = ['Camille', 'Alex', 'Sacha', 'Charlie', 'Noa', 'Andrea', 'Eden', 'Lou', 'Maxime', 'Robin', 'Jules', 'Ange', 'Sasha', 'Morgan', 'Dominique', 'Claude', 'Lior', 'Élie', 'Swann', 'Gabi'];
-    var benevoles = PRENOMS.map(function (pr, j) { var q = j % EQ.length; return { prenom: pr, equipe: EQ[q], poste: EQ[q], espace: ESP[q] === 'bars' ? 'hall_a' : ESP[q], debut: (8 + (j % 4) * 3) + ':00', fin: (11 + (j % 4) * 3) + ':00', arrive: false }; });
+    var benevoles = PRENOMS.map(function (pr, j) { var q = j % EQ.length; return { id: 'demo-b' + j, prenom: pr, equipe: EQ[q], poste: EQ[q], espace: ESP[q] === 'bars' ? 'hall_a' : ESP[q], jour: 'samedi', debut: String(8 + (j % 4) * 3).padStart(2, '0') + ':00', fin: (11 + (j % 4) * 3) + ':00', arrive: false }; });
     var causeries = { naming: 'Partenaire exemple', places: 226, sessions: [
       { h: '12:00', t: 'Vivre sans gluten au quotidien', q: 'Intervenante exemple' }, { h: '14:00', t: 'Cuisiner pour toute la tablée', q: 'Chef exemple' },
       { h: '15:30', t: 'Intestin et stress : ce qu\'on sait', q: 'Médecin exemple' }, { h: '17:00', t: 'Questions ouvertes à nos experts', q: 'Table ronde' }] };
@@ -241,17 +264,18 @@
       c.from('artistes').select('id,nom,statut,scene,horaires,ordre').neq('statut', 'annule').order('ordre'),
       c.from('artistes_logistique').select('artiste_id,loge,arrivee_date,arrivee_heure,arrivee_moyen,repas,regimes,allergies,hebergement'),
       c.from('affectations').select('poste_id,personne_id,arrive_le'),
-      c.from('postes').select('id,nom,espace,debut,fin,equipe_id'),
+      c.from('postes').select('id,nom,espace,lieu,jour,debut,fin,equipe_id,mission'),
       c.from('personnes').select('id,prenom,equipe_id').eq('type', 'benevole'),
       c.from('equipes').select('id,nom'),
-      c.from('partenaires').select('nom,formule,statut').ilike('formule', '%causerie%')
+      c.from('partenaires').select('nom,formule,statut').ilike('formule', '%causerie%'),
+      c.from('partenaires').select('slug,statut,annonce_publique').eq('statut', 'signe').eq('annonce_publique', true)
     ].map(function (q) { return q.then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; }); }));
     var logs = {}; extra[1].forEach(function (x) { logs[x.artiste_id] = x; });
     var artistes = extra[0].map(function (a) { a.log = logs[a.id] || {}; return a; });
     var postes = {}, pers = {}, eqs = {}; extra[3].forEach(function (x) { postes[x.id] = x; }); extra[4].forEach(function (x) { pers[x.id] = x; }); extra[5].forEach(function (x) { eqs[x.id] = x.nom; });
     var benevoles = extra[2].map(function (af) {
       var po = postes[af.poste_id], pe = pers[af.personne_id]; if (!po || !pe) return null;
-      return { prenom: pe.prenom, equipe: eqs[po.equipe_id] || eqs[pe.equipe_id] || '', poste: po.nom, espace: po.espace || '', debut: String(po.debut || '').slice(0, 5), fin: String(po.fin || '').slice(0, 5), arrive: !!af.arrive_le };
+      return { id: af.personne_id, prenom: pe.prenom, equipe: eqs[po.equipe_id] || eqs[pe.equipe_id] || '', poste: po.nom, espace: po.espace || '', lieu: po.lieu || '', jour: po.jour || 'samedi', mission: po.mission || '', debut: String(po.debut || '').slice(0, 5), fin: String(po.fin || '').slice(0, 5), arrive: !!af.arrive_le };
     }).filter(Boolean);
     var nam = extra[6].filter(function (x) { return x.statut === 'signe'; })[0];
     var cad = await cadP;
@@ -261,7 +285,8 @@
       if (!STATUTS[e.statut]) e.statut = 'libre';
       e.largeur = Number(e.largeur) || 3; e.profondeur = Number(e.profondeur) || 3; e.x = Number(e.x); e.y = Number(e.y);
     });
-    return { L: L, demo: false, artistes: artistes, benevoles: benevoles, causeries: causeries, cad: cad };
+    var signes = (extra[7] || []).map(function (x) { return x.slug; });
+    return { L: L, demo: false, artistes: artistes, benevoles: benevoles, causeries: causeries, cad: cad, signes: signes };
   }
 
   // ---------- Chiffres ----------
@@ -295,10 +320,13 @@
             '<button type="button" data-hv="A" class="on">Hall A</button><button type="button" data-hv="B">Hall B</button><button type="button" data-hv="tout">Les deux</button>' +
           '</div>' +
           '<div class="ob-hall-seg"><button type="button" data-hplan aria-pressed="false" title="Vue de dessus">Plan</button><button type="button" data-hnuit aria-pressed="false" title="Ambiance du soir">Soir</button></div>' +
-          '<div class="ob-hall-seg ob-hall-calques" aria-label="Afficher"><button type="button" data-hcalque="benevoles" aria-pressed="true">Bénévoles</button><button type="button" data-hcalque="public" aria-pressed="true">Public</button></div>' +
+          '<div class="ob-hall-seg ob-hall-calques" aria-label="Afficher"><button type="button" data-hcalque="benevoles" aria-pressed="true">Bénévoles</button><button type="button" data-hcalque="public" aria-pressed="true">Public</button><button type="button" data-hcalque="circulation" aria-pressed="false" title="Entrées, sorties, issues de secours et zones réservées, en mouvement">Circulation</button></div>' +
         '</div>' +
         '<div class="ob-hall-bulle" hidden></div>' +
         '<p class="ob-hall-aide">Glisser pour tourner, clic droit pour déplacer, molette pour zoomer. Cliquez un stand.</p>' +
+        '<div class="ob-hall-horloge" data-hhorloge><select data-hjour aria-label="Jour"><option value="vendredi">Vendredi 16</option><option value="samedi" selected>Samedi 17</option><option value="dimanche">Dimanche 18</option></select>' +
+          '<input type="range" min="420" max="1410" step="15" value="840" data-hheure aria-label="Heure"><b data-hheuretxt>14 h 00</b><span data-hmission>Bénévoles</span></div>' +
+        '<div class="ob-hall-legcircu" aria-hidden="true"><span><i style="--c:#16a34a"></i>Entrées</span><span><i style="--c:#dc2626"></i>Sorties</span><span><i style="--c:#2563eb"></i>Retour</span><span><i style="--c:#22c55e" class="hach"></i>Issues de secours, à garder libres</span><span><i style="--c:#F59E0B"></i>Réservé à l\'équipe</span></div>' +
         '<div class="ob-hall-fiche" hidden></div>' +
         '<div class="ob-hall-charge"><span></span>Montage des halls…</div>' +
       '</section>' +
@@ -380,9 +408,12 @@
       '<div class="ob-hall-actions"><button type="button" class="ob-hall-btn sec" data-hlien="/artistes">Ouvrir les artistes</button></div>';
   }
   function ficheBenevole(b) {
-    var L = [['Équipe', b.equipe || 'À définir'], ['Poste', b.poste || 'À définir'], ['Où', ESPACES[b.espace] || 'À préciser']];
+    var L = [['Équipe', b.equipe || 'À définir'], ['Mission', b.poste || 'À définir'], ['Où', b.ou || ESPACES[b.espace] || 'À préciser']];
     if (b.debut) L.push(['Créneau', 'de ' + b.debut + ' à ' + (b.fin || '?')]);
-    return tete(b.prenom, b.arrive ? 'Arrivé' : 'Bénévole', '#DAEF52', initiales(b.prenom)) + lignesHTML(L) +
+    var autres = (b.missions || []).length > 1 ? '<p class="ob-hall-sous">Ses missions</p><ul class="ob-hall-lignes ob-hall-prog">' + b.missions.map(function (m) {
+      return '<li' + (m === b.actuelle ? ' class="on"' : '') + '><span>' + esc((JOURS[m.jour] || m.jour || '') + ' ' + m.debut) + '</span><b>' + esc(m.poste) + '<small>jusqu\'à ' + esc(m.fin || '?') + '</small></b></li>';
+    }).join('') + '</ul>' : '';
+    return tete(b.prenom, b.arrive ? 'Arrivé' : 'Bénévole', '#DAEF52', initiales(b.prenom)) + lignesHTML(L) + autres + (b.mission ? '<p class="ob-hall-note">' + esc(b.mission) + '</p>' : '') +
       '<div class="ob-hall-actions"><button type="button" class="ob-hall-btn sec" data-hlien="/village/benevoles">Voir son pass</button></div>';
   }
   function ficheAudi(C) {
@@ -410,6 +441,11 @@
     if (E.fini) return;
     var CADP = null;
     try { CADP = D.cad ? prepCad(D.cad, D.L) : null; } catch (e) { CADP = null; if (window.Sentry && Sentry.captureException) Sentry.captureException(e); }
+    // Le plan fait foi pour la géométrie (position, taille, côté ouvert) ; la base garde le statut et l'exposant
+    if (CADP) D.L.forEach(function (e) {
+      var sp = CADP.standsPlan[e.num]; if (!sp || e.rotation || sp.rot) return;
+      e.x = sp.x; e.y = sp.y; e.largeur = sp.w; e.profondeur = sp.h; e.face = sp.face; e.walls = sp.walls; e.planLabel = sp.label;
+    });
     try { await Promise.race([document.fonts.load('700 40px Inter'), new Promise(function (r) { setTimeout(r, 1500); })]); } catch (e) { /* police système */ }
 
     var W = sceneEl.clientWidth, H = sceneEl.clientHeight;
@@ -459,6 +495,53 @@
       x.fillStyle = encre; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, c.width / 2, c.height / 2 + 1);
       var tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
       var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false })); m.userData.sansContour = true; return m;
+    }
+
+    // Logos : texture repeinte dès que l'image arrive (CORS ouvert sur le CDN du site)
+    var IMGS = {};
+    function image(url) {
+      if (!IMGS[url]) IMGS[url] = new Promise(function (ok) { var im = new Image(); im.crossOrigin = 'anonymous'; im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = url; });
+      return IMGS[url];
+    }
+    function texLogo(url, cw, ch, o) {
+      o = o || {};
+      var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; var x = cv.getContext('2d');
+      var tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+      function peindre(im) {
+        x.clearRect(0, 0, cw, ch);
+        if (o.fond) { x.fillStyle = o.fond; x.fillRect(0, 0, cw, ch); }
+        if (o.halo) { var gr = x.createRadialGradient(cw / 2, ch / 2, 4, cw / 2, ch / 2, Math.max(cw, ch) / 2); gr.addColorStop(0, o.halo); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, cw, ch); }
+        var m = o.marge == null ? 0.12 : o.marge, hz = o.sous ? ch * 0.74 : ch;
+        if (im) {
+          var sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height, k = Math.min(cw * (1 - 2 * m) / sw, hz * (1 - 2 * m) / sh), lw = sw * k, lh = sh * k;
+          x.globalAlpha = o.alpha || 1; x.drawImage(im, (cw - lw) / 2, (hz - lh) / 2, lw, lh); x.globalAlpha = 1;
+        } else if (o.texte) {
+          x.fillStyle = o.encre || '#FFFFFF'; x.font = '800 ' + Math.round(hz * 0.42) + 'px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(o.texte, cw / 2, hz / 2);
+        }
+        if (o.sous) { x.fillStyle = o.encre || '#FFFFFF'; x.font = '700 ' + Math.round(ch * 0.15) + 'px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(o.sous, cw / 2, ch * 0.84); }
+        tx.needsUpdate = true;
+      }
+      peindre(null); if (url) image(url).then(function (im) { if (!E.fini) peindre(im); });
+      return tx;
+    }
+    function panneauLogo(url, w, h, o) {
+      o = o || {}; var k = o.k || 220;
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texLogo(url, Math.round(w * k), Math.round(h * k), o), transparent: !o.fond, toneMapped: false, side: o.double ? THREE.DoubleSide : THREE.FrontSide }));
+      m.userData.sansContour = true; m.raycast = function () {}; return m;
+    }
+    // Gobo : un logo projeté au sol par la lumière (tourne doucement, plus fort le soir)
+    var gobos = [];
+    function gobo(url, cx, cz, taille, o) {
+      o = o || {};
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(taille, taille), new THREE.MeshBasicMaterial({ map: texLogo(url, 512, 512, { marge: 0.17, halo: o.halo || 'rgba(255,255,255,0.16)' }), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(cx, o.y || 0.218, cz); m.userData.sansContour = true; m.raycast = function () {}; m.userData.vit = o.vit == null ? 0.1 : o.vit; m.renderOrder = 3;
+      scene.add(m); gobos.push(m); return m;
+    }
+    // Logo d'un partenaire signé et annoncé, d'après un nom du plan (« SCHÄR · partenaire XXL », « GUTSENSE »…)
+    function logoDe(txt, variante) {
+      var n = normer(txt), sg = D.signes || [];
+      for (var i = 0; i < sg.length; i++) { var sl = sg[i]; if (n.indexOf(sl) >= 0 || n.replace(/-/g, '').indexOf(sl.replace(/-/g, '')) >= 0) return LOGOS_PUBLICS[sl + (variante ? '-' + variante : '')] || LOGOS_PUBLICS[sl] || null; }
+      return null;
     }
 
     // Lumières
@@ -590,6 +673,20 @@
         var p = loc(o, lx, lz); poser(geo || BOX, typeof couleur === 'string' ? mat(couleur, opts) : couleur, p.x, y0 + hy / 2, p.z, lw, hy, ld, ry(o));
       }
       var LUM = { emissive: '#FFF6D8', emissiveIntensity: 0.9 };
+      // Espace bien-être : palette douce (lavande, sauge, sarcelle) ; cabine en voilage ouverte côté allée
+      var DOUX = ['#D9CFF7', '#5FBFCB', '#B9C9B4', '#7552E0'], nd = 0;
+      function cabine(o, b, t) {
+        var w = o.w, d = o.h, h = 2.3, voile = mat('#F5F1FB', { transparent: true, opacity: 0.5, side: THREE.DoubleSide, roughness: 1 });
+        [-1, 1].forEach(function (k) { B(o, k * (w / 2 - 0.04), d / 2 - 0.04, 0.08, 0.08, b, h, C.bois); });
+        B(o, 0, d / 2 - 0.04, w, 0.07, b + h - 0.07, 0.07, C.bois); B(o, -w / 2 + 0.02, 0, 0.05, d, b + h - 0.07, 0.07, C.bois); B(o, w / 2 - 0.02, 0, 0.05, d, b + h - 0.07, 0.07, C.bois);
+        B(o, -w / 2 + 0.03, 0, 0.012, d - 0.1, b, h - 0.12, voile); B(o, w / 2 - 0.03, 0, 0.012, d - 0.1, b, h - 0.12, voile);
+        B(o, -w * 0.22, d / 2 - 0.04, w * 0.55, 0.012, b, h - 0.12, voile);
+        B(o, w / 2 - 0.2, d / 2 - 0.06, 0.2, 0.2, b, h - 0.25, voile, null, CYL);
+        B(o, 0, 0, w - 0.1, d - 0.1, b, 0.012, '#EADFC9');
+        var nom = court(t.replace(/^cabine voilage\s*·\s*/i, '')), lw = Math.min(w - 0.3, 1.7);
+        var pq = enseigne(nom, lw, 0.24, '#D9BB8F', '#3A2414'), pe = loc(o, 0, d / 2 + 0.005); pq.position.set(pe.x, b + h - 0.2, pe.z); pq.rotation.y = ry(o); scene.add(pq);
+        var lp = loc(o, 0, 0); halo(lp.x, lp.z, 1.5, '#FFC48A', 0.5);
+      }
 
       // 1. Plan d'architecte au sol : murs, portes et sanitaires du bâtiment, peints sous la maquette
       var F = { x: ZONE_CAD.x0 - 1, y: ZONE_CAD.y0, w: ZONE_CAD.x1 - ZONE_CAD.x0 + 2, h: ZONE_CAD.y1 - ZONE_CAD.y0 + 1 }, PXF = 14;
@@ -699,8 +796,19 @@
             B(o, 0, 0, lx ? lgv : 0.03, lx ? 0.03 : lgv, b + 1.62, 0.03, C.metal);
             for (var v = 0; v < 5; v++) { var off = -lgv / 2 + 0.18 + v * (lgv - 0.36) / 4; B(o, lx ? off : 0, lx ? 0 : off, lx ? 0.1 : 0.34, lx ? 0.34 : 0.1, b + 0.7, 0.88, PAST[(v + np) % 4]); }
             np++; break;
+          case 'tabouret':
+            if (/pouf/.test(lt)) { B(o, 0, 0, w, d, b, 0.38, DOUX[nd++ % 3], null, CYL); break; }
+            B(o, 0, 0, w, d, b + 0.66, 0.05, C.bois, null, CYL); B(o, 0, 0, 0.05, 0.05, b, 0.66, C.metal, null, CYL); break;
+          case 'tableronde':
+            var hT = /basse/.test(lt) ? 0.42 : 0.74;
+            B(o, 0, 0, w, d, b + hT, 0.04, C.bois, null, CYL); B(o, 0, 0, 0.07, 0.07, b, hT, C.bois, null, CYL);
+            if (/lampe/.test(lt)) B(o, 0, 0, 0.18, 0.18, b + hT + 0.04, 0.18, '#FFD7A3', { emissive: '#FFB36B', emissiveIntensity: 0.9 }, SPH);
+            if (/naturo/.test(lt)) B(o, 0.1, 0, 0.18, 0.12, b + hT + 0.04, 0.02, C.blanc);
+            break;
           case 'fauteuil':
-            var coulF = /plateau/.test(lt) ? '#FFB65C' : '#B9A7F5';
+            if (/pouf poire/.test(lt)) { B(o, 0, 0, w, d, b, 0.58, DOUX[nd++ % 3], null, SPH); break; }
+            if (/fauteuil bas/.test(lt)) { var cB = DOUX[nd++ % 3]; B(o, 0, 0, w, d, b, 0.32, cB); B(o, 0, -d / 2 + 0.08, w, 0.16, b, 0.66, cB); B(o, -w / 2 + 0.07, 0, 0.14, d, b, 0.5, cB); B(o, w / 2 - 0.07, 0, 0.14, d, b, 0.5, cB); break; }
+            var coulF = /plateau/.test(lt) ? '#FFB65C' : /r[ée]flexologie/.test(lt) ? '#D9CFF7' : '#B9A7F5';
             if (/plateau/.test(lt)) { var pf = loc(o, 0, 0); plateau.push(new THREE.Vector3(pf.x, b + 0.2, pf.z)); }
             B(o, 0, 0, w * 0.92, d * 0.92, b, 0.42, coulF); B(o, 0, -d / 2 + 0.12, w * 0.92, 0.2, b, 0.85, coulF); break;
           case 'plante':
@@ -712,8 +820,9 @@
             var ht = hauteurLib(t, 2.2);
             if (/caisson/i.test(t)) {
               var fc = o.fill || '#FFFFFF'; B(o, 0, 0, w, d, b, ht, fc, { emissive: fc, emissiveIntensity: 0.35 });
-              var mv = t.match(/visuel\s+([A-Za-zÀ-ÿ'’-]{2,})/i);
-              if (mv) [1, -1].forEach(function (sg) { var en = enseigne(mv[1], w * 0.86, 0.34, fc, '#FFFFFF'), pe = loc(o, 0, sg * (d / 2 + 0.012)); en.position.set(pe.x, b + ht * 0.62, pe.z); en.rotation.y = ry(o) + (sg > 0 ? 0 : Math.PI); scene.add(en); });
+              var mv = t.match(/visuel\s+([A-Za-zÀ-ÿ'’-]{2,})/i), lgV = mv && logoDe(mv[1]);
+              if (lgV) [1, -1].forEach(function (sg) { var pv = panneauLogo(lgV, w * 0.94, ht * 0.94, { fond: '#FFFFFF', marge: 0.04, k: 300 }), pe = loc(o, 0, sg * (d / 2 + 0.012)); pv.position.set(pe.x, b + ht / 2, pe.z); pv.rotation.y = ry(o) + (sg > 0 ? 0 : Math.PI); scene.add(pv); });
+              else if (mv) [1, -1].forEach(function (sg) { var en = enseigne(mv[1], w * 0.86, 0.34, fc, '#FFFFFF'), pe = loc(o, 0, sg * (d / 2 + 0.012)); en.position.set(pe.x, b + ht * 0.62, pe.z); en.rotation.y = ry(o) + (sg > 0 ? 0 : Math.PI); scene.add(en); });
               break;
             }
             B(o, 0, 0, w, d, b, ht, C.marine); B(o, 0, 0, w + 0.02, d + 0.02, b + ht, 0.12, '#DAEF52'); break;
@@ -773,7 +882,7 @@
           case 'foh':
             B(o, 0, 0, w, d, b, 0.9, C.noir);
             B(o, 0, -d * 0.15, w * 0.8, 0.04, b + 1.0, 0.36, '#9FD4F2', { emissive: '#9FD4F2', emissiveIntensity: 0.6 }); break;
-          case 'ecran': B(o, 0, 0, w, Math.min(d, 0.1), b + 1.0, w * 0.6, '#9FD4F2', { emissive: '#9FD4F2', emissiveIntensity: 0.5 }); break;
+          case 'ecran': B(o, 0, 0, w, Math.min(d, 0.1), b + 1.0, w * 0.6, '#10233F'); [1, -1].forEach(function (sg) { var pe2 = loc(o, 0, sg * (Math.min(d, 0.1) / 2 + 0.006)), ec2 = panneauLogo(LOGO_FLORE.blanc, w * 0.96, w * 0.56, { fond: '#10233F', halo: 'rgba(218,239,82,0.35)', marge: 0.22 }); ec2.position.set(pe2.x, b + 1.0 + w * 0.3, pe2.z); ec2.rotation.y = ry(o) + (sg > 0 ? 0 : Math.PI); scene.add(ec2); }); break;
           case 'camera': B(o, 0, 0, 0.05, 0.05, b, 1.45, C.noir); B(o, 0, 0, 0.22, 0.4, b + 1.45, 0.24, C.noir); break;
           case 'lightbox': B(o, 0, 0, 0.04, 0.04, b, 1.7, C.noir); B(o, 0, 0, w, Math.min(d, 0.08), b + 1.7, 0.45, '#FFFFFF', LUM); break;
           case 'armoire': B(o, 0, 0, w, d, b, 1.9, '#B9C2CE'); break;
@@ -796,6 +905,12 @@
             break;
           default:
             if (/adh[ée]sif|micro/i.test(lt)) break;
+            if (/cabine voilage/.test(lt)) { cabine(o, b, t); break; }
+            if (/table de massage/.test(lt)) { B(o, 0, 0, w, d, b, 0.72, '#F3EEE4'); B(o, 0, -d / 2 + 0.16, w * 0.85, 0.3, b + 0.72, 0.08, C.blanc); break; }
+            if (/chaise de massage/.test(lt)) { B(o, 0, 0.1, w * 0.8, d * 0.45, b, 0.55, '#F3EEE4'); B(o, 0, -d / 4, w * 0.7, 0.14, b + 0.5, 0.55, '#F3EEE4'); break; }
+            if (/fontaine/.test(lt)) { B(o, 0, 0, w, d, b, 0.8, C.bois); B(o, 0, 0, 0.28, 0.28, b + 0.8, 0.42, '#9FD3E6', { transparent: true, opacity: 0.65, roughness: 0.1 }, CYL); break; }
+            if (/coussin/.test(lt)) { B(o, 0, 0, w, d, b, 0.15, /animateur/.test(lt) ? '#F3D27A' : DOUX[nd++ % 4], null, CYL); break; }
+            if (/r[ée]serve/.test(lt)) { B(o, 0, 0, w, d, b, 2.3, '#E4DCF6'); break; }
             if (/casier/.test(lt)) { B(o, 0, 0, w, d, b, 1.9, '#9FD4F2'); break; }
             if (/armoire/.test(lt)) { B(o, 0, 0, w, d, b, 1.9, '#B9C2CE'); break; }
             if (/\blit\b|brancard/.test(lt)) { B(o, 0, 0, w, d, b, 0.62, C.blanc); B(o, 0, -d / 2 + 0.25, w * 0.8, 0.35, b + 0.62, 0.1, '#9FD4F2'); break; }
@@ -826,10 +941,7 @@
       var cvV = document.createElement('canvas'); cvV.width = 64; cvV.height = 64; var xV = cvV.getContext('2d');
       xV.fillStyle = '#FFFFFF'; xV.fillRect(0, 2, 64, 5); xV.fillRect(0, 57, 64, 5); for (var bI = 0; bI < 5; bI++) xV.fillRect(4 + bI * 13, 0, 3, 64);
       var tV = new THREE.CanvasTexture(cvV); tV.wrapS = THREE.RepeatWrapping;
-      var cvG = document.createElement('canvas'); cvG.width = 512; cvG.height = 256; var xG = cvG.getContext('2d');
-      var gg = xG.createRadialGradient(256, 128, 10, 256, 128, 128); gg.addColorStop(0, 'rgba(218,239,82,0.85)'); gg.addColorStop(0.6, 'rgba(185,167,245,0.35)'); gg.addColorStop(1, 'rgba(0,0,0,0)');
-      xG.fillStyle = gg; xG.fillRect(0, 0, 512, 256); xG.fillStyle = 'rgba(255,255,255,0.95)'; xG.font = '800 70px Inter, system-ui, sans-serif'; xG.textAlign = 'center'; xG.textBaseline = 'middle'; xG.fillText('FLORE', 256, 132);
-      var tG = new THREE.CanvasTexture(cvG); tG.colorSpace = THREE.SRGBColorSpace;
+      var tG = texLogo(LOGO_FLORE.blanc, 1024, 512, { halo: 'rgba(218,239,82,0.5)', marge: 0.2 });
       R.lignes.forEach(function (o) {
         var st = o.lstyle || '', t = String(o.label || '');
         if (st === 'truss') return;
@@ -843,14 +955,25 @@
           } else if (st === 'potelets') {
             [a, b].forEach(function (q) { poser(CYL, mat(C.marine), q.x, 0.2 + 0.48, q.z, 0.06, 0.96, 0.06, 0); poser(CYL, mat(C.marine), q.x, 0.21, q.z, 0.3, 0.02, 0.3, 0); });
             poser(BOX, mat('#DAEF52'), mx, 0.2 + 0.9, mz, lg, 0.05, 0.015, an);
+          } else if (st === 'cloison' && /voilage/i.test(t)) {
+            poser(BOX, mat('#F5F1FB', { transparent: true, opacity: 0.5, side: THREE.DoubleSide, roughness: 1 }), mx, 0.2 + 1.05, mz, lg, 2.1, 0.012, an);
+            poser(BOX, mat(C.bois), mx, 0.2 + 2.12, mz, lg, 0.04, 0.04, an);
+          } else if (st === 'cloison' && /praticiens/i.test(t)) {
+            poser(BOX, mat(C.bois), mx, 0.2 + 1.125, mz, lg, 2.25, 0.1, an);
+            [1, -1].forEach(function (sg) { var pnl = enseigne('Les praticiens du jour', lg * 0.9, 0.3, '#F6F1E8', '#2B1667'); pnl.position.set(mx + Math.sin(an) * 0.056 * sg, 0.2 + 1.9, mz + Math.cos(an) * 0.056 * sg); pnl.rotation.y = an + (sg > 0 ? 0 : Math.PI); scene.add(pnl); });
           } else if (st === 'cloison') {
             var noir = /noir/i.test(t), hc = /photocall/i.test(t) ? 2.4 : 1.9;
             poser(BOX, mat(noir ? C.noir : /photocall/i.test(t) ? (o.fill || C.blanc) : C.gris), mx, 0.2 + hc / 2, mz, lg, hc, Math.max(0.04, o.thick || 0.05), an);
+            var lgC = /photocall/i.test(t) && logoDe(t, 'blanc');
+            if (lgC) [1, -1].forEach(function (sg) {
+              var pc = panneauLogo(lgC, lg * 0.96, hc * 0.92, { fond: o.fill || '#D6001C', marge: 0.2 }), ep = Math.max(0.04, o.thick || 0.05) / 2 + 0.006;
+              pc.position.set(mx + Math.sin(an) * ep * sg, 0.2 + hc / 2, mz + Math.cos(an) * ep * sg); pc.rotation.y = an + (sg > 0 ? 0 : Math.PI); scene.add(pc);
+            });
           } else if (st === 'rideau') {
             var hr = hauteurLib(t, 6);
             poser(BOX, mat('#0E1116', { roughness: 1 }), mx, 0.2 + hr / 2, mz, lg, hr, 0.06, an);
             if (/fond/i.test(t)) {
-              var gobo = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(lg * 0.6, 7), Math.min(lg * 0.3, 3.5)), new THREE.MeshBasicMaterial({ map: tG, transparent: true, depthWrite: false, toneMapped: false }));
+              var gobo = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(lg * 0.6, 7), Math.min(lg * 0.3, 3.5)), new THREE.MeshBasicMaterial({ map: tG, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
               var nx = Math.sin(an), nz = Math.cos(an), sc0 = scn ? P(scn.x + scn.w / 2, scn.y + scn.h / 2) : new THREE.Vector3(mx, 0, mz + 1);
               if ((sc0.x - mx) * nx + (sc0.z - mz) * nz < 0) { nx = -nx; nz = -nz; }
               gobo.position.set(mx + nx * 0.05, 0.2 + hr * 0.62, mz + nz * 0.05); gobo.rotation.y = Math.atan2(nx, nz); gobo.userData.sansContour = true; gobo.raycast = function () {}; scene.add(gobo);
@@ -874,7 +997,7 @@
       function nommer(t, x, y, couleur, haut, max) { var k = court(t); if (!k || k.length < 3 || vus[k.toLowerCase()]) return; vus[k.toLowerCase()] = 1; poserEtiquette(k, couleur, P(x, y), haut || 3.6, { max: max || 110, taille: 1.2 }); }
       R.zones.forEach(function (z) {
         var t = String(z.label || ''); if (!t || /issue de secours|parvis|sas|zone libre|arriv[ée]e/i.test(t)) return;
-        if (z._stand) { var cs = centreO(z); nommer('Activation ' + court(t), cs[0], cs[1], z.fill || '#F6A9C6', 5.2, 150); return; }
+        if (z._stand) { var cs = centreO(z), lgZ = logoDe(t, 'blanc'); nommer('Activation ' + court(t), cs[0], cs[1], z.fill || '#F6A9C6', 5.2, 150); if (lgZ) { var pz = P(cs[0], cs[1]); gobo(lgZ, pz.x, pz.z, 5.2, { halo: 'rgba(255,255,255,0.12)' }); } return; }
         if (!/espace|boutique|accueil|green room|pc s|poste de secours/i.test(t)) return;
         var c = centreO(z); nommer(t, c[0], c[1], /secours|pc s/i.test(t) ? '#2FA36B' : '#F6A9C6');
       });
@@ -921,6 +1044,7 @@
 
     // Orientation d'un stand : le dos va vers le mur le plus proche, sinon vers le voisin collé derrière
     function dos(e, liste) {
+      if (e.face && FACES[e.face]) return { x: -FACES[e.face][0], z: -FACES[e.face][1] };
       var h = HALLS[e.hall]; if (!h) return { x: 0, z: 1 };
       var d = [[e.x - h.x, -1, 0], [h.x + h.w - (e.x + e.largeur), 1, 0], [e.y - h.y, 0, -1], [h.y + h.h - (e.y + e.profondeur), 0, 1]].sort(function (a, b) { return a[0] - b[0]; });
       if (d[0][0] < 1.6) return { x: d[0][1], z: d[0][2] };
@@ -990,6 +1114,14 @@
           if (plt) { var tc = centreO(tb), tp = P(tc[0], tc[1]); plt.position.set(tp.x, 0.2 + 0.76, tp.z); scene.add(plt); }
         }
         if (e.nom) poserEtiquette(e.nom, s.c === '#FFFFFF' ? null : s.c, new THREE.Vector3(c.x, 0, c.z), 3, { max: 75, taille: 1.1 });
+        if (e.type === 'bar') {
+          // Enseigne suspendue double face : logo FLORE, « Bar » en citron
+          var lb = Math.min(3, Math.max(fw, fd) * 0.6), sus = new THREE.Group(); sus.position.set(0, 3.7, 0); sus.rotation.y = fw >= fd ? 0 : Math.PI / 2;
+          var cadre = boite(lb + 0.08, 1.06, 0.06, '#10233F', 0.02); sus.add(cadre);
+          [1, -1].forEach(function (sg) { var pl = panneauLogo(LOGO_FLORE.blanc, lb, 1, { fond: '#10233F', sous: 'BAR · SANS GLUTEN', encre: '#DAEF52', marge: 0.16 }); pl.position.z = sg * 0.032; pl.rotation.y = sg > 0 ? 0 : Math.PI; sus.add(pl); });
+          [-1, 1].forEach(function (sg) { var fil = cyl(0.006, 0.006, 2.4, '#8A94A3', 4); fil.position.set(sg * lb * 0.4, 1.7, 0); sus.add(fil); });
+          g.add(sus);
+        }
       } else if (e.type === 'exposant' && e.hall === 'A') {
         // Tente blanche 3 × 3 du Jardin des Saveurs
         var H = 2.45;
@@ -1007,21 +1139,39 @@
           g.userData.vendeur = { x: 0.2, z: -0.05 };
         }
       } else if (e.type === 'exposant') {
-        // Boutique : table nappée, produits posés dessus
-        var tw = fw - 0.35;
-        var nappe = boite(tw, 0.74, 0.8, s.c === '#FFFFFF' ? '#FBF8F1' : s.c, 0.03); nappe.position.set(0, 0.37, -fd / 2 + 0.7); inner.add(nappe);
-        var plateau = boite(tw + 0.06, 0.04, 0.86, '#FFFFFF'); plateau.position.set(0, 0.76, -fd / 2 + 0.7); inner.add(plateau);
+        // Boutique : moquette, cloison de fond (ou cadre alu du plan), numéro en tête ; table nappée côté allée dès qu'il est pris
+        var libre = e.statut === 'libre', tein = s.c === '#FFFFFF' ? '#F4EFE6' : s.c;
+        var moq = boite(fw - 0.03, 0.03, fd - 0.03, libre ? '#E6E0D4' : tein); moq.position.y = 0.015; moq.castShadow = false; inner.add(moq);
+        var HB = 2.4;
+        if (e.walls === 'cadre' || e.walls === 'cadreFond') {
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (k) { var po = cyl(0.03, 0.03, HB + 0.1, '#C9CED6', 8); po.position.set(k[0] * (fw / 2 - 0.03), (HB + 0.1) / 2, k[1] * (fd / 2 - 0.03)); inner.add(po); });
+          [[0, -1, fw], [0, 1, fw], [-1, 0, fd], [1, 0, fd]].forEach(function (k) { var ra = boite(k[0] ? 0.05 : k[2], 0.05, k[0] ? k[2] : 0.05, '#C9CED6'); ra.position.set(k[0] * (fw / 2 - 0.03), HB + 0.07, k[1] * (fd / 2 - 0.03)); inner.add(ra); });
+          [-1, 1].forEach(function (sg) { var vi = boite(0.02, 0.95, fd - 0.1, mat('#CFE3F0', { transparent: true, opacity: 0.35, roughness: 0.1 })); vi.position.set(sg * (fw / 2 - 0.03), 0.52, 0); vi.castShadow = false; inner.add(vi); });
+          if (e.walls === 'cadreFond') { var cf = boite(fw, HB, 0.05, '#FFFFFF'); cf.position.set(0, HB / 2, -fd / 2 + 0.03); inner.add(cf); }
+          var fr0 = enseigne(e.nom || e.num, fw - 0.06, 0.4, e.nom ? '#FFFFFF' : '#10233F', e.nom ? '#10233F' : '#FFFFFF'); fr0.position.set(0, HB - 0.2, fd / 2 - 0.01); inner.add(fr0);
+        } else {
+          var fond0 = boite(fw, HB, 0.06, '#FFFFFF'); fond0.position.set(0, HB / 2, -fd / 2 + 0.03); inner.add(fond0);
+          var cap0 = boite(fw + 0.01, 0.05, 0.09, '#10233F'); cap0.position.set(0, HB + 0.025, -fd / 2 + 0.03); inner.add(cap0);
+          var pn = enseigne(e.nom || e.num, Math.min(fw - 0.4, 2.2), 0.3, e.nom ? tein : '#10233F', '#FFFFFF'); pn.position.set(0, HB - 0.32, -fd / 2 + 0.062); inner.add(pn);
+        }
+        if (!libre) {
+          var tw = Math.min(1.8, fw - 0.5);
+          var nappe = boite(tw, 0.74, 0.6, '#FFFFFF', 0.02); nappe.position.set(0, 0.4, fd / 2 - 0.45); inner.add(nappe);
+          var jupe = boite(tw + 0.02, 0.18, 0.62, tein, 0.02); jupe.position.set(0, 0.66, fd / 2 - 0.45); inner.add(jupe);
+        }
         if (vente) {
           var PAST = ['#F6A9C6', '#FFB65C', '#B9A7F5', '#9FD4F2', '#DAEF52', '#FFFFFF'];
-          for (var i = 0; i < 5; i++) { var pr = boite(0.22 + rnd() * 0.12, 0.18 + rnd() * 0.25, 0.2, PAST[Math.floor(rnd() * PAST.length)], 0.03); pr.position.set(-tw / 2 + 0.3 + i * (tw - 0.6) / 4, 0.78 + pr.geometry.parameters.height / 2, -fd / 2 + 0.7 + (rnd() - 0.5) * 0.3); inner.add(pr); }
-          var ku = boite(0.8, 1.9, 0.05, PAST[Math.floor(rnd() * 4)], 0.02); ku.position.set(tw / 2 - 0.35, 0.95, -fd / 2 + 0.12); inner.add(ku);
-          g.userData.vendeur = { x: -0.3, z: -fd / 2 + 0.05 };
+          for (var i = 0; i < 5; i++) { var pr = boite(0.2 + rnd() * 0.1, 0.16 + rnd() * 0.22, 0.18, PAST[Math.floor(rnd() * PAST.length)], 0.03); pr.position.set(-tw / 2 + 0.25 + i * (tw - 0.5) / 4, 0.78 + pr.geometry.parameters.height / 2, fd / 2 - 0.45 + (rnd() - 0.5) * 0.2); inner.add(pr); }
+          var ku = boite(0.8, 2, 0.05, PAST[Math.floor(rnd() * 4)], 0.02); ku.position.set(fw / 2 - 0.55, 1.02, -fd / 2 + 0.12); inner.add(ku);
+          g.userData.vendeur = { x: -0.2, z: fd / 2 - 1.05 };
         }
       } else if (e.type === 'partenaire') {
         var estr = boite(fw, 0.12, fd, '#EFE9FB'); estr.position.y = 0.06; inner.add(estr);
         var fond = boite(fw, 2.7, 0.18, '#B9A7F5', 0.04); fond.position.set(0, 1.35, -fd / 2 + 0.09); inner.add(fond);
         var bandeau = boite(fw, 0.4, 0.22, s.c === '#FFFFFF' ? '#FFFFFF' : s.c, 0.04); bandeau.position.set(0, 2.55, -fd / 2 + 0.1); inner.add(bandeau);
-        if (e.nom) { var ens2 = enseigne(e.nom, fw - 0.1, 0.34, s.c === '#FFFFFF' ? '#FFFFFF' : s.c, s.c === '#FFFFFF' ? '#10233F' : '#FFFFFF'); ens2.position.set(0, 2.55, -fd / 2 + 0.215); inner.add(ens2); }
+        var nomP = e.nom || court(e.planLabel || e.libelle || ''), lgP = logoDe(e.planLabel || e.libelle || e.nom);
+        if (nomP && !/^nd$/i.test(nomP)) { var ens2 = enseigne(nomP, fw - 0.1, 0.34, s.c === '#FFFFFF' ? '#FFFFFF' : s.c, s.c === '#FFFFFF' ? '#10233F' : '#FFFFFF'); ens2.position.set(0, 2.55, -fd / 2 + 0.215); inner.add(ens2); }
+        if (lgP) { var pnP = panneauLogo(lgP, Math.min(fw - 0.5, 2.4), 1.1, { fond: '#FFFFFF', marge: 0.1 }); pnP.position.set(0, 1.55, -fd / 2 + 0.185); inner.add(pnP); }
         var cpt = boite(Math.min(fw - 0.4, 2), 1, 0.6, '#FFFFFF', 0.05); cpt.position.set(0, 0.62, fd / 2 - 1.1); inner.add(cpt);
         var plante = copie('mobilier/pottedPlant.glb', 2.6); if (plante) { plante.position.set(fw / 2 - 0.4, 0.12, -fd / 2 + 0.6); inner.add(plante); }
         if (vente) g.userData.vendeur = { x: 0, z: fd / 2 - 1.7 };
@@ -1174,8 +1324,10 @@
     function abords() {
       // Entrée 2 : au nord, entre les deux halls, d'après le plan (sinon position de travail)
       var nord = !!(CADP && CADP.entree), e2 = nord ? P(CADP.entree[0], 25.2) : P(58.84, 96), g = new THREE.Group(); g.position.copy(e2);
-      [-3.2, 3.2].forEach(function (sx) { var p = boite(0.5, 3.4, 0.5, '#3A8F5C', 0.05); p.position.set(sx, 1.7, 0); g.add(p); });
-      var trav = boite(7, 0.7, 0.3, '#3A8F5C', 0.05); trav.position.set(0, 3.5, 0); g.add(trav);
+      [-3.2, 3.2].forEach(function (sx) { var p = boite(0.5, 3.6, 0.5, '#10233F', 0.05); p.position.set(sx, 1.8, 0); g.add(p); var pied = boite(0.62, 0.12, 0.62, '#DAEF52', 0.03); pied.position.set(sx, 0.06, 0); g.add(pied); });
+      var trav = boite(7, 1.1, 0.34, '#10233F', 0.05); trav.position.set(0, 3.95, 0); g.add(trav);
+      var filet = boite(7.02, 0.08, 0.36, '#DAEF52', 0.02); filet.position.set(0, 3.36, 0); g.add(filet);
+      [1, -1].forEach(function (sg) { var lo = panneauLogo(LOGO_FLORE.blanc, 2.3, 0.92, { marge: 0.06 }); lo.position.set(0, 3.98, sg * 0.175); lo.rotation.y = sg > 0 ? 0 : Math.PI; g.add(lo); });
       contour(g); scene.add(g);
       poserEtiquette('Entrée 2, public', '#DAEF52', e2, 5.6, { taille: 1.6 });
       for (var i = 0; i < 9; i++) { var dalle = boite(2.6, 0.06, 1.4, '#FFFFFF', 0.02); var dp = nord ? P(CADP.entree[0] + (i % 2 ? 0.3 : -0.3), 23 - i * 2.4) : P(58.84 + (i % 2 ? 0.3 : -0.3), 94 - i * 2.4); dalle.position.set(dp.x, 0.03, dp.z); dalle.receiveShadow = true; scene.add(dalle); }
@@ -1197,6 +1349,54 @@
 
     // Objets cliquables hors emplacements (artistes, bénévoles, auditorium) : un porteur + une boîte de visée invisible
     var porteurs = { benevoles: [], public: [] };
+    // Calque Circulation : flux du plan en chevrons qui défilent, public en mouvement, issues de secours, zones réservées
+    var circu = new THREE.Group(); circu.visible = false; scene.add(circu); porteurs.circulation = [circu];
+    var chevrons = [], flots = [], pulses = [];
+    (function () {
+      if (!CADP) return;
+      var cvC = document.createElement('canvas'); cvC.width = 128; cvC.height = 64; var xC = cvC.getContext('2d');
+      xC.fillStyle = '#FFFFFF'; xC.beginPath(); xC.moveTo(26, 8); xC.lineTo(66, 32); xC.lineTo(26, 56); xC.lineTo(46, 56); xC.lineTo(86, 32); xC.lineTo(46, 8); xC.closePath(); xC.fill();
+      var geoTok = new THREE.CylinderGeometry(0.17, 0.17, 0.5, 10);
+      CADP.fleches.forEach(function (o) {
+        var col = o.fill || o.color || '#16a34a', pts = o.pts.map(function (q) { return P(q[0], q[1]); }), tot = 0, segs = [];
+        for (var i = 0; i < pts.length - 1; i++) {
+          var a = pts[i], b = pts[i + 1], lg = a.distanceTo(b); if (lg < 0.05) continue;
+          segs.push({ a: a, b: b, lg: lg, d0: tot }); tot += lg;
+          var tx = new THREE.CanvasTexture(cvC); tx.wrapS = THREE.RepeatWrapping; tx.repeat.set(Math.max(1, lg / 1.1), 1);
+          var m = new THREE.Mesh(new THREE.PlaneGeometry(lg, 1.1), new THREE.MeshBasicMaterial({ map: tx, color: col, transparent: true, depthWrite: false, toneMapped: false }));
+          m.rotation.set(-Math.PI / 2, Math.atan2(-(b.z - a.z), b.x - a.x), 0, 'YXZ'); m.position.set((a.x + b.x) / 2, 0.24, (a.z + b.z) / 2); m.renderOrder = 4;
+          m.raycast = function () {}; m.userData.sansContour = true; circu.add(m); chevrons.push(tx);
+        }
+        if (!segs.length) return;
+        var n = Math.max(4, Math.round(tot / 1.6)), inst = new THREE.InstancedMesh(geoTok, new THREE.MeshBasicMaterial({ color: col, toneMapped: false }), n);
+        inst.raycast = function () {}; circu.add(inst); flots.push({ segs: segs, tot: tot, inst: inst, n: n });
+        var lb = etiquette(court(o.label || '') || 'Circulation', col, 1.05); var p0 = pts[0]; lb.position.set(p0.x, 2.6, p0.z); circu.add(lb);
+      });
+      // Zones : public (vert tendre), issues de secours (vert, pulsé), réservé à l'équipe (orange)
+      CADP.zones.forEach(function (z) {
+        var k = z.zkind || '', t = String(z.label || ''), col = null, op = 0.2, pulse = false;
+        if (/issue de secours|arriv[ée]e (escalier|rampe)/i.test(t)) { col = '#22C55E'; op = 0.42; pulse = true; }
+        else if (k === 'public' || k === 'circulation' || k === 'enfants') { col = '#DAEF52'; op = 0.2; }
+        else if (k === 'reserve' || k === 'loge' || k === 'regie' || /pc s[ée]curit[ée]|poste de secours|bureau|backstage|prépa|réserve/i.test(t)) { col = '#F59E0B'; op = 0.26; }
+        if (!col || !z.pts || z.pts.length < 3) return;
+        var sh = new THREE.Shape(z.pts.map(function (q) { var v = P(q[0], q[1]); return new THREE.Vector2(v.x, -v.z); }));
+        var mz = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, toneMapped: false }));
+        mz.rotation.x = -Math.PI / 2; mz.position.y = 0.232; mz.raycast = function () {}; mz.userData.sansContour = true; mz.renderOrder = 2; circu.add(mz);
+        if (pulse) pulses.push(mz);
+      });
+      // Portes coupe-feu du plan d'architecte : un bloc « Sortie » vert au-dessus
+      var vus = [], cvS = document.createElement('canvas'); cvS.width = 256; cvS.height = 96; var xS = cvS.getContext('2d');
+      xS.fillStyle = '#14943F'; xS.fillRect(0, 0, 256, 96); xS.fillStyle = '#FFFFFF'; xS.font = '800 46px Inter, system-ui, sans-serif'; xS.textAlign = 'center'; xS.textBaseline = 'middle'; xS.fillText('SORTIE', 128, 50);
+      var tS = new THREE.CanvasTexture(cvS); tS.colorSpace = THREE.SRGBColorSpace;
+      (CADP.fond || []).forEach(function (o) {
+        if (o.fill !== '#d62828' || !o.pts || o.pts.length < 2) return;
+        var c = centreListe(o.pts); if (!c || vus.some(function (v) { return Math.hypot(v[0] - c[0], v[1] - c[1]) < 2.2; })) return;
+        if (!dansR(c[0], c[1], HALLS.A, 2) && !dansR(c[0], c[1], HALLS.B, 2) && !BATI.some(function (r) { return dansR(c[0], c[1], r, 1); })) return;
+        vus.push(c);
+        var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tS, toneMapped: false, depthTest: false })); var pv = P(c[0], c[1]); sp.position.set(pv.x, 3, pv.z); sp.scale.set(1.5, 0.56, 1); sp.renderOrder = 6; circu.add(sp);
+      });
+    })();
+    function centreListe(l) { if (!l || !l.length) return null; var x = 0, y = 0; l.forEach(function (c) { x += c[0]; y += c[1]; }); return [x / l.length, y / l.length]; }
     function porteur(fiche, pos, w, h, d, bulle) {
       var g = new THREE.Group(); g.position.copy(pos); g.userData.fiche = fiche; g.userData.taille = { w: w, d: d }; g.userData.bulle = bulle;
       var vise = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); vise.position.y = h / 2; vise.userData.stand = g; g.add(vise); cibles.push(vise);
@@ -1380,14 +1580,86 @@
       return P(14 + rnd() * 90, 106 + rnd() * 4);
     }
     var matLime = new THREE.MeshBasicMaterial({ color: '#DAEF52', toneMapped: false }), geoDisque = new THREE.CircleGeometry(0.6, 24), geoLos = new THREE.OctahedronGeometry(0.2);
-    (D.benevoles || []).slice(0, 48).forEach(function (b, i) {
-      var pos = lieu(b.espace); pos.y = 0.2;
-      var h = porteur({ type: 'benevole', b: b }, pos, 1, 2, 1, '<b>' + esc(b.prenom) + '</b> <span style="--c:#DAEF52">' + esc(b.equipe || 'Bénévole') + '</span><small>' + esc(b.poste || '') + '</small>');
+    // Où se tient une mission : le champ « lieu » du poste, sinon son intitulé, cherchés dans le plan ; sinon l'espace du poste
+    function hache(t) { var h = 2166136261; t = String(t || ''); for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+    function ancre(re) {
+      if (!CADP) return null;
+      var z = CADP.zones.filter(function (o) { return re.test(String(o.label || '')); })[0]; if (z) return centreO(z);
+      var o2 = CADP.objets.filter(function (o) { return re.test(String(o.label || '')); })[0]; if (o2) return centreO(o2);
+      var tx = CADP.textes.filter(function (o) { return re.test(o.t); })[0]; if (tx) return [tx.x, tx.y];
+      return null;
+    }
+    function standC(num) { var e = (D.L || []).filter(function (x) { return x.num === num; })[0]; return e ? [e.x + e.largeur / 2, e.y + e.profondeur / 2] : null; }
+    function typeC(f) { return centreListe((D.L || []).filter(f).map(function (e) { return [e.x + e.largeur / 2, e.y + e.profondeur / 2]; })); }
+    var LIEUX = [
+      [/bar hall a/i, function () { return standC('A-BAR'); }], [/bar hall b/i, function () { return standC('B-BAR'); }],
+      [/contr[ôo]le des billets|orientation des files/i, function () { return CADP && CADP.entree; }],
+      [/boutique officielle/i, function () { return ancre(/^boutique flore/i); }],
+      [/accr[ée]ditation|point info|r[ée]gie g[ée]n[ée]rale|volants|banque d.accueil|signal[ée]tique/i, function () { return ancre(/^accueil flore/i); }],
+      [/safe zone/i, function () { return ancre(/safe|poste de secours/i); }],
+      [/catering/i, function () { return ancre(/catering|green room/i); }],
+      [/loges/i, function () { return typeC(function (e) { return e.type === 'loge'; }); }],
+      [/gradin/i, function () { return ancre(/gradin|tribune/i); }],
+      [/plateau|changements/i, function () { return S ? [S.x + S.w + 1.6, S.y + S.h / 2] : null; }],
+      [/jardin des saveurs/i, function () { return typeC(function (e) { return e.type === 'exposant' && e.hall === 'A'; }); }],
+      [/sch[äa]r/i, function () { return typeC(function (e) { return e.type === 'activation'; }); }],
+      [/partenaires/i, function () { return typeC(function (e) { return e.type === 'partenaire'; }); }],
+      [/cocon|bien-[êe]tre/i, function () { return ancre(/espace bien-[êe]tre/i); }],
+      [/salon/i, function () { return ancre(/salon|guinguette/i) || standC('B-BAR'); }],
+      [/causeries/i, function () { var A = CADP && CADP.audi; return A ? [A.x + A.w / 2, A.y + A.h / 2] : null; }],
+      [/r[ée]f[ée]rents exposants|installation des exposants/i, function () { return typeC(function (e) { return e.type === 'exposant' && e.hall === 'B'; }); }],
+      [/parking/i, function () { return CADP && CADP.entree ? [CADP.entree[0] + 14, 12] : null; }],
+      [/balisage|ext[ée]rieur/i, function () { return CADP && CADP.entree ? [CADP.entree[0], 22] : null; }]
+    ];
+    var ESP_C = { hall_a: [27.3, 75], hall_b: [90.3, 45], accueil: [56.5, 38], auditorium: null, scene: null, backstage: [27, 45], parvis: [56.5, 22], parking: [70, 12] };
+    var lieuxCache = {};
+    function lieuMission(m) {
+      var cle = (m.lieu || '') + '|' + m.poste + '|' + m.espace;
+      if (lieuxCache[cle] !== undefined) return lieuxCache[cle];
+      var c = null;
+      if (m.lieu) c = standC(String(m.lieu).toUpperCase()) || ancre(new RegExp(String(m.lieu).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      for (var i = 0; !c && i < LIEUX.length; i++) if (LIEUX[i][0].test(m.poste || '')) c = LIEUX[i][1]();
+      if (!c) { if (m.espace === 'auditorium') { var A = INFO && CADP.audi ? CADP.audi : AUDI; c = [A.x + A.w / 2, A.y + A.h / 2]; } else if (m.espace === 'scene') c = [S.x - 2.4, S.y + S.h / 2]; else c = ESP_C[m.espace] || [56.5, 30]; }
+      lieuxCache[cle] = c; return c;
+    }
+    function minutes(h) { var m = String(h || '').match(/(\d{1,2})[:h](\d{2})?/); return m ? Number(m[1]) * 60 + Number(m[2] || 0) : null; }
+    var parPersonne = {};
+    (D.benevoles || []).forEach(function (b) { var k = b.id || b.prenom; (parPersonne[k] = parPersonne[k] || []).push(b); });
+    var benevolesP = [];
+    Object.keys(parPersonne).slice(0, 80).forEach(function (k, i) {
+      var ms = parPersonne[k].sort(function (a, b) { return (a.jour || '').localeCompare(b.jour || '') || (minutes(a.debut) || 0) - (minutes(b.debut) || 0); }), b0 = ms[0];
+      var info = { prenom: b0.prenom, equipe: b0.equipe, arrive: ms.some(function (x) { return x.arrive; }), missions: ms };
+      var h = porteur({ type: 'benevole', b: info }, new THREE.Vector3(0, 0.2, 0), 1, 2, 1, '');
       var dq = new THREE.Mesh(geoDisque, matLime); dq.rotation.x = -Math.PI / 2; dq.position.y = 0.03; dq.userData.sansContour = true; h.add(dq);
       var ls = new THREE.Mesh(geoLos, matLime); ls.position.y = 2.25; ls.userData.sansContour = true; h.add(ls); losanges.push(ls);
-      var o = perso(i + 9, 'idle', new THREE.Vector3(0, 0, 0), rnd() * 6.28); if (o) { scene.remove(o); h.add(o); }
-      porteurs.benevoles.push(h);
+      // Le même personnage suit la même personne, quelle que soit sa mission
+      var o = perso(Math.floor(hache(k) * 1000), 'idle', new THREE.Vector3(0, 0, 0), 0); if (o) { scene.remove(o); h.add(o); h.userData.perso = o; }
+      h.userData.cle = k; h.userData.info = info; h.visible = false;
+      porteurs.benevoles.push(h); benevolesP.push(h);
     });
+    // L'horloge : un jour et une heure ; chacun rejoint le lieu de la mission qu'il tient à ce moment
+    var jourDefaut = 'samedi', heureDefaut = 14 * 60;
+    (function () { var d = new Date(), j = d.getFullYear() === 2027 && d.getMonth() === 3 ? { 16: 'vendredi', 17: 'samedi', 18: 'dimanche' }[d.getDate()] : null; if (j) { jourDefaut = j; heureDefaut = d.getHours() * 60 + d.getMinutes(); } })();
+    E.horloge = { jour: jourDefaut, min: heureDefaut };
+    function placerBenevoles(saut) {
+      var jr = E.horloge.jour, mn = E.horloge.min, n = 0;
+      benevolesP.forEach(function (h) {
+        var info = h.userData.info, m = info.missions.filter(function (x) { var d0 = minutes(x.debut), f0 = minutes(x.fin); if (f0 != null && d0 != null && f0 <= d0) f0 += 24 * 60; return (x.jour || 'samedi') === jr && d0 != null && mn >= d0 && (f0 == null || mn < f0); })[0];
+        info.actuelle = m || null;
+        if (!m) { h.userData.cibleP = null; h.visible = false; return; }
+        n++;
+        var c = lieuMission(m), r = 0.7 + hache(h.userData.cle + 'r') * 1.6, a = hache(h.userData.cle + 'a') * Math.PI * 2;
+        var cible = P(c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r); cible.y = 0.2;
+        Object.assign(info, { poste: m.poste, espace: m.espace, debut: m.debut, fin: m.fin, mission: m.mission, ou: m.lieu || '' });
+        h.userData.bulle = '<b>' + esc(info.prenom) + '</b> <span style="--c:#DAEF52">' + esc(info.equipe || 'Bénévole') + '</span><small>' + esc(m.poste || '') + ', ' + esc(m.debut) + ' à ' + esc(m.fin) + '</small>';
+        if (saut || !h.visible) { h.position.copy(cible); h.userData.cibleP = null; } else h.userData.cibleP = cible;
+        h.visible = E.calques ? E.calques.benevoles !== false : true;
+      });
+      E.enMission = n;
+      if (E.surHorloge) E.surHorloge(n, benevolesP.length);
+    }
+    E.regler = function (jour, min) { E.horloge = { jour: jour || E.horloge.jour, min: min == null ? E.horloge.min : min }; placerBenevoles(false); };
+    placerBenevoles(true);
     marcheurs.forEach(function (m) { porteurs.public.push(m); });
 
     // ---------- Caméra ----------
@@ -1504,7 +1776,13 @@
       if (cle === 'loges') { var lg = loges.filter(function (l) { return l.userData.artiste; })[0] || loges[0]; if (lg) E.choisirG(lg, true); return; }
       if (cle === 'benevoles') { var b0 = porteurs.benevoles[0]; if (b0) E.choisirG(b0, true); }
     };
-    E.calque = function (nom, on) { (porteurs[nom] || []).forEach(function (o) { o.visible = on; }); };
+    E.calques = { benevoles: true, public: true, circulation: false };
+    E.calque = function (nom, on) {
+      E.calques[nom] = on;
+      if (nom === 'benevoles') { placerBenevoles(true); benevolesP.forEach(function (h) { if (!on) h.visible = false; }); return; }
+      (porteurs[nom] || []).forEach(function (o) { o.visible = on; });
+      if (nom === 'circulation' && E.surCirculation) E.surCirculation(on);
+    };
     // ---------- Boucle ----------
     var horloge = new THREE.Clock(), dirCam = new THREE.Vector3();
     function boucle() {
@@ -1546,6 +1824,27 @@
       }
       if (cadreChoix) cadreChoix.material.opacity = 0.75 + Math.sin(t * 4) * 0.25;
       if (!reduit()) losanges.forEach(function (l, i) { l.rotation.y = t * 2 + i; l.position.y = 2.25 + Math.sin(t * 2.4 + i) * 0.08; });
+      gobos.forEach(function (gb) { if (!reduit()) gb.rotation.z += dt * gb.userData.vit; gb.material.opacity += ((E.nuit ? 0.95 : 0.55) - gb.material.opacity) * 0.05; });
+      if (circu.visible) {
+        chevrons.forEach(function (tx) { tx.offset.x -= dt * (reduit() ? 0 : 0.9); });
+        var o3 = new THREE.Object3D();
+        flots.forEach(function (f) {
+          for (var k = 0; k < f.n; k++) {
+            var dd = ((reduit() ? 0 : t * 1.3) + k * f.tot / f.n) % f.tot, sg = f.segs[0];
+            for (var q = 0; q < f.segs.length; q++) if (dd >= f.segs[q].d0) sg = f.segs[q];
+            var u = Math.min(1, (dd - sg.d0) / sg.lg); o3.position.lerpVectors(sg.a, sg.b, u); o3.position.y = 0.46; o3.updateMatrix(); f.inst.setMatrixAt(k, o3.matrix);
+          }
+          f.inst.instanceMatrix.needsUpdate = true;
+        });
+        pulses.forEach(function (m) { m.material.opacity = 0.3 + Math.sin(t * 3) * 0.14; });
+      }
+      benevolesP.forEach(function (h) {
+        var cb = h.userData.cibleP; if (!cb) return;
+        var dv = cb.clone().sub(h.position), dl = dv.length();
+        if (dl < 0.05 || reduit()) { h.position.copy(cb); h.userData.cibleP = null; return; }
+        dv.normalize(); h.position.addScaledVector(dv, Math.min(dl, Math.max(6, dl * 1.6) * dt));
+        if (h.userData.perso) h.userData.perso.rotation.y = Math.atan2(dv.x, dv.z);
+      });
       renderer.render(scene, camera);
     }
     E.soir(E.nuitDepart);
@@ -1592,8 +1891,23 @@
           if (E.aller) E.aller(b.getAttribute('data-hva'));
           var sc = el.querySelector('.ob-hall-scene'); if (sc && sc.getBoundingClientRect().top < 0) sc.scrollIntoView({ behavior: reduit() ? 'auto' : 'smooth', block: 'start' });
         }
-        else if (b.hasAttribute('data-hcalque')) { var on2 = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on2); if (E.calque) E.calque(b.getAttribute('data-hcalque'), on2); }
+        else if (b.hasAttribute('data-hcalque')) { var on2 = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on2); if (E.calque) E.calque(b.getAttribute('data-hcalque'), on2); var hz = el.querySelector('.ob-hall'); if (hz && b.getAttribute('data-hcalque') === 'circulation') hz.classList.toggle('circu', on2); if (hz && b.getAttribute('data-hcalque') === 'benevoles') hz.classList.toggle('sans-benevoles', !on2); }
       }
+      function heureTxt(m) { return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
+      function horloge(ev) {
+        var t = ev.target; if (!t.hasAttribute('data-hheure') && !t.hasAttribute('data-hjour')) return;
+        var j = el.querySelector('[data-hjour]'), h = el.querySelector('[data-hheure]'), m = Number(h.value);
+        el.querySelector('[data-hheuretxt]').textContent = heureTxt(m);
+        if (E.regler) E.regler(j.value, m);
+      }
+      el.addEventListener('input', horloge); el.addEventListener('change', horloge);
+      E.off.push(function () { el.removeEventListener('input', horloge); el.removeEventListener('change', horloge); });
+      E.surHorloge = function (n, total) {
+        var sp = el.querySelector('[data-hmission]'); if (!sp) return;
+        sp.textContent = total ? (n ? n + (n > 1 ? ' bénévoles en mission' : ' bénévole en mission') : 'Aucun bénévole en mission à cette heure') : 'Aucune mission attribuée pour l\'instant';
+        var j = el.querySelector('[data-hjour]'), h = el.querySelector('[data-hheure]');
+        if (E.horloge && j && h && !E.horlogeVue) { E.horlogeVue = true; j.value = E.horloge.jour; h.value = E.horloge.min; el.querySelector('[data-hheuretxt]').textContent = heureTxt(E.horloge.min); }
+      };
       function saisie(ev) { if (ev.target.hasAttribute('data-hcherche')) { E.texte = ev.target.value; if (E.filtrer) E.filtrer(E.statut || 'tout', E.texte); } }
       function touche(ev) { if (ev.key === 'Escape' && E.choisir) E.choisir(null); }
       el.addEventListener('click', clic); el.addEventListener('input', saisie); document.addEventListener('keydown', touche);
