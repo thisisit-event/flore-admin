@@ -272,7 +272,7 @@
   // Rangés dans la Médiathèque (catégorie Affiche, statut prêt, adresse https) : chacun remplace la composition des formats
   // de même proportion (à 1,5 % près). Le Fondateur est déjà sur le fichier ; les autres partenaires annoncés sont posés
   // en bas à droite, calés sur la grille : [bord droit, bas de la rangée, largeur maximale, hauteur des pastilles], en fraction.
-  var ZONES = { portrait: [0.918, 0.947, 0.45, 0.034], carre: [0.92, 0.961, 0.43, 0.058], story: [0.9, 0.9, 0.6, 0.05], paysage: [0.945, 0.9, 0.27, 0.06],
+  var ZONES = { portrait: [0.918, 0.947, 0.45, 0.034], carre: [0.92, 0.961, 0.43, 0.058], story: [0.927, 0.911, 0.45, 0.033], paysage: [0.945, 0.9, 0.27, 0.06],
     banniere: [0.9375, 0.91, 0.29, 0.06] };
   function associer(lus) {
     var m = {};
