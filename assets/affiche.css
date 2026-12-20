@@ -21,6 +21,7 @@
 .af-corps > div:first-child { display: flex; flex-direction: column; gap: 2px; }
 .af-corps b { color: var(--ui-marine); font-size: var(--ui-t1, 14px); }
 .af-corps span { color: var(--ui-doux); font-size: var(--ui-t3); font-variant-numeric: tabular-nums; }
+.af-corps em.af-off { font-style: normal; font-size: var(--ui-t3); color: var(--ui-marine); border: 1px solid var(--ui-trait); border-radius: 4px; padding: 0 6px; width: fit-content; margin-top: 2px; }
 .af-act { display: flex; gap: 6px; flex: none; }
 .af-version { margin: var(--ui-e4) 0 0; color: var(--ui-doux); font-size: var(--ui-t3); }
 @media (max-width: 760px) {
@@ -33,3 +34,4 @@
 .af-table th { text-align: left; padding: 6px 10px; background: var(--ui-zone); color: var(--ui-doux); font: 600 var(--ui-t3) var(--ui-police); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--ui-trait); }
 .af-table td { padding: 8px 10px; border-bottom: 1px solid var(--ui-trait); color: var(--ui-texte); vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
 .af-table td b { color: var(--ui-marine); white-space: nowrap; }
+.af-corps em.af-prov { color: var(--ui-doux); }

@@ -1,11 +1,12 @@
-// FLORE QG · Affiche officielle (admin complet) : l'affiche FLORE 2027 composée par le code à partir des éléments de marque
-// (assets/affiche/) : fond bleu granuleux, mots manuscrits vectoriels de l'affiche de Morgan, marguerites détourées,
-// partenaires lus en base (annonce_publique = vrai). Une seule fonction de composition, une mise en page par gabarit
-// (portrait, carré, story, paysage). Référence : affiche « eco de l'ain » (10 × 14 cm, unité = le point de cette affiche).
-// Règles : un seul facteur d'échelle pour tous les mots, jamais étirés ; blanc et lime d'origine ; aucun montant ni niveau
-// écrit sur l'affiche ; Schär (Fondateur) seul dans son drapeau en haut à droite ; les autres partenaires dans la bande
-// « Nos partenaires » de l'affiche exposant (flore-exposants/assets/app.js, dessinerAffiche), Radio Scoop toujours à droite.
-// Lecture seule : rien n'est écrit en base, aucun envoi. Démo locale (127.0.0.1 ou localhost, ?demo-affiche) : partenaires fictifs.
+// FLORE QG · Affiche officielle (admin complet) : la source de tout ce qui part (marques, partenaires, médias, espaces).
+// Fichiers officiels : les versions de Morgan rangées dans la Médiathèque (catégorie Affiche, lien https), reconnues par leur
+// proportion, avec les partenaires annoncés (annonce_publique = vrai) posés en bas à droite. Formats sans fichier : affiche
+// provisoire composée par le code (fond granuleux, mots manuscrits vectoriels, marguerites détourées, un gabarit par forme).
+// Règles : aucun montant ni niveau écrit ; Schär (Fondateur) seul dans son drapeau en haut à droite ; les autres dans une
+// rangée de pastilles blanches, logos en couleur, Majeur en case double et en premier (contrats : « logo ×2, prioritaire »),
+// Radio Scoop toujours à droite.
+// Écriture : seulement « Mettre à jour la Médiathèque » (versions composées vers le bucket privé, visibles des espaces).
+// Démo locale (127.0.0.1 ou localhost, ?demo-affiche) : partenaires fictifs, rien n'est enregistré.
 (function () {
   'use strict';
   var api = window.FLORE_API, UI = window.FLORE_UI;
@@ -41,7 +42,7 @@
     { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px', w: 1080, h: 1080, g: 'carre' },
     { id: 'story', titre: 'Story 9:16', detail: '1080 × 1920 px', w: 1080, h: 1920, g: 'story' },
     { id: 'banniere', titre: 'Bannière site 16:9', detail: '1920 × 1080 px', w: 1920, h: 1080, g: 'paysage' },
-    { id: 'og', titre: 'Image de partage', detail: '1200 × 630 px', w: 1200, h: 630, g: 'paysage' }
+    { id: 'og', titre: 'Image de partage · signature e-mail', detail: '1200 × 630 px', w: 1200, h: 630, g: 'paysage' }
   ];
   function format(id) { return FORMATS.find(function (f) { return f.id === id; }); }
 
@@ -61,12 +62,11 @@
     A = (async function () {
       var polices = Promise.all([new FontFace('Telegraf', 'url(assets/fonts/telegraf-regular.woff2)', { weight: '400' })]
         .map(function (f) { return f.load().then(function (y) { document.fonts.add(y); }); })).catch(function () {});
-      var rough = window.rough ? Promise.resolve() : script('assets/vendor/rough-4.6.6.js');
       var textes = {};
       await Promise.all(Object.keys(MOTS).map(function (n) {
         return fetch(DOS + 'manuscrit/' + n + '.svg' + VER).then(function (r) { if (!r.ok) throw new Error('Mot manquant : ' + n); return r.text(); }).then(function (t) { textes[n] = t; });
       }));
-      var r = await Promise.all([image(DOS + 'fond.jpg' + VER), image(DOS + 'marguerites.webp' + VER), polices, rough]);
+      var r = await Promise.all([image(DOS + 'fond.jpg' + VER), image(DOS + 'marguerites.webp' + VER), polices]);
       return { fond: r[0], fleur: r[1], svg: textes, cache: {} };
     })();
     A.catch(function () { A = null; });
@@ -118,9 +118,9 @@
   function place(p) {
     var r = role(p);
     if (r === 'fondateur') return 'Drapeau en haut à droite, le plus grand';
-    if (r === 'majeur') return 'Bande des partenaires, grand logo';
-    if (r === 'media') return 'Bande des partenaires, taille standard, le plus à droite';
-    return 'Bande des partenaires, taille standard';
+    if (r === 'majeur') return 'Rangée en bas à droite, case double, en premier';
+    if (r === 'media') return 'Rangée en bas à droite, case simple, le plus à droite';
+    return 'Rangée en bas à droite, case simple';
   }
   function ranger(L) {
     var pub = L.filter(function (p) { return p.annonce_publique; }).sort(function (a, b) { return (a.ordre || 0) - (b.ordre || 0); });
@@ -187,39 +187,10 @@
     return h / 330;
   }
 
-  // ------------------------------------------------------------ Bande « Nos partenaires » (style de l'affiche exposant)
-  // Mêmes mesures que dessinerAffiche (flore-exposants), en pixels de l'A4 exposant (2480 px de large), mises à l'échelle.
-  function graine(t) { var g = 7; String(t).split('').forEach(function (c) { g = (g * 31 + c.charCodeAt(0)) % 2147483647; }); return g || 1; }
+  // ------------------------------------------------------------ Logos
   function poser(x, img, w, hh, marge) {
     var r = Math.min((w - marge) / lw(img), (hh - marge) / lh(img));
     x.drawImage(img, -lw(img) * r / 2, -lh(img) * r / 2, lw(img) * r, lh(img) * r);
-  }
-  function etiquette(x, rc, cx, cy, w, hh, angle, sd, f, dessiner) {
-    x.save(); x.translate(cx, cy); x.rotate(angle * Math.PI / 180);
-    x.save(); x.shadowColor = 'rgba(8,20,45,.28)'; x.shadowBlur = 22 * f; x.shadowOffsetY = 8 * f;
-    rc.polygon([[-w / 2, -hh / 2], [w / 2, -hh / 2 + 4], [w / 2 - 3, hh / 2], [-w / 2 + 2, hh / 2 - 3]], { fill: '#FFFFFF', fillStyle: 'solid', stroke: 'none', roughness: 1.4, seed: sd });
-    x.restore();
-    if (dessiner) dessiner(x, w, hh);
-    x.save(); x.rotate((angle > 0 ? -1 : 1) * 9 * Math.PI / 180); x.fillStyle = 'rgba(244,236,210,.82)';
-    x.fillRect(-w * 0.16, -hh / 2 - 26, w * 0.32, 52); x.restore();
-    x.restore();
-  }
-  // droite, bas : coin bas droit de la bande (px) ; f : px par pixel A4 exposant ; maxW : largeur permise (px)
-  function bande(x, logos, droite, bas, f, maxW) {
-    if (!logos.length || !window.rough) return;
-    var dim = function (l) { return l.grand ? { w: 300, h: 160 } : { w: 170, h: 128 }; }, ec = 30;
-    var larg = logos.reduce(function (a, l) { return a + dim(l).w; }, 0) + (logos.length - 1) * ec, bw = larg + 80, bh = 220;
-    if (bw * f > maxW) f = maxW / bw;
-    var rc = window.rough.canvas(x.canvas), sd = graine('flore-affiche-officielle');
-    x.save(); x.translate(droite, bas); x.scale(f, f);
-    var bx = -bw / 2, by = -bh / 2 - 12;
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#FFFFFF'; x.font = '400 36px Telegraf, sans-serif';
-    x.fillText('Nos partenaires', bx - bw / 2 + 10, by - bh / 2 - 26);
-    etiquette(x, rc, bx, by, bw, bh, -1.5, sd + 1, f, function (x2) {
-      var tx = -larg / 2;
-      logos.forEach(function (l) { var d = dim(l); x2.save(); x2.translate(tx + d.w / 2, 4); poser(x2, l.img, d.w, d.h, 0); x2.restore(); tx += d.w + ec; });
-    });
-    x.restore();
   }
 
   // ------------------------------------------------------------ Composition
@@ -260,7 +231,7 @@
       dxp -= ww + P(4);
     });
     var bd = G.bande;
-    bande(x, autres, P(bd[0]), P(bd[1]), u * 283.5 / 2480 * k, P(bd[2]));
+    rangeeLogos(x, autres, P(bd[0]), P(bd[1]), P(bd[2]), Math.min(w, h) * 0.055);
     return c;
   }
 
@@ -299,6 +270,127 @@
     return doc.output('blob');
   }
 
+  // ------------------------------------------------------------ Fichiers officiels (versions faites à la main par Morgan)
+  // Rangés dans la Médiathèque (catégorie Affiche, statut prêt, adresse https) : chacun remplace la composition des formats
+  // de même proportion (à 1,5 % près). Le Fondateur est déjà sur le fichier ; les autres partenaires annoncés sont posés
+  // en bas à droite, calés sur la grille : [bord droit, bas de la rangée, largeur maximale, hauteur des pastilles], en fraction.
+  var ZONES = { portrait: [0.92, 0.966, 0.43, 0.045], carre: [0.92, 0.961, 0.43, 0.058], story: [0.9, 0.9, 0.6, 0.05], paysage: [0.945, 0.9, 0.27, 0.06],
+    banniere: [0.9375, 0.91, 0.29, 0.06] };
+  function associer(lus) {
+    var m = {};
+    FORMATS.forEach(function (f) {
+      var r = f.w / f.h, best = null;
+      lus.forEach(function (o) {
+        if (Math.abs(lw(o.img) / lh(o.img) - r) / r > 0.015) return;
+        if (!best || lw(o.img) * lh(o.img) > lw(best.img) * lh(best.img)) best = o;
+      });
+      if (best) m[f.id] = best;
+    });
+    return m;
+  }
+  async function lireOfficiels() {
+    var lus;
+    if (enDemo()) {
+      // Démo : un faux fichier officiel carré (la composition sans partenaire, marquée), pour voir le rendu sans donnée réelle
+      var c = await composer('carre', [], { echelle: 0.5 }), x = c.getContext('2d');
+      x.fillStyle = 'rgba(255,255,255,.9)'; x.font = '400 22px Telegraf, sans-serif'; x.fillText('Fichier officiel (démo)', 24, 30);
+      lus = [{ titre: 'Démo', img: c }];
+    } else {
+      var r = await api.client.from('mediatheque').select('titre,url,fichier,maj_le').eq('categorie', 'affiche').eq('statut', 'pret').is('corbeille_le', null);
+      if (r.error) throw r.error;
+      S.diffuse = (r.data || []).filter(function (o) { return o.fichier && o.titre.indexOf(DIFFUSE) === 0; })
+        .reduce(function (a, o) { return !a || o.maj_le > a ? o.maj_le : a; }, null);
+      var L = (r.data || []).filter(function (o) { return !o.fichier && /^https:\/\/[^\s<>"']{4,}$/.test(o.url || ''); });
+      lus = (await Promise.all(L.map(function (o) {
+        return image(o.url, true).then(function (i) { return { titre: o.titre, img: i }; }, function () { return null; });
+      }))).filter(Boolean);
+    }
+    return associer(lus);
+  }
+  // Le fichier en couverture du format (recadrage centré si la proportion diffère un peu), puis la bande des partenaires
+  async function officiel(o, f, partenaires, opts) {
+    opts = opts || {};
+    var e = opts.echelle || 1, b = f.impression && opts.fondsPerdus ? 3 * MM * e : 0;
+    var w = Math.round(f.w * e), h = Math.round(f.h * e);
+    var c = document.createElement('canvas'); c.width = Math.round(w + 2 * b); c.height = Math.round(h + 2 * b);
+    var x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    var I = o.img, r = Math.max(c.width / lw(I), c.height / lh(I)), sw = c.width / r, sh = c.height / r;
+    x.drawImage(I, (lw(I) - sw) / 2, (lh(I) - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    x.translate(b, b);
+    var R = ranger(partenaires || []);
+    var lus = await Promise.all(R.bande.map(function (p) {
+      return logo(p).then(function (i) { return { img: i, grand: role(p) === 'majeur' }; }, function () { return null; });
+    }));
+    var Z = ZONES[f.id] || ZONES[f.g] || ZONES.portrait;
+    rangeeLogos(x, lus.filter(Boolean), w * Z[0], h * Z[1], w * Z[2], h * Z[3]);
+    return c;
+  }
+  // Logos partenaires des fichiers officiels : une rangée de pastilles blanches, logos en couleur (version positive sur
+  // blanc, celle des chartes), calée sur la grille de l'affiche. Toutes les cases ont la même hauteur ; un Majeur occupe
+  // une case double, en premier (grille des contrats : Majeur « logo ×2, prioritaire », Officiel « logo standard »).
+  // Radio Scoop reste le plus à droite. Aucun niveau écrit.
+  function arrondi(x, x0, y0, w, hh, r) {
+    x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + hh, r); x.arcTo(x0 + w, y0 + hh, x0, y0 + hh, r);
+    x.arcTo(x0, y0 + hh, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath();
+  }
+  function rangeeLogos(x, logos, droite, bas, maxW, maxH) {
+    if (!logos.length) return;
+    var CASE = 1.3, EC = 0.2;
+    var larg = function (l) { return l.grand ? 2 * CASE + EC : CASE; };
+    var total = logos.reduce(function (a, l) { return a + larg(l); }, 0) + (logos.length - 1) * EC;
+    var u = Math.min(maxW / total, maxH), tx = droite - total * u, y0 = bas - u;
+    logos.forEach(function (l) {
+      var w = larg(l) * u;
+      x.save(); x.shadowColor = 'rgba(8,20,45,.18)'; x.shadowBlur = u * 0.12; x.shadowOffsetY = u * 0.03;
+      arrondi(x, tx, y0, w, u, u * 0.14); x.fillStyle = '#FFFFFF'; x.fill(); x.restore();
+      x.save(); x.translate(tx + w / 2, y0 + u / 2); poser(x, l.img, w * (l.grand ? 0.9 : 0.8), u * 0.72, 0); x.restore();
+      tx += w + EC * u;
+    });
+  }
+  // ------------------------------------------------------------ Diffusion
+  // Les versions composées (fichier de Morgan + partenaires annoncés) vont dans la Médiathèque : c'est ce que voient et
+  // téléchargent les espaces presse, partenaires, exposants, Club et équipe. Une ligne par format, retrouvée par son titre ;
+  // l'ancien fichier est retiré une fois le nouveau enregistré. Les fichiers de Morgan (liens) restent des sources internes.
+  var DIFFUSE = 'Affiche officielle 2027 · ', ESPACES = ['presse', 'partenaire', 'exposant', 'club', 'equipe'];
+  async function diffuser(b) {
+    var L = FORMATS.filter(function (f) { return S.officiels[f.id]; });
+    if (!L.length) return;
+    if (enDemo()) { toast('Démonstration : rien n\'est enregistré.'); return; }
+    var t = b.textContent, n = 0; b.disabled = true;
+    try {
+      var lus = await api.client.from('mediatheque').select('id,titre,fichier').eq('categorie', 'affiche').is('corbeille_le', null);
+      if (lus.error) throw lus.error;
+      for (var i = 0; i < L.length; i++) {
+        var f = L[i]; b.textContent = 'Mise à jour ' + (i + 1) + ' sur ' + L.length + '…';
+        // À la définition du fichier de Morgan (2000 px pour le carré), pas seulement à celle du format écran
+        var e = Math.max(1, lw(S.officiels[f.id].img) / f.w), c = await rendu(f.id, { echelle: e });
+        var taille = c.width + ' × ' + c.height + ' px', blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
+        c.width = c.height = 0;
+        var x = (lus.data || []).find(function (m) { return m.titre === DIFFUSE + f.titre; });
+        var id = x ? x.id : crypto.randomUUID(), chemin = 'elements/' + id + '/' + Date.now().toString(36) + '-flore-affiche-' + f.id + '.jpg';
+        var up = await api.client.storage.from('mediatheque').upload(chemin, blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error) throw up.error;
+        var v = { fichier: chemin, url: null, statut: 'pret', format: 'JPG', description: taille + ', avec les partenaires annoncés', public_vise: ESPACES };
+        var r = x ? await api.client.from('mediatheque').update(v).eq('id', id).select('id')
+          : await api.client.from('mediatheque').insert(Object.assign({ id: id, titre: DIFFUSE + f.titre, categorie: 'affiche', ordre: FORMATS.indexOf(f) }, v)).select('id');
+        if (r.error || !r.data || !r.data.length) {
+          await api.client.storage.from('mediatheque').remove([chemin]).catch(function () {});
+          throw r.error || new Error('action réservée à l\'admin');
+        }
+        if (x && x.fichier) await api.client.storage.from('mediatheque').remove([x.fichier]).catch(function () {});
+        n++;
+      }
+      S.diffuse = new Date().toISOString();
+      toast('Médiathèque à jour : ' + n + ' format' + (n > 1 ? 's' : ''));
+      ecran();
+    } catch (e) { toast('Mise à jour impossible : ' + (e.message || 'erreur'), 'erreur'); b.disabled = false; b.textContent = t; }
+  }
+
+  function rendu(fid, opts) {
+    var o = S.officiels[fid];
+    return o ? officiel(o, format(fid), S.partenaires, opts) : composer(fid, S.partenaires, opts);
+  }
+
   // ------------------------------------------------------------ Données
   function enDemo() { return !!(window.QG && QG.moi && QG.moi.demo); }
   var DEMO = [
@@ -317,18 +409,23 @@
   }
 
   // ------------------------------------------------------------ Écran
-  var S = { ouverte: false, partenaires: [], fp: false, bat: { schar: false, scoop: false }, tour: 0 };
+  var S = { ouverte: false, partenaires: [], officiels: {}, diffuse: null, fp: false, bat: { schar: false, scoop: false }, tour: 0 };
   function ecran() {
     var R = ranger(S.partenaires), pub = R.fondateur.concat(R.bande);
+    var nOff = Object.keys(S.officiels).length;
     var caches = S.partenaires.filter(function (p) { return !p.annonce_publique && p.statut === 'signe'; }).length;
     var lignes = pub.map(function (p) { return '<tr><td><b>' + esc(p.nom) + '</b></td><td>' + esc(place(p)) + '</td></tr>'; }).join('');
-    var h = '<div class="titre-vue af-titre"><div><h1>Affiche officielle</h1><p>Composée à partir des éléments de marque. Suit tout seule les partenaires annoncés.</p></div></div>' +
+    var h = '<div class="titre-vue af-titre"><div><h1>Affiche officielle</h1><p>' + (nOff ? 'La source de tout ce qui part : marques, partenaires, médias, espaces. « Fichier officiel » : le fichier de Morgan avec les partenaires annoncés. « Provisoire » : en attendant son fichier.' : 'Provisoire : en attendant les fichiers de Morgan (Médiathèque, catégorie Affiche).') + '</p></div></div>' +
       '<div class="af-haut">' +
         '<section class="af-bloc"><h2>Partenaires sur l\'affiche <span>' + pub.length + '</span></h2>' +
           (pub.length ? '<table class="af-table"><thead><tr><th>Partenaire</th><th>Place</th></tr></thead><tbody>' + lignes + '</tbody></table>'
             : '<p class="af-aide">Aucun partenaire annoncé : l\'affiche sort sans logo.</p>') +
           '<p class="af-aide">Seuls les partenaires annoncés publiquement apparaissent. Ordre et taille selon les contrats ; aucun montant ni niveau écrit.' +
           (caches ? ' ' + caches + ' partenaire' + (caches > 1 ? 's signés attendent' : ' signé attend') + ' leur annonce.' : '') + '</p></section>' +
+        '<section class="af-bloc"><h2>Diffusion</h2>' +
+          '<p class="af-aide">Les fichiers officiels, avec les partenaires ci-contre, vont dans la Médiathèque : espaces presse, partenaires, exposants, Club et équipe.' +
+          (S.diffuse ? ' Dernière mise à jour le ' + new Date(S.diffuse).toLocaleDateString('fr-FR') + '.' : ' Pas encore diffusés.') + '</p>' +
+          (nOff ? '<button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-af-diffuser>Mettre à jour la Médiathèque</button>' : '') + '</section>' +
         '<section class="af-bloc af-bat"><h2>BAT avant impression</h2>' +
           '<label class="af-case"><input type="checkbox" data-af-bat="schar"' + (S.bat.schar ? ' checked' : '') + '><span><b>Schär</b> : BAT obligatoire avant impression de toute nouvelle version (3 jours ouvrés).</span></label>' +
           '<label class="af-case"><input type="checkbox" data-af-bat="scoop"' + (S.bat.scoop ? ' checked' : '') + '><span><b>Radio Scoop</b> : BAT avant chaque reproduction.</span></label>' +
@@ -337,7 +434,8 @@
       '<div class="af-options"><label class="af-case af-fp"><input type="checkbox" data-af-fp' + (S.fp ? ' checked' : '') + '><span>Fonds perdus 3 mm (formats d\'impression)</span></label></div>' +
       '<div class="af-grille">' + FORMATS.map(function (f) {
         return '<article class="af-carte" data-af-format="' + f.id + '"><div class="af-apercu af-' + f.g + '"><div class="af-attente">Composition…</div></div>' +
-          '<div class="af-corps"><div><b>' + esc(f.titre) + '</b><span>' + esc(f.detail) + (f.impression && S.fp ? ' + 3 mm' : '') + '</span></div>' +
+          '<div class="af-corps"><div><b>' + esc(f.titre) + '</b><span>' + esc(f.detail) + (f.impression && S.fp ? ' + 3 mm' : '') + '</span>' +
+          (S.officiels[f.id] ? '<em class="af-off">Fichier officiel</em>' : '<em class="af-off af-prov">Provisoire</em>') + '</div>' +
           '<div class="af-act"><button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-af="png" data-id="' + f.id + '">Télécharger</button>' +
           (f.impression ? '<button type="button" class="ui-btn ui-btn-petit" data-af="pdf" data-id="' + f.id + '">PDF</button>' : '') + '</div></div></article>';
       }).join('') + '</div>' +
@@ -352,7 +450,7 @@
       if (!boite) return;
       try {
         var e = Math.min(1, 560 / Math.max(f.w, f.h));
-        var c = await composer(f.id, S.partenaires, { echelle: e, fondsPerdus: S.fp });
+        var c = await rendu(f.id, { echelle: e, fondsPerdus: S.fp });
         if (tour !== S.tour || !S.ouverte) return;
         c.className = 'af-canvas'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Aperçu ' + f.titre);
         boite.innerHTML = ''; boite.appendChild(c);
@@ -363,7 +461,7 @@
     var f = format(fid), t = b.textContent; b.disabled = true; b.textContent = 'Préparation…';
     try {
       var fp = !!(f.impression && S.fp);
-      var c = await composer(fid, S.partenaires, { fondsPerdus: fp });
+      var c = await rendu(fid, { fondsPerdus: fp });
       if (type === 'pdf') telecharger(await pdf(f, c, fp), nom(f, fp, 'pdf'));
       else telecharger(await png(c, f.impression ? 300 : 72), nom(f, fp, 'png'));
       c.width = c.height = 0;
@@ -374,6 +472,7 @@
   function lier() {
     if (lie) return; lie = true;
     document.addEventListener('click', function (ev) {
+      var d = ev.target.closest('#af-vue [data-af-diffuser]'); if (d) { diffuser(d); return; }
       var b = ev.target.closest('#af-vue [data-af]'); if (!b) return;
       exporter(b, b.getAttribute('data-id'), b.getAttribute('data-af'));
     });
@@ -388,7 +487,7 @@
     $('#vue').innerHTML = '<div id="af-vue" class="af-vue"></div>';
     lier();
     var v = $('#af-vue'); if (UI && UI.squelette) UI.squelette(v, 3); else v.textContent = 'Chargement…';
-    try { S.partenaires = await lirePartenaires(); }
+    try { S.partenaires = await lirePartenaires(); try { S.officiels = await lireOfficiels(); } catch (e2) { S.officiels = {}; } }
     catch (e) {
       if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les partenaires.', reessayer: function () { ouvrir(reste, ctx); } });
       return;
@@ -400,6 +499,6 @@
   window.QG_AFFICHE = {
     ouvrir: ouvrir,
     quitter: function () { S.ouverte = false; S.tour++; },
-    reinitialiser: function () { S.ouverte = false; S.partenaires = []; S.tour++; }
+    reinitialiser: function () { S.ouverte = false; S.partenaires = []; S.officiels = {}; S.diffuse = null; S.tour++; }
   };
 })();
