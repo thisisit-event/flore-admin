@@ -51,7 +51,8 @@
     benevole:   { titre: 'Candidature bénévole', groupe: 'equipe', rub: 'equipes', url: BASE + 'benevole/', cls: 'dm-t-equipe', col: 'benevole_espace_ouvert' },
     club:       { titre: 'Club Influence', groupe: 'club', rub: 'club', url: BASE + 'club/', cls: 'dm-t-club', col: 'club_espace_ouvert' },
     presse:     { titre: 'Presse', groupe: 'presse', rub: 'presse', url: BASE + 'presse/', cls: 'dm-t-presse', col: 'presse_espace_ouvert' },
-    // Pack Digital (15/12/2026) : la demande arrive ici comme les autres ; on la traite dans Partenaires > Pack Digital (règle Schär, lien de paiement)
+    // Pack Digital (15/12/2026) : la demande arrive ici comme les autres. Depuis le 20/12, ouvrir l'espace ici ne vaut pas accord :
+    // accepter, règle Schär et lien de paiement restent dans Partenaires > Pack Digital (migration 20261220230000 appliquée)
     digital:    { titre: 'Annonceur · Pack Digital', groupe: 'partenaires', rub: 'partenaires', url: BASE + 'partenaire/', cls: 'dm-t-part' }
   };
   var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
@@ -76,19 +77,21 @@
       peut('presse') ? sur(c.from('presse_demandes').select('id,prenom,nom,email,media,sujet,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(1000)) : [],
       peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
       moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : [],
-      peut('partenaires') ? sur(c.from('partenaires_digital').select('id,marque,prenom,nom,email,categorie,message,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(500)) : [],
+      peut('partenaires') ? sur(c.from('partenaires_digital').select('*').order('cree_le', { ascending: false }).limit(500)) : [],
       moi().admin ? sur(c.from('mails_sortants').select('source,source_id,statut,cree_le,envoye_le').order('cree_le', { ascending: true }).limit(1000)) : []
     ]);
     // Mail de refus (19/12/2026) : le dernier mail écrit pour chaque demande
     S.mails = {}; (r[10] || []).forEach(function (m) { S.mails[m.source + ':' + m.source_id] = m; });
     S.param = (r[0] && r[0].data) || {};
-    var items = [], mois = Date.now() - 30 * 864e5;
+    var items = [], mois = Date.now() - 30 * 864e5, digitaux = {};
+    (r[9] || []).forEach(function (d) { if (d.email) digitaux[String(d.email).toLowerCase()] = 1; });
     function recent(d) { return d && new Date(d).getTime() > mois; }
     r[1].forEach(function (d) {
       // Demandes exposant : réservées à l'administrateur complet (garde-fou de la base)
       if (d.espace === 'exposant' && !moi().admin) return;
       items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, prenom: d.prenom, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
-        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible });
+        message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible,
+        tag: d.espace === 'partenaire' && d.email && digitaux[String(d.email).toLowerCase()] ? 'digital' : null });
       // Demande réexaminée : la fiche d'avant reste proposée (pas de fiche en double)
       if (d.statut === 'nouvelle' && d.cible && (d.espace === 'exposant' || d.espace === 'partenaire') && !('a' + d.id in S.choix)) S.choix['a' + d.id] = d.cible;
       // Équipe : rôle demandé dans le formulaire (« Rôle demandé : Membre du comité ») → profil présélectionné, à confirmer
@@ -121,10 +124,12 @@
         le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'acceptee' ? 'validee' : d.statut === 'retiree' ? 'retiree' : 'refusee', traite_le: d.statut_le });
     });
     (r[9] || []).forEach(function (d) {
-      var a = d.statut === 'nouvelle';
+      // Espace avant l'accord (20/12) : une demande nouvelle dont l'espace est ouvert est traitée ici (sa ligne d'accès suit dans
+      // « Traitées ») ; la décision sur le pack reste dans Pack Digital
+      var avant = Object.prototype.hasOwnProperty.call(d, 'espace_ouvert_le'), a = d.statut === 'nouvelle' && !(avant && d.espace_ouvert_le);
       if (!a && !((d.statut === 'acceptee' || d.statut === 'payee' || d.statut === 'refusee') && recent(d.statut_le))) return;
-      items.push({ cle: 'd' + d.id, src: 'digital', espace: 'digital', id: d.id, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.marque, email: d.email,
-        message: d.message, le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'refusee' ? 'refusee' : 'validee', traite_le: d.statut_le });
+      items.push({ cle: 'd' + d.id, src: 'digital', espace: 'digital', id: d.id, prenom: d.prenom, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.marque, email: d.email,
+        message: d.message, le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'refusee' ? 'refusee' : 'validee', traite_le: d.statut_le, avant: avant });
     });
     items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
     items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
@@ -168,7 +173,12 @@
       '<h3>' + esc(it.nom) + '</h3>' + (it.structure ? '<p class="dm-struct">' + esc(it.structure) + '</p>' : '') +
       '<p class="dm-mail">' + (it.email ? esc(it.email) : '<em>Adresse visible avec l\'écriture</em>') + '</p>' +
       (it.message ? '<blockquote>' + esc(it.message.length > 220 ? it.message.slice(0, 220) + '…' : it.message) + '</blockquote>' : '') +
-      (it.src === 'digital' ? '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Traiter dans Pack Digital</a></div>' +
+      (it.src === 'digital' && it.avant ? (moi().admin && !moi().apercu
+          ? '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Ouvrir l\'espace et envoyer le code</button>' +
+            '<a class="dm-btn" href="/partenaires/fiches/pack-digital">Décider dans Pack Digital</a></div>'
+          : '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Voir dans Pack Digital</a></div><p class="dm-ferme">Seul l\'administrateur ouvre un espace partenaire.</p>') +
+        '<p class="dm-info">Ouvrir l\'espace n\'accepte pas le pack : la marque crée sa fiche et sa facturation. Accepter, règle Schär et lien de paiement restent dans Pack Digital.</p>'
+      : it.src === 'digital' ? '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Traiter dans Pack Digital</a></div>' +
         '<p class="dm-ferme">Accepter, règle Schär et lien de paiement se font dans Partenaires &gt; Pack Digital. L\'espace s\'ouvre à l\'acceptation.</p>'
       : peutEcrire ? choixHtml(it) +
         '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>' + (ouvert ? 'Valider et envoyer le code' : 'Valider') + '</button>' +
@@ -182,18 +192,19 @@
     var aT = aTraiter(), fait = S.items.filter(function (i) { return i.etat !== 'a_traiter'; });
     function f(i) { return S.filtre === 'tout' || ESP[i.espace].groupe === S.filtre; }
     var nb = {}; aT.forEach(function (i) { var g = ESP[i.espace].groupe; nb[g] = (nb[g] || 0) + 1; });
-    var ouvertes = !!S.param.demandes_acces_ouvertes;
-    var h = '<section class="dm-hero"><div><p class="dm-sur">Accès aux espaces</p><h1>Demandes d\'accès</h1>' +
-      '<p>Chacun laisse son adresse sur la page de connexion de son espace. Vous validez ici : l\'accès s\'ouvre et son code de connexion part aussitôt.</p></div>' +
-      '<div class="dm-hero-d">' + (espacesDonnables().length ? '<button class="dm-btn dm-donner" data-dm="donner">+ Donner un accès</button>' : '') +
-      '<div class="dm-kpis"><div><b>' + aT.length + '</b><span>à traiter</span></div><div><b>' + fait.filter(function (i) { return i.etat === 'validee'; }).length + '</b><span>validées en 30 j</span></div></div></div></section>';
-    h += '<div class="dm-inter' + (ouvertes ? ' dm-on' : '') + '"><span class="dm-pt"></span><div><b>Fenêtre « Demander l\'accès » ' + (ouvertes ? 'ouverte' : 'fermée') + '</b><small>' +
-      (ouvertes ? 'Les pages de connexion acceptent les demandes. Rien ne part sans votre clic.' : 'Les pages de connexion affichent seulement « Écrivez-nous à contact@ ».') + '</small></div>' +
-      (moi().admin && !moi().apercu ? '<button class="dm-btn ' + (ouvertes ? '' : 'dm-marine') + '" data-dm="inter">' + (ouvertes ? 'Fermer' : 'Ouvrir la fenêtre') + '</button>' : '') + '</div>';
-    var expoOuv = !!S.param.ouverture_exposants;
-    h += '<div class="dm-inter' + (expoOuv ? ' dm-on' : '') + '"><span class="dm-pt"></span><div><b>Espaces exposants ' + (expoOuv ? 'ouverts' : 'pas encore ouverts') + '</b><small>' +
-      (expoOuv ? 'Une demande validée ouvre l\'espace de l\'exposant et lui envoie son code.' : 'Une demande d\'exposant validée est refusée par la base tant que les espaces ne sont pas ouverts (fiches de test exceptées).') + '</small></div>' +
-      (moi().admin && !moi().apercu ? '<button class="dm-btn ' + (expoOuv ? '' : 'dm-marine') + '" data-dm="expo">' + (expoOuv ? 'Remettre en attente' : 'Ouvrir les espaces exposants') + '</button>' : '') + '</div>';
+    // En-tête compact (20/12, Morgan : « les fenêtres ça prend trop de place ») : deux pastilles Actif / Désactivé, onglets juste dessous
+    var ouvertes = !!S.param.demandes_acces_ouvertes, expoOuv = !!S.param.ouverture_exposants, regle = moi().admin && !moi().apercu;
+    function pin(cle, nom, court, on, aide) {
+      var corps = '<span class="dm-pin-n"><span class="dm-pin-l">' + nom + '</span><span class="dm-pin-c">' + court + '</span></span><span class="dm-pin-e"><i aria-hidden="true"></i>' + (on ? 'Actif' : 'Désactivé') + '</span>';
+      return regle ? '<button type="button" class="dm-pin' + (on ? ' dm-pin-on' : '') + '" data-dm="' + cle + '" aria-pressed="' + on + '" title="' + esc(aide) + '">' + corps + '</button>'
+        : '<span class="dm-pin' + (on ? ' dm-pin-on' : '') + '" title="' + esc(aide) + '">' + corps + '</span>';
+    }
+    var h = '<section class="dm-tete"><div class="dm-tete-t"><h1>Demandes d\'accès</h1><p><b>' + aT.length + '</b> à traiter · <b>' +
+      fait.filter(function (i) { return i.etat === 'validee'; }).length + '</b> validées en 30 j</p></div>' +
+      '<div class="dm-tete-d"><div class="dm-pins">' +
+      pin('inter', 'Demander l\'accès', 'Demandes', ouvertes, ouvertes ? 'Les pages de connexion acceptent les demandes. Rien ne part sans votre clic.' : 'Les pages de connexion affichent seulement « Écrivez-nous à contact@ ».') +
+      pin('expo', 'Espaces exposants', 'Exposants', expoOuv, expoOuv ? 'Une demande d\'exposant validée ouvre son espace et lui envoie son code.' : 'En attente : aucun nouvel espace exposant ne s\'ouvre (ceux déjà ouverts le restent).') +
+      '</div>' + (espacesDonnables().length ? '<button class="dm-btn dm-donner" data-dm="donner">+ Donner un accès</button>' : '') + '</div></section>';
     h += '<nav class="dm-filtres">' + FILTRES.map(function (x) { var n = x[0] === 'tout' ? aT.length : (nb[x[0]] || 0);
       return '<button data-dm-filtre="' + x[0] + '" aria-selected="' + (S.filtre === x[0]) + '">' + x[1] + (n ? ' <span>' + n + '</span>' : '') + '</button>'; }).join('') + '</nav>';
     var liste = aT.filter(f);
@@ -201,7 +212,7 @@
     var faits = fait.filter(f);
     if (faits.length) {
       h += '<h2 class="dm-h2">Traitées ces 30 derniers jours</h2><div class="dm-table">' + faits.map(function (i) {
-        var k = ESP[i.espace], w = ecrit(k.rub) && !moi().apercu, occ = S.occupe[i.cle] ? ' disabled' : '', bt = '';
+        var k = ESP[i.espace], kt = ESP[i.tag || i.espace], w = ecrit(k.rub) && !moi().apercu, occ = S.occupe[i.cle] ? ' disabled' : '', bt = '';
         if (i.src === 'digital') bt = '<a class="dm-btn dm-petit" href="/partenaires/fiches/pack-digital">Voir dans Pack Digital</a>';
         else if (w && i.etat === 'validee') {
           if (i.email) bt += '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>';
@@ -211,7 +222,7 @@
           if (i.etat === 'refusee' && peutMail(i) && (!ml || ml.statut === 'echec' || ml.statut === 'annule')) bt += '<button class="dm-btn dm-petit" data-dm="mail" data-cle="' + i.cle + '"' + occ + '>' + (ml ? 'Réécrire le mail' : 'Écrire un mail') + '</button>';
           bt += '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
         }
-        return '<div class="dm-ligne"><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
+        return '<div class="dm-ligne"><span class="dm-tag ' + kt.cls + '">' + kt.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
           '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'retiree' ? 'Accès retiré' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + (i.etat === 'refusee' ? etatMail(mailDe(i)) : '') + '</span>' +
           '<span class="dm-l-act">' + bt + '</span></div>';
       }).join('') + '</div>';
@@ -222,7 +233,20 @@
   // ------------------------------------------------------------ Actions
   function trouver(cle) { return S.items.find(function (i) { return i.cle === cle; }); }
   async function rpc(nom, p) { var r = await api.client.rpc(nom, p); if (r.error) throw r.error; return r.data; }
+  async function validerDigital(it, ancre) {
+    if (!(await UI.confirmer(ancre, { texte: 'Ouvrir l\'espace de ' + (it.structure || it.nom) + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email +
+        '. La marque crée sa fiche et sa facturation. Ce n\'est pas un accord : le Pack Digital reste à décider dans Partenaires > Pack Digital, aucun lien de paiement avant.', ok: 'Ouvrir et envoyer le code' }))) return;
+    S.occupe[it.cle] = true; rendre();
+    try {
+      await rpc('partenaire_digital_agir', { p_id: it.id, p_action: 'espace', p_lien: null });
+      try { await window.FLORE_CODE.envoyer(it.email); toast('Espace ouvert, code envoyé à ' + it.email + '. Le pack reste à décider dans Pack Digital.', 'ok'); }
+      catch (e) { toast('Espace ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
+    } catch (e) { toast(erreurTexte(e), 'erreur'); }
+    delete S.occupe[it.cle];
+    await recharger();
+  }
   async function valider(it, ancre) {
+    if (it.src === 'digital') return it.avant && moi().admin ? validerDigital(it, ancre) : null;
     var k = ESP[it.espace], ch = S.choix[it.cle] || null;
     if (it.espace === 'partenaire' && !ch) { toast('Choisissez d\'abord le partenaire.', 'erreur'); return; }
     var fiche = ch ? S.exposants.find(function (e) { return e.id === ch; }) : null, esp = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || null;
@@ -475,19 +499,22 @@
       var a = b.getAttribute('data-dm'), it = trouver(b.getAttribute('data-cle'));
       if (a === 'inter') {
         var o = !S.param.demandes_acces_ouvertes;
-        if (o && !(await UI.confirmer(b, { texte: 'Ouvrir la fenêtre « Demander l\'accès » sur les pages de connexion ?', consequence: 'Les visiteurs pourront laisser leur adresse ; rien ne leur est envoyé sans votre clic.', ok: 'Ouvrir' }))) return;
+        // Pastille de l'en-tête : la confirmation s'ouvre en fenêtre, l'en-tête ne bouge pas
+        if (!(await UI.confirmer(null, o
+          ? { texte: 'Activer « Demander l\'accès » sur les pages de connexion ?', consequence: 'Les visiteurs pourront laisser leur adresse ; rien ne leur est envoyé sans votre clic.', ok: 'Activer' }
+          : { texte: 'Désactiver « Demander l\'accès » ?', consequence: 'Les pages de connexion n\'acceptent plus de demande : elles affichent seulement « Écrivez-nous à contact@ ». Les accès déjà ouverts ne changent pas.', ok: 'Désactiver' }))) return;
         b.disabled = true;
         var r = await api.client.from('parametres').update({ demandes_acces_ouvertes: o }).eq('id', true).select('demandes_acces_ouvertes');
         if (r.error || !(r.data || []).length) { toast(r.error ? erreurTexte(r.error) : 'Rien n\'a été enregistré : droits insuffisants ou réglages introuvables.', 'erreur'); b.disabled = false; return; }
-        S.param.demandes_acces_ouvertes = o; toast(o ? 'Fenêtre ouverte' : 'Fenêtre fermée', 'ok'); rendre(); return;
+        S.param.demandes_acces_ouvertes = o; toast(o ? '« Demander l\'accès » activé' : '« Demander l\'accès » désactivé', 'ok'); rendre(); return;
       }
       if (a === 'expo') {
         var ox = !S.param.ouverture_exposants;
-        if (!(await UI.confirmer(b, ox
-          ? { texte: 'Ouvrir les espaces exposants ?', consequence: 'Chaque demande d\'exposant que vous validerez ouvrira son espace et lui enverra son code. Rien ne part sans votre clic.', ok: 'Ouvrir' }
-          : { texte: 'Remettre l\'ouverture en attente ?', consequence: 'Les espaces déjà ouverts le restent ; aucune nouvelle ouverture possible.', ok: 'Remettre en attente' }))) return;
+        if (!(await UI.confirmer(null, ox
+          ? { texte: 'Activer les espaces exposants ?', consequence: 'Chaque demande d\'exposant que vous validerez ouvrira son espace et lui enverra son code. Rien ne part sans votre clic.', ok: 'Activer' }
+          : { texte: 'Désactiver les espaces exposants ?', consequence: 'Mise en attente : les espaces déjà ouverts le restent, aucune nouvelle ouverture possible.', ok: 'Désactiver' }))) return;
         b.disabled = true;
-        try { await rpc('ouverture_exposants_regler', { p_ouvert: ox }); S.param.ouverture_exposants = ox; toast(ox ? 'Espaces exposants ouverts' : 'Ouverture remise en attente', 'ok'); rendre(); }
+        try { await rpc('ouverture_exposants_regler', { p_ouvert: ox }); S.param.ouverture_exposants = ox; toast(ox ? 'Espaces exposants activés' : 'Espaces exposants désactivés (en attente)', 'ok'); rendre(); }
         catch (e) { toast(erreurTexte(e), 'erreur'); b.disabled = false; }
         return;
       }

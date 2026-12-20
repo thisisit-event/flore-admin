@@ -1,22 +1,29 @@
 /* FLORE QG · Demandes d'accès : une boîte pour tous les espaces, décision en un clic */
 .dm-vue { max-width: 1180px; color: var(--ui-texte); }
-.dm-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-bottom: 14px; padding: 24px 26px; border-radius: 10px; background: linear-gradient(135deg, var(--ui-nuit) 0%, var(--ui-marine) 70%, #2A5C8A 100%); color: #fff; box-shadow: 0 10px 30px rgba(14, 30, 61, .22); }
-.dm-hero > div:first-child { max-width: 640px; }
-.dm-sur { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ui-lime); }
-.dm-hero h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -.015em; color: #fff; }
-.dm-hero p { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--ui-nuit-clair); }
-.dm-kpis { display: flex; gap: 10px; }
-.dm-kpis div { min-width: 104px; padding: 10px 14px; border-radius: 8px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); }
-.dm-kpis b { display: block; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ui-lime); }
-.dm-kpis span { font-size: 12px; color: var(--ui-nuit-sous); }
-
-.dm-inter { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--ui-orange-trait); background: var(--ui-orange-bg); }
-.dm-inter.dm-on { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
-.dm-pt { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-orange); box-shadow: 0 0 0 4px rgba(163, 74, 23, .18); }
-.dm-on .dm-pt { background: var(--ui-vert); box-shadow: 0 0 0 4px rgba(35, 121, 63, .18); }
-.dm-inter > div { flex: 1; }
-.dm-inter b { display: block; font-size: 14px; }
-.dm-inter small { font-size: 13px; color: var(--ui-doux); }
+/* En-tête compact (20/12) : titre, compteurs, pastilles Actif / Désactivé et « Donner un accès » ; les onglets suivent aussitôt */
+.dm-tete { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 6px; padding: 14px 18px; border-radius: 10px; background: linear-gradient(135deg, var(--ui-nuit) 0%, var(--ui-marine) 70%, #2A5C8A 100%); color: #fff; box-shadow: 0 6px 20px rgba(14, 30, 61, .18); }
+.dm-tete h1 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; color: #fff; }
+.dm-tete-t p { margin: 2px 0 0; font-size: 13px; color: var(--ui-nuit-sous); }
+.dm-tete-t b { font-variant-numeric: tabular-nums; color: var(--ui-lime); }
+.dm-tete-d { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dm-pins { display: flex; gap: 8px; flex-wrap: wrap; }
+.dm-pin { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; background: rgba(255, 255, 255, .08); font: inherit; font-size: 13px; font-weight: 600; color: var(--ui-nuit-clair); white-space: nowrap; }
+button.dm-pin { cursor: pointer; }
+button.dm-pin:hover { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .14); }
+button.dm-pin:focus-visible { outline: 2px solid var(--ui-lime); outline-offset: 2px; }
+.dm-pin-e { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: 12px; font-weight: 700; color: #fff; }
+.dm-pin-e i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; }
+.dm-pin-on .dm-pin-e { background: var(--ui-vert); }
+.dm-pin-on .dm-pin-e i { border: 0; background: var(--ui-lime); }
+.dm-tete .dm-donner { height: 36px; padding: 0 14px; font-size: 14px; }
+.dm-pin-c { display: none; }
+@media (max-width: 520px) {
+  .dm-pins { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .dm-pin { justify-content: space-between; height: 36px; }
+  .dm-pin-l { display: none; }
+  .dm-pin-c { display: inline; }
+  .dm-filtres { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+}
 
 .dm-filtres { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid var(--ui-trait); }
 .dm-filtres button { display: inline-flex; align-items: center; gap: 7px; padding: 11px 12px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-doux); cursor: pointer; }
@@ -76,8 +83,9 @@
 .dm-l-act:has(.ui-confirmer) { grid-column: 1 / -1; }
 .dm-l-act .ui-confirmer { flex: 1 1 100%; }
 @media (max-width: 760px) {
-  .dm-hero { padding: 18px; }
-  .dm-hero h1 { font-size: 24px; }
+  .dm-tete { padding: 12px 14px; }
+  .dm-filtres { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .dm-filtres button { flex: none; }
   .dm-liste { grid-template-columns: 1fr; }
   /* Téléphone (17/12) : nom et état sur la première ligne, espace dessous, boutons sur toute la largeur */
   .dm-ligne { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 12px; padding: 14px; }
@@ -91,7 +99,6 @@
 }
 
 /* Donner un accès à la main (13/12) */
-.dm-hero-d { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .dm-donner { height: 42px; padding: 0 18px; border-color: var(--ui-lime-fonce); background: var(--ui-lime); color: var(--ui-nuit); font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
 .dm-donner:hover { background: var(--ui-lime-fonce); }
 .dm-donner-p { display: flex; flex-direction: column; gap: 14px; }
@@ -105,7 +112,11 @@
 .dm-f-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dm-f-act { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .dm-f-act .dm-btn { height: 44px; }
-@media (max-width: 700px) { .dm-hero-d { align-items: stretch; width: 100%; } }
+@media (max-width: 700px) { .dm-tete-d { width: 100%; } .dm-tete .dm-donner { flex: 1 1 100%; } }
 .dm-donner-p .dm-f-act .dm-btn { min-height: 44px; height: auto; padding: 10px 14px; }
 .dm-donner-p .dm-f-act .dm-oui { flex: none; }
 .dm-f-esp { grid-template-columns: repeat(4, minmax(0, 1fr)); } @media (max-width: 520px) { .dm-f-esp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Pack Digital (20/12) : ouvrir l'espace n'est pas accepter */
+.dm-info { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--ui-doux); }
+.dm-actions a.dm-btn { text-decoration: none; }
+.dm-actions .dm-btn { white-space: nowrap; }

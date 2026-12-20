@@ -519,3 +519,12 @@ a.pd-lien { text-decoration: none; background: #fff; border: 1px solid var(--ui-
 .pd-saisie form > div { display: flex; gap: 8px; align-items: end; }
 .pd-saisie input { height: 36px; padding: 0 10px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; font: inherit; font-size: 14px; font-weight: 400; }
 .pd-saisie label small { font-weight: 400; color: var(--ui-doux); }
+/* Pack Digital, espace avant l'accord (20/12) : rappel Schär doux hors sans gluten, fiche remplie par la marque */
+.pd-schar.pd-schar-doux { border-color: var(--ui-trait-fort); background: var(--ui-marine-voile); }
+.pd-schar.pd-schar-doux b { color: var(--ui-marine); }
+.pd-schar.pd-schar-doux.ok { border-color: var(--ui-vert-trait); background: var(--ui-vert-bg); }
+.pd-fiche summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ui-marine); }
+.pd-fiche-l { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 4px; font-size: 13px; }
+.pd-fiche-l dt { font-weight: 700; color: var(--ui-marine); }
+.pd-fiche-l dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .pd-fiche-l { grid-template-columns: 1fr; } .pd-fiche-l dd { margin-bottom: 6px; } }

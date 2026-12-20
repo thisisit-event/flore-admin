@@ -811,8 +811,9 @@
       '<div class="pro-f-actions"><button type="submit" class="btn">Ajouter</button><span class="pro-form-msg doux" role="status"></span></div></form>';
   }
   // ---------------------------------------------------------------- Pack Digital à 1 000 € HT : de la demande du site au partenaire livré
-  // Demande (page /partenaires/) → Accepter (crée le partenaire, garde Schär pour les marques d'aliments sans gluten) → lien de paiement
-  // de la facture Pennylane → Payée (partenaire signé, livrables datés, ligne de recette au BP). Aucun e-mail ne part tout seul.
+  // Demande (page /partenaires/) → Ouvrir son espace si besoin (fiche piste, la marque remplit sa fiche et sa facturation, rien n'est accepté,
+  // 20/12/2026) → Accepter (décision distincte, garde Schär pour les marques d'aliments sans gluten) → lien de paiement de la facture
+  // Pennylane → Payée (partenaire signé, livrables datés, ligne de recette au BP). Aucun e-mail ne part tout seul.
   var PD_CAT = { alimentaire_sg: 'Aliments sans gluten sous sa marque', alimentaire: 'Alimentaire', boisson: 'Boissons', sante: 'Santé, bien-être', cosmetique: 'Cosmétique', service: 'Service, appli, média', autre: 'Autre' };
   var PD_ST = { nouvelle: ['À étudier', 'prd-p-new'], acceptee: ['Paiement attendu', ''], payee: ['Payé, à livrer', ''], refusee: ['Refusée', ''] };
   function nbDigital() { return (D.digital || []).filter(function (d) { return d.statut === 'nouvelle' || (d.statut === 'acceptee' && !d.lien_paiement); }).length; }
@@ -827,10 +828,38 @@
           ? 'Merci pour l\'intérêt que vous portez à FLORE. Nous ne pouvons pas donner suite à votre demande de Pack Partenaire Digital pour cette première édition, et nous gardons précieusement votre contact pour la suite.'
           : d.statut === 'acceptee'
             ? 'Bonne nouvelle : votre demande de Pack Partenaire Digital pour ' + d.marque + ' est acceptée, et votre espace partenaire est ouvert.\n\nConnectez-vous sur https://espace.flore-festival.fr/partenaire/ avec cette adresse (' + d.email + ') : vous recevez un code à 6 chiffres, sans mot de passe. Complétez-y votre facturation, le lien de paiement en ligne apparaîtra ensuite au même endroit.'
-            : 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '. Nous revenons vers vous très vite.';
+            : d.statut === 'nouvelle' && espaceOuvert(d)
+              ? 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '.\n\nNous vous avons ouvert un espace partenaire FLORE : https://espace.flore-festival.fr/partenaire/\nConnectez-vous avec cette adresse (' + d.email + ') : vous recevez un code à 6 chiffres, sans mot de passe.\n\nVous pouvez y présenter votre marque et compléter votre facturation. Nous étudions votre demande et revenons vers vous très vite, directement dans cet espace.'
+              : 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '. Nous revenons vers vous très vite.';
     return { objet: objet, texte: bj + corps + sig };
   }
   function factOk(d) { return !!(d.raison_sociale && d.adresse); }
+  // Espace avant l'accord (20/12/2026, Morgan : « avoir un compte ne veut pas dire avoir l'acceptation du deal ») :
+  // la colonne espace_ouvert_le dit que la migration 20261220230000 est appliquée ; sans elle, l'espace s'ouvre à l'acceptation comme avant.
+  function espaceAvantAccord(d) { return !!d && Object.prototype.hasOwnProperty.call(d, 'espace_ouvert_le'); }
+  function espaceOuvert(d) { var p = d && d.partenaire_id ? partenaire(d.partenaire_id) : null; return !!(p && p.acces_ouvert && (p.emails_acces || []).indexOf(d.email) >= 0); }
+  // Fiche remplie par la marque dans son espace (partenaires.donnees.fiche_marque) : notre base de données des marques
+  var FICHE_MARQUE = [['activite', 'Activité'], ['pays', 'Pays'], ['creation', 'Création'], ['distribution', 'Où trouver ses produits'], ['labels', 'Labels'], ['public', 'Public'], ['attentes', 'Attentes'], ['reseaux', 'Autres réseaux']];
+  function ficheMarqueHtml(p) {
+    var f = p && p.donnees && p.donnees.fiche_marque;
+    if (!f || typeof f !== 'object') return '';
+    var l = FICHE_MARQUE.filter(function (c) { return f[c[0]]; });
+    if (!l.length) return '';
+    return '<dl class="pd-fiche-l">' + l.map(function (c) { return '<dt>' + c[1] + '</dt><dd>' + esc(String(f[c[0]])).replace(/\n/g, '<br>') + '</dd>'; }).join('') + '</dl>' +
+      (f.maj_le ? '<small class="doux">Mise à jour ' + esc(jour(f.maj_le)) + '</small>' : '');
+  }
+  function blocAccesDigital(d, acc) {
+    var nv = d.statut === 'nouvelle';
+    return '<div class="pd-acces' + (acc ? ' ok' : '') + '"><b>' + (acc ? 'Espace partenaire ouvert pour ' + esc(d.email) : 'Espace partenaire pas encore ouvert') + '</b><small>' +
+      (acc ? (nv ? 'La marque y crée sa fiche et sa facturation. La demande reste à décider : aucun lien de paiement avant votre accord. Aucun e-mail ne part tout seul.'
+                 : 'La marque y complète sa facturation et y trouve le lien de paiement. Aucun e-mail ne part tout seul.')
+           : (nv ? 'Ouvrez-le pour que la marque crée sa fiche et sa facturation. Ce n\'est pas une acceptation : vous décidez ensuite, le lien de paiement n\'apparaît qu\'après votre accord.'
+                 : 'Ouvrez-le pour que la marque complète sa facturation et paie en ligne.')) + '</small>' +
+      (acc ? '<button class="prd-btn prd-oui" data-pd-code="' + d.id + '">Envoyer le code de connexion</button>' : moi().admin ? '<button class="prd-btn prd-oui" data-pd-espace="' + d.id + '">Ouvrir son espace</button>' : '<small>Seul l\'administrateur ouvre un espace partenaire.</small>') + '</div>';
+  }
+  function saisieFactDigital(d) {
+    return '<details class="pd-saisie"><summary>Saisir la facturation vous-même</summary><form data-pd-fact="' + d.id + '"><label>Raison sociale<input name="rs" maxlength="160" required></label><label>Adresse de facturation<input name="adresse" maxlength="300" required placeholder="Rue, code postal, ville"></label><label>SIRET <small>(facultatif)</small><input name="siret" maxlength="20" inputmode="numeric"></label><label>TVA intracommunautaire <small>(facultatif)</small><input name="tva" maxlength="20"></label><div><button class="prd-btn" type="submit">Enregistrer</button><button class="prd-btn" type="button" data-pd-fact-annuler>Annuler</button></div></form></details>';
+  }
   function carteDigital(d, ecr) {
     var st = PD_ST[d.statut] || PD_ST.nouvelle, sg = d.categorie === 'alimentaire_sg', j = joursDepuis(d.schar_prevenu_le), p = d.partenaire_id ? partenaire(d.partenaire_id) : null;
     var h = '<article class="prd-carte pd-carte pd-' + d.statut + '"><header><div><h3>' + esc(d.marque) + '</h3><p>' + esc(d.prenom + ' ' + d.nom) + (d.fonction ? ' · ' + esc(d.fonction) : '') + '</p></div><span class="prd-pill ' + st[1] + '">' + st[0] + '</span></header>' +
@@ -840,19 +869,28 @@
     if (d.message) h += '<p class="prd-sujet">' + esc(d.message).replace(/\n/g, '<br>') + '</p>';
     h += '<p class="prd-coord"><a href="mailto:' + esc(d.email) + '">' + esc(d.email) + '</a>' + (d.telephone ? ' · <a href="tel:' + esc(d.telephone.replace(/[^0-9+]/g, '')) + '">' + esc(d.telephone) + '</a>' : '') + '</p>' +
       (factOk(d) ? '<p class="pd-fact"><b>Facturation</b> ' + esc(d.raison_sociale) + ' · ' + esc(d.adresse) + (d.siret ? ' · SIRET ' + esc(d.siret) : '') + (d.tva_intra ? ' · TVA ' + esc(d.tva_intra) : '') + '</p>'
-        : '<p class="pd-fact pd-manque"><b>Facturation</b> à compléter par la marque dans son espace partenaire' + (d.statut === 'nouvelle' ? ', une fois la demande acceptée' : '') + '</p>');
-    if (sg && d.statut === 'nouvelle') {
-      h += '<div class="pd-schar' + (j !== null && j >= 14 ? ' ok' : '') + '"><b>' + (j === null ? 'Contrat Schär : prévenir Schär avant d\'accepter' : j >= 14 ? 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : vous pouvez accepter' : 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : acceptation possible dans ' + (14 - j) + ' jour' + (14 - j > 1 ? 's' : '')) + '</b>' +
-        '<small>Marque d\'aliments sans gluten : Schär doit être prévenu par écrit, 10 jours ouvrés avant la signature.</small>' +
+        : '<p class="pd-fact pd-manque"><b>Facturation</b> à compléter par la marque dans son espace partenaire' + (d.statut === 'nouvelle' && !espaceAvantAccord(d) ? ', une fois la demande acceptée' : '') + '</p>');
+    var fm = ficheMarqueHtml(p);
+    if (fm) h += '<details class="pd-fiche"><summary>Fiche remplie par la marque</summary>' + fm + '</details>';
+    if (d.statut === 'nouvelle') {
+      // Contrat Schär, art. 4.1 (lecture stricte) : tout partenaire Digital est annoncé par écrit à Schär avant la signature.
+      // Bloquant dans la base seulement pour une marque d'aliments sans gluten ; un rappel pour les autres.
+      var tSchar = sg ? (j === null ? 'Contrat Schär : prévenir Schär avant d\'accepter' : j >= 14 ? 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : vous pouvez accepter' : 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : acceptation possible dans ' + (14 - j) + ' jour' + (14 - j > 1 ? 's' : ''))
+        : (j === null ? 'Contrat Schär : prévenir Schär avant de signer' : j >= 14 ? 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : délai passé, sans réponse c\'est accordé' : 'Schär prévenu le ' + dateCourte(d.schar_prevenu_le) + ' : réponse attendue d\'ici ' + (14 - j) + ' jour' + (14 - j > 1 ? 's' : ''));
+      h += '<div class="pd-schar' + (j !== null && j >= 14 ? ' ok' : '') + (sg ? '' : ' pd-schar-doux') + '"><b>' + tSchar + '</b>' +
+        '<small>' + (sg ? 'Marque d\'aliments sans gluten : Schär doit être prévenu par écrit, 10 jours ouvrés avant la signature.' : 'Article 4.1 : tout partenaire Digital est annoncé par écrit à Schär avant la signature. Schär a 10 jours ouvrés pour répondre, sans réponse c\'est accordé.') + '</small>' +
         (ecr && j === null ? '<button class="prd-btn" data-pd="schar" data-id="' + d.id + '">Schär prévenu aujourd\'hui</button>' : '') + '</div>';
+    }
+    var acc = espaceOuvert(d);
+    if (d.statut === 'nouvelle' && espaceAvantAccord(d)) {
+      h += '<div class="pd-etapes"><span class="' + (acc ? 'fait' : 'cours') + '">Espace ouvert</span><span class="' + (acc ? 'cours' : '') + '">Votre accord</span><span>Lien de paiement</span><span>Payé</span></div>';
+      h += blocAccesDigital(d, acc);
+      if (ecr && !factOk(d)) h += saisieFactDigital(d);
     }
     if (d.statut === 'acceptee') {
       h += '<div class="pd-etapes"><span class="fait">Acceptée</span><span class="' + (d.lien_paiement ? 'fait' : 'cours') + '">Lien de paiement</span><span>Payé</span></div>';
-      var acc = p && p.acces_ouvert && (p.emails_acces || []).indexOf(d.email) >= 0;
-      h += '<div class="pd-acces' + (acc ? ' ok' : '') + '"><b>' + (acc ? 'Espace partenaire ouvert pour ' + esc(d.email) : 'Espace partenaire pas encore ouvert') + '</b><small>' +
-        (acc ? 'La marque y complète sa facturation et y trouve le lien de paiement. Aucun e-mail ne part tout seul.' : 'Ouvrez-le pour que la marque complète sa facturation et paie en ligne.') + '</small>' +
-        (acc ? '<button class="prd-btn prd-oui" data-pd-code="' + d.id + '">Envoyer le code de connexion</button>' : moi().admin ? '<button class="prd-btn prd-oui" data-pd-espace="' + d.id + '">Ouvrir son espace</button>' : '<small>Seul l\'administrateur ouvre un espace partenaire.</small>') + '</div>';
-      if (ecr && !factOk(d)) h += '<details class="pd-saisie"><summary>Saisir la facturation vous-même</summary><form data-pd-fact="' + d.id + '"><label>Raison sociale<input name="rs" maxlength="160" required></label><label>Adresse de facturation<input name="adresse" maxlength="300" required placeholder="Rue, code postal, ville"></label><label>SIRET <small>(facultatif)</small><input name="siret" maxlength="20" inputmode="numeric"></label><label>TVA intracommunautaire <small>(facultatif)</small><input name="tva" maxlength="20"></label><div><button class="prd-btn" type="submit">Enregistrer</button><button class="prd-btn" type="button" data-pd-fact-annuler>Annuler</button></div></form></details>';
+      h += blocAccesDigital(d, acc);
+      if (ecr && !factOk(d)) h += saisieFactDigital(d);
       if (ecr && factOk(d)) h += '<form class="pd-lien-form" data-pd-lien="' + d.id + '"><label>Lien de paiement de la facture Pennylane<input name="lien" type="url" required placeholder="https://…" value="' + esc(d.lien_paiement || '') + '"></label><button class="prd-btn" type="submit">' + (d.lien_paiement ? 'Remplacer' : 'Enregistrer') + '</button></form>' +
         (d.lien_paiement ? '' : '<p class="pd-aide">Créez la facture de 1 000 € HT dans Pennylane (client : ' + esc(d.raison_sociale) + '), activez le paiement en ligne, puis collez son lien ici.</p>');
     }
@@ -880,14 +918,19 @@
     return h + '<p class="doux pro-pied">Le pack : 1 post d\'annonce dédié, 3 stories dédiées avec lien réparties jusqu\'au festival, la story à la une des partenaires, le logo et le lien sur la page Partenaires, un jeu concours de 2 invitations, la mention « Partenaire Digital FLORE 2027 », un bilan chiffré après le festival. La facture est toujours créée dans Pennylane. Aucun e-mail ne part tout seul : « E-mail » prépare le texte.</p>';
   }
   async function agirDigital(id, action, lienP, b) {
+    var dX = (D.digital || []).find(function (x) { return x.id === id; });
+    if (action === 'accepter' && !(await window.FLORE_UI.confirmer(b, { texte: 'Accepter la demande de ' + (dX ? dX.marque : 'cette marque') + ' ?',
+        consequence: (dX && !dX.schar_prevenu_le ? 'Schär n\'est pas encore prévenu (contrat, article 4.1 : par écrit avant de signer). ' : '') + 'Le deal est accepté : vous pourrez poser le lien de paiement. Aucun e-mail ne part.', ok: 'Accepter' }))) return;
     if (action === 'refuser' && !(await window.FLORE_UI.confirmer(b, { texte: 'Refuser cette demande ?', consequence: 'Aucun e-mail ne part. Elle reste rouvrable.', danger: true, ok: 'Refuser' }))) return;
     if (action === 'payee' && !(await window.FLORE_UI.confirmer(b, { texte: 'Paiement reçu sur le compte ?', consequence: 'Le partenaire passe signé à 1 000 € HT, ses livrables et sa ligne au BP sont créés.', ok: 'Oui, paiement reçu' }))) return;
     if (b) b.disabled = true;
     var r = await api.client.rpc('partenaire_digital_agir', { p_id: id, p_action: action, p_lien: lienP || null });
     if (r.error) { window.QG.toast(erreurTexte(r.error)); if (b) b.disabled = false; return; }
     if (action === 'accepter' && moi().admin) {
-      var dA = (D.digital || []).find(function (x) { return x.id === id; });
-      var rA = dA ? await api.client.rpc('espace_acces_donner', { p_espace: 'partenaire', p_email: dA.email, p_prenom: dA.prenom, p_nom: dA.nom, p_structure: dA.marque, p_cible: r.data.partenaire_id, p_type: null }) : { error: null };
+      var dA = dX;
+      if (dA && espaceOuvert(dA)) { window.QG.toast('Acceptée. Posez le lien de paiement dès que la facture Pennylane est prête.'); relireMaintenant(); return; }
+      var rA = !dA ? { error: null } : espaceAvantAccord(dA) ? await api.client.rpc('partenaire_digital_agir', { p_id: id, p_action: 'espace', p_lien: null })
+        : await api.client.rpc('espace_acces_donner', { p_espace: 'partenaire', p_email: dA.email, p_prenom: dA.prenom, p_nom: dA.nom, p_structure: dA.marque, p_cible: r.data.partenaire_id, p_type: null });
       window.QG.toast(rA.error ? 'Acceptée, partenaire créé. Espace non ouvert : ' + erreurTexte(rA.error) : 'Acceptée : partenaire créé et espace ouvert. Envoyez le code de connexion quand vous voulez.');
       relireMaintenant(); return;
     }
@@ -1262,9 +1305,10 @@
       (docs.length || sg.length ? '<ul class="pe-docs-qg">' + sg.map(function (d) { return ligneDoc(d, 'association_docs', 'PDF signé' + (d.date_doc ? ' · ' + dateCourte(d.date_doc) : '')); }).join('') +
         docs.map(function (d) { return ligneDoc(d, 'partenaires_docs', esc(TYPES_DOC[d.type] || d.type) + ' · aperçu · v' + d.version); }).join('') + '</ul>' : '<p class="doux">Aucun document pour ce partenaire.</p>') + '</section>';
     // Ce que le partenaire a renseigné
-    h += '<section class="bloc"><h3>Renseigné par le partenaire</h3>' + (info.site || info.instagram || info.texte ?
+    var fmE = ficheMarqueHtml(p);
+    h += '<section class="bloc"><h3>Renseigné par le partenaire</h3>' + (fmE ? '<div class="pd-fiche">' + fmE + '</div>' : '') + (info.site || info.instagram || info.texte ?
       '<p>' + (info.site ? '<a href="' + esc(info.site) + '" target="_blank" rel="noopener">' + esc(info.site) + '</a>' : '') + (info.instagram ? ' · <a href="https://www.instagram.com/' + encodeURIComponent(info.instagram) + '/" target="_blank" rel="noopener">@' + esc(info.instagram) + '</a>' : '') + '</p>' +
-      (info.texte ? '<p class="pe-texte">' + esc(info.texte) + '</p>' : '') + (info.maj_le ? '<small class="doux">Mis à jour ' + esc(jour(info.maj_le)) + '</small>' : '') : '<p class="doux">Rien pour l\'instant : ses liens et sa présentation arriveront ici.</p>') + '</section>';
+      (info.texte ? '<p class="pe-texte">' + esc(info.texte) + '</p>' : '') + (info.maj_le ? '<small class="doux">Mis à jour ' + esc(jour(info.maj_le)) + '</small>' : '') : fmE ? '' : '<p class="doux">Rien pour l\'instant : ses liens, sa présentation et sa fiche arriveront ici.</p>') + '</section>';
     return h;
   }
   function blocInfos(p) {
@@ -1310,11 +1354,14 @@
     var pde = ev.target.closest('[data-pd-espace]');
     if (pde) {
       var dE = (D.digital || []).find(function (x) { return x.id === pde.getAttribute('data-pd-espace'); }); if (!dE) return;
-      if (!(await window.FLORE_UI.confirmer(pde, { texte: 'Ouvrir l\'espace partenaire de ' + dE.marque + ' ?', consequence: 'Pour ' + dE.email + '. Aucun e-mail ne part.', ok: 'Ouvrir' }))) return;
+      var nvE = dE.statut === 'nouvelle';
+      if (!(await window.FLORE_UI.confirmer(pde, { texte: 'Ouvrir l\'espace partenaire de ' + dE.marque + ' ?',
+          consequence: 'Pour ' + dE.email + '. ' + (nvE ? 'La marque pourra créer sa fiche et sa facturation. La demande reste à décider : rien n\'est accepté, aucun lien de paiement. ' : '') + 'Aucun e-mail ne part.', ok: 'Ouvrir' }))) return;
       pde.disabled = true;
-      var rE = await api.client.rpc('espace_acces_donner', { p_espace: 'partenaire', p_email: dE.email, p_prenom: dE.prenom, p_nom: dE.nom, p_structure: dE.marque, p_cible: dE.partenaire_id, p_type: null });
+      var rE = espaceAvantAccord(dE) ? await api.client.rpc('partenaire_digital_agir', { p_id: dE.id, p_action: 'espace', p_lien: null })
+        : await api.client.rpc('espace_acces_donner', { p_espace: 'partenaire', p_email: dE.email, p_prenom: dE.prenom, p_nom: dE.nom, p_structure: dE.marque, p_cible: dE.partenaire_id, p_type: null });
       if (rE.error) { window.QG.toast(erreurTexte(rE.error)); pde.disabled = false; return; }
-      window.QG.toast('Espace ouvert. Envoyez le code de connexion quand vous voulez.'); relireMaintenant(); return;
+      window.QG.toast(nvE ? 'Espace ouvert, demande toujours à décider. Envoyez le code de connexion quand vous voulez.' : 'Espace ouvert. Envoyez le code de connexion quand vous voulez.'); relireMaintenant(); return;
     }
     var pdc = ev.target.closest('[data-pd-code]');
     if (pdc) {
