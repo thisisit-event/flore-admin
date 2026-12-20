@@ -995,7 +995,7 @@
     }
     var acc = espaceOuvert(d);
     if (d.statut === 'nouvelle' && espaceAvantAccord(d)) {
-      h += '<div class="pd-etapes"><span class="' + (acc ? 'fait' : 'cours') + '">Espace ouvert</span><span class="' + (acc ? 'cours' : '') + '">Votre accord</span><span>Lien de paiement</span><span>Payé</span></div>';
+      h += '<div class="pd-etapes"><span class="' + (acc ? 'fait' : 'cours') + '">' + (acc ? 'Espace ouvert' : 'Ouvrir l\'espace') + '</span><span class="' + (acc ? 'cours' : '') + '">Votre accord</span><span>Lien de paiement</span><span>Payé</span></div>';
       h += blocAccesDigital(d, acc);
       if (ecr && !factOk(d)) h += saisieFactDigital(d);
     }
