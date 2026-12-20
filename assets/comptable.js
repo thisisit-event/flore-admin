@@ -242,21 +242,24 @@
   function enTete() {
     var c = compte(S.liste), pct = c.total ? Math.round(c.rep / c.total * 100) : 0, a = adm();
     var prenom = window.QG && QG.profil ? QG.profil().prenom : '';
-    var titre = a ? 'Espace comptable' : 'Bonjour' + (prenom ? ' ' + esc(prenom) : '');
-    var phrase;
-    if (!c.total) phrase = 'Aucune question pour le moment.';
-    else if (c.rep === c.total) phrase = a ? 'Tous les sujets sont traités.' : 'Tout est répondu. Merci !';
-    else {
-      var p = [];
-      if (c.pourC) p.push('<b>' + c.pourC + '</b> ' + (a ? 'pour ' + esc(quiPrincipal()) : 'pour vous') + (c.conf ? ', dont <b>' + c.conf + '</b> à confirmer d\'un mot' : ''));
-      if (c.dec) p.push('<b>' + c.dec + '</b> à décider par Morgan');
-      phrase = p.join(' · ') + (c.urg ? ' <span class="cpt-urg">' + c.urg + ' urgente' + (c.urg > 1 ? 's' : '') + '</span>' : '');
+    // Titre à la manière des outils du cabinet : une phrase, la partie qui compte en vert
+    var pl = function (n, m) { return n + ' ' + m + (n > 1 ? 's' : ''); };
+    var bj = 'Bonjour' + (prenom ? ' ' + esc(prenom) : '') + ', ';
+    var titre, phrase = '', p = [];
+    if (!c.total) titre = (a ? 'Espace comptable : ' : bj) + '<em>aucune question pour le moment</em>.';
+    else if (c.rep === c.total) titre = a ? 'Espace comptable : <em>tous les sujets sont traités</em>.' : bj + '<em>tout est répondu</em>. Merci !';
+    else if (a) titre = 'Espace comptable : <em>' + (c.pourC ? pl(c.pourC, 'question') + ' pour ' + esc(quiPrincipal()) : pl(c.dec, 'décision') + ' de Morgan') + '</em>.';
+    else titre = bj + '<em>' + pl(c.pourC, 'question') + '</em> ' + (c.pourC > 1 ? 'vous attendent.' : 'vous attend.');
+    if (c.total && c.rep < c.total) {
+      if (c.conf && c.pourC) p.push('dont <b>' + c.conf + '</b> à confirmer d\'un mot');
+      if (c.dec && c.pourC) p.push('<b>' + c.dec + '</b> à décider par Morgan');
+      phrase = p.join(' · ') + (c.urg ? (p.length ? ' ' : '') + '<span class="cpt-urg">' + c.urg + ' urgente' + (c.urg > 1 ? 's' : '') + '</span>' : '');
     }
     var expl = a
       ? '« Répondre » : vous notez ce que dit la comptable pendant le rendez-vous, enregistré comme « dit en rendez-vous ». Si vous lui ouvrez l\'accès (onglet Accès, rubrique Espace comptable), elle répond elle-même ici, à son nom. Aucun e-mail ne part.'
       : 'Les questions sont rangées par sujet. Ouvrez-en une : la zone de réponse est prête.' + (V2 ? ' « À confirmer » : nous pensons connaître la réponse, un mot suffit.' : '') + ' Votre réponse nous arrive directement, sans e-mail.';
     return '<section class="cpt-tete">' +
-      '<div class="cpt-tete-g"><p class="cpt-dossier">MG Entertainment · questions à l\'expert-comptable</p><h1>' + titre + '</h1><p class="cpt-phrase">' + phrase + '</p><p class="cpt-expl">' + expl + '</p></div>' +
+      '<div class="cpt-tete-g"><p class="cpt-dossier">MG ENTERTAINMENT · FLORE Festival<span class="cpt-direct"><span></span>En direct</span></p><h1>' + titre + '</h1>' + (phrase ? '<p class="cpt-phrase">' + phrase + '</p>' : '') + '<p class="cpt-expl">' + expl + '</p></div>' +
       '<div class="cpt-tete-d"><p class="cpt-score"><b>' + c.rep + '</b> sur ' + c.total + '</p><p class="cpt-score-l">répondue' + (c.rep > 1 ? 's' : '') + (c.grp ? ' · ' + c.grp + ' regroupée' + (c.grp > 1 ? 's' : '') + ' avec une autre' : '') + '</p>' +
       '<div class="cpt-barre" role="img" aria-label="' + pct + ' % répondues"><span style="width:' + pct + '%"></span></div>' +
       '<div class="cpt-tete-actions"><button type="button" class="ui-btn ui-btn-principal" data-cpt-reunion>Mode réunion</button><button type="button" class="ui-btn" data-cpt-imprimer>Imprimer</button></div></div>' +
@@ -334,7 +337,7 @@
     var corps = $('.cpt-r-corps', o), y = corps ? corps.scrollTop : 0;
     var c = compte(S.liste), pct = c.total ? Math.round(c.rep / c.total * 100) : 0, TH = themes();
     var nVoir = S.liste.filter(function (x) { return active(x) && aVoir(x); }).length;
-    var h = '<header class="cpt-r-tete"><div class="cpt-r-titre"><b>Rendez-vous comptable</b><span>' + esc(new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
+    var h = '<header class="cpt-r-tete"><div class="cpt-r-titre"><small>MG ENTERTAINMENT · FLORE Festival</small><b>Rendez-vous comptable</b><span>' + esc(new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
       '<div class="cpt-r-score"><p><b>' + c.rep + ' sur ' + c.total + '</b> répondue' + (c.rep > 1 ? 's' : '') + '</p><div class="cpt-barre"><span style="width:' + pct + '%"></span></div></div>' +
       '<div class="cpt-r-outils"><button type="button" class="ui-btn" data-cpt-imprimer>Imprimer</button><button type="button" class="ui-btn ui-btn-marine" data-cpt-quitter>Quitter</button></div></header>';
     h += '<nav class="cpt-r-nav" aria-label="Sujets"><div class="cpt-filtres"><button type="button" class="cpt-filtre' + (!S.rTout ? ' sel' : '') + '" aria-pressed="' + !S.rTout + '" data-cpt-rvue="ensemble">À voir ensemble <span>' + nVoir + '</span></button>' +
