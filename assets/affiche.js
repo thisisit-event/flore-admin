@@ -38,6 +38,7 @@
     { id: 'a4', titre: 'A4', detail: '210 × 297 mm, 300 dpi', w: 2480, h: 3508, mm: [210, 297], g: 'portrait', impression: true },
     { id: 'web', titre: 'Affiche web', detail: '1414 × 2000 px', w: 1414, h: 2000, g: 'portrait' },
     { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px', w: 1080, h: 1080, g: 'carre' },
+    { id: 'instagram', titre: 'Post Instagram 4:5', detail: '1080 × 1350 px', w: 1080, h: 1350, g: 'portrait' },
     { id: 'story', titre: 'Story 9:16', detail: '1080 × 1920 px', w: 1080, h: 1920, g: 'story' },
     { id: 'banniere', titre: 'Bannière site 16:9', detail: '1920 × 1080 px', w: 1920, h: 1080, g: 'paysage' },
     { id: 'og', titre: 'Image de partage · signature e-mail', detail: '1200 × 630 px, usage interne', w: 1200, h: 630, g: 'paysage', interne: true }
@@ -240,7 +241,7 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
-  // PNG : la résolution d'impression est inscrite (pHYs, 300 dpi) pour les formats imprimés
+  // PNG : la résolution d'impression réelle est inscrite (pHYs) pour les formats imprimés
   async function png(c, dpi) {
     var blob = await new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
     if (!dpi) return blob;
@@ -272,7 +273,7 @@
   // Rangés dans la Médiathèque (catégorie Affiche, statut prêt, adresse https) : chacun remplace la composition des formats
   // de même proportion (à 1,5 % près). Le Fondateur est déjà sur le fichier ; les autres partenaires annoncés sont posés
   // en bas à droite, calés sur la grille : [bord droit, bas de la rangée, largeur maximale, hauteur des pastilles], en fraction.
-  var ZONES = { portrait: [0.918, 0.947, 0.45, 0.034], carre: [0.92, 0.961, 0.43, 0.058], story: [0.927, 0.911, 0.45, 0.033], paysage: [0.945, 0.9, 0.27, 0.06],
+  var ZONES = { portrait: [0.918, 0.947, 0.45, 0.034], carre: [0.92, 0.961, 0.43, 0.058], story: [0.927, 0.911, 0.45, 0.033], instagram: [0.918, 0.937, 0.47, 0.047], paysage: [0.945, 0.9, 0.27, 0.06],
     banniere: [0.9375, 0.91, 0.29, 0.06], og: [0.9375, 0.9393, 0.29, 0.0643] }; // og : tirée du paysage 16:9, recadrée
   function associer(lus) {
     var m = {};
@@ -307,6 +308,15 @@
       }))).filter(Boolean);
     }
     return associer(lus);
+  }
+  // Définition réelle d'un format : avec un fichier officiel, celle du fichier de Morgan. Impression : jamais agrandi
+  // (un agrandissement n'ajoute aucun détail), plafonné à 300 dpi ; écran : au moins la taille du format ; interne : la taille du format.
+  function sortie(f) {
+    var o = S.officiels[f.id], e = 1;
+    if (o) { var k = lw(o.img) / f.w; e = f.impression ? Math.min(1, k) : f.interne ? 1 : Math.max(1, k); }
+    var w = Math.round(f.w * e), h = Math.round(f.h * e), dpi = f.mm ? Math.round(w * 25.4 / f.mm[0]) : 0;
+    var detail = !o ? f.detail : f.mm ? f.mm[0] + ' × ' + f.mm[1] + ' mm, ' + dpi + ' dpi' : w + ' × ' + h + ' px' + (f.interne ? ', usage interne' : '');
+    return { e: e, w: w, h: h, dpi: dpi, detail: detail };
   }
   // Le fichier en couverture du format (recadrage centré si la proportion diffère un peu), puis la bande des partenaires
   async function officiel(o, f, partenaires, opts) {
@@ -363,9 +373,9 @@
       if (lus.error) throw lus.error;
       for (var i = 0; i < L.length; i++) {
         var f = L[i]; b.textContent = 'Mise à jour ' + (i + 1) + ' sur ' + L.length + '…';
-        // À la définition du fichier de Morgan (2000 px pour le carré), pas seulement à celle du format écran
-        var e = Math.max(1, lw(S.officiels[f.id].img) / f.w), c = await rendu(f.id, { echelle: e });
-        var taille = c.width + ' × ' + c.height + ' px', blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
+        // À la définition réelle du fichier de Morgan (2000 px pour le carré ; l'A3 n'est pas agrandi)
+        var so = sortie(f), c = await rendu(f.id, { echelle: so.e });
+        var taille = f.mm ? so.detail + ' (' + c.width + ' × ' + c.height + ' px)' : c.width + ' × ' + c.height + ' px', blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
         c.width = c.height = 0;
         var x = (lus.data || []).find(function (m) { return m.titre === DIFFUSE + f.titre; });
         var id = x ? x.id : crypto.randomUUID(), chemin = 'elements/' + id + '/' + Date.now().toString(36) + '-flore-affiche-' + f.id + '.jpg';
@@ -435,7 +445,7 @@
       '<div class="af-options"><label class="af-case af-fp"><input type="checkbox" data-af-fp' + (S.fp ? ' checked' : '') + '><span>Fonds perdus 3 mm (formats d\'impression)</span></label></div>' +
       '<div class="af-grille">' + FORMATS.map(function (f) {
         return '<article class="af-carte" data-af-format="' + f.id + '"><div class="af-apercu af-' + f.g + '"><div class="af-attente">Composition…</div></div>' +
-          '<div class="af-corps"><div><b>' + esc(f.titre) + '</b><span>' + esc(f.detail) + (f.impression && S.fp ? ' + 3 mm' : '') + '</span>' +
+          '<div class="af-corps"><div><b>' + esc(f.titre) + '</b><span>' + esc(sortie(f).detail) + (f.impression && S.fp ? ' + 3 mm' : '') + '</span>' +
           (S.officiels[f.id] ? '<em class="af-off">Fichier officiel</em>' : '<em class="af-off af-prov">Provisoire</em>') + '</div>' +
           '<div class="af-act"><button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-af="png" data-id="' + f.id + '">Télécharger</button>' +
           (f.impression ? '<button type="button" class="ui-btn ui-btn-petit" data-af="pdf" data-id="' + f.id + '">PDF</button>' : '') + '</div></div></article>';
@@ -462,9 +472,9 @@
     var f = format(fid), t = b.textContent; b.disabled = true; b.textContent = 'Préparation…';
     try {
       var fp = !!(f.impression && S.fp);
-      var c = await rendu(fid, { fondsPerdus: fp });
+      var so = sortie(f), c = await rendu(fid, { echelle: so.e, fondsPerdus: fp });
       if (type === 'pdf') telecharger(await pdf(f, c, fp), nom(f, fp, 'pdf'));
-      else telecharger(await png(c, f.impression ? 300 : 72), nom(f, fp, 'png'));
+      else telecharger(await png(c, f.impression ? so.dpi : 72), nom(f, fp, 'png'));
       c.width = c.height = 0;
     } catch (e) { toast('Export impossible : ' + (e.message || 'erreur'), 'erreur'); }
     b.disabled = false; b.textContent = t;
