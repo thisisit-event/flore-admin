@@ -117,9 +117,24 @@
     if (x.statut !== 'pret') return '<div class="mt-vig mt-vig-avenir"><span>Bientôt</span></div>';
     return '<div class="mt-vig mt-vig-format' + (sombre ? ' mt-sombre' : '') + '"><span>' + esc((x.format || 'Fichier').slice(0, 6)) + '</span></div>';
   }
+  // Visionneuse (20/12/2026) : la vignette et la source ouvrent le fichier en grand dans la page, jamais un nouvel onglet
+  function voyable(x) { return !!(x.fichier || (x.url && SUR.test(x.url)) || (x.apercu && SUR.test(x.apercu))); }
+  function voir(x) {
+    if (!window.FLORE_UI || !FLORE_UI.visionneuse) return;
+    // Même ordre que l'écran : les vignettes cliquables, de haut en bas
+    var vus = {}, L = Array.prototype.map.call(document.querySelectorAll('#mt-vue .mt-vig-b'), function (b) { return trouver(b.getAttribute('data-id')); })
+      .filter(function (y) { if (!y || vus[y.id]) return false; vus[y.id] = 1; return true; });
+    if (L.indexOf(x) < 0) L = [x];
+    FLORE_UI.visionneuse.ouvrir({ titre: 'Médiathèque', index: Math.max(0, L.indexOf(x)), elements: L.map(function (y) {
+      var adr = y.fichier || (y.url && SUR.test(y.url) ? y.url : y.apercu);
+      return { titre: y.titre || 'Fichier', sous: [y.format, 'v' + (y.version || 1), y.credit ? 'Crédit : ' + y.credit : ''].filter(Boolean).join(' · '),
+        format: '', nom: String(adr).split('?')[0].split('/').pop(),
+        url: function () { return y.fichier ? D.lienFichier(y.fichier) : adr; } };
+    }) });
+  }
   function source(x) {
     if (x.fichier) return '<button type="button" class="ui-btn-lien mt-src" data-mt="voir-fichier" data-id="' + esc(x.id) + '">Fichier privé</button>';
-    if (x.url && SUR.test(x.url)) return '<a class="mt-src" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.url.replace(/^https:\/\//, '').replace(/^([^/]+).*\/([^/]+)$/, '$1/…/$2')) + '</a>';
+    if (x.url && SUR.test(x.url)) return '<button type="button" class="ui-btn-lien mt-src" data-mt="voir" data-id="' + esc(x.id) + '" title="' + esc(x.url) + '">' + esc(x.url.replace(/^https:\/\//, '').replace(/^([^/]+).*\/([^/]+)$/, '$1/…/$2')) + '</button>';
     return '<span class="mt-src mt-src-vide">Aucun fichier</span>';
   }
   function carte(x, i, n, w) {
@@ -138,7 +153,7 @@
       '<button type="button" class="ui-btn ui-btn-petit ui-btn-danger" data-mt="corbeille" data-id="' + esc(x.id) + '" title="Va dans la corbeille : récupérable">Supprimer</button></div>';
     if (w && corb) act = '<div class="mt-act"><button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-mt="restaurer" data-id="' + esc(x.id) + '">Restaurer</button>' +
       '<button type="button" class="ui-btn ui-btn-petit ui-btn-danger" data-mt="supprimer" data-id="' + esc(x.id) + '">Supprimer</button></div>';
-    return '<article class="mt-carte' + (x.statut === 'pret' ? ' mt-pret' : ' mt-avenir') + '">' + vignette(x) +
+    return '<article class="mt-carte' + (x.statut === 'pret' ? ' mt-pret' : ' mt-avenir') + '">' + (voyable(x) ? '<button type="button" class="mt-vig-b" data-mt="voir" data-id="' + esc(x.id) + '" aria-label="Voir ' + esc(x.titre) + ' en grand">' + vignette(x) + '</button>' : vignette(x)) +
       '<div class="mt-corps"><div class="mt-tete"><b>' + esc(x.titre) + '</b>' +
       (x.statut === 'pret' ? '<span class="ui-badge ui-badge-valide">Prêt</span>' : '<span class="ui-badge ui-badge-en-attente">À venir</span>') + '</div>' +
       (x.description ? '<p class="mt-desc">' + esc(x.description) + '</p>' : '') +
@@ -310,8 +325,9 @@
         if (ok) agir(D.supprimer(x), 'Supprimé.');
         return;
       }
-      if (a === 'voir-fichier') {
-        try { window.open(await D.lienFichier(x.fichier), '_blank', 'noopener'); } catch (e) { toast('Impossible : ' + erreurTexte(e), 'erreur'); }
+      if (a === 'voir-fichier' || a === 'voir') {
+        if (window.FLORE_UI && FLORE_UI.visionneuse) return voir(x);
+        try { window.open(x.fichier ? await D.lienFichier(x.fichier) : x.url, '_blank', 'noopener'); } catch (e) { toast('Impossible : ' + erreurTexte(e), 'erreur'); }
       }
     });
     v.addEventListener('change', function (ev) {

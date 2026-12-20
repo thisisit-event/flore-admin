@@ -615,7 +615,7 @@
   }
   function vnFermer() {
     if (!V.el) return;
-    Object.keys(V.blobs).forEach(function (k) { try { URL.revokeObjectURL(V.blobs[k].url); } catch (e) { /* rien */ } });
+    Object.keys(V.blobs).forEach(function (k) { if (!V.blobs[k].direct) { try { URL.revokeObjectURL(V.blobs[k].url); } catch (e) { /* rien */ } } });
     window.removeEventListener('keydown', V.clavier, true);
     V.el.remove(); V.el = null;
     doc.documentElement.classList.remove('ui-vn-ouverte');
@@ -627,7 +627,10 @@
     var it = V.L[i];
     V.encours[i] = (async function () {
       var lien = await it.url();
-      var r = await fetch(lien);
+      if (!lien) throw new Error('Fichier introuvable.');
+      var r;
+      // Fichier d'un autre site qui refuse la lecture (CDN sans CORS) : affiché directement depuis son adresse
+      try { r = await fetch(lien); } catch (e) { return (V.blobs[i] = { url: lien, lien: lien, type: vnType(it.format, it.nom || lien), direct: true }); }
       if (!r.ok) throw new Error('Fichier introuvable (' + r.status + ').');
       var b = await r.blob();
       var type = vnType(it.format || b.type, it.nom || lien);

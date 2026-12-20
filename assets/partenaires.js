@@ -1157,7 +1157,7 @@
           (d.note ? '<small class="doux">' + esc(d.note) + '</small>' : '') + '</button>';
       }).join('') + '</div>' +
       '<div class="part-apercu"><div class="part-barre"><span class="doux">' + (actif ? esc(actif.titre) : 'Aucun fichier à afficher') + '</span><span class="part-actions">' +
-        (actif ? '<a class="btn petit sec" id="part-signe-ouvrir" href="#" target="_blank" rel="noopener">Ouvrir dans un onglet</a>' : '') + '</span></div>' +
+        (actif ? '<button type="button" class="btn petit sec" id="part-signe-ouvrir" data-part-signe-grand="' + esc(actif.id) + '">Voir en grand</button>' : '') + '</span></div>' +
         (actif ? '<iframe id="part-signe-cadre" class="part-cadre" title="Aperçu du document signé" data-id="' + esc(actif.id) + '"></iframe>' : '') +
       '</div></div></section>';
   }
@@ -1176,7 +1176,7 @@
     try {
       var url = await urlSignee(d);
       if ($('#part-signe-cadre') !== cadre) return;
-      cadre.src = url; var o = $('#part-signe-ouvrir'); if (o) o.href = url;
+      cadre.src = url;
     } catch (e) { cadre.srcdoc = '<p style="font:14px system-ui;padding:20px">Aperçu impossible pour l\'instant.</p>'; }
   }
   function blocDocsHtml(p, docs) {
@@ -1380,6 +1380,16 @@
     }
     var tr = ev.target.closest('tr[data-part]');
     if (tr && !ev.target.closest('a')) { location.hash = lien(tr.getAttribute('data-part')); return; }
+    var sgg = ev.target.closest('[data-part-signe-grand]');
+    if (sgg && window.FLORE_UI && FLORE_UI.visionneuse) {
+      var dG = D.signes.find(function (x) { return x.id === sgg.getAttribute('data-part-signe-grand'); });
+      var LG = dG ? signes(dG.partenaire_id).filter(function (x) { return x.chemin; }) : [];
+      FLORE_UI.visionneuse.ouvrir({ titre: 'Contrats et pièces signées', index: Math.max(0, LG.indexOf(dG)), elements: LG.map(function (x) {
+        return { titre: x.titre || 'Document signé', sous: [x.date_doc ? 'daté du ' + dateCourte(x.date_doc) : '', x.note || ''].filter(Boolean).join(' · '), format: x.type_mime || 'application/pdf', nom: String(x.chemin).split('/').pop(),
+          url: function () { return urlSignee(x); } };
+      }) });
+      return;
+    }
     var sg = ev.target.closest('[data-part-signe]');
     if (sg) { vue.signe = sg.getAttribute('data-part-signe'); rendre(); return; }
     var fs = ev.target.closest('[data-part-sens]');

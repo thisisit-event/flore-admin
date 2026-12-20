@@ -673,7 +673,7 @@
     if (P.url) h += '<div class="ax-masse-cadre"><div class="ax-masse' + (CALQUES.some(function (k) { return M.on[k.id]; }) ? ' calque-actif' : '') + '" tabindex="0" aria-label="Plan de masse, zoomable"><div class="ax-masse-plan"><img class="ax-masse-fond" src="' + esc(P.url) + '" alt="Plan de masse du festival FLORE à Ainterexpo" draggable="false">' +
       CALQUES.filter(function (k) { return P.calques && P.calques[k.id]; }).map(function (k) { return '<img class="ax-masse-calque' + (M.on[k.id] ? ' on' : '') + '" data-calque="' + k.id + '" src="' + esc(P.calques[k.id]) + '" alt="" draggable="false">'; }).join('') + '</div></div>' +
       '<div class="ax-masse-outils"><button class="ui-btn ui-btn-petit" data-m="moins" aria-label="Dézoomer">−</button><button class="ui-btn ui-btn-petit" data-m="plus" aria-label="Zoomer">+</button><button class="ui-btn ui-btn-petit" data-m="tout">Tout voir</button>' +
-      (P.hd ? '<a class="ui-btn ui-btn-petit" href="' + esc(P.hd) + '" target="_blank" rel="noopener" download="plan-de-masse-flore.webp">Haute définition</a>' : '') + '</div></div>' +
+      (P.hd ? '<button type="button" class="ui-btn ui-btn-petit" data-m="hd">Haute définition</button>' : '') + '</div></div>' +
       '<div class="ax-masse-legendes">' + CALQUES.filter(function (k) { return M.on[k.id]; }).map(function (k) { return '<p class="ax-masse-legende ax-leg-' + k.id + '">' + k.legende + '</p>'; }).join('') + '</div>' +
       '<p class="ax-aide">Une remarque sur le plan ? Posez-la dans l\'onglet Questions.</p>';
     else h += '<div class="ax-vide">Le plan de masse n\'est pas encore disponible.</div>';
@@ -711,6 +711,11 @@
           var lg = $('.ax-masse-legendes'); if (lg) lg.innerHTML = CALQUES.filter(function (k) { return M.on[k.id]; }).map(function (k) { return '<p class="ax-masse-legende ax-leg-' + k.id + '">' + k.legende + '</p>'; }).join('');
           return; }
         var mb = ev.target.closest('.ax-vue-p [data-m]');
+        if (mb && mb.dataset.m === 'hd') {
+          if (window.FLORE_UI && FLORE_UI.visionneuse) FLORE_UI.visionneuse.ouvrir({ titre: 'Plan de masse', elements: [{ titre: 'Plan de masse, haute définition', sous: 'Clic sur le plan pour zoomer', format: 'image/webp', nom: 'plan-de-masse-flore.webp', url: function () { return P.hd; } }] });
+          else window.open(P.hd, '_blank', 'noopener');
+          return;
+        }
         if (mb) { if (mb.dataset.m === 'tout') masseToutVoir(); else masseZoom(mb.dataset.m === 'plus' ? 1.5 : 1 / 1.5); return; }
         var hb = ev.target.closest('.ax-vue-p [data-hall]'); if (hb) { P.hall = hb.dataset.hall; return rendrePlan(); }
         var b = ev.target.closest('.ax-vue-p [data-p]'); if (!b) return;

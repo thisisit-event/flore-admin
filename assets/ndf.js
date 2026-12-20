@@ -610,7 +610,7 @@
     h += '<div class="bloc" id="ndf-justifs">' + blocJustificatifs() + '</div>';
     h += '</div>';
     h += '<aside class="ndf-apercu" aria-label="Aperçu du PDF"><div class="part-barre"><b>Aperçu du PDF</b><span class="doux">IBAN masqué</span>' +
-      '<button type="button" class="lien ndf-apercu-ouvrir" data-ndf="apercu-onglet">Nouvel onglet</button>' +
+      '<button type="button" class="lien ndf-apercu-ouvrir" data-ndf="apercu-onglet">Voir en grand</button>' +
       '<button type="button" class="btn sec petit ndf-apercu-bascule" data-ndf="apercu-bascule" aria-expanded="' + (apercuOuvert() ? 'true' : 'false') + '">' + (apercuOuvert() ? 'Masquer' : 'Afficher') + '</button></div>' +
       '<div class="ndf-apercu-corps' + (apercuOuvert() ? '' : ' cache') + '"><iframe id="ndf-cadre" class="ndf-cadre" title="Aperçu du PDF de la note"></iframe></div></aside>';
     h += '</div>';
@@ -1147,9 +1147,19 @@
     if (st && courante) { courante.trajets.splice(Number(st.getAttribute('data-ndf-suppr-trajet')), 1); $('#ndf-trajets').innerHTML = tableTrajets(); majTotaux(); planifier(); return; }
     var vj = t.closest('[data-ndf-voir]');
     if (vj && courante) {
-      var j = courante.justificatifs[Number(vj.getAttribute('data-ndf-voir'))];
+      // Visionneuse (20/12/2026) : tous les justificatifs de la note, en grand dans la page, flèches pour le suivant
+      var JS = courante.justificatifs.filter(function (j) { return j && j.chemin; }), jv = courante.justificatifs[Number(vj.getAttribute('data-ndf-voir'))];
+      if (window.FLORE_UI && FLORE_UI.visionneuse) {
+        FLORE_UI.visionneuse.ouvrir({ titre: 'Justificatifs de ' + (courante.numero || 'la note'), index: Math.max(0, JS.indexOf(jv)), elements: JS.map(function (j, k) {
+          var l = courante.lignes[courante.justificatifs.indexOf(j)];
+          return { titre: (j.code ? j.code + ' · ' : '') + (j.titre || 'Justificatif'), sous: l ? [l.four || l.motif, l.date ? String(l.date).slice(0, 10).split('-').reverse().join('/') : '', l.ttc ? eur(l.ttc) : ''].filter(Boolean).join(' · ') : '',
+            format: j.type_mime || '', nom: (courante.numero ? courante.numero + '-' : '') + (j.code || 'justificatif') + (j.type_mime === 'application/pdf' ? '.pdf' : '.jpg'),
+            url: function () { return urlSignee(j.chemin); } };
+        }) });
+        return;
+      }
       var w = window.open('', '_blank');
-      try { var u = await urlSignee(j.chemin); if (w) w.location = u; else location.href = u; } catch (x) { if (w) w.close(); toast(erreurTexte(x)); }
+      try { var u = await urlSignee(jv.chemin); if (w) w.location = u; else location.href = u; } catch (x) { if (w) w.close(); toast(erreurTexte(x)); }
       return;
     }
     var mo = t.closest('[data-ndf-monter]');
@@ -1186,6 +1196,12 @@
       return;
     }
     if (a === 'apercu-onglet') {
+      if (window.FLORE_UI && FLORE_UI.visionneuse) {
+        var nG = courante;
+        FLORE_UI.visionneuse.ouvrir({ titre: 'Note ' + (nG.numero || ''), elements: [{ titre: 'Note de frais ' + (nG.numero || ''), sous: 'Aperçu du PDF tel qu\'il sera archivé', format: 'application/pdf', nom: (nG.numero || 'note-de-frais') + '.pdf',
+          url: async function () { await vider(); return URL.createObjectURL(await pdfArchive(nG)); } }] });
+        return;
+      }
       var w2 = window.open('', '_blank');
       try { await vider(); var bl = await pdfArchive(courante); var u2 = URL.createObjectURL(bl); if (w2) w2.location = u2; else telecharger(bl, courante.numero + '.pdf'); }
       catch (x) { if (w2) w2.close(); toast(x && x.message && !x.code ? x.message : erreurTexte(x)); }

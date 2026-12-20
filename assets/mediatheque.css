@@ -82,3 +82,8 @@
   .mt-act .ui-btn, .mt-pill, .mt-vu select { min-height: var(--ui-cible); }
   .mt-act .ui-btn-icone { width: var(--ui-cible); }
 }
+
+/* 20/12/2026 : la vignette ouvre le fichier en grand dans la page (visionneuse) */
+.mt-vig-b { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: zoom-in; }
+.mt-vig-b:hover .mt-vig { filter: brightness(.96); }
+.mt-vig-b:focus-visible { outline: none; box-shadow: inset var(--ui-focus); }

@@ -584,7 +584,19 @@
     else if (a === 'ajouter-doc') { vue.ajoutDoc = t.getAttribute('data-cats'); rendre(); }
     else if (a === 'envoyer-doc') envoyerDoc(t);
     else if (a === 'supprimer-doc') supprimerDoc(t.getAttribute('data-d'), t);
-    else if (a === 'apercu') { var id = t.getAttribute('data-d'); vue.apercu = vue.apercu === id ? null : id; rendre(); }
+    else if (a === 'apercu') {
+      var id = t.getAttribute('data-d');
+      if (window.FLORE_UI && FLORE_UI.visionneuse) {
+        var ul = t.closest('.ar-doc-liste'), ids = ul ? Array.prototype.map.call(ul.querySelectorAll('[data-ar="apercu"]'), function (b) { return b.getAttribute('data-d'); }) : [id];
+        var LA = ids.map(function (k) { return D.docs.find(function (x) { return x.id === k; }); }).filter(function (x) { return x && x.chemin; });
+        FLORE_UI.visionneuse.ouvrir({ titre: 'Documents', index: Math.max(0, LA.findIndex(function (x) { return x.id === id; })), elements: LA.map(function (x) {
+          return { titre: x.titre || 'Document', sous: [CAT_DOC[x.categorie] || x.categorie, x.date_doc ? dateCourte(x.date_doc) : ''].filter(Boolean).join(' · '), format: x.type_mime || '', nom: String(x.chemin).split('/').pop(),
+            url: async function () { var r = await api.client.storage.from(BUCKET).createSignedUrl(x.chemin, 600); if (r.error) throw new Error(messageDoc(r.error)); return r.data.signedUrl; } };
+        }) });
+        return;
+      }
+      vue.apercu = vue.apercu === id ? null : id; rendre();
+    }
     else if (a === 'pdf-feuille' && x) window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.feuilleDeRoute(x.id); });
     else if (a === 'pdf-fiche-tech' && x) window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.ficheTechnique(x.id); });
     else if (a === 'pdf-synthese') window.FLORE_ART_PDF.avecBouton(t, function () { return window.FLORE_ART_PDF.synthese({ retards: retardsParArtiste(), budget: pdfBudget }); });

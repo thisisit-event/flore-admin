@@ -487,6 +487,14 @@
     }
     else if (a === 'doc-ouvrir') {
       var dd = D.docs.find(function (x) { return x.id === vue.doc; }); if (!dd || !dd.chemin) return;
+      if (window.FLORE_UI && FLORE_UI.visionneuse) {
+        var LD = D.docs.filter(function (x) { return x.chemin; });
+        FLORE_UI.visionneuse.ouvrir({ titre: 'Documents de l\'association', index: Math.max(0, LD.indexOf(dd)), elements: LD.map(function (x) {
+          return { titre: x.titre || 'Document', sous: [x.date_doc ? 'daté du ' + x.date_doc.split('-').reverse().join('/') : '', x.note || ''].filter(Boolean).join(' · '), format: x.type_mime || '', nom: String(x.chemin).split('/').pop(),
+            url: function () { return DOCS.urlApercu(x.chemin); } };
+        }) });
+        return;
+      }
       var w = window.open('', '_blank');
       try { var u = await DOCS.urlApercu(dd.chemin); if (w) { w.opener = null; w.location = u; } else location.href = u; }
       catch (e) { if (w) w.close(); toast(messageErreur(e)); }
