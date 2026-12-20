@@ -292,6 +292,7 @@
       TH.map(function (t) { return tuile(t, t, THEMES[t] || '', S.liste.filter(duTheme(t))); }).join('') + '</div>';
     h += '<div class="cpt-outils"><div class="cpt-filtres" role="group" aria-label="Filtrer par état">' + FILTRES.filter(function (f) { return V2 || !f.v2; }).map(function (f) {
       var n = S.liste.filter(f.f).length;
+      if (!n && f.id !== 'tout' && S.filtre !== f.id) return ''; // pas d'onglet à zéro
       return '<button type="button" class="cpt-filtre' + (S.filtre === f.id ? ' sel' : '') + '" aria-pressed="' + (S.filtre === f.id) + '" data-cpt-filtre="' + f.id + '">' + f.titre + ' <span>' + n + '</span></button>';
     }).join('') + '</div>' +
       '<label class="cpt-cherche"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
