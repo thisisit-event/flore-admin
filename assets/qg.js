@@ -179,6 +179,7 @@
   // ================================================================== Menu et onglets
   // Icônes de la barre latérale : trait fin de 1,5 px, 18 px, même famille pour toutes les rubriques
   var IC = {
+    village: '<path d="M2.5 21h19"/><path d="M4 21v-8.5L9 8.5l5 4V21"/><path d="M14 21v-6.5l3.5-3 3.5 3V21"/><path d="M7.8 21v-4h2.4v4"/><path d="M9 8.5V3.5h3.5l-1 1.2 1 1.2H9"/>',
     demandes: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/><path d="M15.5 17.5l1.8 1.8 3.2-3.4"/>',
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',

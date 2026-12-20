@@ -38,7 +38,7 @@
     { id: 'poste', nom: 'La poste', rub: 'Demandes d\'accès', lien: '/demandes', acc: C.jaune, a: 12, r: 15.5 }
   ];
   var ECH = 1.22;   // taille des bâtiments
-  BATS.forEach(function (b) { b.r += 1.5; var t = b.a * Math.PI / 180; b.x = Math.cos(t) * b.r; b.z = Math.sin(t) * b.r; });
+  BATS.forEach(function (b) { b.r += 4.2; var t = b.a * Math.PI / 180; b.x = Math.cos(t) * b.r; b.z = Math.sin(t) * b.r; });
   function bat(id) { return BATS.find(function (b) { return b.id === id; }); }
   function court(b) { var s = b.nom.replace(/^(La |Le |L')/, ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -115,7 +115,7 @@
     }
     if (ms) {
       var pt = ms.filter(function (m) { return m.envoye_le; }).length, at = ms.filter(function (m) { return !m.envoye_le && !m.erreur && m.statut !== 'annule'; }).length;
-      D.usine = { v: fmt(pt), l: 'mails partis', alerte: ms.filter(function (m) { return m.erreur; }).length, lignes: [[fmt(pt), 'mails envoyés par le Mac en 7 jours'], [fmt(at), 'en attente d\'envoi']] };
+      D.usine = { v: fmt(pt), l: pt > 1 ? 'mails partis' : 'mail parti', alerte: ms.filter(function (m) { return m.erreur; }).length, lignes: [[fmt(pt), 'mails envoyés par le Mac en 7 jours'], [fmt(at), 'en attente d\'envoi']] };
     }
     return D;
   }
@@ -146,7 +146,8 @@
     $('#vl-bulles').innerHTML = BATS.map(function (b) {
       var d = S.D[b.id];
       return '<button type="button" class="vl-bulle" data-vl-bat="' + b.id + '" style="--acc:' + b.acc + '"><small>' + esc(court(b)) + '</small>' +
-        '<b>' + esc(d ? d.v : '…') + '</b>' + (d && d.alerte ? '<i class="vl-alerte" title="À traiter">' + fmt(d.alerte) + '</i>' : '') + '</button>';
+        '<span class="vl-v"><b>' + esc(d ? d.v : '…') + '</b>' + (d && d.l ? '<span class="vl-u">' + esc(d.l) + '</span>' : '') + '</span>' +
+        (d && d.alerte ? '<i class="vl-alerte" title="À traiter">' + fmt(d.alerte) + '</i>' : '') + '<i class="vl-tige" aria-hidden="true"></i></button>';
     }).join('');
     BATS.forEach(function (b) {
       var d = S.D[b.id], p = $('[data-vl-pastille="' + b.id + '"]');
@@ -280,7 +281,7 @@
     });
     // Porte d'entrée FLORE, au bout du chemin de la billetterie
     (function () {
-      var t = 45 * Math.PI / 180, g = new THREE.Group(); g.position.set(Math.cos(t) * 24, 0, Math.sin(t) * 24); g.rotation.y = Math.atan2(-Math.cos(t), -Math.sin(t));
+      var t = 45 * Math.PI / 180, g = new THREE.Group(); g.position.set(Math.cos(t) * 26.2, 0, Math.sin(t) * 26.2); g.rotation.y = Math.atan2(-Math.cos(t), -Math.sin(t));
       var ch = boite(2.2, 0.06, 6, C.chemin, 0, 0, -3, 0.4); ch.castShadow = false; g.add(ch);
       g.add(cyl(0.3, 0.3, 3.6, C.blanc, -2.2, 0, 0)); g.add(cyl(0.3, 0.3, 3.6, C.blanc, 2.2, 0, 0));
       g.add(boite(5.6, 0.9, 0.5, C.bleu, 0, 3.4, 0, 0.2));
@@ -349,8 +350,8 @@
       g.add(cyl(2.3, 2.3, 0.25, C.socle, 0, 0, 0, 32));
       g.add(cyl(1.5, 1.5, 2.2, C.blanc, 0, 0.25, 0, 28));
       g.add(cyl(1.56, 1.56, 0.55, C.bleuVif, 0, 1.6, 0, 28));
-      var toit = ombre(new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.3, 28), mat(C.bleu))); toit.position.y = 3.1; g.add(toit);
-      g.add(boule(0.22, C.lime, 0, 3.85, 0));
+      var toit = ombre(new THREE.Mesh(new THREE.ConeGeometry(1.85, 1.8, 28), mat(C.bleu))); toit.position.y = 3.35; g.add(toit);
+      g.add(boule(0.22, C.lime, 0, 4.35, 0));
       var p = panneau('PRESSE', 1.6, 0.45, C.bleuVif, C.blanc); p.position.set(0, 1.88, 1.6); g.add(p);
       [[-0.5, C.blanc], [0, '#F2F2F2'], [0.5, C.blanc]].forEach(function (j, i) { var n = boite(0.45, 0.06 + i * 0.05, 0.6, j[1], j[0], 0.25, 1.95); g.add(n); });
     };
@@ -467,7 +468,7 @@
       // Façades tournées vers la vue de départ (sud-est) : les enseignes se lisent tout de suite
       g.position.set(b.x, 0, b.z); g.rotation.y = Math.PI / 4; g.scale.setScalar(ECH);
       g.traverse(function (o) { o.userData.bat = b.id; if (o.isMesh) cliquables.push(o); });
-      var bx = new THREE.Box3().setFromObject(g); b.haut = bx.max.y;
+      var bx = new THREE.Box3().setFromObject(g); b.haut = bx.max.y; b.boite = bx;
       groupes[b.id] = g; sc.add(g);
     });
 
@@ -566,16 +567,41 @@
     cv.addEventListener('pointerup', lacher); cv.addEventListener('pointercancel', lacher);
     cv.addEventListener('wheel', function (e) { e.preventDefault(); E.zoomC *= Math.exp(-e.deltaY * 0.0016); borne(); }, { passive: false });
 
-    // --- Bulles HTML calées sur les bâtiments
-    var v3 = new THREE.Vector3();
+    // --- Bulles HTML calées sur les bâtiments (20/12 : elles cachaient la cabane, le kiosque et l'usine). Chaque bulle
+    // tient sur sa tige au-dessus du toit ; on pose d'abord celles de devant, puis on remonte celles qui se chevauchent.
+    var v3 = new THREE.Vector3(), TIGE = 14, ECART = 5;
     function placerBulles() {
-      var L = bullesEl.children;
+      var L = bullesEl.children, items = [], poses = [];
       for (var i = 0; i < L.length; i++) {
-        var b = bat(L[i].getAttribute('data-vl-bat')); if (!b) continue;
-        v3.set(b.x, b.haut + 0.6 + (groupes[b.id].position.y || 0), b.z).project(cam);
-        L[i].style.transform = 'translate(' + ((v3.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - v3.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
-        L[i].style.zIndex = String(1000 - Math.round(v3.z * 500));
+        var el = L[i], b = bat(el.getAttribute('data-vl-bat')); if (!b) continue;
+        // Le haut du bâtiment à l'écran : le plus haut des quatre coins du toit (le centre tombait au milieu du dôme du hall)
+        var dy = groupes[b.id].position.y || 0, bb = b.boite, yMin = Infinity;
+        [[bb.min.x, bb.min.z], [bb.min.x, bb.max.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z]].forEach(function (c) {
+          v3.set(c[0], bb.max.y + dy, c[1]).project(cam); yMin = Math.min(yMin, (1 - v3.y) / 2 * H);
+        });
+        v3.set(b.x, b.haut + dy, b.z).project(cam);
+        if (!el._w) { el._w = el.offsetWidth; el._h = el.offsetHeight; }
+        items.push({ el: el, x: (v3.x + 1) / 2 * W, y: Math.min(yMin + 10, (1 - v3.y) / 2 * H), z: v3.z, w: el._w, h: el._h });
       }
+      items.sort(function (a, b) { return b.y - a.y; });
+      items.forEach(function (it) {
+        var g = Math.max(4, Math.min(W - it.w - 4, it.x - it.w / 2)), bas = it.y - TIGE;
+        for (var k = 0; k < 14; k++) {
+          var choc = null;
+          for (var j = 0; j < poses.length; j++) {
+            var p = poses[j];
+            if (g < p.g + p.w + ECART && g + it.w + ECART > p.g && bas - it.h < p.bas + ECART && bas + ECART > p.haut) { choc = p; break; }
+          }
+          if (!choc) break;
+          bas = choc.haut - ECART;
+        }
+        bas = Math.max(it.h + 4, bas);
+        poses.push({ g: g, w: it.w, bas: bas, haut: bas - it.h });
+        it.el.style.transform = 'translate(' + g.toFixed(1) + 'px,' + (bas - it.h).toFixed(1) + 'px)';
+        it.el.style.setProperty('--tige', Math.max(6, it.y - bas).toFixed(1) + 'px');
+        it.el.style.setProperty('--tige-x', (it.x - g).toFixed(1) + 'px');
+        it.el.style.zIndex = String(1000 - Math.round(it.z * 500));
+      });
     }
 
     // --- Boucle
