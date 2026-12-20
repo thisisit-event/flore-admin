@@ -63,6 +63,7 @@
     { id: 'options', titre: 'Options', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_OPTIONS', groupe: 'ainterexpo' },
     { id: 'questions', titre: 'Questions', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_QUESTIONS', groupe: 'ainterexpo' },
     { id: 'exploitation', titre: 'Plan de masse', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_PLAN', groupe: 'ainterexpo' },
+    { id: 'contrat', titre: 'Documents', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_DOCUMENTS', groupe: 'ainterexpo' },
     { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
     // Hors menu (admin) : la page des composants communs, ouverte par la recherche ou le bloc utilisateur
@@ -210,6 +211,7 @@
     benevoles: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
     recrutement: '<path d="M4 20v-1a5 5 0 0 1 5-5h2"/><circle cx="10" cy="7" r="3.5"/><path d="M17 13v8M13 17h8"/>',
     exploitation: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h7v10M10 14h11M15 4v6"/>',
+    contrat: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
     association: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
     acces: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/>',
     mediatheque: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4.5 4 3.5 3-2.5 6 5"/>',

@@ -344,3 +344,21 @@ label.ax-photo-vide:hover, .ax-photo-zone.survol .ax-photo-vide { border-color: 
   .ax-masse-outils .ui-btn { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .ax-visible .ax-rail, .ax-visible .ax-rail::after, .ax-masse-plan { transition: none; } }
+
+/* Documents (contrat, devis, factures) : vignette de la première page, clic = visionneuse */
+.ax-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
+.ax-doc { all: unset; box-sizing: border-box; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--ax-trait); border-radius: 6px; overflow: hidden; cursor: pointer; }
+.ax-doc:hover { border-color: var(--ax-marine); }
+.ax-doc:focus-visible { outline: 2px solid var(--ax-marine); outline-offset: 2px; }
+.ax-doc-apercu { display: block; height: 230px; overflow: hidden; background: var(--ui-zone, #F8F8F6); border-bottom: 1px solid var(--ax-trait); }
+.ax-doc-apercu img { display: block; width: 100%; height: auto; }
+.ax-doc-texte { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 14px; }
+.ax-doc-texte b { font-size: 15px; font-weight: 700; color: var(--ui-texte, #101828); }
+.ax-doc-texte span { font-size: 13px; color: var(--ui-doux, #4A525C); }
+.ax-doc-texte i { font-style: normal; font-size: 12px; color: var(--ax-gris); }
+@media (max-width: 640px) {
+  .ax-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ax-doc-apercu { height: 170px; }
+  .ax-doc-texte { padding: 10px; }
+  .ax-doc-texte b { font-size: 14px; }
+}

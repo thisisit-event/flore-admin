@@ -1259,8 +1259,68 @@
     if (Date.now() - V.dernierPlan > 5 * 60000) { V.dernierPlan = Date.now(); await publierCopie(api.client); }
   }
 
+  // ===================== Documents : contrat, devis et factures entre Ainterexpo et FLORE =====================
+  // Pages en images dans « ainterexpo/documents/<date>_<type>[_<référence>]/pNN.webp » (le stockage n'accepte que des images) ;
+  // les PDF d'origine sont rangés dans Association, côté FLORE. Titres et dates lus dans le nom du dossier : rien de réel dans le code.
+  var D = { ctx: {}, ouverte: false, liste: [] }, lieDocs = false;
+  var TYPES_DOC = { contrat: 'Contrat de location', devis: 'Devis', 'facture-acompte': 'Facture d\'acompte', facture: 'Facture', plan: 'Plan', autre: 'Document' };
+  var ORDRE_DOC = ['contrat', 'devis', 'facture-acompte', 'facture'];
+  function dSite() { return !(D.ctx && D.ctx.admin); }
+  function dateLongue(iso) { return new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er '); }
+  async function lireDocuments() {
+    var st = api.client.storage.from('ainterexpo');
+    var r = await st.list('documents', { limit: 200, sortBy: { column: 'name', order: 'asc' } }); if (r.error) throw r.error;
+    var dossiers = (r.data || []).filter(function (x) { return !x.id && /^\d{4}-\d{2}-\d{2}_[a-z]/.test(x.name); });
+    var docs = await Promise.all(dossiers.map(async function (d) {
+      var p = await st.list('documents/' + d.name, { limit: 100, sortBy: { column: 'name', order: 'asc' } }); if (p.error) throw p.error;
+      var m = /^(\d{4}-\d{2}-\d{2})_([a-z-]+?)(?:_(.+))?$/.exec(d.name) || [];
+      return { dossier: d.name, date: m[1], type: m[2] || 'autre', ref: m[3] || '',
+        pages: (p.data || []).filter(function (x) { return x.id && /\.(webp|png|jpe?g)$/i.test(x.name); }).map(function (x) { return 'documents/' + d.name + '/' + x.name; }) };
+    }));
+    docs = docs.filter(function (d) { return d.pages.length && d.date; });
+    var tous = [].concat.apply([], docs.map(function (d) { return d.pages; })), urls = {};
+    if (tous.length) { var s = await st.createSignedUrls(tous, 3600); if (s.error) throw s.error; (s.data || []).forEach(function (x) { if (x.signedUrl) urls[x.path] = x.signedUrl; }); }
+    docs.forEach(function (d) { d.urls = d.pages.map(function (x) { return urls[x] || ''; }); });
+    function rang(t) { var i = ORDRE_DOC.indexOf(t); return i < 0 ? 99 : i; }
+    docs.sort(function (a, b) { return rang(a.type) - rang(b.type) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0); });
+    D.liste = docs;
+  }
+  function sousDoc(d) { return (d.ref ? 'n° ' + d.ref + ' · ' : '') + (d.type === 'contrat' ? 'signé par FLORE le ' : '') + dateLongue(d.date); }
+  function rendreDocuments() {
+    var z = $('#ax-vue'); if (!z) return;
+    var h = '<div class="titre-vue"><h1>Documents</h1></div>';
+    h += '<p class="ax-mode">' + (dSite() ? 'Le contrat, le devis et les factures entre Ainterexpo et FLORE, pour les avoir sous la main. Clique sur un document pour le lire.'
+      : 'Ce que voit le site : les pages du contrat, du devis et des factures d\'Ainterexpo, en lecture seule. Les PDF d\'origine sont rangés dans Association.') + '</p>';
+    if (!D.liste.length) { z.innerHTML = h + '<div class="ax-vide">Aucun document pour l\'instant.</div>'; return; }
+    h += '<div class="ax-docs">' + D.liste.map(function (d, i) {
+      var n = d.pages.length;
+      return '<button type="button" class="ax-doc" data-doc="' + i + '"><span class="ax-doc-apercu">' + (d.urls[0] ? '<img src="' + esc(d.urls[0]) + '" alt="" loading="lazy">' : '') + '</span>' +
+        '<span class="ax-doc-texte"><b>' + esc(TYPES_DOC[d.type] || TYPES_DOC.autre) + '</b><span>' + esc(sousDoc(d)) + '</span><i>' + n + ' page' + (n > 1 ? 's' : '') + '</i></span></button>';
+    }).join('') + '</div>';
+    z.innerHTML = h;
+  }
+  function voirDocument(d) {
+    if (!d) return;
+    var t = TYPES_DOC[d.type] || TYPES_DOC.autre, n = d.pages.length;
+    if (UI && UI.visionneuse) UI.visionneuse.ouvrir({ titre: t, elements: d.pages.map(function (x, k) {
+      return { titre: t + (n > 1 ? ' · page ' + (k + 1) + ' sur ' + n : ''), sous: sousDoc(d), format: 'image/webp', nom: d.dossier + '-p' + (k + 1) + '.webp', url: function () { return d.urls[k]; } };
+    }) });
+  }
+  async function ouvrirDocuments(reste, ctx) {
+    D.ctx = ctx || {}; D.ouverte = true; window.scrollTo(0, 0);
+    $('#vue').innerHTML = '<div id="ax-vue" class="ax-vue ax-vue-d"></div>';
+    var v = $('#ax-vue');
+    if (!lieDocs) { lieDocs = true; document.addEventListener('click', function (ev) { if (!D.ouverte) return; var b = ev.target.closest('.ax-vue-d [data-doc]'); if (b) voirDocument(D.liste[Number(b.dataset.doc)]); }); }
+    if (UI && UI.squelette) UI.squelette(v, 3); else v.textContent = 'Chargement…';
+    try { await lireDocuments(); }
+    catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les documents. ' + erreurTexte(e), reessayer: function () { ouvrirDocuments(reste, ctx); } }); return; }
+    if (!D.ouverte) return;
+    rendreDocuments();
+  }
+
   window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, demarrer: demarrer, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; O.filtre = null; } };
   window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: quitterQuestions, reinitialiser: function () { quitterQuestions(); Q.liste = []; Q.theme = undefined; } };
   window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; clearInterval(P.minuterie); if (P.canal) { api.client.removeChannel(P.canal); P.canal = null; } },
     reinitialiser: function () { P.ouverte = false; P.plan = []; P.cad = null; P.image = ''; P.sel = null; clearInterval(P.minuterie); } };
+  window.QG_AINTEREXPO_DOCUMENTS = { ouvrir: ouvrirDocuments, quitter: function () { D.ouverte = false; }, reinitialiser: function () { D.ouverte = false; D.liste = []; } };
 })();
