@@ -34,7 +34,7 @@
     { id: 'marketing', titre: 'Marketing', admin: true, outils: true },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
     { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
-    { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true, groupe: 'festival' },
+    { id: 'partenaires', titre: 'Partenaires', rubrique: 'partenaires', outils: true, groupe: 'festival', veille: 'QG_PARTENAIRES' },
     // Hors menu : les activations se montrent dans la fiche de leur partenaire ; l'adresse #/activations/<outil> s'ouvre encore en grand
     { id: 'activations', titre: 'Activations', rubrique: 'activations', outils: true, horsMenu: 'partenaires' },
     { id: 'artistes', titre: 'Artistes', rubrique: 'artistes', outils: true, groupe: 'festival' },
@@ -650,7 +650,7 @@
   // Onglets qui veillent en arrière-plan (pastille), même fermés
   function demarrerVeilles() {
     var vus = [];
-    ONGLETS.forEach(function (o) { var m = module(o); if (o.module && m && m.demarrer && visible(o) && vus.indexOf(m) < 0) { vus.push(m); m.demarrer(); } });
+    ONGLETS.forEach(function (o) { var m = veilleur(o); if (m && m.demarrer && visible(o) && vus.indexOf(m) < 0) { vus.push(m); m.demarrer(); } });
     if (!relire.minuterie) {
       relire.minuterie = setInterval(relire, 60000);
       document.addEventListener('visibilitychange', function () { if (!document.hidden) relire(); });
@@ -659,13 +659,15 @@
   }
   // Pastilles vivantes (20/12/2026, Morgan : « il faut des vraies notifs ») : avant, chaque onglet ne comptait qu'une
   // fois, à la connexion. Les onglets qui ont leur propre veille (veillePropre) et l'écran ouvert ne sont pas relus ici.
+  // Module qui veille pour un onglet : le sien, ou celui nommé par « veille » (Partenaires est un onglet d'outils)
+  function veilleur(o) { return o.veille ? window[o.veille] : o.module ? module(o) : null; }
   function relire() {
     if (document.hidden || !document.body.classList.contains('connecte') || Date.now() - (relire.le || 0) < 20000) return;
     relire.le = Date.now();
     var vus = [], ouvert = courant && module(courant);
     ONGLETS.forEach(function (o) {
-      var m = module(o);
-      if (!o.module || !m || !m.demarrer || m.veillePropre || m === ouvert || !visible(o) || vus.indexOf(m) >= 0) return;
+      var m = veilleur(o);
+      if (!m || !m.demarrer || m.veillePropre || m === ouvert || !visible(o) || vus.indexOf(m) >= 0) return;
       vus.push(m);
       try { var p = m.demarrer(); if (p && p.catch) p.catch(function () { /* la prochaine relecture réessaiera */ }); } catch (e) { /* idem */ }
     });

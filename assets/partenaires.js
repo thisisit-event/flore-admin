@@ -1624,6 +1624,16 @@
     if (vue.proPanneau && window.FLORE_UI) { vue.proPanneau = false; window.FLORE_UI.panneau.fermer(); }
   }
 
+  // Pastille dès la connexion (20/12/2026, Morgan : « des vraies notifs ») : un simple comptage des messages de partenaires
+  // pas encore lus, relu par le QG toutes les minutes, sans charger tout l'onglet
+  async function compterNonLus() {
+    if (!window.QG || !window.QG.pastille) return;
+    var r = await api.client.from('partenaires_messages').select('id', { count: 'exact', head: true }).eq('auteur', 'partenaire').is('lu_flore_le', null);
+    if (r.error) return;
+    var nl = r.count || 0;
+    window.QG.pastille('partenaires', nl, nl > 1 ? nl + ' messages de partenaires à lire' : 'Un message de partenaire à lire');
+  }
   window.QG_PARTENAIRES = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible, reinitialiser: function () { fermerVue(); dejaLu = false; },
+    demarrer: function () { return compterNonLus().catch(function () { /* la pastille attendra */ }); },
     prechauffer: function () { if (!dejaLu && visible()) lire().then(function () { dejaLu = true; }, function () {}); } };
 })();
