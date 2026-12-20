@@ -163,3 +163,30 @@
   .prj-parcours { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; }
   .prj-etape { min-width: 0; flex: none !important; }
 }
+/* D'un coup d'œil (20/12/2026) : retombées, médias en cours, prochaine vague, ce qui attend Morgan */
+.prj-vis-t { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin: 18px 0 8px; }
+.prj-vis-t h3 { margin: 0; font-size: 17px; color: var(--ui-marine); }
+.prj-frais { margin: 0; font-size: 12.5px; color: var(--ui-doux); }
+.prj-frais-alerte { color: var(--ui-orange-fonce); font-weight: 600; }
+.prj-vis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr); align-items: start; gap: 10px; margin: 0 0 6px; }
+.prj-vc { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 14px 12px; border: 1px solid var(--ui-trait); border-radius: 6px; background: #fff; }
+.prj-vc h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--ui-texte); }
+.prj-vc h3 span { padding: 1px 8px; border-radius: 10px; background: var(--ui-marine); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+.prj-vc-morgan { border-color: var(--ui-lime-fonce); background: var(--ui-lime-voile); }
+.prj-vc ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.prj-vc li button { width: calc(100% + 16px); display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 4px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.prj-vc li button:hover, .prj-vc li button:focus-visible { background: var(--ui-marine-voile); }
+.prj-vc li b { font-size: 13.5px; color: var(--ui-texte); overflow-wrap: anywhere; }
+.prj-vc li small { font-size: 12.5px; line-height: 1.35; color: var(--ui-doux); overflow-wrap: anywhere; }
+.prj-vc-compte, .prj-vc-vide { margin: 0; font-size: 12.5px; color: var(--ui-doux); }
+.prj-vc-titre { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.prj-vc-titre b { font-size: 14px; color: var(--ui-texte); }
+.prj-vc-titre small { font-size: 12.5px; color: var(--ui-doux); }
+.prj-vc .prj-vc-chiffres { flex-direction: row; flex-wrap: wrap; gap: 4px 14px; }
+.prj-vc-chiffres li { display: flex; flex-direction: column; font-size: 12px; color: var(--ui-doux); }
+.prj-vc-chiffres li b { font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.prj-vc-lien { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--ui-ciel); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.prj-vc-lien:hover { text-decoration: underline; }
+.pr-carte .pr-visible { background: var(--ui-vert-bg); color: var(--ui-vert); }
+@media (max-width: 1180px) { .prj-vis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .prj-vis { grid-template-columns: 1fr; } }

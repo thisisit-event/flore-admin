@@ -35,9 +35,12 @@
       c.from('parametres').select('presse_portail_ouvert').maybeSingle(),
       c.from('presse_kit').select('*').order('ordre').order('cree_le').limit(200),
       c.from('presse_profils').select('*').limit(2000),
-      c.from('mediatheque').select('id,titre,categorie,statut,format,url,fichier,description,public_vise,ordre,cree_le').is('corbeille_le', null).order('ordre').order('cree_le').limit(500)
+      c.from('mediatheque').select('id,titre,categorie,statut,format,url,fichier,description,public_vise,ordre,cree_le').is('corbeille_le', null).order('ordre').order('cree_le').limit(500),
+      // Gare des automates : passages des deux robots qui font remonter la presse (illisible : l'écran fait sans)
+      c.from('outils_docs').select('doc_id,donnees').eq('outil', 'usine').eq('chemin', 'automates').in('doc_id', ['prospection', 'reponses'])
     ]);
     r.slice(0, 5).forEach(function (x) { if (x.error) throw x.error; });
+    P.robots = {}; (r[10] && !r[10].error ? (r[10].data || []) : []).forEach(function (x) { if (x && x.donnees) P.robots[x.doc_id] = x.donnees; });
     P.kit = r[7] && !r[7].error ? (r[7].data || []) : [];
     // Médiathèque (migration 20261215210000) : quand elle répond, le kit presse vient d'elle (éléments cochés « Presse »)
     P.media = r[9] && !r[9].error ? (r[9].data || []).filter(function (x) { return (x.public_vise || []).indexOf('presse') >= 0; }) : null;
@@ -162,6 +165,7 @@
         '<div class="prj-sc"><b>' + a.chauds + '</b><span>intéressés</span></div>' +
         '<div class="prj-sc prj-sc-lime"><b>' + P.ret.length + '</b><span>retombée' + (P.ret.length > 1 ? 's' : '') + (aud ? ' · ' + NB.format(aud) + ' pers.' : '') + '</span></div>' +
       '</div></section>';
+    h += blocVisibilite(M, v, jv, cp, nv);
     // Le parcours des médias : une barre, un clic par étape
     h += '<section class="prj-parcours" aria-label="Où en sont les médias">' + STATUTS.map(function (s) {
       var c = M.filter(function (m) { return m.statut === s[0]; }).length;
@@ -169,12 +173,11 @@
     }).join('') + '</section>';
     // Missions, dans l'ordre
     var Mi = [];
+    // Les demandes du site et le communiqué à valider sont dans « Attend Morgan », pas répétés ici
     if (rel.length) Mi.push({ ton: 'rouge', t: 'Relancer ' + rel.length + ' média' + (rel.length > 1 ? 's' : ''), s: rel.slice(0, 4).map(function (m) { return m.nom; }).join(' · '), cta: 'Voir les relances', pr: 'vue', v: 'strategie' });
-    if (nv.length) Mi.push({ ton: 'rouge', t: 'Répondre à ' + nv.length + ' demande' + (nv.length > 1 ? 's' : '') + ' du site', s: nv.slice(0, 3).map(function (d) { return d.media || (d.prenom + ' ' + d.nom); }).join(' · '), cta: 'Ouvrir les demandes', pr: 'vue', v: 'demandes' });
     var sans = M.filter(function (m) { return !aContact(m) && m.statut !== 'sans_suite'; });
     if (sans.length) Mi.push({ ton: 'lime', t: 'Sprint contacts : ' + sans.length + ' média' + (sans.length > 1 ? 's' : '') + ' sans contact', s: (vSans.length ? vSans.length + ' dans la vague ' + v.numero + ', à faire en premier. ' : '') + 'Un média à la fois, recherche en un clic, environ 2 minutes chacun.', cta: 'Lancer le sprint', pr: 'sprint', v: '' });
     if (vPrets.length) Mi.push({ ton: 'marine', t: 'Écrire aux ' + vPrets.length + ' média' + (vPrets.length > 1 ? 's' : '') + ' prêts de la vague ' + v.numero, s: 'Le message de la vague est déjà rédigé : vous relisez et envoyez.', cta: 'Ouvrir la vague', pr: 'vue', v: 'strategie' });
-    if (cp && cp.statut === 'brouillon') Mi.push({ ton: 'orange', t: 'Finaliser le communiqué de la vague ' + v.numero, s: cp.titre, cta: 'Ouvrir le communiqué', pr: 'cp', id: cp.id });
     if (kitManque.length) Mi.push({ ton: 'orange', t: 'Compléter le kit presse', s: 'Manque : ' + kitManque.map(function (c) { return lib(KCAT, c); }).join(', '), cta: 'Ouvrir le kit', pr: 'vue', v: 'kit' });
     h += '<section class="prj-missions"><h3>Tes missions <span>' + Mi.length + '</span></h3>' + (Mi.length ? '<ol>' + Mi.map(function (x, i) {
       return '<li class="prj-m prj-m-' + x.ton + '"><span class="prj-m-n">' + (i + 1) + '</span><div><b>' + esc(x.t) + '</b><p>' + esc(x.s) + '</p></div>' +
@@ -188,6 +191,89 @@
         '<span class="prj-v-m"><span>' + ok + '/' + L.length + ' contacts</span><span>' + ax.c + '/' + L.length + ' contactés</span></span>' + barre(ax) + '</button></li>';
     }).join('') + '</ol></section>';
     return h;
+  }
+
+  // ---------- D'un coup d'œil (20/12/2026, Morgan : « surtout un sujet de visibilité ») ----------
+  // Retombées obtenues, médias en cours, prochaine vague, ce qui attend Morgan, et la date de la dernière remontée.
+  // « Attend Morgan » se lit dans la prochaine action des fiches, telle que les séances de prospection l'écrivent.
+  function attente(m) {
+    var a = m.prochaine_action || '';
+    if (!a || m.statut === 'sans_suite') return '';
+    if (/décision de Morgan avant tout contact/i.test(a)) return 'b4';
+    if (/confirmer l.envoi/i.test(a)) return 'courrier';
+    if (/^Morgan\b|trancher par Morgan|arbitrage de Morgan|feu vert de Morgan/i.test(a)) return 'morgan';
+    if (/^Répondre à/i.test(a)) return 'reponse';
+    return '';
+  }
+  var FILTRES_SPECIAUX = { encours: 'Médias en cours', contactes: 'Médias contactés', chauds: 'Intéressés', retard: 'Relances dues', 'attente-b4': 'Feu vert de Morgan avant tout contact',
+    'attente-courrier': 'Courriers prêts à confirmer', 'attente-reponse': 'Propositions sans réponse', 'attente-morgan': 'Décisions de Morgan' };
+  var EN_COURS = { en_discussion: 0, interesse: 1, relance: 2, contacte: 3 };
+  function court(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '').replace(/[\s,;:·«]+$/, '') + '…' : s; }
+  function quandH(ts) { var d = new Date(ts); if (isNaN(d)) return ''; return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' à ' + d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0'); }
+  function dernierEchange(m) { var e = P.echanges.filter(function (x) { return x.media_id === m.id; })[0]; return e ? e.le : ''; }
+  function fraicheur() {
+    function plusRecent(L, k) { return (L || []).reduce(function (x, o) { return o && o[k] && o[k] > x ? o[k] : x; }, ''); }
+    var der = [plusRecent(P.echanges, 'cree_le'), plusRecent(P.medias, 'maj_le'), plusRecent(P.ret, 'cree_le'), plusRecent(P.ret, 'maj_le')].sort().pop();
+    var morceaux = [], alerte = false;
+    if (der) {
+      var h = (Date.now() - new Date(der).getTime()) / 3600000;
+      morceaux.push('Dernière remontée en base le ' + quandH(der));
+      if (h > 48) { alerte = true; morceaux.push('rien depuis ' + Math.floor(h / 24) + ' jours'); }
+    }
+    var pro = (P.robots || {}).prospection, pa = pro && (pro.passages || [])[0];
+    if (pa) {
+      morceaux.push('séance de prospection du ' + quandH(pa.le) + (pa.ok === false ? ' en échec' : '') + (pro.prochain ? ', prochaine le ' + quandH(pro.prochain) : ''));
+      if (pa.ok === false || (Date.now() - new Date(pa.le).getTime()) / 3600000 > 48) alerte = true;
+    }
+    return morceaux.length ? '<p class="prj-frais' + (alerte ? ' prj-frais-alerte' : '') + '">' + esc(morceaux.join(' · ')) + '</p>' : '';
+  }
+  function blocVisibilite(M, v, jv, cp, nv) {
+    var h = '<div class="prj-vis-t"><h3>D\'un coup d\'œil</h3>' + fraicheur() + '</div><section class="prj-vis" aria-label="La presse d\'un coup d\'œil">';
+    // 1. Retombées obtenues
+    var R = P.ret, aud = R.reduce(function (s, r) { return s + (Number(r.audience) || 0); }, 0);
+    h += '<article class="prj-vc"><h3>Retombées obtenues <span>' + R.length + '</span></h3>' + (R.length ? '<ul>' + R.slice(0, 4).map(function (r) {
+      var m = r.media_id && media(r.media_id);
+      return '<li><button data-pr="ret" data-id="' + r.id + '"><b>' + esc(m ? m.nom : (r.media_nom || 'Média')) + '</b><small>' + esc((r.le ? dateFr(r.le) : 'Date à préciser') + ' · ' + court(r.titre, 64)) + '</small></button></li>';
+    }).join('') + '</ul>' : '<p class="prj-vc-vide">Aucune retombée notée pour l\'instant.</p>') +
+      '<button class="prj-vc-lien" data-pr="vue" data-v="retombees">' + (R.length > 4 ? 'Les ' + R.length + ' retombées' : 'Toutes les retombées') + (aud ? ' · audience connue ' + NB.format(aud) : '') + '</button></article>';
+    // 2. Médias en cours : les plus avancés d'abord, puis le dernier échange
+    var C = M.filter(function (m) { return EN_COURS[m.statut] != null; }).sort(function (a, b) {
+      var da = dernierEchange(a), db = dernierEchange(b);
+      return EN_COURS[a.statut] - EN_COURS[b.statut] || (db > da ? 1 : db < da ? -1 : 0);
+    });
+    var compte = [['en_discussion', 'en discussion', 'en discussion'], ['interesse', 'intéressé', 'intéressés'], ['relance', 'relancé', 'relancés'], ['contacte', 'contacté', 'contactés']].map(function (s) {
+      var n = C.filter(function (m) { return m.statut === s[0]; }).length; return n ? n + ' ' + (n > 1 ? s[2] : s[1]) : ''; }).filter(Boolean).join(' · ');
+    h += '<article class="prj-vc"><h3>Médias en cours <span>' + C.length + '</span></h3>' + (compte ? '<p class="prj-vc-compte">' + compte + '</p>' : '') + (C.length ? '<ul>' + C.slice(0, 5).map(function (m) {
+      var d = dernierEchange(m);
+      return '<li><button data-pr="media" data-id="' + m.id + '"><b>' + esc(m.nom) + '</b><small>' + esc(lib(STATUTS, m.statut)) + (d ? ' · dernier échange le ' + dateFr(d) : '') + '</small></button></li>';
+    }).join('') + '</ul>' : '<p class="prj-vc-vide">Aucun média en cours.</p>') +
+      (C.length ? '<button class="prj-vc-lien" data-pr="filtre" data-v="encours">Les ' + C.length + ' médias en cours</button>' : '') + '</article>';
+    // 3. Prochaine vague (ou celle en cours)
+    if (v) {
+      var L = M.filter(function (m) { return m.vague === v.numero; }), ax = avance(L), mails = L.filter(function (m) { return m.email; }).length;
+      var quand = jv == null ? 'Dates à fixer' : jv > 0 ? 'Commence dans ' + jv + ' jour' + (jv > 1 ? 's' : '') + ', le ' + dateFr(v.debut) : 'En cours' + (v.fin ? ' jusqu\'au ' + dateFr(v.fin) : '');
+      var vis = cp && cp.statut === 'envoye' && cp.espace_visible !== false;
+      h += '<article class="prj-vc"><h3>' + (jv > 0 ? 'Prochaine vague' : 'Vague en cours') + ' <span>' + v.numero + '</span></h3><p class="prj-vc-titre"><b>' + esc(v.titre) + '</b><small>' + esc(quand) + '</small></p>' +
+        '<ul class="prj-vc-chiffres"><li><b>' + L.length + '</b>médias</li><li><b>' + mails + '</b>avec e-mail</li><li><b>' + ax.c + '</b>déjà contactés</li></ul>' +
+        '<p class="prj-vc-compte">' + (cp ? 'Communiqué : ' + esc(lib(CP_STATUTS, cp.statut).toLowerCase()) + (vis ? ', visible des journalistes' : ', pas visible des journalistes') : 'Pas de communiqué prévu') + '</p>' +
+        '<button class="prj-vc-lien" data-pr="voir-vague" data-v="' + v.numero + '">Ouvrir la vague</button></article>';
+    }
+    // 4. Ce qui attend Morgan
+    var A = [];
+    if (nv.length) A.push({ t: nv.length + ' demande' + (nv.length > 1 ? 's' : '') + ' du site à accepter ou refuser', s: nv.slice(0, 3).map(function (d) { return d.media || (d.prenom + ' ' + d.nom); }).join(' · '), pr: 'vue', v: 'demandes' });
+    M.filter(function (m) { return attente(m) === 'morgan'; }).forEach(function (m) { A.push({ t: m.nom, s: m.prochaine_action, pr: 'media', id: m.id }); });
+    if (cp && cp.statut === 'brouillon' && jv != null && jv <= 30) A.push({ t: 'Communiqué de la vague ' + v.numero + ' à valider' + (jv > 0 ? ' avant le ' + dateFr(v.debut) : ''), s: cp.titre.replace(/^Communiqué \d+ · /, ''), pr: 'cp', id: cp.id });
+    [['reponse', function (n) { return n + ' proposition' + (n > 1 ? 's reçues' : ' reçue') + ' sans réponse'; }],
+     ['courrier', function (n) { return n + ' courrier' + (n > 1 ? 's' : '') + ' presse prêt' + (n > 1 ? 's' : '') + ' : confirmer l\'envoi'; }],
+     ['b4', function (n) { return 'Ton feu vert avant tout contact : ' + n + ' émission' + (n > 1 ? 's' : '') + ' de grands médias'; }]].forEach(function (g) {
+      var G = M.filter(function (m) { return attente(m) === g[0]; }); if (!G.length) return;
+      var noms = []; G.forEach(function (m) { if (noms.indexOf(m.nom) < 0) noms.push(m.nom); });
+      A.push({ t: g[1](G.length), s: noms.slice(0, 6).join(', ') + (noms.length > 6 ? ' et ' + (noms.length - 6) + ' autre' + (noms.length > 7 ? 's' : '') : ''), pr: 'filtre', v: 'attente-' + g[0] });
+    });
+    h += '<article class="prj-vc prj-vc-morgan"><h3>Attend Morgan <span>' + A.length + '</span></h3>' + (A.length ? '<ul>' + A.map(function (x) {
+      return '<li><button data-pr="' + x.pr + '"' + (x.v ? ' data-v="' + esc(x.v) + '"' : '') + (x.id ? ' data-id="' + x.id + '"' : '') + '><b>' + esc(x.t) + '</b><small>' + esc(court(x.s, 120)) + '</small></button></li>';
+    }).join('') + '</ul>' : '<p class="prj-vc-vide">Rien n\'attend ta décision.</p>') + '</article>';
+    return h + '</section>';
   }
 
   // Sprint contacts : un média à la fois, sans quitter l'écran
@@ -471,7 +557,9 @@
       if (P.filtre === 'contactes' && m.statut === 'a_contacter') return false;
       if (P.filtre === 'chauds' && m.statut !== 'en_discussion' && m.statut !== 'interesse') return false;
       if (P.filtre === 'retard' && !enRetard(m)) return false;
-      if (P.filtre && ['contactes', 'chauds', 'retard'].indexOf(P.filtre) < 0 && m.statut !== P.filtre) return false;
+      if (P.filtre === 'encours' && EN_COURS[m.statut] == null) return false;
+      if (/^attente-/.test(P.filtre) && attente(m) !== P.filtre.slice(8)) return false;
+      if (P.filtre && !FILTRES_SPECIAUX[P.filtre] && m.statut !== P.filtre) return false;
       if (P.type && m.type !== P.type) return false;
       if (P.portee && m.portee !== P.portee) return false;
       if (P.zone && (m.zone || '') !== P.zone) return false;
@@ -486,6 +574,7 @@
       (P.zone ? '<button class="pr-zone-actif" data-pr="zone" data-v="">' + esc(P.zone) + ' ×</button>' : '') +
       (ecriture() ? '<button class="ui-btn ui-btn-principal" data-pr="nouveau-media">Ajouter un média</button>' : '') + '</div>' +
       '<div class="pr-puces"><button data-pr="filtre" data-v=""' + (!P.filtre ? ' aria-pressed="true"' : '') + '>Tous</button>' +
+      (FILTRES_SPECIAUX[P.filtre] ? '<button data-pr="filtre" data-v="" aria-pressed="true" aria-label="Retirer le filtre ' + esc(FILTRES_SPECIAUX[P.filtre]) + '">' + esc(FILTRES_SPECIAUX[P.filtre]) + ' ×</button>' : '') +
       STATUTS.map(function (s) { var n = (P.medias || []).filter(function (m) { return m.statut === s[0]; }).length;
         return '<button data-pr="filtre" data-v="' + s[0] + '"' + (P.filtre === s[0] ? ' aria-pressed="true"' : '') + '>' + s[1] + ' <span>' + n + '</span></button>'; }).join('') + '</div>';
     if (!L.length) return h + '<p class="pr-vide">' + ((P.medias || []).length ? 'Aucun média pour ce filtre.' : 'Aucun média pour l\'instant.') + '</p>';
@@ -502,11 +591,16 @@
   }
 
   function vueCps() {
-    var h = '<div class="pr-barre">' + (ecriture() ? '<button class="ui-btn ui-btn-principal" data-pr="nouveau-cp">Nouveau communiqué</button>' : '') + '</div>';
+    var h = '<div class="pr-barre">' + (ecriture() ? '<button class="ui-btn ui-btn-principal" data-pr="nouveau-cp">Nouveau communiqué</button>' : '') + '</div>' +
+      '<p class="pr-astuce">Un communiqué paraît dans l\'espace presse seulement s\'il est « Envoyé » et coché visible. Un brouillon n\'y est jamais montré.</p>';
     if (!P.cps.length) return h + '<p class="pr-vide">Aucun communiqué pour l\'instant.</p>';
-    return h + '<div class="pr-cartes">' + P.cps.map(function (c) {
+    // Envoyés d'abord, puis dans l'ordre des vagues (« Vague N » dans la cible)
+    function nVague(c) { var x = /Vague (\d+)/.exec(c.cible || ''); return x ? Number(x[1]) : 99; }
+    var L = P.cps.slice().sort(function (a, b) { return (a.statut !== 'envoye') - (b.statut !== 'envoye') || nVague(a) - nVague(b); });
+    return h + '<div class="pr-cartes">' + L.map(function (c) {
+      var vis = c.statut === 'envoye' && c.espace_visible !== false;
       return '<button class="pr-carte" data-pr="cp" data-id="' + c.id + '"><em class="pr-statut pr-cp-' + c.statut + '">' + lib(CP_STATUTS, c.statut) + '</em>' +
-        (c.espace_visible === false ? '<em class="pr-statut pr-masque">Masqué dans l\'espace presse</em>' : '') +
+        '<em class="pr-statut ' + (vis ? 'pr-visible' : 'pr-masque') + '">' + (vis ? 'Visible des journalistes' : 'Pas visible des journalistes') + '</em>' +
         '<b>' + esc(c.titre) + '</b><small>' + esc([c.publie_le ? 'Publié le ' + dateHeure(c.publie_le) : '', c.envoye_le ? 'Envoyé le ' + dateFr(c.envoye_le) : '', c.cible].filter(Boolean).join(' · ')) + '</small>' +
         (c.resume ? '<small>' + esc(c.resume.length > 140 ? c.resume.slice(0, 140) + '…' : c.resume) + '</small>' : '') + '</button>';
     }).join('') + '</div>';
@@ -592,7 +686,7 @@
   var CH_CP = [{ n: 'titre', l: 'Titre', req: true, max: 200, large: true }, { n: 'statut', l: 'État', t: 'select', o: CP_STATUTS }, { n: 'envoye_le', l: 'Envoyé le', t: 'date' },
     { n: 'cible', l: 'Envoyé à', max: 300, large: true, ph: 'Presse régionale, nationale, santé…' }, { n: 'lien', l: 'Lien du communiqué', t: 'url', max: 600, large: true, ph: 'https://', aide: 'En PDF : collez le lien du fichier .pdf, l\'espace presse affiche « Ouvrir le PDF ».' },
     { n: 'resume', l: 'Résumé pour les journalistes', t: 'area', rows: 3, max: 600, large: true, compteur: true, ph: 'Deux ou trois phrases lues dans l\'espace presse.' },
-    { n: 'espace_visible', l: 'Visible dans l\'espace presse', t: 'case', large: true, aide: 'Paraît dans chaque espace presse dès l\'état « Envoyé ».' },
+    { n: 'espace_visible', l: 'Visible dans l\'espace presse', t: 'case', large: true, aide: 'Cochez-la une fois le communiqué envoyé : il paraît dans chaque espace presse seulement à l\'état « Envoyé ». Un brouillon n\'y est jamais montré.' },
     { n: 'note', l: 'Notes', t: 'area', rows: 4, max: 4000, large: true }];
   function chRet() {
     return [{ n: 'titre', l: 'Titre ou sujet', req: true, max: 300, large: true },
@@ -675,7 +769,7 @@
       v ? '<section class="pr-hist"><h3>Médias de cette vague (' + L.length + ')</h3>' + (L.length ? '<ul>' + L.map(function (m) { return '<li>' + esc(m.nom) + ' · ' + lib(STATUTS, m.statut) + '</li>'; }).join('') + '</ul>'
         : '<p class="pr-vide">Aucun média. Choisis la vague dans la fiche de chaque média.</p>') + '</section>' : '');
   }
-  function ficheCp(c) { panneauForm(c ? c.titre : 'Nouveau communiqué', CH_CP, c || { statut: 'brouillon', espace_visible: true }, 'presse_communiques',
+  function ficheCp(c) { panneauForm(c ? c.titre : 'Nouveau communiqué', CH_CP, c || { statut: 'brouillon', espace_visible: false }, 'presse_communiques',
     (c && c.publie_le ? '<p class="pr-astuce">Publié le ' + esc(dateHeure(c.publie_le)) + (c.espace_visible === false ? ' · masqué dans l\'espace presse' : ' · visible dans l\'espace presse') + '</p>' : '') +
     (c && c.lien ? '<p><a class="ui-btn" href="' + esc(c.lien) + '" target="_blank" rel="noopener">' + (/\.pdf(\?|$)/i.test(c.lien) ? 'Ouvrir le PDF' : 'Ouvrir le communiqué') + '</a></p>' : '')); }
   function ficheRet(r) { panneauForm(r ? r.titre : 'Nouvelle retombée', chRet(), r || { type: 'article' }, 'presse_retombees',
