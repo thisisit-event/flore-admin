@@ -39,7 +39,7 @@
     var r = await Promise.all([
       c.rpc('budget_reel'),
       peut('exposants') ? c.from('exposants').select('etape,facture_ticket,acces_ouvert,type_contact') : vide(),
-      peut('partenaires') ? c.from('livrables').select('libelle,statut,mois,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois') : vide(),
+      peut('partenaires') ? c.from('livrables').select('libelle,statut,mois,echeance,source,partenaire_id').neq('statut', 'fait').neq('statut', 'sans_objet').lte('mois', mois).order('mois') : vide(),
       c.from('partenaires').select('id,nom,slug,couleur,statut,montant_ht,echeances:donnees->echeances'),
       peut('equipes') ? Promise.all([c.from('personnes').select('id').eq('statut', 'accepte'), c.from('equipes').select('id,nom,responsable_id'),
         c.from('postes').select('id,besoin'), c.from('affectations').select('poste_id')]) : Promise.resolve(null),
@@ -74,7 +74,8 @@
       T.push({ n: lus, titre: 'Réponses de Clara', sous: lus ? 'Dans l\'Espace comptable' : 'Rien de nouveau', lien: '#/comptable', ton: lus ? 'marine' : 'ok' });
     }
     if (peut('partenaires')) {
-      var retard = D.liv.filter(function (l) { return String(l.mois) < moisCourant; });
+      // En retard = livrable du contrat, d'un mois passé, sans rattrapage daté à venir (même règle que l'onglet Partenaires, 21/12/2026)
+      var retard = D.liv.filter(function (l) { return l.source !== 'extra' && String(l.mois) < moisCourant && !(l.echeance && l.echeance >= auj()); });
       T.push({ n: retard.length, titre: 'Livrables en retard', sous: retard.length ? retard.map(function (l) { return (noms[l.partenaire_id] || {}).nom + ' : ' + l.libelle; }).join(' · ') : 'Partenaires à jour', lien: '#/partenaires/livrables', ton: retard.length ? 'rouge' : 'ok' });
     }
     if (peut('presse')) T.push({ n: D.presse.length, titre: 'Relances presse', sous: D.presse.length ? D.presse.map(function (x) { return x.nom; }).join(' · ') : 'Aucune due', lien: '#/presse', ton: D.presse.length ? 'orange' : 'ok' });
@@ -120,6 +121,8 @@
   }
 
   function blocTuiles(T) {
+    // Seulement ce qui attend vraiment : une case à zéro (« Rien de nouveau », « Aucune due ») n'apporte rien (Morgan, 20/12/2026)
+    T = T.filter(function (t) { return t.n > 0; });
     if (!T.length) return '';
     return '<section class="tbx-tuiles" aria-label="À traiter">' + T.map(function (t) {
       return '<a class="tbx-tuile tbx-' + t.ton + '" href="' + t.lien + '"><span class="tbx-tuile-h"><span>' + esc(t.titre) + '</span>' + FLECHE + '</span>' +

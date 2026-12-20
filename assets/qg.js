@@ -119,12 +119,12 @@
   // Membre qui n'a que l'espace comptable (l'expert-comptable) : vouvoiement, barre latérale aux couleurs de l'espace
   function comptableSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'comptable'; }); }
 
-  // Point d'entrée par rôle : l'admin sur le village (20/12, sinon Aujourd'hui) ; la technique pour qui a la technique ; les exposants pour le comité ;
+  // Point d'entrée par rôle : l'admin sur le Tableau de bord, le plus utile au quotidien (Morgan, 20/12/2026 ; le village reste à un clic) ; la technique pour qui a la technique ; les exposants pour le comité ;
   // les options pour l'espace Ainterexpo ; sinon la première rubrique visible.
   function accueil() {
     var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
     var par = function (id) { return vis.find(function (o) { return o.id === id; }); };
-    if (moi.admin) return par('village') || par('tableau') || vis[0];
+    if (moi.admin) return par('tableau') || par('village') || vis[0];
     if (lignes('technique').length && par('technique')) return par('technique');
     if (lignes('exposants').length && par('exposants')) return par('exposants');
     if (ainterexpoSeul()) return vis.find(function (o) { return o.groupe === 'ainterexpo'; }) || vis[0];
@@ -564,7 +564,13 @@
   function prenomDe(nom, email) {
     var n = String(nom || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim();
     var p = n.split(/\s+/)[0] || '';
-    if (!p) { p = String(email || '').split('@')[0].split(/[._+-]+/)[0] || ''; p = p.charAt(0).toUpperCase() + p.slice(1); }
+    if (!p) {
+      p = String(email || '').split('@')[0].split(/[._+-]+/)[0] || '';
+      // une boîte partagée (contact@, info@…) n'est pas un prénom : « Bonjour Contact » n'a pas de sens (20/12/2026)
+      if (/^(contact|info|infos|admin|hello|bonjour|team|equipe|festival|flore|noreply|no)$/i.test(p)) p = '';
+    }
+    // « MORGAN » ou « morgan » s'écrit « Morgan » (prénoms composés compris)
+    if (p === p.toUpperCase() || p === p.toLowerCase()) p = p.toLowerCase().replace(/(^|[-'])(\S)/g, function (m, a, c) { return a + c.toUpperCase(); });
     return p;
   }
   async function lireProfil() {
