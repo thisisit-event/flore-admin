@@ -11,7 +11,7 @@
   var api = window.FLORE_API, MD = window.FLORE_MD, UI = window.FLORE_UI;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var vue = { ouverte: false, desabonner: [], fait: false };
+  var vue = { ouverte: false, desabonner: [], fait: false, reste: false };
   var fmt = function (n) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(n || 0)); };
   var JOUR_J = new Date('2027-04-17T09:00:00+02:00');
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -127,18 +127,30 @@
     }).join('') + '</section>';
   }
 
+  // Toutes les lignes ouvertes (actions de la table + lignes repérées par le QG), triées : l'en-tête et la liste comptent les mêmes
+  function lignes(D) {
+    var L = (D.actions || []).filter(function (x) { return !x.fait_le; }).concat(reperees(D));
+    return L.sort(function (a, b) { var x = a.echeance || '9999', y = b.echeance || '9999'; return x < y ? -1 : x > y ? 1 : ((a.auto ? 1 : 0) - (b.auto ? 1 : 0)) || ((a.ordre || 0) - (b.ordre || 0)); });
+  }
+  var PLUS_TARD_VUS = 8;   // « Plus tard » : les 8 plus proches, le reste derrière « Voir les N autres » (page de 13 000 px sur téléphone)
+
   function blocActions(D) {
-    var miennes = (D.actions || []).filter(function (x) { return !x.fait_le; }), faites = (D.actions || []).filter(function (x) { return x.fait_le; })
-      .sort(function (a, b) { return a.fait_le < b.fait_le ? 1 : -1; });
-    var L = miennes.concat(reperees(D));
-    L.sort(function (a, b) { var x = a.echeance || '9999', y = b.echeance || '9999'; return x < y ? -1 : x > y ? 1 : ((a.auto ? 1 : 0) - (b.auto ? 1 : 0)) || ((a.ordre || 0) - (b.ordre || 0)); });
+    var faites = (D.actions || []).filter(function (x) { return x.fait_le; }).sort(function (a, b) { return a.fait_le < b.fait_le ? 1 : -1; });
+    var L = lignes(D);
     var h = '<section class="tbx-actions" aria-labelledby="tb-t-actions"><header class="tbx-sec-h"><h2 id="tb-t-actions">Actions <span>' + L.length + '</span></h2>' +
       (D.actions ? '<form class="tb-ajout" data-tb-form><label class="sr-only" for="tb-n-t">Nouvelle action</label><input id="tb-n-t" name="titre" maxlength="200" placeholder="Ajouter une action…" autocomplete="off" required>' +
         '<label class="sr-only" for="tb-n-d">Échéance</label><input id="tb-n-d" name="echeance" type="date" title="Échéance (facultative)"><button class="ui-btn ui-btn-marine">Ajouter</button></form>' : '') + '</header>';
-    h += '<div class="tbx-cols">' + COLONNES.map(function (C) {
-      var X = L.filter(function (x) { return C[2].indexOf(groupe(x)) >= 0; });
+    // Rien en retard : la 1re colonne montre aujourd'hui et demain, au lieu de rester vide (20/12)
+    var calme = !L.some(function (x) { return groupe(x) === 'retard'; });
+    var cols = calme ? [['proche', 'Aujourd\'hui et demain', ['proche']], COLONNES[1], COLONNES[2]] : COLONNES;
+    var g2 = function (x) { var g = groupe(x); return calme && g === 'semaine' && joursAvant(x.echeance) <= 1 ? 'proche' : g; };
+    h += '<div class="tbx-cols">' + cols.map(function (C) {
+      var X = L.filter(function (x) { return C[2].indexOf(g2(x)) >= 0; });
+      var vus = C[0] === 'plus' && X.length > PLUS_TARD_VUS + 2 ? X.slice(0, PLUS_TARD_VUS) : X, reste = X.slice(vus.length);
       return '<div class="tbx-col tbx-col-' + C[0] + '"><h3>' + C[1] + ' <span>' + X.length + '</span></h3>' +
-        (X.length ? '<ul class="tb-liste">' + X.map(ligne).join('') + '</ul>' : '<p class="tbx-col-vide">' + (C[0] === 'retard' ? 'Rien en retard. Bravo.' : 'Rien de prévu.') + '</p>') + '</div>';
+        (X.length ? '<ul class="tb-liste">' + vus.map(ligne).join('') + '</ul>' : '<p class="tbx-col-vide">' + (C[0] === 'retard' ? 'Rien en retard. Bravo.' : C[0] === 'proche' ? 'Rien en retard, rien pour aujourd\'hui ni demain.' : 'Rien de prévu.') + '</p>') +
+        (reste.length ? '<details class="tbx-reste"' + (vue.reste ? ' open' : '') + '><summary><span class="tbx-r-o">Voir les ' + reste.length + ' autres</span><span class="tbx-r-f">Replier</span></summary>' +
+          '<ul class="tb-liste">' + reste.map(ligne).join('') + '</ul></details>' : '') + '</div>';
     }).join('') + '</div>';
     if (faites.length) h += '<details class="tb-faites"' + (vue.fait ? ' open' : '') + '><summary>Faites récemment <span>' + faites.length + '</span></summary><ul class="tb-liste">' +
       faites.slice(0, 15).map(function (x) { return '<li class="tb-a tb-fait"><button class="tb-case tb-case-ok" data-tb="decocher" data-id="' + x.id + '" aria-label="Remettre à faire : ' + esc(x.titre) + '">' + COCHE + '</button>' +
@@ -158,12 +170,20 @@
       '<div class="tbx-ch-c"><div><b>' + o.val + '</b>' + (o.sous ? '<small>' + o.sous + '</small>' : '') + '</div>' + (o.anneau || '') + '</div>' + (o.barre || '') + '</' + tag + '>';
   }
   var ETAPES = [['prospect', 'Prospects', '#C9D2DC'], ['appele', 'Appelés', '#8FA6BE'], ['devis_envoye', 'Devis', '#5B7A9C'], ['signe', 'Signés', '#2A5C8A'], ['paye', 'Payés', '#163657'], ['fiche_recue', 'Fiches reçues', '#2F8F5B'], ['conforme', 'Conformes', '#1B6332']];
+  // Place payée = facture d'emplacement payée (comme l'écran Exposants), jamais l'étape : « fiche reçue » ne veut pas dire payé (20/12)
+  function placesPayees(D) {
+    var actifs = (D.expo || []).filter(function (x) { return x.etape !== 'refuse' && x.etape !== 'desiste'; });
+    var payees = actifs.filter(function (x) { return x.facture_ticket === 'payee'; }).length, offertes = actifs.filter(function (x) { return x.facture_ticket === 'offert'; }).length;
+    var debut = D.dates && D.dates.date_paiement_emplacement, avant = debut && auj() < debut;
+    return (payees ? fmt(payees) + (payees > 1 ? ' places payées' : ' place payée') : 'Aucune place payée') + (offertes ? ' · ' + fmt(offertes) + (offertes > 1 ? ' offertes' : ' offerte') : '') +
+      (avant && !payees ? ' (factures dès le ' + dateCourte(debut).replace(/^1 /, '1er ') + ')' : '');
+  }
   function blocChiffres(D) {
     var C = [], R = D.reel || {};
     if (D.expo) {
       var actifs = D.expo.filter(function (x) { return x.etape !== 'refuse' && x.etape !== 'desiste'; }), tot = actifs.length || 1;
       var seg = ETAPES.map(function (e) { return [e, actifs.filter(function (x) { return x.etape === e[0]; }).length]; }).filter(function (x) { return x[1]; });
-      C.push(carteChiffre({ titre: 'Exposants', lien: '#/exposants', val: fmt(actifs.length) + '<small> structures</small>', sous: fmt(actifs.filter(function (x) { return ['paye', 'fiche_recue', 'conforme'].indexOf(x.etape) >= 0; }).length) + ' ont payé leur place',
+      C.push(carteChiffre({ titre: 'Exposants', lien: '#/exposants', val: fmt(actifs.length) + '<small> structures</small>', sous: placesPayees(D),
         barre: '<span class="tbx-pile">' + seg.map(function (x) { return '<i style="flex:' + x[1] + ';background:' + x[0][2] + '" title="' + x[0][1] + ' : ' + x[1] + '"></i>'; }).join('') + '</span>' +
           '<span class="tbx-leg">' + seg.map(function (x) { return '<span><i style="background:' + x[0][2] + '"></i>' + x[0][1] + ' <b>' + x[1] + '</b></span>'; }).join('') + '</span>' }));
       tot = 0;
@@ -277,8 +297,8 @@
     echeancesPart(D).filter(function (e) { return e.sens === 'flore' && joursAvant(e.d) <= 14; }).forEach(function (e) {
       F.push({ t: 'À faire', c: joursAvant(e.d) < 0 ? 'rouge' : 'orange', txt: e.nom + ' : ' + e.quoi + ' (' + quand(e.d) + ')', lien: '#/partenaires/fiches/' + e.slug });
     });
-    if (D.expo) { var pay = D.expo.filter(function (x) { return ['paye', 'fiche_recue', 'conforme'].indexOf(x.etape) >= 0; }).length;
-      F.push({ t: 'Exposants', c: 'bleu', txt: D.expo.filter(function (x) { return x.etape !== 'refuse' && x.etape !== 'desiste'; }).length + ' exposants suivis, ' + pay + ' ont payé leur place', lien: '#/exposants' }); }
+    if (D.expo) { var pp = placesPayees(D);
+      F.push({ t: 'Exposants', c: 'bleu', txt: D.expo.filter(function (x) { return x.etape !== 'refuse' && x.etape !== 'desiste'; }).length + ' exposants suivis, ' + pp.charAt(0).toLowerCase() + pp.slice(1), lien: '#/exposants' }); }
     D.presse.forEach(function (x) { F.push({ t: 'Presse', c: 'orange', txt: 'Relance due : ' + x.nom + (x.prochaine_action ? ' · ' + x.prochaine_action : ''), lien: '#/presse' }); });
     F.push({ t: 'J-' + j, c: 'lime', txt: 'avant FLORE, samedi 17 avril 2027 à Ainterexpo', lien: '' });
     if (F.length < 2) return '';
@@ -297,11 +317,11 @@
     var p = (window.QG && QG.profil && QG.profil()) || {}, prenom = String(p.prenom || '').trim();
     var jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     var T = tuiles(D), att = T.reduce(function (s, t) { return s + (t.ton !== 'ok' ? t.n : 0); }, 0);
-    var enRetard = (D.actions || []).filter(function (x) { return !x.fait_le && x.echeance && joursAvant(x.echeance) < 0; }).length;
+    var ouvertes = lignes(D), enRetard = ouvertes.filter(function (x) { return groupe(x) === 'retard'; }).length;
     z.innerHTML = '<section class="tbx-hero"><div><p class="tbx-sur">' + esc(jour.charAt(0).toUpperCase() + jour.slice(1)) + '</p><h1>' + (prenom ? 'Bonjour ' + esc(prenom) : 'Aujourd\'hui') + '</h1>' +
       '<p>' + (att ? '<b>' + att + '</b> chose' + (att > 1 ? 's attendent' : ' attend') + ' votre réponse' : 'Tout ce qui attend une réponse est traité') + (enRetard ? ' · <b class="tbx-alerte">' + enRetard + ' action' + (enRetard > 1 ? 's' : '') + ' en retard</b>' : '') + '.</p></div>' +
       '<div class="tbx-kpis"><div><b>' + att + '</b><span>à traiter</span></div><div' + (enRetard ? ' class="tbx-k-rouge"' : '') + '><b>' + enRetard + '</b><span>en retard</span></div>' +
-      '<div><b>' + (D.actions || []).filter(function (x) { return !x.fait_le; }).length + '</b><span>actions ouvertes</span></div></div></section>' +
+      '<div><b>' + ouvertes.length + '</b><span>actions ouvertes</span></div></div></section>' +
       blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D);
     chargerBP(false);
   }
@@ -345,7 +365,11 @@
       await ecrire(id, { supprime_le: new Date().toISOString() }, 'Action mise à la corbeille.');
     }
   });
-  document.addEventListener('toggle', function (ev) { if (vue.ouverte && ev.target.matches && ev.target.matches('.tb-faites')) vue.fait = ev.target.open; }, true);
+  document.addEventListener('toggle', function (ev) {
+    if (!vue.ouverte || !ev.target.matches) return;
+    if (ev.target.matches('.tb-faites')) vue.fait = ev.target.open;
+    else if (ev.target.matches('.tbx-reste')) vue.reste = ev.target.open;
+  }, true);
   document.addEventListener('submit', async function (ev) {
     if (!vue.ouverte || !ev.target.matches('[data-tb-form]')) return;
     ev.preventDefault(); var f = ev.target, t = f.titre.value.trim(); if (!t) return;

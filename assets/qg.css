@@ -721,6 +721,17 @@ a.tbx-ch:hover { border-color: var(--ui-marine); }
 @media (max-width: 1000px) { .tbx-cols { grid-template-columns: 1fr; } }
 .tbx-col .tb-auto { display: block; }
 .tbx-col .tb-auto .tb-a-c { width: 100%; }
+/* Rien en retard : 1re colonne « Aujourd'hui et demain » (20/12) */
+.tbx-col-proche h3 { background: #A8441A; }
+.tbx-col-proche .tb-a { border-left: 4px solid #A8441A; }
+/* « Plus tard » : le reste replié derrière « Voir les N autres » (20/12) */
+.tbx-reste { margin-top: 8px; }
+.tbx-reste > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; background: #fff; font-size: 13px; font-weight: 700; color: var(--ui-marine); }
+.tbx-reste > summary::-webkit-details-marker { display: none; }
+.tbx-reste > summary:hover { background: var(--ui-marine-voile); }
+.tbx-reste[open] > summary { margin-bottom: 8px; }
+.tbx-reste .tbx-r-f, .tbx-reste[open] .tbx-r-o { display: none; }
+.tbx-reste[open] .tbx-r-f { display: inline; }
 @media (max-width: 760px) {
   .tbx-hero { padding: 18px; } .tbx-hero h1 { font-size: 26px; } .tbx-j b { font-size: 32px; }
   .tbx-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tbx-tuile { min-height: 112px; } .tbx-tuile b { font-size: 32px; }
