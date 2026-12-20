@@ -694,7 +694,7 @@
   }
   function webgl() { try { var c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
   // ------------------------------------------------------------ Les objets : chaque bâtiment s'ouvre sur sa maquette (/village/hall…)
-  var VOBJ = '20261220h4';
+  var VOBJ = '20261220h5';
   var OBJETS = { hall: 'hall', billetterie: 'billets', benevoles: 'pass', calendrier: 'calendrier', usine: 'usine' };
   var chargesObj = {};
   function chargerObjet(nom) {

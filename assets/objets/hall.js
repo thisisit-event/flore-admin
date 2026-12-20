@@ -100,7 +100,9 @@
   }
   // Tri du plan : ce qui se peint au sol, ce qui se construit, la scène, l'auditorium, l'entrée
   function prepCad(cad, L) {
-    var stands = (L || []).filter(function (e) { return !e.hors_plan && isFinite(e.x) && isFinite(e.y) && e.type !== 'loge'; });
+    // Stands dont la maquette garde son modèle (le plan ne dessine rien dedans) : partenaires et Boutique.
+    // Activation, bars et Jardin des Saveurs : on montre ce que le plan dessine (cerce, comptoirs, tables).
+    var stands = (L || []).filter(function (e) { return !e.hors_plan && isFinite(e.x) && isFinite(e.y) && (e.type === 'partenaire' || (e.type === 'exposant' && e.hall === 'B')); });
     function dansStand(x, y) {
       for (var i = 0; i < stands.length; i++) { var e = stands[i]; if (x > e.x + 0.05 && x < e.x + e.largeur - 0.05 && y > e.y + 0.05 && y < e.y + e.profondeur - 0.05) return true; }
       return false;
@@ -114,7 +116,8 @@
       if (lay === 'miseenpage') { if (/^auditorium/i.test(t)) R.audi = { x: o.x, y: o.y, w: o.w, h: o.h }; return; }
       if (lay === 'notes') { if (o.type === 'text' && t) R.textes.push({ x: Number(o.x), y: Number(o.y), t: t }); return; }
       if (lay === 'eauax') { R.eau.push(c); return; }
-      if (/^(cotes|guides|reperes|regles|elecB|stands)$/.test(lay)) return;
+      if (lay === 'stands') { if (o.type === 'zone' && o.pts && o.pts.length > 2) { o._stand = true; R.zones.push(o); } return; }
+      if (/^(cotes|guides|reperes|regles|elecB)$/.test(lay)) return;
       if (o.type === 'zone' && o.pts && o.pts.length > 2) {
         R.zones.push(o);
         if (/^ENTR[ÉE]E PUBLIC/i.test(t)) R.entree = c;
@@ -668,7 +671,9 @@
         poser(BOX, mat(coul), p.x + dx, b + 0.7, p.z + dz, 0.42, 0.48, 0.05, r);
       }
       function panneau(o, b, hy, couleur, opts) { var long = Math.max(o.w, o.h), ep = Math.min(o.w, o.h, 0.12); B(o, 0, 0, o.w >= o.h ? long : ep, o.w >= o.h ? ep : long, b, hy, couleur, opts); }
-      var lyres = 0;
+      var lyres = 0, surfaces = [];
+      R.objets.forEach(function (o) { if (/^(comptoir|table)$/.test(o.sym || '')) surfaces.push({ b: boiteO(o), top: o.sym === 'comptoir' ? 1.05 : 0.76 }); });
+      function surQuoi(x, y) { for (var i = 0; i < surfaces.length; i++) if (dansR(x, y, surfaces[i].b, -0.02)) return surfaces[i].top; return 0; }
       R.objets.forEach(function (o) {
         var s = o.sym || '', t = String(o.label || ''), lt = t.toLowerCase(), c = centreO(o), b = s === 'praticable' ? 0.2 : solA(c[0], c[1]), w = o.w, d = o.h;
         switch (s) {
@@ -703,7 +708,15 @@
             if (pl) { var pp = loc(o, 0, 0); pl.position.set(pp.x, b, pp.z); scene.add(pl); }
             else { B(o, 0, 0, 0.45, 0.45, b, 0.45, C.bois, null, CYL); B(o, 0, 0, 0.8, 0.8, b + 0.45, 0.8, C.vert, null, SPH); }
             break;
-          case 'totem': var ht = hauteurLib(t, 2.2); B(o, 0, 0, w, d, b, ht, C.marine); B(o, 0, 0, w + 0.02, d + 0.02, b + ht, 0.12, '#DAEF52'); break;
+          case 'totem':
+            var ht = hauteurLib(t, 2.2);
+            if (/caisson/i.test(t)) {
+              var fc = o.fill || '#FFFFFF'; B(o, 0, 0, w, d, b, ht, fc, { emissive: fc, emissiveIntensity: 0.35 });
+              var mv = t.match(/visuel\s+([A-Za-zÀ-ÿ'’-]{2,})/i);
+              if (mv) [1, -1].forEach(function (sg) { var en = enseigne(mv[1], w * 0.86, 0.34, fc, '#FFFFFF'), pe = loc(o, 0, sg * (d / 2 + 0.012)); en.position.set(pe.x, b + ht * 0.62, pe.z); en.rotation.y = ry(o) + (sg > 0 ? 0 : Math.PI); scene.add(en); });
+              break;
+            }
+            B(o, 0, 0, w, d, b, ht, C.marine); B(o, 0, 0, w + 0.02, d + 0.02, b + ht, 0.12, '#DAEF52'); break;
           case 'grille': panneau(o, b, 2, C.metal, { metalness: 0.4, roughness: 0.5 }); break;
           case 'banc': B(o, 0, 0, w, d, b, 0.45, C.bois); break;
           case 'mangedebout':
@@ -731,7 +744,7 @@
             rp.castShadow = true; scene.add(rp); break;
           case 'accroche':
             var ha = hauteurLib(t, 3);
-            if (/genie|levage/i.test(t)) { B(o, 0, 0, w, d, 0.2, 0.12, C.gris); B(o, 0, 0, 0.26, 0.26, 0.2, ha, '#8A94A3', { metalness: 0.5, roughness: 0.4 }); break; }
+            if (/genie|levage/i.test(t)) { B(o, 0, 0, w, 0.16, 0.2, 0.12, C.gris); B(o, 0, 0, 0.16, d, 0.2, 0.12, C.gris); B(o, 0, 0, 0.26, 0.26, 0.2, ha, '#8A94A3', { metalness: 0.5, roughness: 0.4 }); break; }
             if (w >= 0.75) B(o, 0, 0, w, d, 0.2, 0.06, C.noir);
             var pa = loc(o, 0, 0), tm = new THREE.Mesh(treillis(ha, 0.29), mTreillis); tm.position.set(pa.x, 0.2 + ha / 2, pa.z); tm.rotation.y = ry(o); tm.castShadow = true; tm.userData.sansContour = true; tm.raycast = function () {}; scene.add(tm);
             break;
@@ -745,7 +758,7 @@
             if (dp.d < 0.9) yL = 0.2 + dp.h - 0.5;
             else { var tour = R.accroches.filter(function (a) { return Math.hypot(a.c[0] - c[0], a.c[1] - c[1]) < 0.9; })[0]; yL = tour ? 0.2 + tour.h - 0.4 : (/pied|trépied|tr[ée]pied/i.test(t) ? b + 1.5 : b); }
             if (s === 'rampe') { B(o, 0, 0, w, d, yL, 0.12, C.noir); break; }
-            if (s === 'lyre' && dp.d < 0.9 && lyres < 14 && dansR(c[0], c[1], HALLS.A)) {
+            if (s === 'lyre' && dp.d < 0.9 && lyres < 20) {
               var lp = loc(o, 0, 0), ly = new THREE.Group(); ly.position.set(lp.x, yL, lp.z);
               var corps = boite(0.42, 0.46, 0.42, C.noir, 0.06); corps.position.y = -0.2; ly.add(corps);
               var lc = yL + 1.2, COUL = ['#DAEF52', '#F6A9C6', '#9FD4F2', '#B9A7F5'];
@@ -788,7 +801,7 @@
             if (/\blit\b|brancard/.test(lt)) { B(o, 0, 0, w, d, b, 0.62, C.blanc); B(o, 0, -d / 2 + 0.25, w * 0.8, 0.35, b + 0.62, 0.1, '#9FD4F2'); break; }
             if (/frigo|poubelle/.test(lt)) { B(o, 0, 0, w, d, b, 0.9, '#E3E8EF'); break; }
             if (/maquillage/.test(lt)) { tableau(o, b); B(o, 0, -d / 2 + 0.04, w * 0.8, 0.04, b + 1.05, 0.7, '#FFFFFF', { emissive: '#FFF2C4', emissiveIntensity: 0.5 }); break; }
-            if (/machine à pince/.test(lt)) { B(o, 0, 0, w, d, b, 1.1, '#F6A9C6'); B(o, 0, 0, w * 0.9, d * 0.9, b + 1.1, 0.75, '#CFE9F7', { transparent: true, opacity: 0.6 }); break; }
+            if (/machine à pince/.test(lt)) { B(o, 0, 0, w, d, b, 1.1, o.fill || '#F6A9C6'); B(o, 0, 0, w * 0.9, d * 0.9, b + 1.1, 0.75, '#CFE9F7', { transparent: true, opacity: 0.6 }); break; }
             if (/caisson|kak[ée]mono|totem/.test(lt)) { panneau(o, b, 2.1, C.blanc, /caisson/.test(lt) ? LUM : null); break; }
             if (/comptoir/.test(lt)) { B(o, 0, 0, w, d, b, 1.0, C.blanc); B(o, 0, 0, w + 0.04, d + 0.04, b + 1.0, 0.05, C.marine); break; }
             if (/bureau|table/.test(lt)) { tableau(o, b); break; }
@@ -803,7 +816,7 @@
               break;
             }
             if (/aile/i.test(t) && o.layer === 'structure') { panneau(o, 0.2, hauteurLib(t, 2.5), '#B9A7F5'); break; }
-            if (o.layer === 'technique') { if (w * d >= 0.08) B(o, 0, 0, w, d, b, 0.9, C.gris); break; }
+            if (o.layer === 'technique') { var sq = w * d < 0.6 ? surQuoi(c[0], c[1]) : 0; if (sq) { B(o, 0, 0, w, d, b + sq, 0.26, '#B9C2CE', { metalness: 0.5, roughness: 0.35 }); break; } if (w * d >= 0.08) B(o, 0, 0, w, d, b, 0.9, C.gris); break; }
             if (o.layer === 'fluides') { B(o, 0, 0, w, d, b, 0.9, '#D7DCE3', { metalness: 0.5, roughness: 0.35 }); break; }
             if (w * d >= 0.05) B(o, 0, 0, w, d, b, 0.8, '#E3E8EF');
         }
@@ -832,7 +845,7 @@
             poser(BOX, mat('#DAEF52'), mx, 0.2 + 0.9, mz, lg, 0.05, 0.015, an);
           } else if (st === 'cloison') {
             var noir = /noir/i.test(t), hc = /photocall/i.test(t) ? 2.4 : 1.9;
-            poser(BOX, mat(noir ? C.noir : /photocall/i.test(t) ? C.blanc : C.gris), mx, 0.2 + hc / 2, mz, lg, hc, Math.max(0.04, o.thick || 0.05), an);
+            poser(BOX, mat(noir ? C.noir : /photocall/i.test(t) ? (o.fill || C.blanc) : C.gris), mx, 0.2 + hc / 2, mz, lg, hc, Math.max(0.04, o.thick || 0.05), an);
           } else if (st === 'rideau') {
             var hr = hauteurLib(t, 6);
             poser(BOX, mat('#0E1116', { roughness: 1 }), mx, 0.2 + hr / 2, mz, lg, hr, 0.06, an);
@@ -861,6 +874,7 @@
       function nommer(t, x, y, couleur, haut, max) { var k = court(t); if (!k || k.length < 3 || vus[k.toLowerCase()]) return; vus[k.toLowerCase()] = 1; poserEtiquette(k, couleur, P(x, y), haut || 3.6, { max: max || 110, taille: 1.2 }); }
       R.zones.forEach(function (z) {
         var t = String(z.label || ''); if (!t || /issue de secours|parvis|sas|zone libre|arriv[ée]e/i.test(t)) return;
+        if (z._stand) { var cs = centreO(z); nommer('Activation ' + court(t), cs[0], cs[1], z.fill || '#F6A9C6', 5.2, 150); return; }
         if (!/espace|boutique|accueil|green room|pc s|poste de secours/i.test(t)) return;
         var c = centreO(z); nommer(t, c[0], c[1], /secours|pc s/i.test(t) ? '#2FA36B' : '#F6A9C6');
       });
@@ -961,7 +975,22 @@
       inner.rotation.y = Math.atan2(-b.x, -b.z);       // repère local : le dos vers -z... façade vers +z
       // Dans inner : x le long de la façade, z de l'arrière (-fd/2) vers l'allée (+fd/2)
       var vente = e.statut === 'attribue';
-      if (e.type === 'exposant' && e.hall === 'A') {
+      var fidele = !!INFO && (e.type === 'activation' || e.type === 'bar' || (e.type === 'exposant' && e.hall === 'A'));
+      if (fidele) {
+        // Le contenu vient du plan (cerce, comptoirs, tables, chaises) : ici l'emprise cliquable, le nom et la personne au comptoir
+        var dedans = CADP.objets.filter(function (o) { var oc = centreO(o); return /^(comptoir|table|tableChaises)$/.test(o.sym || '') && oc[0] > e.x && oc[0] < e.x + w && oc[1] > e.y && oc[1] < e.y + d; });
+        var ec = [e.x + w / 2, e.y + d / 2], proche = null, dm = 1e9;
+        dedans.forEach(function (o) { var oc = centreO(o), dd = Math.hypot(oc[0] - ec[0], oc[1] - ec[1]) - (o.sym === 'comptoir' ? 50 : 0); if (dd < dm) { dm = dd; proche = oc; } });
+        if (proche && (vente || e.type !== 'exposant')) {
+          var vp = P((proche[0] + ec[0]) / 2, (proche[1] + ec[1]) / 2), pc2 = P(proche[0], proche[1]);
+          g.userData.vendeurP = vp; g.userData.vendeurR = Math.atan2(pc2.x - vp.x, pc2.z - vp.z);
+        }
+        if (vente && e.type === 'exposant') {
+          var tb = dedans.filter(function (o) { return o.sym === 'table'; })[0], plt = tb && copie(PLATS[Math.floor(rnd() * PLATS.length)], 1.5);
+          if (plt) { var tc = centreO(tb), tp = P(tc[0], tc[1]); plt.position.set(tp.x, 0.2 + 0.76, tp.z); scene.add(plt); }
+        }
+        if (e.nom) poserEtiquette(e.nom, s.c === '#FFFFFF' ? null : s.c, new THREE.Vector3(c.x, 0, c.z), 3, { max: 75, taille: 1.1 });
+      } else if (e.type === 'exposant' && e.hall === 'A') {
         // Tente blanche 3 × 3 du Jardin des Saveurs
         var H = 2.45;
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (k) { var p = cyl(0.05, 0.05, H, '#F2F2F2', 8); p.position.set(k[0] * (fw / 2 - 0.06), H / 2, k[1] * (fd / 2 - 0.06)); inner.add(p); });
@@ -1291,9 +1320,10 @@
     // Vendeurs derrière les comptoirs
     var nv = 0;
     groupes.forEach(function (g) {
-      var v = g.userData.vendeur; if (!v || nv > 22) return;
-      var p = new THREE.Vector3(v.x, 0, v.z); g.userData.inner.updateMatrixWorld(true); g.userData.inner.localToWorld(p);
-      var rot = g.rotation.y + g.userData.inner.rotation.y;
+      var v = g.userData.vendeur, vp = g.userData.vendeurP; if ((!v && !vp) || nv > 22) return;
+      var p, rot;
+      if (vp) { p = vp; rot = g.userData.vendeurR || 0; }
+      else { p = new THREE.Vector3(v.x, 0, v.z); g.userData.inner.updateMatrixWorld(true); g.userData.inner.localToWorld(p); rot = g.rotation.y + g.userData.inner.rotation.y; }
       var pp = perso(nv++, g.userData.e.type === 'bar' ? 'interact-right' : 'idle', new THREE.Vector3(p.x, 0.2, p.z), rot);
       if (pp) pp.userData.stand = g;
     });
