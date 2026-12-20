@@ -313,6 +313,16 @@ body.ui-panneau-ouvert { overflow: hidden; }
 @media (pointer: coarse) {
   button.lien { position: relative; }
   button.lien::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  /* Audit téléphone du 21/12/2026 : petites cibles relevées écran par écran (cases du Tableau de bord, liens d'Options,
+     de Presse, de Bénévoles, de la Médiathèque, sous-onglets). Zone de 44 px autour, sans rien déplacer. */
+  .tb-case, .tb-jeter, .prj-vc-lien, .ax-lien, .bv-lien, .ui-btn-lien, summary.lien, .qg-sous a, [role="tab"] { position: relative; }
+  .tb-case::before, .tb-jeter::before, .prj-vc-lien::before, .ax-lien::before, .bv-lien::before, .ui-btn-lien::before,
+  summary.lien::before, .qg-sous a::before, [role="tab"]::before {
+    content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%);
+  }
+  /* Menus déroulants en pastille (Association) et cases à cocher : assez grands pour le pouce */
+  select.as-pastille { min-height: 36px; }
+  input[type="checkbox"]:not([class*="ui-sw"]) { width: 22px; height: 22px; }
 }
 
 /* ================================================================== Visionneuse (20/12/2026)
