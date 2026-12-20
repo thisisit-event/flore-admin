@@ -1,0 +1,124 @@
+/* FLORE QG · Les halls en 3D (20/12/2026) : maquette à gauche, chiffres et fiche à droite */
+.ob-hall { --marine: #10233F; --bleu: #0F6395; --lime: #DAEF52; --creme: #FFF7EA; --trait: rgba(16, 35, 63, .12);
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; height: calc(100vh - 170px); min-height: 580px; color: var(--marine); font-family: Inter, system-ui, sans-serif; }
+.ob-hall-chargement { padding: 60px 20px; text-align: center; color: #5B6B80; font: 500 15px/1.5 Inter, system-ui, sans-serif; }
+.ob-hall-chargement small { display: block; opacity: .7; }
+
+/* Maquette */
+.ob-hall-scene { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--trait);
+  background: radial-gradient(120% 90% at 30% 0%, #FFFDF8 0%, #F4ECDD 55%, #E8DDC8 100%);
+  box-shadow: 0 1px 0 rgba(16, 35, 63, .04), 0 24px 50px -30px rgba(16, 35, 63, .45); transition: background .6s; }
+.ob-hall.nuit .ob-hall-scene { background: radial-gradient(120% 90% at 30% 0%, #26355A 0%, #141D36 55%, #0B1224 100%); }
+.ob-hall-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.ob-hall-barre { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; gap: 10px; flex-wrap: wrap; z-index: 2; pointer-events: none; }
+.ob-hall-seg { display: inline-flex; padding: 4px; gap: 2px; border-radius: 12px; background: rgba(255, 255, 255, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--trait); box-shadow: 0 6px 18px -10px rgba(16, 35, 63, .4); pointer-events: auto; }
+.ob-hall-seg button { border: 0; background: transparent; color: var(--marine); font: 600 13px/1 Inter, system-ui, sans-serif; padding: 9px 13px; border-radius: 9px; cursor: pointer; transition: background .2s, color .2s; }
+.ob-hall-seg button:hover { background: rgba(16, 35, 63, .06); }
+.ob-hall-seg button.on, .ob-hall-seg button[aria-pressed="true"] { background: var(--marine); color: #fff; }
+.ob-hall-seg button:focus-visible { outline: 2px solid var(--bleu); outline-offset: 2px; }
+.ob-hall-aide { position: absolute; left: 16px; bottom: 12px; margin: 0; font: 500 12px/1.4 Inter, system-ui, sans-serif; color: rgba(16, 35, 63, .62); z-index: 2; pointer-events: none; }
+.ob-hall.nuit .ob-hall-aide { color: rgba(255, 255, 255, .6); }
+.ob-hall-bulle { position: absolute; z-index: 3; pointer-events: none; background: #fff; border: 1px solid var(--trait); border-radius: 10px; padding: 8px 10px; box-shadow: 0 10px 24px -12px rgba(16, 35, 63, .5);
+  font: 500 12px/1.35 Inter, system-ui, sans-serif; max-width: 220px; }
+.ob-hall-bulle b { font-weight: 700; }
+.ob-hall-bulle span { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; color: #42536A; }
+.ob-hall-bulle span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .3); }
+.ob-hall-bulle small { display: block; color: #42536A; margin-top: 2px; }
+.ob-hall-charge { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; z-index: 4; font: 600 14px Inter, system-ui, sans-serif; color: var(--marine);
+  background: rgba(255, 247, 234, .7); transition: opacity .5s; }
+.ob-hall-charge span { width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(16, 35, 63, .15); border-top-color: var(--bleu); animation: ob-hall-tour .8s linear infinite; }
+.ob-hall-charge.fini { opacity: 0; pointer-events: none; }
+@keyframes ob-hall-tour { to { transform: rotate(360deg); } }
+
+/* Panneau */
+.ob-hall-panneau { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 18px; border-radius: 18px; background: #fff; border: 1px solid var(--trait);
+  box-shadow: 0 24px 50px -34px rgba(16, 35, 63, .45); }
+.ob-hall-panneau header h2 { margin: 2px 0 0; font: 750 26px/1.1 Inter, system-ui, sans-serif; letter-spacing: -.02em; }
+.ob-hall-sur { margin: 0; font: 600 12px/1.3 Inter, system-ui, sans-serif; color: #5B6B80; }
+.ob-hall-demo { margin: 8px 0 0; display: inline-block; font: 600 12px/1.3 Inter, system-ui, sans-serif; color: #8A5A12; background: #FFF1DC; padding: 5px 9px; border-radius: 8px; }
+.ob-hall-demo.vrai { color: #2F6B45; background: #E8F5EC; }
+.ob-hall-kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ob-hall-kpi div { padding: 12px 10px; border-radius: 12px; background: var(--creme); border: 1px solid var(--trait); }
+.ob-hall-kpi b { display: block; font: 800 28px/1 Inter, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ob-hall-kpi div:nth-child(1) b { color: var(--bleu); }
+.ob-hall-kpi div:nth-child(2) b { color: #C97814; }
+.ob-hall-kpi span { font: 600 12px/1.3 Inter, system-ui, sans-serif; color: #5B6B80; }
+.ob-hall-pile { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--trait); }
+.ob-hall-pile i { display: block; height: 100%; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.ob-hall-pile .a { background: var(--bleu); } .ob-hall-pile .o { background: #FFB65C; } .ob-hall-pile .l { background: #E3E8EF; }
+.ob-hall-total { margin: -4px 0 0; font: 500 13px/1.4 Inter, system-ui, sans-serif; color: #42536A; }
+.ob-hall-cats { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ob-hall-cats li { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: 4px; font: 500 13px Inter, system-ui, sans-serif; }
+.ob-hall-cats b { font: 750 15px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ob-hall-cats small { color: #5B6B80; font-weight: 600; }
+.ob-hall-jauge { grid-column: 1 / -1; display: flex; height: 6px; border-radius: 99px; background: #EEF1F5; overflow: hidden; }
+.ob-hall-jauge > i { display: block; height: 100%; background: var(--bleu); border-radius: 99px 0 0 99px; }
+.ob-hall-jauge > i.opt { background: #FFB65C; border-radius: 0; }
+.ob-hall-kw { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: 4px; padding: 12px; border-radius: 12px; background: var(--creme); border: 1px solid var(--trait); font: 500 13px Inter, system-ui, sans-serif; }
+.ob-hall-kw b { font: 750 15px Inter, system-ui, sans-serif; } .ob-hall-kw small { color: #5B6B80; font-weight: 600; }
+.ob-hall-kw .ob-hall-jauge > i { background: linear-gradient(90deg, #9FD4F2, var(--bleu)); }
+.ob-hall-cherche { display: grid; gap: 6px; font: 600 12px Inter, system-ui, sans-serif; color: #5B6B80; }
+.ob-hall-cherche input { font: 500 14px Inter, system-ui, sans-serif; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(16, 35, 63, .18); background: #fff; color: var(--marine); }
+.ob-hall-cherche input:focus { outline: 2px solid var(--bleu); outline-offset: 1px; }
+.ob-hall-filtres { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob-hall-filtres button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(16, 35, 63, .16); background: #fff; color: var(--marine); border-radius: 99px; padding: 7px 11px; font: 600 12px Inter, system-ui, sans-serif; cursor: pointer; }
+.ob-hall-filtres button i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .3); }
+.ob-hall-filtres button.on { background: var(--marine); color: #fff; border-color: var(--marine); }
+.ob-hall-panneau > * { flex-shrink: 0; }
+.ob-hall-fiche { position: absolute; right: 14px; bottom: 14px; width: 300px; z-index: 3; box-sizing: border-box; border-radius: 14px; padding: 14px; background: #fff; border: 1.5px solid var(--marine); box-shadow: 5px 5px 0 var(--marine); }
+.ob-hall-fiche.entre { animation: ob-hall-entre .35s cubic-bezier(.2, .9, .25, 1.2); }
+@keyframes ob-hall-entre { from { transform: translateY(10px) scale(.97); opacity: 0; } }
+.ob-hall-fiche-tete { display: flex; align-items: center; gap: 8px; }
+.ob-hall-num { font: 800 22px/1 Inter, system-ui, sans-serif; letter-spacing: -.01em; }
+.ob-hall-pastille { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 99px; background: #F3F5F8; font: 600 12px Inter, system-ui, sans-serif; }
+.ob-hall-pastille::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .3); }
+.ob-hall-x { margin-left: auto; border: 0; background: transparent; font: 400 24px/1 Inter, system-ui, sans-serif; color: #5B6B80; cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+.ob-hall-x:hover { background: #F3F5F8; }
+.ob-hall-type { margin: 8px 0 0; font: 500 13px/1.4 Inter, system-ui, sans-serif; color: #42536A; }
+.ob-hall-qui { margin: 6px 0 0; font: 700 16px/1.3 Inter, system-ui, sans-serif; }
+.ob-hall-qui.vide { font-weight: 500; color: #8794A6; font-size: 14px; }
+.ob-hall-lignes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.ob-hall-lignes li { display: flex; justify-content: space-between; gap: 10px; font: 500 13px Inter, system-ui, sans-serif; color: #42536A; padding-bottom: 6px; border-bottom: 1px dashed rgba(16, 35, 63, .12); }
+.ob-hall-lignes b { color: var(--marine); font-weight: 650; }
+.ob-hall-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ob-hall-btn { border: 1.5px solid var(--marine); background: var(--lime); color: var(--marine); border-radius: 10px; padding: 9px 13px; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; box-shadow: 2px 2px 0 var(--marine); transition: transform .12s, box-shadow .12s; }
+.ob-hall-btn:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--marine); }
+.ob-hall-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--marine); }
+.ob-hall-btn.sec { background: #fff; }
+.ob-hall-btn[disabled] { opacity: .5; cursor: not-allowed; transform: none; }
+.ob-hall-note { margin: auto 0 0; font: 500 11.5px/1.45 Inter, system-ui, sans-serif; color: #7A879A; }
+
+.ob-hall-vie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ob-hall-vie button { text-align: left; border: 1.5px solid var(--marine); background: #fff; border-radius: 12px; padding: 10px; cursor: pointer; box-shadow: 2px 2px 0 var(--marine); transition: transform .12s, box-shadow .12s; color: var(--marine); }
+.ob-hall-vie button:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--marine); }
+.ob-hall-vie button:nth-child(1) { background: #F1ECFE; } .ob-hall-vie button:nth-child(2) { background: #F4FAD6; } .ob-hall-vie button:nth-child(3) { background: #E9F5FC; }
+.ob-hall-vie b { display: block; font: 800 22px/1 Inter, system-ui, sans-serif; }
+.ob-hall-vie span { font: 600 11.5px/1.25 Inter, system-ui, sans-serif; color: #42536A; }
+.ob-hall-avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--c); border: 1.5px solid var(--marine); font: 800 13px Inter, system-ui, sans-serif; color: var(--marine); }
+.ob-hall-fiche .ob-hall-num { font-size: 19px; }
+.ob-hall-prog li { align-items: flex-start; }
+.ob-hall-prog li span { font-variant-numeric: tabular-nums; color: var(--bleu); font-weight: 700; }
+.ob-hall-prog li b { text-align: right; }
+.ob-hall-prog li small { display: block; font-weight: 500; color: #5B6B80; }
+.ob-hall-fiche .ob-hall-note { margin-top: 10px; }
+
+/* Sans WebGL */
+.ob-hall-secours { padding: 22px; overflow: auto; height: 100%; box-sizing: border-box; }
+.ob-hall-secours h3 { margin: 6px 0 10px; font: 700 16px Inter, system-ui, sans-serif; }
+.ob-hall-secours div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.ob-hall-secours span { font: 600 12px Inter, system-ui, sans-serif; padding: 6px 8px; border-radius: 8px; background: var(--c); border: 1px solid rgba(16, 35, 63, .2); }
+.ob-hall-secours p { color: #5B6B80; font: 500 13px Inter, system-ui, sans-serif; }
+
+@media (max-width: 900px) {
+  .ob-hall { grid-template-columns: 1fr; height: auto; min-height: 0; }
+  .ob-hall-scene { height: 62vh; min-height: 380px; }
+  .ob-hall-panneau { overflow: visible; }
+  .ob-hall-aide { display: none; }
+  .ob-hall-fiche { left: 10px; right: 10px; bottom: 10px; width: auto; }
+  .ob-hall-seg button { padding: 8px 10px; font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-hall-fiche.entre { animation: none; }
+  .ob-hall-pile i { transition: none; }
+}

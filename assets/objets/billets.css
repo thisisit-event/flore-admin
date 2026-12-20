@@ -1,0 +1,69 @@
+/* FLORE QG · Les billets (20/12/2026) : un billet géant de 8 000 cases et ses repères */
+.ob-bil { --marine: #10233F; --bleu: #0F6395; --lime: #DAEF52; --creme: #FFF7EA; --trait: rgba(16, 35, 63, .12);
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; min-height: calc(100vh - 170px); color: var(--marine); font-family: Inter, system-ui, sans-serif; }
+.ob-bil-vide { padding: 60px 20px; text-align: center; color: #5B6B80; font: 500 15px Inter, system-ui, sans-serif; }
+.ob-bil-scene { display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 18px; border: 1px solid var(--trait);
+  background: radial-gradient(120% 90% at 20% 0%, #FFFDF8 0%, #F4ECDD 60%, #EADFCB 100%); box-shadow: 0 24px 50px -30px rgba(16, 35, 63, .45); }
+.ob-bil-billet { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 190px; min-height: 420px; position: relative;
+  filter: drop-shadow(0 18px 26px rgba(16, 35, 63, .22)) drop-shadow(5px 5px 0 #10233F); animation: ob-bil-entre .7s cubic-bezier(.2, .9, .25, 1.1); }
+@keyframes ob-bil-entre { from { transform: translateY(18px) rotate(-1.2deg) scale(.97); opacity: 0; } }
+/* Le billet : coins arrondis et encoches rondes de part et d'autre de la perforation */
+.ob-bil-grille { position: relative; background: #FFFDF7; border-radius: 18px 0 0 18px; padding: 22px;
+  -webkit-mask: radial-gradient(circle 14px at 100% 50%, transparent 98%, #000 100%); mask: radial-gradient(circle 14px at 100% 50%, transparent 98%, #000 100%); }
+.ob-bil-grille canvas { position: absolute; inset: 22px; display: block; cursor: crosshair; }
+.ob-bil-talon { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 22px 20px; border-radius: 0 18px 18px 0;
+  background: linear-gradient(160deg, #0F6395 0%, #3F6FBF 55%, #B9A7F5 100%); color: #fff; border-left: 2px dashed rgba(255, 255, 255, .55);
+  -webkit-mask: radial-gradient(circle 14px at 0 50%, transparent 98%, #000 100%); mask: radial-gradient(circle 14px at 0 50%, transparent 98%, #000 100%); }
+.ob-bil-marque { font: 800 13px Inter, system-ui, sans-serif; letter-spacing: .02em; color: var(--lime); }
+.ob-bil-talon b { font: 800 46px/1 Inter, system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ob-bil-sous { font: 600 13px Inter, system-ui, sans-serif; opacity: .9; }
+.ob-bil-date { margin-top: 14px; font: 600 12px/1.45 Inter, system-ui, sans-serif; opacity: .85; }
+.ob-bil-code { display: block; height: 34px; margin-top: 10px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 4px, #fff 4px 5px, transparent 5px 8px, #fff 8px 11px, transparent 11px 12px); opacity: .9; }
+.ob-bil-reperes { position: absolute; inset: 22px; pointer-events: none; }
+.ob-bil-drapeau { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; padding: 5px 9px 6px; border-radius: 9px;
+  background: #fff; border: 1.5px solid var(--marine); box-shadow: 2px 2px 0 var(--marine); font: 700 11px/1.15 Inter, system-ui, sans-serif; white-space: nowrap; }
+.ob-bil-drapeau::after { content: ""; position: absolute; left: -7px; top: 50%; margin-top: -5px; width: 10px; height: 10px; background: var(--c); border: 1.5px solid var(--marine); border-radius: 50%; }
+.ob-bil-drapeau small { font-weight: 600; color: #5B6B80; }
+.ob-bil-drapeau.ok { background: var(--c); }
+.ob-bil-bulle { position: absolute; z-index: 3; pointer-events: none; background: #fff; border: 1px solid var(--trait); border-radius: 10px; padding: 7px 10px; box-shadow: 0 10px 24px -12px rgba(16, 35, 63, .5);
+  font: 500 12px/1.35 Inter, system-ui, sans-serif; display: grid; }
+.ob-bil-bulle[hidden] { display: none; }
+.ob-bil-aide { margin: 0; font: 500 12px Inter, system-ui, sans-serif; color: #5B6B80; }
+
+.ob-bil-panneau { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: 18px; background: #fff; border: 1px solid var(--trait); box-shadow: 0 24px 50px -34px rgba(16, 35, 63, .45); }
+.ob-bil-panneau > * { flex-shrink: 0; }
+.ob-bil-sur { margin: 0; font: 600 12px Inter, system-ui, sans-serif; color: #5B6B80; }
+.ob-bil-panneau h2 { margin: 0; font: 800 40px/1 Inter, system-ui, sans-serif; letter-spacing: -.01em; color: var(--bleu); }
+.ob-bil-panneau h2 small { font: 650 16px Inter, system-ui, sans-serif; color: #5B6B80; letter-spacing: 0; }
+.ob-bil-demo { margin: 0; align-self: flex-start; font: 600 12px Inter, system-ui, sans-serif; color: #8A5A12; background: #FFF1DC; padding: 5px 9px; border-radius: 8px; }
+.ob-bil-demo.vrai { color: #2F6B45; background: #E8F5EC; }
+.ob-bil-barre { position: relative; height: 14px; border-radius: 99px; background: #EEF1F5; overflow: visible; }
+.ob-bil-barre > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0F6395, #B9A7F5, #F6A9C6); animation: ob-bil-barre 1.6s cubic-bezier(.2, .8, .2, 1); }
+@keyframes ob-bil-barre { from { width: 0; } }
+.ob-bil-barre em { position: absolute; top: -4px; width: 4px; height: 22px; margin-left: -2px; border-radius: 3px; background: var(--c); box-shadow: 0 0 0 1.5px var(--marine); }
+.ob-bil-pc { margin: -4px 0 0; font: 500 13px Inter, system-ui, sans-serif; color: #42536A; }
+.ob-bil-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ob-bil-liste li { display: grid; grid-template-columns: 12px 1fr auto; column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--creme); border: 1px solid var(--trait); font: 600 13px Inter, system-ui, sans-serif; }
+.ob-bil-liste li i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--marine); }
+.ob-bil-liste li b { font: 750 15px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ob-bil-liste li small { grid-column: 2 / -1; color: #5B6B80; font-weight: 500; }
+.ob-bil-liste li.ok { background: #F4FAD6; border-color: rgba(16, 35, 63, .2); }
+.ob-bil-carte { padding: 14px; border-radius: 14px; border: 1.5px solid var(--marine); box-shadow: 4px 4px 0 var(--marine); background: var(--lime); }
+.ob-bil-carte span { font: 600 12px Inter, system-ui, sans-serif; }
+.ob-bil-carte b { display: block; font: 800 18px Inter, system-ui, sans-serif; margin-top: 2px; }
+.ob-bil-carte p { margin: 4px 0 0; font: 500 13px Inter, system-ui, sans-serif; }
+.ob-bil-carte.sec { background: #fff; box-shadow: none; border-color: var(--trait); }
+
+@media (max-width: 900px) {
+  .ob-bil { grid-template-columns: 1fr; min-height: 0; }
+  .ob-bil-scene { padding: 12px; }
+  .ob-bil-billet { grid-template-columns: 1fr; grid-template-rows: minmax(300px, 52vh) auto; }
+  .ob-bil-grille { border-radius: 18px 18px 0 0; padding: 12px; -webkit-mask: radial-gradient(circle 12px at 50% 100%, transparent 98%, #000 100%); mask: radial-gradient(circle 12px at 50% 100%, transparent 98%, #000 100%); }
+  .ob-bil-grille canvas, .ob-bil-reperes { inset: 12px; }
+  .ob-bil-talon { border-radius: 0 0 18px 18px; border-left: 0; border-top: 2px dashed rgba(255, 255, 255, .55); flex-direction: row; flex-wrap: wrap; align-items: baseline; padding: 16px;
+    -webkit-mask: radial-gradient(circle 12px at 50% 0, transparent 98%, #000 100%); mask: radial-gradient(circle 12px at 50% 0, transparent 98%, #000 100%); }
+  .ob-bil-talon b { font-size: 34px; }
+  .ob-bil-date, .ob-bil-code { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ob-bil-billet, .ob-bil-barre > i { animation: none; } }

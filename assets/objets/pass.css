@@ -1,0 +1,566 @@
+/* FLORE QG · Objet « Les pass bénévoles » (voir pass.js). Toutes les classes commencent par ob-pass-. */
+.ob-pass-hote { container-type: inline-size; container-name: obpass; width: 100%; }
+.ob-pass {
+  --m: #10233F; --b: #0F6395; --l: #DAEF52; --r: #F6A9C6; --o: #FFB65C; --v: #B9A7F5; --s: #9FD4F2; --cr: #FFF7EA;
+  --ok: #1FA35C; --mu: rgba(16, 35, 63, .58); --li: rgba(16, 35, 63, .1);
+  --ombre-douce: 0 1px 2px rgba(16, 35, 63, .06), 0 10px 28px -14px rgba(16, 35, 63, .28);
+  --ombre-jouet: 4px 4px 0 var(--m);
+  position: relative; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(380px, 1fr); gap: 20px; align-items: start;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--m); -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+.ob-pass *, .ob-pass *::before, .ob-pass *::after { box-sizing: border-box; }
+.ob-pass button { font: inherit; color: inherit; }
+.ob-pass svg { display: block; }
+
+/* ---------------------------------------------------------------- Scène */
+.ob-pass-scene {
+  position: sticky; top: 16px; height: clamp(560px, calc(100vh - 48px), 880px); border-radius: 18px; overflow: hidden;
+  background-color: var(--cr);
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(16, 35, 63, .11) 1px, transparent 1.4px),
+    radial-gradient(120% 70% at 50% -10%, #FFFFFF 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(90% 60% at 50% 115%, rgba(15, 99, 149, .08) 0%, rgba(15, 99, 149, 0) 70%);
+  background-size: 20px 20px, 100% 100%, 100% 100%;
+  border: 1px solid rgba(16, 35, 63, .09); box-shadow: var(--ombre-douce);
+  user-select: none; -webkit-user-select: none;
+}
+.ob-pass-scene::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .32; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .06 0 0 0 0 .14 0 0 0 0 .25 0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.ob-pass-aide { position: absolute; left: 20px; top: 18px; margin: 0; max-width: 34%; font-size: 12.5px; line-height: 1.4; color: var(--mu); z-index: 3; }
+.ob-pass-pastille-demo {
+  position: absolute; right: 16px; top: 16px; z-index: 3; padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+  background: #fff; border: 1.5px solid var(--m); box-shadow: 2px 2px 0 var(--m); letter-spacing: .01em;
+}
+.ob-pass-cordon { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
+.ob-pass-brin-bord { fill: none; stroke: #A7BB22; stroke-width: 14.5; stroke-linecap: round; }
+.ob-pass-brin { fill: none; stroke: var(--l); stroke-width: 12; stroke-linecap: round; }
+.ob-pass-brin-bord.is-ar { stroke: #93A61A; }
+.ob-pass-brin.is-ar { stroke: #C9DE3E; }
+.ob-pass-brin-texte { font: 800 6.8px/1 Inter, system-ui, sans-serif; letter-spacing: 1.7px; fill: rgba(16, 35, 63, .78); dominant-baseline: central; }
+.ob-pass-piton {
+  position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; z-index: 2;
+  background: radial-gradient(circle at 34% 30%, #FFFFFF 0, #E7EBEF 22%, #AEB7C1 58%, #74808C 100%);
+  box-shadow: 0 4px 8px rgba(16, 35, 63, .28), 0 1px 0 rgba(255, 255, 255, .8) inset, 0 -2px 3px rgba(0, 0, 0, .18) inset;
+}
+.ob-pass-piton::after { content: ''; position: absolute; left: 7px; top: 12px; width: 12px; height: 2px; border-radius: 2px; background: rgba(60, 70, 82, .55); transform: rotate(-32deg); }
+
+.ob-pass-ombre {
+  position: absolute; left: 0; top: 0; width: var(--ob-cw); height: var(--ob-ch); border-radius: calc(var(--ob-fs) * 1.1);
+  background: rgba(16, 35, 63, .3); filter: blur(18px); transform-origin: 50% 0; z-index: 1; pointer-events: none; will-change: transform; transition: opacity .25s;
+}
+.ob-pass-ombre.is-cache { opacity: 0;
+}
+.ob-pass-pendule { position: absolute; left: 0; top: 0; width: var(--ob-cw); height: calc(var(--ob-ch) + var(--ob-clip-h)); transform-origin: 50% 0; z-index: 4; will-change: transform; }
+.ob-pass-accroche { position: absolute; inset: 0; perspective: 1100px; perspective-origin: 50% 35%; }
+.ob-pass-accroche.is-decroche { animation: ob-pass-decroche .26s cubic-bezier(.5, 0, .9, .5) forwards; }
+.ob-pass-accroche.is-raccroche { animation: ob-pass-raccroche .42s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes ob-pass-decroche { to { opacity: 0; transform: translateY(70px) rotate(10deg) scale(.94); } }
+@keyframes ob-pass-raccroche { from { opacity: 0; transform: translateY(-36px) scale(.96); } }
+.ob-pass-mousqueton {
+  position: absolute; left: 50%; top: 0; width: var(--ob-clip-w); height: calc(var(--ob-clip-w) * 1.8); transform: translateX(-50%); z-index: 3;
+  filter: drop-shadow(0 2px 2px rgba(16, 35, 63, .3)); pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- Le pass */
+.ob-pass-carte {
+  position: absolute; left: 0; top: var(--ob-clip-h); width: var(--ob-cw); height: var(--ob-ch); font-size: var(--ob-fs);
+  transform-style: preserve-3d; cursor: grab; outline: none; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.ob-pass-carte.is-tenu { cursor: grabbing; }
+.ob-pass-face, .ob-pass-fantome .ob-pass-face {
+  position: absolute; inset: 0; border-radius: 1.1em; overflow: hidden; background: #FFFFFF;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 450' preserveAspectRatio='none'><path fill-rule='evenodd' d='M0 0H300V450H0Z M127 15H173A5.5 5.5 0 0 1 173 26H127A5.5 5.5 0 0 1 127 15Z'/></svg>") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 450' preserveAspectRatio='none'><path fill-rule='evenodd' d='M0 0H300V450H0Z M127 15H173A5.5 5.5 0 0 1 173 26H127A5.5 5.5 0 0 1 127 15Z'/></svg>") center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .1), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+.ob-pass-verso { transform: rotateY(180deg); }
+.ob-pass-carte:focus-visible .ob-pass-face { box-shadow: inset 0 0 0 3px var(--b); }
+.ob-pass-contenu { position: absolute; inset: 0; }
+.ob-pass-grain {
+  position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .1 0 0 0 0 .15 0 0 0 0 .25 0 0 0 .22 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.ob-pass-reflet {
+  position: absolute; inset: 0; pointer-events: none; opacity: var(--ob-g, .3);
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, .75) 46%, rgba(255, 255, 255, .15) 52%, rgba(255, 255, 255, 0) 60%) var(--ob-sx, 50%) 0 / 280% 100% no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, .38) 0%, rgba(255, 255, 255, 0) 22%);
+}
+/* Recto */
+.ob-pass-bandeau {
+  position: absolute; left: 0; right: 0; top: 0; height: 8.7em; overflow: hidden;
+  background: linear-gradient(158deg, #1683C2 0%, var(--b) 52%, #0A4B72 100%);
+}
+.ob-pass-arcs { position: absolute; right: -4.6em; top: -3.6em; width: 15em; height: 15em; fill: none; stroke: rgba(255, 255, 255, .13); stroke-width: 1.4; }
+.ob-pass-marque { position: absolute; left: 1.25em; top: 2.35em; color: #fff; }
+.ob-pass-marque b { display: block; font-size: 2.3em; font-weight: 850; letter-spacing: -.01em; line-height: .9; }
+.ob-pass-marque span { display: block; margin-top: .45em; font-size: .62em; font-weight: 750; letter-spacing: .46em; opacity: .82; }
+.ob-pass-holo {
+  position: absolute; right: 1.15em; top: 2.2em; width: 3em; height: 3em; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(from var(--ob-h, 0deg), #F6A9C6, #FFB65C, #DAEF52, #9FD4F2, #B9A7F5, #F6A9C6);
+  box-shadow: 0 0 0 .16em rgba(255, 255, 255, .55), 0 .3em .7em rgba(0, 0, 0, .18);
+}
+.ob-pass-holo::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 55%); }
+.ob-pass-holo span { position: relative; z-index: 1; font-size: .66em; font-weight: 850; color: var(--m); letter-spacing: .02em; }
+.ob-pass-avatar {
+  position: absolute; left: .7em; top: 3.56em; width: 3.12em; height: 3.12em; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%), var(--c);
+  border: .18em solid #fff; box-shadow: 0 .32em .65em -.26em rgba(16, 35, 63, .55);
+  font-size: 1.7em; font-weight: 850; color: var(--m); letter-spacing: .01em;
+}
+.ob-pass-identite { position: absolute; left: 1.25em; right: 1.25em; top: 11.85em; }
+.ob-pass-prenom { font-size: 2.15em; font-weight: 850; letter-spacing: -.025em; line-height: 1.02; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-nom { margin-top: .2em; font-size: 1em; font-weight: 550; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-infos { position: absolute; left: 1.25em; right: 1.25em; top: 16.85em; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .85em 1em; padding-top: .95em; border-top: 1px dashed rgba(16, 35, 63, .18); }
+.ob-pass-infos > div { min-width: 0; }
+.ob-pass-infos .is-large { grid-column: 1 / -1; }
+.ob-pass-infos dt { font-size: .6em; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; color: rgba(16, 35, 63, .5); }
+.ob-pass-infos dd { margin: .3em 0 0; font-size: .86em; font-weight: 680; line-height: 1.25; display: flex; align-items: flex-start; gap: .4em; min-width: 0; }
+.ob-pass-infos dd i { flex: none; margin-top: .28em; width: .7em; height: .7em; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(16, 35, 63, .25); }
+.ob-pass-infos div:not(:first-child) dd i { display: none; }
+.ob-pass-infos dd { overflow: hidden; }
+.ob-pass-arrive {
+  position: absolute; right: 1.15em; bottom: 4.15em; display: inline-flex; align-items: center; gap: .35em; padding: .38em .7em .38em .45em; border-radius: 999px;
+  background: var(--ok); color: #fff; font-size: .72em; font-weight: 750; transform: scale(.4); opacity: 0; transition: transform .45s cubic-bezier(.3, 1.6, .5, 1), opacity .2s;
+}
+.ob-pass-arrive.is-on { transform: scale(1); opacity: 1; }
+.ob-pass-arrive svg { width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-pied {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3.15em; display: flex; align-items: center; justify-content: center;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .18) 0 .5em, rgba(255, 255, 255, 0) .5em 1em), var(--c);
+  border-top: 1px solid rgba(16, 35, 63, .12);
+}
+.ob-pass-pied span { font-size: .76em; font-weight: 560; letter-spacing: .01em; }
+.ob-pass-pied b { font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
+.ob-pass-tampon {
+  position: absolute; left: 50%; top: 67%; transform: translate(-50%, -50%) rotate(-12deg); z-index: 2; pointer-events: none;
+  padding: .32em .75em; border: .2em solid #C2365A; border-radius: .45em; color: #C2365A;
+  box-shadow: inset 0 0 0 .14em #fff, inset 0 0 0 .3em #C2365A; background: rgba(255, 255, 255, .55);
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 0 0 0 2.15'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 0 0 0 2.15'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.ob-pass-tampon span { display: block; font-size: 1.5em; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.is-attente > .ob-pass-recto .ob-pass-contenu, .ob-pass-recto.is-attente .ob-pass-contenu { filter: grayscale(1) contrast(.92); opacity: .72; }
+.ob-pass-carte.is-attente .ob-pass-verso .ob-pass-contenu { filter: grayscale(1); opacity: .8; }
+.ob-pass-carte.is-vide .ob-pass-contenu { opacity: .45; filter: grayscale(.6); }
+/* Verso */
+.ob-pass-verso { background: radial-gradient(130% 80% at 15% 0%, #1D416D 0%, var(--m) 62%); color: #fff; }
+.ob-pass-verso-tete { position: absolute; left: 0; right: 0; top: 2.5em; text-align: center; }
+.ob-pass-verso-tete b { display: block; font-size: .86em; font-weight: 850; letter-spacing: .32em; }
+.ob-pass-verso-tete span { display: block; margin-top: .45em; font-size: .64em; font-weight: 550; letter-spacing: .06em; opacity: .7; }
+.ob-pass-qr {
+  position: absolute; left: 50%; top: 5.55em; transform: translateX(-50%); padding: .55em; border-radius: 1em; background: #fff; overflow: hidden;
+  box-shadow: 0 .8em 1.6em -.8em rgba(0, 0, 0, .55), 0 0 0 .22em rgba(255, 255, 255, .12); transition: box-shadow .3s;
+}
+.ob-pass-qr canvas { display: block; border-radius: .3em; }
+.ob-pass-laser { position: absolute; left: .3em; right: .3em; top: 10%; height: .16em; border-radius: 1em; background: #FF4D5E; box-shadow: 0 0 .7em .2em rgba(255, 77, 94, .65); opacity: 0; }
+.ob-pass-carte.is-lecture .ob-pass-laser { opacity: 1; animation: ob-pass-laser .62s ease-in-out infinite alternate; }
+@keyframes ob-pass-laser { from { top: 8%; } to { top: 90%; } }
+.ob-pass-qr-ok { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(31, 163, 92, .88); opacity: 0; transform: scale(1.3); transition: opacity .2s, transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.ob-pass-qr-ok svg { width: 44%; height: 44%; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-carte.is-ok .ob-pass-qr-ok { opacity: 1; transform: scale(1); }
+.ob-pass-carte.is-ok .ob-pass-qr { box-shadow: 0 0 0 .3em var(--ok), 0 0 2em .4em rgba(31, 163, 92, .55); }
+.ob-pass-ref { position: absolute; left: 0; right: 0; top: 17.6em; text-align: center; font-size: 1.04em; font-weight: 800; letter-spacing: .13em; font-variant-numeric: tabular-nums; }
+.ob-pass-consigne { position: absolute; left: 1.6em; right: 1.6em; top: 20.3em; margin: 0; text-align: center; font-size: .8em; line-height: 1.35; opacity: .85; }
+.ob-pass-radio { position: absolute; left: 1em; right: 1em; top: 22.7em; display: flex; flex-wrap: wrap; justify-content: center; gap: .4em; }
+.ob-pass-radio span { display: inline-flex; align-items: center; gap: .3em; padding: .3em .65em; border-radius: 999px; font-size: .66em; font-weight: 650; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2); }
+.ob-pass-radio svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-verso-pied { position: absolute; left: 0; right: 0; bottom: 0; height: 2.7em; display: grid; place-items: center; background: var(--c); color: var(--m); font-size: .68em; font-weight: 700; letter-spacing: .04em; }
+
+/* Le fantôme qui glisse du mur au cordon */
+.ob-pass-fantome { position: absolute; left: 0; top: 0; z-index: 30; transform-origin: 0 0; pointer-events: none; filter: drop-shadow(0 22px 26px rgba(16, 35, 63, .32)); }
+
+/* Le lecteur de l'entrée bénévoles (démo) */
+.ob-pass-lecteur { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
+.ob-pass-lecteur-corps {
+  position: absolute; inset: 0; border-radius: 18px; background: linear-gradient(160deg, #22406A 0%, var(--m) 55%, #0A1A30 100%);
+  box-shadow: 5px 5px 0 rgba(16, 35, 63, .22), 0 18px 30px -16px rgba(16, 35, 63, .6), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+.ob-pass-lecteur-ecran {
+  position: absolute; left: 10%; right: 10%; top: 9%; height: 36%; border-radius: 10px; padding: 8% 9%; display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  background: linear-gradient(180deg, #0B1626, #13243B); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07), inset 0 6px 12px rgba(0, 0, 0, .35);
+  color: #CFE3F5; overflow: hidden; transition: background .25s;
+}
+.ob-pass-lecteur-l1 { font-size: 13px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-lecteur-l2 { font-size: 10.5px; font-weight: 550; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ob-pass-lecteur-vitre {
+  position: absolute; left: -4px; top: 52%; width: 14px; height: 22%; border-radius: 6px; background: linear-gradient(90deg, #39101A, #1A0A12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); overflow: hidden;
+}
+.ob-pass-lecteur-vitre i { position: absolute; left: 3px; right: 3px; top: 15%; bottom: 15%; border-radius: 3px; background: #FF4D5E; opacity: .35; box-shadow: 0 0 8px 2px rgba(255, 77, 94, .55); animation: ob-pass-veille 2.4s ease-in-out infinite; }
+@keyframes ob-pass-veille { 50% { opacity: .75; } }
+.ob-pass-lecteur-leds { position: absolute; left: 0; right: 0; bottom: 10%; display: flex; justify-content: center; gap: 7px; }
+.ob-pass-lecteur-leds b { width: 8px; height: 8px; border-radius: 50%; background: #34465E; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .4); transition: background .2s, box-shadow .2s; }
+.ob-pass-lecteur-leds b:first-child { background: #6B7A8C; }
+.ob-pass-lecteur-onde { position: absolute; right: 50%; bottom: calc(10% + 4px); width: 8px; height: 8px; margin-right: -4px; border-radius: 50%; border: 2px solid var(--ok); opacity: 0; }
+.ob-pass-lecteur-pied { position: absolute; left: 50%; top: 100%; width: 12px; height: 900px; margin-left: -6px; background: linear-gradient(90deg, #7A8592, #E5E9ED 45%, #8C97A3); box-shadow: 4px 0 8px rgba(16, 35, 63, .15); }
+.ob-pass-lecteur.is-lecture .ob-pass-lecteur-vitre i { opacity: 1; animation: none; }
+.ob-pass-lecteur.is-lecture .ob-pass-lecteur-leds b:nth-child(2) { background: #FFB65C; box-shadow: 0 0 8px #FFB65C; }
+.ob-pass-lecteur.is-ok .ob-pass-lecteur-ecran { background: linear-gradient(180deg, #0F6B3C, #1FA35C); color: #fff; }
+.ob-pass-lecteur.is-ok .ob-pass-lecteur-vitre i { background: #3BE48A; opacity: 1; box-shadow: 0 0 10px 3px rgba(59, 228, 138, .7); animation: none; }
+.ob-pass-lecteur.is-ok .ob-pass-lecteur-leds b { background: #3BE48A; box-shadow: 0 0 10px #3BE48A; }
+.ob-pass-lecteur.is-ok .ob-pass-lecteur-onde { animation: ob-pass-onde .9s ease-out forwards; }
+.ob-pass-lecteur.is-ok .ob-pass-lecteur-onde.is-2 { animation-delay: .18s; }
+@keyframes ob-pass-onde { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(9); } }
+.ob-pass-lecteur.is-actif .ob-pass-lecteur-corps { animation: ob-pass-reveil .4s ease-out; }
+@keyframes ob-pass-reveil { 40% { transform: scale(1.03); } }
+.ob-pass-faisceau {
+  position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(270deg, rgba(255, 90, 105, .7), rgba(255, 90, 105, .12));
+  clip-path: polygon(100% 44%, 0 0, 0 100%, 100% 56%); mix-blend-mode: screen;
+}
+.ob-pass-faisceau.is-on { opacity: 1; }
+.ob-pass-faisceau.is-ok { background: linear-gradient(270deg, rgba(59, 228, 138, .75), rgba(59, 228, 138, .12)); }
+
+/* Barre du bas : précédent, suivant, qui est au cordon */
+.ob-pass-barre { position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 12px; }
+.ob-pass-nav { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 14px; background: #fff; border: 1.5px solid var(--m); box-shadow: 3px 3px 0 var(--m); }
+.ob-pass-fleche { width: 34px; height: 34px; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .15s; }
+.ob-pass-fleche:hover { background: rgba(16, 35, 63, .07); }
+.ob-pass-fleche:active { transform: scale(.92); }
+.ob-pass-fleche:focus-visible, .ob-pass-puce:focus-visible, .ob-pass-onglet:focus-visible, .ob-pass-mini:focus-visible, .ob-pass-btn-scan:focus-visible, .ob-pass-lien:focus-visible, .ob-pass-indispo:focus-visible, .ob-pass-av:focus-visible { outline: 3px solid var(--b); outline-offset: 2px; }
+.ob-pass-fleche svg { width: 18px; height: 18px; fill: none; stroke: var(--m); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-pos { min-width: 52px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ob-pass-qui { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid var(--li); }
+.ob-pass-qui:empty { display: none; }
+.ob-pass-qui b { font-size: 14px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Pastilles de statut */
+.ob-pass-statut { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(16, 35, 63, .07); }
+.ob-pass-statut::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
+.ob-pass-statut.is-accepte { background: rgba(31, 163, 92, .13); color: #137A43; }
+.ob-pass-statut.is-candidat { background: rgba(255, 182, 92, .28); color: #8A4C00; }
+.ob-pass-statut.is-en_attente { background: rgba(185, 167, 245, .32); color: #4A3699; }
+.ob-pass-statut.is-retire, .ob-pass-statut.is-refuse { background: rgba(246, 169, 198, .35); color: #9C2650; }
+
+/* ---------------------------------------------------------------- Panneau */
+.ob-pass-panneau { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ob-pass-tete h2 { margin: 0; font-size: 26px; font-weight: 850; letter-spacing: -.02em; line-height: 1.1; }
+.ob-pass-tete p { margin: 6px 0 0; font-size: 13.5px; color: var(--mu); }
+.ob-pass-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ob-pass-kpi {
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 14px 14px 12px; border-radius: 16px; min-width: 0;
+  border: 2px solid var(--m); box-shadow: var(--ombre-jouet); background: #fff;
+}
+.ob-pass-kpi.is-ciel { background: linear-gradient(160deg, #D5EEFB, var(--s)); }
+.ob-pass-kpi.is-orange { background: linear-gradient(160deg, #FFE3BD, var(--o)); }
+.ob-pass-kpi.is-rose { background: linear-gradient(160deg, #FCDCE8, var(--r)); }
+.ob-pass-kpi.is-violet { background: linear-gradient(160deg, #E3DBFC, var(--v)); }
+.ob-pass-kpi-l { font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; opacity: .78; }
+.ob-pass-kpi-n { font-size: 44px; font-weight: 850; letter-spacing: -.03em; line-height: 1; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.ob-pass-kpi-s { font-size: 12px; font-weight: 550; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-kpi.is-bip { animation: ob-pass-bip .6s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes ob-pass-bip { 30% { transform: translate(-2px, -3px) scale(1.04); box-shadow: 7px 7px 0 var(--m), 0 0 0 6px rgba(31, 163, 92, .25); } }
+.ob-pass-plus1 { position: absolute; right: 12px; top: 10px; padding: 3px 8px; border-radius: 999px; background: var(--ok); color: #fff; font-size: 13px; font-weight: 800; animation: ob-pass-plus1 1.2s cubic-bezier(.2, .8, .3, 1) forwards; }
+@keyframes ob-pass-plus1 { 0% { opacity: 0; transform: translateY(10px) scale(.6); } 20% { opacity: 1; transform: translateY(0) scale(1.1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px) scale(1); } }
+/* Odomètre */
+.ob-pass-od, [data-ob-n] { display: inline-flex; vertical-align: top; }
+.ob-pass-od-c { display: inline-block; height: 1em; overflow: hidden; line-height: 1; }
+.ob-pass-od-p { display: flex; flex-direction: column; transition: transform 1s cubic-bezier(.2, .9, .25, 1.04); will-change: transform; }
+.ob-pass-od-p i { display: block; height: 1em; font-style: normal; line-height: 1; text-align: center; }
+
+.ob-pass-bloc { padding: 16px; border-radius: 16px; background: #fff; border: 1px solid var(--li); box-shadow: var(--ombre-douce); min-width: 0; }
+.ob-pass-bloc-t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.ob-pass-bloc-t h3 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+.ob-pass-legende { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mu); flex-wrap: wrap; }
+.ob-pass-legende i { width: 14px; height: 8px; border-radius: 3px; background: var(--m); margin-left: 4px; }
+.ob-pass-legende i.is-raye { background: repeating-linear-gradient(135deg, rgba(16, 35, 63, .55) 0 2px, rgba(16, 35, 63, .12) 2px 4px); }
+.ob-pass-legende.is-bas { margin: 10px 0 0; }
+.ob-pass-compte { font-size: 12.5px; color: var(--mu); font-weight: 600; }
+.ob-pass-eqs { display: grid; gap: 9px; }
+.ob-pass-eq { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 46px; align-items: center; gap: 10px; font-size: 13px; }
+.ob-pass-eq-nom { display: flex; align-items: center; gap: 7px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-eq-nom i, .ob-pass-puce i, .ob-pass-eqtag i, .ob-pass-ligne-nom i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgba(16, 35, 63, .7); }
+.ob-pass-eq-barre { display: flex; height: 12px; border-radius: 6px; background: rgba(16, 35, 63, .06); overflow: hidden; }
+.ob-pass-eq-barre b, .ob-pass-eq-barre s { display: block; height: 100%; width: 0; transition: width .9s cubic-bezier(.2, .9, .25, 1); transition-delay: calc(var(--i) * 70ms); }
+.ob-pass-eq-barre b { background: var(--c); box-shadow: inset 0 0 0 1.5px rgba(16, 35, 63, .55); border-radius: 6px; }
+.ob-pass-eq-barre s { background: repeating-linear-gradient(135deg, var(--c) 0 3px, rgba(255, 255, 255, .6) 3px 6px); opacity: .9; border-radius: 0 6px 6px 0; }
+.ob-pass-eq-n { text-align: right; font-variant-numeric: tabular-nums; }
+.ob-pass-eq-n b { font-size: 15px; font-weight: 850; }
+.ob-pass-eq-n em { font-style: normal; font-size: 12px; color: var(--mu); margin-left: 3px; }
+
+/* Scan */
+.ob-pass-scan-l { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ob-pass-btn-scan {
+  display: inline-flex; align-items: center; gap: 9px; padding: 12px 18px; border-radius: 14px; cursor: pointer;
+  background: var(--l); border: 2px solid var(--m); box-shadow: var(--ombre-jouet); font-size: 14.5px !important; font-weight: 800 !important;
+  transition: transform .12s, box-shadow .12s, background .2s;
+}
+.ob-pass-btn-scan:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--m); }
+.ob-pass-btn-scan:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--m); }
+.ob-pass-btn-scan:disabled { cursor: default; background: #EEF2D2; box-shadow: 2px 2px 0 rgba(16, 35, 63, .4); border-color: rgba(16, 35, 63, .5); }
+.ob-pass-btn-scan svg { width: 20px; height: 20px; fill: none; stroke: var(--m); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-scan-aide { margin: 10px 0 0; font-size: 12.5px; color: var(--mu); line-height: 1.45; }
+.ob-pass-lien { border: 0; background: none; padding: 4px 2px; cursor: pointer; font-size: 13px !important; font-weight: 700 !important; color: var(--b) !important; display: inline-flex; align-items: center; gap: 6px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(15, 99, 149, .35); }
+.ob-pass-lien svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-lien:hover { text-decoration-color: currentColor; }
+.ob-pass-jourj { display: flex; align-items: center; gap: 12px; }
+.ob-pass-jourj svg { flex: none; width: 38px; height: 38px; padding: 8px; border-radius: 12px; background: var(--cr); border: 1.5px solid var(--m); fill: none; stroke: var(--m); stroke-width: 2; stroke-linecap: round; }
+.ob-pass-jourj b { display: block; font-size: 14.5px; font-weight: 800; }
+.ob-pass-jourj span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--mu); }
+.ob-pass-annonce { margin: 0; font-size: 13px; line-height: 1.4; }
+.ob-pass-annonce:not(:empty) { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: rgba(31, 163, 92, .1); color: #0F5F34; animation: ob-pass-monte .45s cubic-bezier(.2, .9, .3, 1.2); }
+.ob-pass-annonce i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 8px; box-shadow: 0 0 0 3px rgba(31, 163, 92, .25); }
+@keyframes ob-pass-monte { from { opacity: 0; transform: translateY(6px); } }
+
+/* Onglets et vues */
+.ob-pass-vues { padding-top: 6px; }
+.ob-pass-onglets { position: relative; display: flex; gap: 2px; border-bottom: 1px solid var(--li); margin: 0 -4px 16px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+.ob-pass-onglets::-webkit-scrollbar { display: none; }
+.ob-pass-onglet { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 12px 12px 11px; border: 0; background: none; cursor: pointer; font-size: 13.5px !important; font-weight: 650 !important; color: var(--mu) !important; border-radius: 8px 8px 0 0; transition: color .2s, background .2s; white-space: nowrap; }
+.ob-pass-onglet:hover { color: var(--m) !important; background: rgba(16, 35, 63, .04); }
+.ob-pass-onglet.is-on { color: var(--m) !important; font-weight: 800 !important; }
+.ob-pass-onglet em { font-style: normal; font-size: 11px; font-weight: 750; min-width: 18px; padding: 1px 6px; border-radius: 999px; background: rgba(16, 35, 63, .07); text-align: center; }
+.ob-pass-onglet em:empty { display: none; }
+.ob-pass-onglet-barre { position: absolute; left: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--m); transition: transform .38s cubic-bezier(.3, 1.3, .5, 1), width .38s cubic-bezier(.3, 1.3, .5, 1); }
+.ob-pass-vue-in { animation: ob-pass-vue .42s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes ob-pass-vue { from { opacity: 0; transform: translateX(var(--ob-dx, 0)) translateY(6px); } }
+.ob-pass-muet { margin: 0; font-size: 13px; color: var(--mu); }
+.ob-pass-mention { margin: 14px 0 0; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #7A4B00; padding: 5px 10px; border-radius: 8px; background: rgba(255, 182, 92, .2); }
+.ob-pass-mention::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--o); }
+.ob-pass-note { margin: 12px 0 0; font-size: 12px; color: var(--mu); }
+
+/* Avatars */
+.ob-pass-av {
+  flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: var(--m); font-weight: 800; padding: 0;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%), var(--c, #E3DDD0);
+  border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(16, 35, 63, .7);
+}
+button.ob-pass-av { cursor: pointer; transition: transform .2s cubic-bezier(.3, 1.6, .5, 1); }
+button.ob-pass-av:hover { transform: translateY(-3px) scale(1.08); z-index: 2; }
+.ob-pass-av-s { width: 34px; height: 34px; font-size: 12px; }
+.ob-pass-av-l { width: 64px; height: 64px; font-size: 22px; border-width: 3px; box-shadow: 0 0 0 2px var(--m), 3px 3px 0 2px var(--m); }
+.ob-pass-av.is-gris { filter: grayscale(1); opacity: .7; }
+.ob-pass-av.is-creux { background: repeating-linear-gradient(135deg, rgba(16, 35, 63, .08) 0 3px, transparent 3px 6px); box-shadow: 0 0 0 1.5px rgba(16, 35, 63, .3); }
+.ob-pass-av.is-plus { background: var(--m); color: #fff; font-size: 11px; }
+
+/* Vue Fiche */
+.ob-pass-fiche-tete { display: flex; align-items: center; gap: 14px; }
+.ob-pass-fiche-id { min-width: 0; flex: 1; }
+.ob-pass-fiche-id h4 { margin: 0; font-size: 20px; font-weight: 850; letter-spacing: -.02em; }
+.ob-pass-fiche-id p { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ob-pass-eqtag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: rgba(16, 35, 63, .05); }
+.ob-pass-eqtag.is-resp { background: var(--m); color: #fff; }
+.ob-pass-fiche-ref { align-self: flex-start; font-size: 11px; font-weight: 750; letter-spacing: .08em; color: var(--mu); padding: 4px 8px; border-radius: 8px; border: 1px dashed rgba(16, 35, 63, .25); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob-pass-fiche-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.ob-pass-fiche-grille section { padding: 12px; border-radius: 12px; background: #FBF8F2; border: 1px solid rgba(16, 35, 63, .06); min-width: 0; }
+.ob-pass-fiche-grille .is-large { grid-column: 1 / -1; }
+.ob-pass-fiche h5 { margin: 0 0 8px; font-size: 11px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: rgba(16, 35, 63, .52); }
+.ob-pass-fiche-grille p { margin: 0; font-size: 13.5px; line-height: 1.45; font-weight: 550; }
+.ob-pass-fiche-radio { display: flex; align-items: center; gap: 6px; margin-top: 8px !important; font-size: 12.5px !important; color: var(--mu); }
+.ob-pass-fiche-radio svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob-pass-tag { padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 650; background: #fff; border: 1.5px solid var(--m); }
+.ob-pass-creneaux { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ob-pass-creneaux li { padding: 8px 6px; border-radius: 10px; text-align: center; background: #fff; border: 1.5px dashed rgba(16, 35, 63, .18); color: rgba(16, 35, 63, .42); min-width: 0; }
+.ob-pass-creneaux li b { display: block; font-size: 10.5px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.ob-pass-creneaux li span { display: block; margin-top: 2px; font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-creneaux li.is-on { background: var(--c); border: 1.5px solid var(--m); color: var(--m); box-shadow: 2px 2px 0 var(--m); }
+.ob-pass-frise-bloc { margin-top: 16px; }
+.ob-pass-frise { position: relative; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ob-pass-frise-rail { position: absolute; left: 10%; right: 10%; top: 13px; height: 3px; border-radius: 3px; background: rgba(16, 35, 63, .1); }
+.ob-pass-frise-rail i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--m); transition: width 1.1s cubic-bezier(.3, .9, .3, 1) .1s; }
+.ob-pass-frise li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; min-width: 0; padding: 0 2px; }
+.ob-pass-frise-pt { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 2px solid rgba(16, 35, 63, .2); margin-bottom: 4px; animation: ob-pass-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: calc(.15s + var(--i) * .12s); }
+.ob-pass-frise-pt svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-frise li.is-fait .ob-pass-frise-pt { background: var(--m); border-color: var(--m); color: #fff; }
+.ob-pass-frise li.is-cours .ob-pass-frise-pt { border-color: var(--m); box-shadow: 0 0 0 4px rgba(218, 239, 82, .9); }
+.ob-pass-frise li.is-cours .ob-pass-frise-pt::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--m); }
+.ob-pass-frise li.is-stop .ob-pass-frise-pt { background: var(--r); border-color: #9C2650; }
+.ob-pass-frise li b { font-size: 12.5px; font-weight: 750; }
+.ob-pass-frise li small { font-size: 11px; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ob-pass-frise li.is-non b, .ob-pass-frise li.is-non small { opacity: .5; }
+@keyframes ob-pass-pop { from { transform: scale(.3); opacity: 0; } }
+.ob-pass-fiche-arrive { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 9px 12px; border-radius: 10px; background: rgba(31, 163, 92, .1); color: #0F5F34; font-size: 13px; font-weight: 650; }
+.ob-pass-fiche-arrive svg, .ob-pass-pres-j p svg, .ob-pass-calme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ob-pass-fiche > .ob-pass-lien, .ob-pass-presence > .ob-pass-lien { margin-top: 12px; }
+
+/* Vue Présence */
+.ob-pass-pres-tete { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 18px; }
+.ob-pass-pres-n { display: flex; align-items: center; gap: 10px; }
+.ob-pass-pres-n > b { font-size: 46px; font-weight: 850; letter-spacing: -.03em; line-height: 1; }
+.ob-pass-pres-n > span { font-size: 12.5px; color: var(--mu); line-height: 1.3; font-weight: 550; }
+.ob-pass-pres-j p { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; font-size: 13px; font-weight: 600; color: #0F5F34; }
+.ob-pass-pres-j p.is-attente { color: var(--mu); }
+.ob-pass-pres-j p b { display: inline-flex; font-weight: 850; }
+.ob-pass-jauge { height: 10px; border-radius: 6px; background: rgba(16, 35, 63, .07); overflow: hidden; }
+.ob-pass-jauge.is-grande { height: 14px; border-radius: 8px; border: 1.5px solid var(--m); background: #fff; }
+.ob-pass-jauge i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--c, var(--m)); transition: width 1.1s cubic-bezier(.2, .9, .25, 1) .1s; box-shadow: inset 0 0 0 1.5px rgba(16, 35, 63, .5); }
+.ob-pass-jauge.is-grande i { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .25) 0 6px, rgba(255, 255, 255, 0) 6px 12px), var(--b); box-shadow: none; border-radius: 6px 0 0 6px; }
+.ob-pass-planning { position: relative; }
+.ob-pass-heures { position: relative; height: 18px; margin-left: 168px; margin-bottom: 6px; }
+.ob-pass-heures span { position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; font-weight: 650; color: var(--mu); font-variant-numeric: tabular-nums; }
+.ob-pass-heures span:first-child { transform: none; }
+.ob-pass-heures span:last-child { transform: translateX(-100%); }
+.ob-pass-lignes { position: relative; display: grid; gap: 8px; }
+.ob-pass-ligne { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 8px; align-items: start; }
+.ob-pass-ligne-nom { display: flex; align-items: center; gap: 7px; min-height: 34px; font-size: 12.5px; font-weight: 700; min-width: 0; }
+.ob-pass-ligne-nom span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-ligne-nom em { margin-left: auto; font-style: normal; font-size: 11.5px; font-weight: 750; color: var(--mu); font-variant-numeric: tabular-nums; }
+.ob-pass-piste {
+  position: relative; border-radius: 10px; min-height: 34px;
+  background: repeating-linear-gradient(90deg, rgba(16, 35, 63, .07) 0 1px, transparent 1px calc(100% / 16)), #FBF8F2;
+  border: 1px solid rgba(16, 35, 63, .06);
+}
+.ob-pass-piste-vide { position: absolute; left: 10px; top: 9px; font-size: 11.5px; color: var(--mu); }
+.ob-pass-poste {
+  position: absolute; height: 30px; margin-top: 2px; border-radius: 8px; overflow: hidden; display: flex; align-items: center; gap: 6px; padding: 0 7px;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .0) 0 4px, rgba(255, 255, 255, .7) 4px 8px), color-mix(in srgb, var(--c) 45%, #fff);
+  border: 1.5px solid var(--m); transform-origin: left center; animation: ob-pass-poste .6s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 45ms);
+  font-size: 11px; cursor: default;
+}
+.ob-pass-poste i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); }
+.ob-pass-poste span, .ob-pass-poste em { position: relative; z-index: 1; white-space: nowrap; }
+.ob-pass-poste span { font-weight: 650; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.ob-pass-poste em { font-style: normal; font-weight: 850; font-variant-numeric: tabular-nums; }
+.ob-pass-poste.is-plein { box-shadow: 2px 2px 0 var(--m); }
+@keyframes ob-pass-poste { from { transform: scaleX(.05); opacity: 0; } }
+.ob-pass-lignes.has-now { padding-bottom: 24px; }
+.ob-pass-maintenant { position: absolute; top: -4px; bottom: 0; width: 0; border-left: 2px dashed var(--ok); margin-left: 168px; z-index: 2; pointer-events: none; }
+.ob-pass-maintenant b { position: absolute; bottom: 0; left: -1px; transform: translateX(-50%); white-space: nowrap; padding: 1px 6px; border-radius: 6px; background: var(--ok); color: #fff; font-size: 10.5px; font-weight: 800; }
+
+/* Vue Équipes */
+.ob-pass-eqcartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ob-pass-eqcarte {
+  position: relative; padding: 16px 14px 14px; border-radius: 16px; background: #fff; border: 1.5px solid var(--m); box-shadow: 3px 3px 0 var(--m); overflow: hidden; min-width: 0;
+  animation: ob-pass-carte-in .5s cubic-bezier(.2, .9, .3, 1.15) both; animation-delay: calc(var(--i) * 70ms);
+}
+.ob-pass-eqcarte::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--c); border-bottom: 1.5px solid var(--m); }
+@keyframes ob-pass-carte-in { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+.ob-pass-eqcarte header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.ob-pass-eqcarte h4 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-canal { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 999px; background: color-mix(in srgb, var(--c) 35%, #fff); }
+.ob-pass-canal svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-eqcarte-resp { display: flex; align-items: center; gap: 9px; margin-top: 12px; }
+.ob-pass-eqcarte-resp small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mu); }
+.ob-pass-eqcarte-resp b { display: block; font-size: 13.5px; font-weight: 750; }
+.ob-pass-eqcarte-resp b.is-muet { color: var(--mu); font-weight: 600; }
+.ob-pass-eqcarte-n { display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; }
+.ob-pass-eqcarte-n > b { font-size: 38px; font-weight: 850; letter-spacing: -.03em; line-height: 1; }
+.ob-pass-eqcarte-n > span { font-size: 12px; line-height: 1.3; color: var(--mu); font-weight: 550; }
+.ob-pass-eqcarte-pied { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.ob-pass-eqcarte-pied > span { font-size: 11.5px; font-weight: 650; color: var(--mu); white-space: nowrap; }
+.ob-pass-pile { display: flex; align-items: center; padding-left: 6px; }
+.ob-pass-pile .ob-pass-av { margin-left: -6px; position: relative; width: 32px; height: 32px; font-size: 11px; }
+
+/* Vue Indisponibilités */
+.ob-pass-indispos-t { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.ob-pass-indispos ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ob-pass-indispos li { animation: ob-pass-monte .45s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 60ms); }
+.ob-pass-indispo { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: #FBF8F2; border: 1px solid rgba(16, 35, 63, .07); text-align: left; cursor: pointer; transition: background .2s, transform .2s; }
+button.ob-pass-indispo:hover { background: #F5EFE3; transform: translateX(3px); }
+.ob-pass-indispo.is-inactif { cursor: default; opacity: .85; }
+.ob-pass-indispo-id { flex: 1; min-width: 0; }
+.ob-pass-indispo-id b { display: block; font-size: 13.5px; font-weight: 750; }
+.ob-pass-indispo-id small { display: block; margin-top: 1px; font-size: 12px; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-motif { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.ob-pass-motif b { display: inline-flex; font-weight: 850; }
+.ob-pass-motif.is-creneau { background: rgba(255, 182, 92, .26); color: #8A4C00; }
+.ob-pass-motif.is-retire { background: rgba(246, 169, 198, .35); color: #9C2650; }
+.ob-pass-calme { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: rgba(31, 163, 92, .08); color: #0F5F34; }
+.ob-pass-calme p { margin: 0; }
+.ob-pass-calme b { display: block; font-size: 14px; }
+.ob-pass-calme span { display: block; font-size: 12.5px; opacity: .8; }
+
+/* Filtres et mur */
+.ob-pass-filtres { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.ob-pass-puce { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; cursor: pointer; background: #fff; border: 1.5px solid rgba(16, 35, 63, .16); font-size: 12.5px !important; font-weight: 650 !important; transition: background .15s, border-color .15s, color .15s, transform .15s; }
+.ob-pass-puce:hover { border-color: var(--m); }
+.ob-pass-puce:active { transform: scale(.96); }
+.ob-pass-puce em { font-style: normal; font-size: 11px; font-weight: 750; opacity: .6; font-variant-numeric: tabular-nums; }
+.ob-pass-puce.is-on { background: var(--m); border-color: var(--m); color: #fff !important; }
+.ob-pass-puce.is-on i { box-shadow: 0 0 0 1.5px #fff; }
+.ob-pass-puce.is-on em { opacity: .75; }
+.ob-pass-mur { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.ob-pass-vide-mur { grid-column: 1 / -1; margin: 0; padding: 18px; border-radius: 12px; text-align: center; font-size: 13px; color: var(--mu); border: 1.5px dashed rgba(16, 35, 63, .18); }
+.ob-pass-mini {
+  position: relative; aspect-ratio: .72; padding: 0; border-radius: 12px; overflow: hidden; cursor: pointer; text-align: center;
+  display: flex; flex-direction: column; align-items: center; background: #fff; border: 1.5px solid rgba(16, 35, 63, .14);
+  box-shadow: 0 1px 2px rgba(16, 35, 63, .06), 0 8px 16px -10px rgba(16, 35, 63, .35);
+  transition: transform .28s cubic-bezier(.3, 1.5, .5, 1), box-shadow .2s, border-color .2s, opacity .2s;
+  animation: ob-pass-mini-in .5s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: calc(var(--i) * 35ms);
+}
+@keyframes ob-pass-mini-in { from { opacity: 0; transform: translateY(12px) rotate(-3deg) scale(.92); } }
+.ob-pass-mini:hover { transform: translateY(-4px) rotate(-1.5deg); border-color: var(--m); box-shadow: 4px 4px 0 var(--m); }
+.ob-pass-mini:active { transform: translateY(-1px) scale(.98); }
+.ob-pass-mini.is-actif { border-color: var(--m); box-shadow: 0 0 0 2px var(--m), 4px 4px 0 2px var(--m); transform: translateY(-2px); }
+.ob-pass-mini-cren { display: flex; gap: 3px; margin: auto 0 10px; }
+.ob-pass-mini-cren i { width: 11px; height: 4px; border-radius: 2px; background: rgba(16, 35, 63, .12); }
+.ob-pass-mini-cren i.is-on { background: var(--c); box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .55); }
+.ob-pass-mini.is-actif .ob-pass-mini-cren { visibility: hidden; }
+.ob-pass-mini.is-attente .ob-pass-mini-cren { filter: grayscale(1); opacity: .6; }
+.ob-pass-mini.is-actif::after { content: 'Au cordon'; position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 2px 7px; border-radius: 999px; background: var(--m); color: #fff; font-size: 9.5px; font-weight: 750; white-space: nowrap; }
+.ob-pass-mini.is-parti { opacity: .25; transform: scale(.94); }
+.ob-pass-mini-bande { position: relative; width: 100%; height: 34%; flex: none; background: linear-gradient(160deg, #1683C2, var(--b) 60%, #0A4B72); }
+.ob-pass-mini-bande::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--c); }
+.ob-pass-mini-trou { position: absolute; left: 50%; top: 8px; width: 26%; height: 5px; border-radius: 3px; transform: translateX(-50%); background: var(--cr); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35); }
+.ob-pass-mini-av {
+  width: 42%; aspect-ratio: 1; margin-top: -21%; border-radius: 50%; display: grid; place-items: center; position: relative; z-index: 1;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%), var(--c);
+  border: 2.5px solid #fff; box-shadow: 0 3px 6px -2px rgba(16, 35, 63, .45); font-size: 13px; font-weight: 850;
+}
+.ob-pass-mini-prenom { margin-top: 7px; font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-mini-eq { margin-top: 2px; font-size: 10.5px; font-weight: 600; color: var(--mu); max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pass-mini.is-attente .ob-pass-mini-bande, .ob-pass-mini.is-attente .ob-pass-mini-av, .ob-pass-mini.is-attente .ob-pass-mini-prenom, .ob-pass-mini.is-attente .ob-pass-mini-eq { filter: grayscale(1); opacity: .6; }
+.ob-pass-mini-tampon { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%) rotate(-14deg); padding: 2px 6px; border: 2px solid #C2365A; border-radius: 5px; color: #C2365A; font-size: 9.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; background: rgba(255, 255, 255, .75); }
+.ob-pass-mini-ok { position: absolute; right: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: #fff; border: 2px solid #fff; transform: scale(0); transition: transform .4s cubic-bezier(.3, 1.8, .5, 1); z-index: 2; }
+.ob-pass-mini-ok svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.ob-pass-mini.is-arrive .ob-pass-mini-ok { transform: scale(1); }
+
+/* ---------------------------------------------------------------- Écrans étroits (conteneur) */
+@container obpass (max-width: 900px) {
+  .ob-pass { grid-template-columns: minmax(0, 1fr); }
+  .ob-pass-scene { position: relative; top: auto; height: 540px; }
+}
+@container obpass (max-width: 560px) {
+  .ob-pass { gap: 16px; }
+  .ob-pass-scene { height: 520px; border-radius: 16px; }
+  .ob-pass-aide { display: none; }
+  .ob-pass-pastille-demo { right: 12px; top: 12px; font-size: 10.5px; padding: 4px 8px; }
+  .ob-pass-barre { left: 10px; right: 10px; bottom: 10px; gap: 8px; }
+  .ob-pass-fleche { width: 30px; height: 30px; }
+  .ob-pass-pos { min-width: 40px; font-size: 12px; }
+  .ob-pass-qui { padding: 7px 10px; gap: 6px; }
+  .ob-pass-qui b { font-size: 13px; }
+  .ob-pass-lecteur-l1 { font-size: 10px; }
+  .ob-pass-lecteur-l2 { font-size: 8.5px; }
+  .ob-pass-lecteur-corps { border-radius: 14px; }
+  .ob-pass-tete h2 { font-size: 22px; }
+  .ob-pass-kpis { gap: 8px; }
+  .ob-pass-kpi { padding: 10px 10px 9px; border-radius: 14px; box-shadow: 3px 3px 0 var(--m); }
+  .ob-pass-kpi-l { font-size: 10.5px; }
+  .ob-pass-kpi-n { font-size: 32px; }
+  .ob-pass-kpi-s { font-size: 10.5px; white-space: normal; line-height: 1.25; }
+  .ob-pass-bloc { padding: 14px; }
+  .ob-pass-eq { grid-template-columns: minmax(0, 112px) minmax(0, 1fr) 40px; gap: 8px; font-size: 12.5px; }
+  .ob-pass-fiche-grille { grid-template-columns: minmax(0, 1fr); }
+  .ob-pass-fiche-ref { display: none; }
+  .ob-pass-creneaux { gap: 4px; }
+  .ob-pass-creneaux li { padding: 7px 2px; }
+  .ob-pass-creneaux li span { font-size: 10.5px; }
+  .ob-pass-frise li b { font-size: 11px; }
+  .ob-pass-frise li small { font-size: 10px; white-space: normal; line-height: 1.2; }
+  .ob-pass-pres-tete { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ob-pass-heures { margin-left: 0; }
+  .ob-pass-ligne { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .ob-pass-ligne-nom { min-height: 0; }
+  .ob-pass-maintenant { margin-left: 0; }
+  .ob-pass-poste span { display: none; }
+  .ob-pass-poste { justify-content: center; padding: 0 3px; }
+  .ob-pass-eqcartes { grid-template-columns: minmax(0, 1fr); }
+  .ob-pass-mur { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; }
+  .ob-pass-onglet { padding: 11px 7px 10px; font-size: 12.5px !important; }
+  .ob-pass-onglet em { display: none; }
+  .ob-pass-onglets { gap: 0; }
+}
+
+/* ---------------------------------------------------------------- Mouvement réduit : rien ne se balance */
+@media (prefers-reduced-motion: reduce) {
+  .ob-pass *, .ob-pass *::before, .ob-pass *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; }
+  .ob-pass-od-p, .ob-pass-eq-barre b, .ob-pass-eq-barre s, .ob-pass-jauge i, .ob-pass-frise-rail i { transition-duration: .2s !important; transition-delay: 0s !important; }
+  .ob-pass-carte.is-lecture .ob-pass-laser { top: 50%; }
+}

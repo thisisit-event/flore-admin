@@ -163,7 +163,8 @@
       '<span class="vl-p-rub">' + esc(b.rub) + '</span><h2>' + esc(b.nom) + '</h2>' +
       (d ? '<ul class="vl-p-l">' + d.lignes.map(function (l) { return '<li><b>' + esc(l[0]) + '</b><span>' + esc(l[1]) + '</span></li>'; }).join('') + '</ul>'
         : '<p class="vl-p-vide">Chiffres indisponibles pour votre accès.</p>') +
-      (b.lien ? '<a class="ui-btn ui-btn-principal vl-entrer" href="' + b.lien + '">Entrer</a>' : '<p class="vl-p-vide">Son écran détaillé (chaque robot, ce qu\'il fait, quand il repasse) est la prochaine étape.</p>');
+      (OBJETS[id] ? '<a class="ui-btn ui-btn-principal vl-entrer" href="/village/' + id + '">Entrer</a>' + (b.lien ? '<a class="vl-p-lien" href="' + b.lien + '">Écran détaillé</a>' : '')
+        : b.lien ? '<a class="ui-btn ui-btn-principal vl-entrer" href="' + b.lien + '">Entrer</a>' : '');
     p.hidden = false;
   }
   function choisir(id) {
@@ -179,7 +180,7 @@
     sc.classList.add('vl-sans-3d');
     sc.innerHTML = '<div class="vl-cartes">' + BATS.map(function (b) {
       var d = S.D[b.id];
-      return '<a class="vl-carte" href="' + (b.lien || '/village') + '" style="--acc:' + b.acc + '"><span>' + esc(b.nom) + '</span><b>' + esc(d ? d.v : '…') + '</b><small>' + esc(d ? d.l : b.rub) + '</small></a>';
+      return '<a class="vl-carte" href="' + (OBJETS[b.id] ? '/village/' + b.id : b.lien || '/village') + '" style="--acc:' + b.acc + '"><span>' + esc(b.nom) + '</span><b>' + esc(d ? d.v : '…') + '</b><small>' + esc(d ? d.l : b.rub) + '</small></a>';
     }).join('') + '</div>';
   }
 
@@ -229,6 +230,42 @@
     }
     function socle(g, w, d, c) { g.add(boite(w, 0.25, d, c || C.socle, 0, 0, 0, 0.12)); }
     var anim = [];   // fonctions appelées à chaque image : f(t, dt)
+    // Contours dessinés (coque inversée) : le trait marine des maquettes jouets
+    var CONTOUR = new THREE.ShaderMaterial({
+      uniforms: { ep: { value: 0.035 }, couleur: { value: new THREE.Color('#10233F') } },
+      vertexShader: 'uniform float ep;\nvoid main(){ vec3 p = position + normalize(normal) * ep; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+      fragmentShader: 'uniform vec3 couleur;\nvoid main(){ gl_FragColor = vec4(couleur, 1.0);\n#include <colorspace_fragment>\n}',
+      side: THREE.BackSide
+    });
+    function contourer(obj) {
+      var liste = [];
+      obj.traverse(function (m) { if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && !m.userData.coque && m.material && m.material.isMeshStandardMaterial && !m.material.transparent) liste.push(m); });
+      liste.forEach(function (m) { var h = new THREE.Mesh(m.geometry, CONTOUR); h.userData.coque = true; h.raycast = function () {}; m.add(h); });
+    }
+    // Modèles Kenney (CC0) : promeneurs animés, étals, arbres ; le village reste complet s'ils ne chargent pas
+    var KEN = { persos: [], modeles: {} }, SU = null;
+    var kenney = (async function () {
+      var GLTFLoader = (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader; SU = await import('three/addons/utils/SkeletonUtils.js');
+      var ld = new GLTFLoader(), R = '/assets/village/3d/';
+      var P = ['female-a', 'male-a', 'female-c', 'male-c', 'female-d', 'male-e', 'female-e', 'female-f'].map(function (n) { return 'personnages/character-' + n + '.glb'; });
+      var A = ['ville/stall-red.glb', 'ville/stall-green.glb', 'ville/lantern.glb', 'nature/tree_oak.glb', 'nature/tree_default.glb', 'nature/flower_yellowA.glb', 'nature/flower_purpleA.glb', 'nature/flower_redA.glb', 'nourriture/croissant.glb', 'nourriture/cake.glb'];
+      var res = await Promise.all(P.concat(A).map(function (u) { return ld.loadAsync(R + u).then(function (g) {
+        g.scene.traverse(function (m) { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (x) { if ('metalness' in x) { x.metalness = 0; x.roughness = Math.max(0.65, x.roughness || 0); } }); } });
+        return g; }, function () { return null; }); }));
+      KEN.persos = res.slice(0, P.length).filter(Boolean);
+      A.forEach(function (u, i) { if (res[P.length + i]) KEN.modeles[u] = res[P.length + i]; });
+      return KEN;
+    })();
+    function kCopie(u, ech) { var g = KEN.modeles[u]; if (!g || !SU) return null; var o = SU.clone(g.scene); o.scale.setScalar(ech || 1); return o; }
+    var melangeurs = [];
+    function kPerso(i, clipNom, ech) {
+      var g = KEN.persos[i % KEN.persos.length]; if (!g || !SU) return null;
+      var o = SU.clone(g.scene); o.scale.setScalar(ech || 1.35);
+      var mx = new THREE.AnimationMixer(o), clip = THREE.AnimationClip.findByName(g.animations, clipNom) || THREE.AnimationClip.findByName(g.animations, 'idle');
+      if (clip) { var a = mx.clipAction(clip); a.play(); a.time = Math.random() * clip.duration; }
+      o.userData.mx = mx; melangeurs.push(mx); return o;
+    }
+    anim.push(function (t, dt) { for (var i = 0; i < melangeurs.length; i++) melangeurs[i].update(dt); });
 
     // --- L'île : herbe, terre dessous (diorama), place centrale, chemins
     sc.add(boite(58, 1.6, 58, C.herbe, 0, -1.6, 0, 1.4));
@@ -426,7 +463,7 @@
 
     var groupes = {}, cliquables = [];
     BATS.forEach(function (b) {
-      var g = new THREE.Group(); F[b.id](g);
+      var g = new THREE.Group(); F[b.id](g); contourer(g);
       // Façades tournées vers la vue de départ (sud-est) : les enseignes se lisent tout de suite
       g.position.set(b.x, 0, b.z); g.rotation.y = Math.PI / 4; g.scale.setScalar(ECH);
       g.traverse(function (o) { o.userData.bat = b.id; if (o.isMesh) cliquables.push(o); });
@@ -468,15 +505,19 @@
 
     // --- Les visiteurs de la place : un petit bonhomme = 50 billets vendus
     var foule = [], peaux = ['#F2C9A0', '#D9A27A', '#A8754E', '#7A4E31', '#F5D3B8'], habits = [C.lime, C.rose, C.bleuVif, C.orange, C.violet, C.jaune, C.blanc];
+    var dernierNb = 0;
     function peupler(nb) {
-      foule.forEach(function (p) { sc.remove(p.g); }); foule = [];
+      dernierNb = nb;
+      foule.forEach(function (p) { sc.remove(p.g); if (p.g.userData.mx) { var k = melangeurs.indexOf(p.g.userData.mx); if (k >= 0) melangeurs.splice(k, 1); } }); foule = [];
       for (var i = 0; i < nb; i++) {
+        var kp = kPerso(i, 'walk');
+        if (kp) { sc.add(kp); foule.push({ g: kp, r: 5.8 + rnd() * 2.4, a: rnd() * Math.PI * 2, v: (0.12 + rnd() * 0.18) * (rnd() < 0.5 ? 1 : -1), ph: rnd() * 6, k: true }); continue; }
         var g = new THREE.Group(), corps = ombre(new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 4, 8), mat(habits[i % habits.length])));
         corps.position.y = 0.42; g.add(corps); var tt = boule(0.17, peaux[i % peaux.length], 0, 0.95, 0); g.add(tt);
         sc.add(g); foule.push({ g: g, r: 5.8 + rnd() * 2.4, a: rnd() * Math.PI * 2, v: (0.12 + rnd() * 0.18) * (rnd() < 0.5 ? 1 : -1), ph: rnd() * 6 });
       }
     }
-    anim.push(function (t, dt) { foule.forEach(function (p) { p.a += p.v * dt; p.g.position.set(Math.cos(p.a) * p.r, Math.abs(Math.sin(t * 6 + p.ph)) * 0.08, Math.sin(p.a) * p.r); p.g.rotation.y = -p.a + (p.v > 0 ? 0 : Math.PI); }); });
+    anim.push(function (t, dt) { foule.forEach(function (p) { p.a += p.v * dt; p.g.position.set(Math.cos(p.a) * p.r, p.k ? 0 : Math.abs(Math.sin(t * 6 + p.ph)) * 0.08, Math.sin(p.a) * p.r); p.g.rotation.y = -p.a + (p.v > 0 ? 0 : Math.PI); }); });
 
     // --- Caméra : vue isométrique, tourne, zoome, se déplace
     var E = { yaw: Math.PI / 4, yawC: Math.PI / 4, zoom: 1, zoomC: W < 700 ? 0.52 : 0.84, cible: new THREE.Vector3(), cibleC: new THREE.Vector3(), elev: 0.6 };
@@ -542,6 +583,7 @@
     function image() {
       if (!vivant) return;
       raf = requestAnimationFrame(image);
+      if (S.objet) { horloge.getDelta(); return; }   // un objet est ouvert par-dessus : le village se repose
       var dt = Math.min(0.05, horloge.getDelta()), t = horloge.elapsedTime, k = 1 - Math.pow(0.0015, dt);
       E.yaw += (E.yawC - E.yaw) * k; E.zoom += (E.zoomC - E.zoom) * k; E.cible.lerp(E.cibleC, k);
       BATS.forEach(function (b) { var g = groupes[b.id], h = (b.id === survol || b.id === S.sel) ? 0.35 : 0; g.position.y += (h - g.position.y) * k; });
@@ -549,9 +591,35 @@
       anim.forEach(function (f) { f(t, dt); });
       cadrer(); rd.render(sc, cam); placerBulles();
     }
-    function taille() { W = el.clientWidth; H = el.clientHeight; rd.setSize(W, H); }
+    function taille() { if (!el.clientWidth || !el.clientHeight) return; W = el.clientWidth; H = el.clientHeight; rd.setSize(W, H); }
     var ro = new ResizeObserver(taille); ro.observe(el);
     cadrer(); image();
+    // Habillage Kenney, dès que les modèles sont là
+    kenney.then(function () {
+      if (!vivant) return;
+      if (dernierNb) peupler(dernierNb);
+      var av = new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2);   // façades tournées vers le sud-est
+      [['benevoles', 'idle', -1.2, 3.4], ['benevoles', 'emote-yes', 1.2, 3.6], ['billetterie', 'interact-right', 0.6, 3.1], ['poste', 'idle', -1.6, 3.2], ['presse', 'idle', 1.4, 3.1], ['banque', 'idle', -1.2, 3.4]].forEach(function (q, i) {
+        var b = bat(q[0]), o = kPerso(i + 2, q[1]); if (!b || !o) return;
+        var lat = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2);
+        o.position.set(b.x, 0, b.z).addScaledVector(av, q[3] * ECH).addScaledVector(lat, q[2]); o.rotation.y = Math.PI / 4; sc.add(o);
+      });
+      [196, 231, 268, 301, 334].forEach(function (deg, i) {
+        var a = deg * Math.PI / 180, x = Math.cos(a) * 10.4, z = Math.sin(a) * 10.4; if (!libre(x, z)) return;
+        var st = kCopie(i % 2 ? 'ville/stall-green.glb' : 'ville/stall-red.glb', 2.1); if (!st) return;
+        st.position.set(x, 0, z); st.rotation.y = Math.atan2(-x, -z); sc.add(st);
+      });
+      for (var n2 = 0, k2 = 0; n2 < 12 && k2 < 600; k2++) {
+        var x2 = (rnd() - 0.5) * 52, z2 = (rnd() - 0.5) * 52; if (!libre(x2, z2)) continue;
+        var ar = kCopie(n2 % 2 ? 'nature/tree_oak.glb' : 'nature/tree_default.glb', 2.3 + rnd() * 0.8); if (!ar) break;
+        ar.position.set(x2, 0, z2); ar.rotation.y = rnd() * 6.28; sc.add(ar); n2++;
+      }
+      for (n2 = 0, k2 = 0; n2 < 36 && k2 < 900; k2++) {
+        var x3 = (rnd() - 0.5) * 52, z3 = (rnd() - 0.5) * 52; if (!libre(x3, z3)) continue;
+        var fl = kCopie(['nature/flower_yellowA.glb', 'nature/flower_purpleA.glb', 'nature/flower_redA.glb'][n2 % 3], 2.4); if (!fl) break;
+        fl.position.set(x3, 0, z3); fl.rotation.y = rnd() * 6.28; sc.add(fl); n2++;
+      }
+    });
     cv.style.cursor = 'grab';
 
     return {
@@ -596,10 +664,57 @@
     document.addEventListener('keydown', function (e) { if (S.ouverte && e.key === 'Escape' && S.sel) choisir(null); });
   }
   function webgl() { try { var c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
-  async function ouvrir() {
-    S.ouverte = true; S.sel = null; window.scrollTo(0, 0);
+  // ------------------------------------------------------------ Les objets : chaque bâtiment s'ouvre sur sa maquette (/village/hall…)
+  var VOBJ = '20261220o2';
+  var OBJETS = { hall: 'hall', billetterie: 'billets', benevoles: 'pass' };   // calendrier et usine : branchés quand ils sont prêts
+  var chargesObj = {};
+  function chargerObjet(nom) {
+    if (window.FLORE_OBJETS && window.FLORE_OBJETS[nom]) return Promise.resolve(window.FLORE_OBJETS[nom]);
+    if (chargesObj[nom]) return chargesObj[nom];
+    return (chargesObj[nom] = new Promise(function (ok, ko) {
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/objets/' + nom + '.css?v=' + VOBJ; document.head.appendChild(l);
+      var sc = document.createElement('script'); sc.src = '/assets/objets/' + nom + '.js?v=' + VOBJ;
+      sc.onload = function () { if (window.FLORE_OBJETS && window.FLORE_OBJETS[nom]) ok(window.FLORE_OBJETS[nom]); else { delete chargesObj[nom]; ko(new Error('Objet absent : ' + nom)); } };
+      sc.onerror = function () { delete chargesObj[nom]; ko(new Error('Objet introuvable : ' + nom)); };
+      document.head.appendChild(sc);
+    }));
+  }
+  function fermerObjet() {
+    if (S.objetInst) { try { S.objetInst.detruire(); } catch (e) { /* déjà détruit */ } S.objetInst = null; }
+    var o = $('.vl-objet'); if (o) o.remove();
+    var v = $('.vl-vue'); if (v) v.classList.remove('vl-a-objet');
+    S.objet = null;
+  }
+  async function ouvrirObjet(id) {
+    var b = bat(id), nom = OBJETS[id];
+    if (!b || !nom) { fermerObjet(); return; }
+    if (S.objet === id) return;
+    fermerObjet(); choisir(null);
+    S.objet = id;
+    var v = $('.vl-vue'); if (!v) return;
+    v.classList.add('vl-a-objet');
+    var sec = document.createElement('section'); sec.className = 'vl-objet'; sec.style.setProperty('--acc', b.acc);
+    sec.innerHTML = '<div class="vl-objet-barre"><a class="vl-retour" href="/village">← Le village</a><span class="vl-objet-rub"><i></i>' + esc(b.nom) + '</span>' +
+      (b.lien ? '<a class="vl-objet-lien" href="' + b.lien + '">Écran détaillé</a>' : '') + '</div><div class="vl-objet-corps"><div class="vl-charge">Ouverture…</div></div>';
+    v.appendChild(sec); window.scrollTo(0, 0);
+    try {
+      var O = await chargerObjet(nom);
+      if (S.objet !== id) return;
+      var corps = sec.querySelector('.vl-objet-corps'); corps.innerHTML = '';
+      S.objetInst = O.monter(corps, { demo: enDemo(), api: api, aller: function (u) { if (window.FLORE_ROUTE) window.FLORE_ROUTE.aller(u); else location.hash = u; } });
+    } catch (e) {
+      if (window.Sentry && window.Sentry.captureException) window.Sentry.captureException(e);
+      var c2 = sec.querySelector('.vl-objet-corps');
+      if (c2) c2.innerHTML = '<p class="vl-p-vide">Cette maquette n\'a pas pu s\'ouvrir.' + (b.lien ? ' <a href="' + b.lien + '">Ouvrir l\'écran détaillé</a>' : '') + '</p>';
+    }
+  }
+  async function ouvrir(reste) {
+    var id = String(reste || '').split('/')[0];
+    if (S.ouverte && $('.vl-vue')) { if (OBJETS[id]) ouvrirObjet(id); else fermerObjet(); return; }
+    S.ouverte = true; S.sel = null; S.objet = null; window.scrollTo(0, 0);
     if (S.monde) { S.monde.detruire(); S.monde = null; }
     ecran(); lier(); bullesHTML();
+    if (OBJETS[id]) ouvrirObjet(id);
     var chiffres = lireChiffres().then(function (D) { S.D = D || {}; if (S.ouverte) { bullesHTML(); if (S.monde) S.monde.peupler(S.D.vendus ? Math.max(1, Math.min(40, Math.round(S.D.vendus / 50))) : 0); if (S.sel) panneau(S.sel); } }, function () { S.D = {}; });
     if (!webgl()) { await chiffres; cartes(); return; }
     try {
@@ -614,7 +729,7 @@
   }
   window.QG_VILLAGE = {
     ouvrir: ouvrir,
-    quitter: function () { S.ouverte = false; if (S.monde) { S.monde.detruire(); S.monde = null; } },
-    reinitialiser: function () { S.ouverte = false; S.D = {}; if (S.monde) { S.monde.detruire(); S.monde = null; } }
+    quitter: function () { fermerObjet(); S.ouverte = false; if (S.monde) { S.monde.detruire(); S.monde = null; } },
+    reinitialiser: function () { fermerObjet(); S.ouverte = false; S.D = {}; if (S.monde) { S.monde.detruire(); S.monde = null; } }
   };
 })();
