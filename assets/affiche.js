@@ -36,13 +36,11 @@
   var FORMATS = [
     { id: 'a3', titre: 'A3', detail: '297 × 420 mm, 300 dpi', w: 3508, h: 4961, mm: [297, 420], g: 'portrait', impression: true },
     { id: 'a4', titre: 'A4', detail: '210 × 297 mm, 300 dpi', w: 2480, h: 3508, mm: [210, 297], g: 'portrait', impression: true },
-    { id: '40x60', titre: '40 × 60 cm', detail: '400 × 600 mm, 300 dpi', w: 4724, h: 7087, mm: [400, 600], g: 'portrait', impression: true },
     { id: 'web', titre: 'Affiche web', detail: '1414 × 2000 px', w: 1414, h: 2000, g: 'portrait' },
-    { id: 'instagram', titre: 'Post Instagram 4:5', detail: '1080 × 1350 px', w: 1080, h: 1350, g: 'portrait' },
     { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px', w: 1080, h: 1080, g: 'carre' },
     { id: 'story', titre: 'Story 9:16', detail: '1080 × 1920 px', w: 1080, h: 1920, g: 'story' },
     { id: 'banniere', titre: 'Bannière site 16:9', detail: '1920 × 1080 px', w: 1920, h: 1080, g: 'paysage' },
-    { id: 'og', titre: 'Image de partage · signature e-mail', detail: '1200 × 630 px', w: 1200, h: 630, g: 'paysage' }
+    { id: 'og', titre: 'Image de partage · signature e-mail', detail: '1200 × 630 px, usage interne', w: 1200, h: 630, g: 'paysage', interne: true }
   ];
   function format(id) { return FORMATS.find(function (f) { return f.id === id; }); }
 
@@ -279,12 +277,15 @@
   function associer(lus) {
     var m = {};
     FORMATS.forEach(function (f) {
-      var r = f.w / f.h, best = null;
+      // Même proportion (à 1,5 % près) : le plus grand fichier ; sinon la plus proche à 7,5 % près, recadrée au centre
+      // (l'image de partage 1200 × 630 se tire ainsi du paysage 16:9, en rognant 3 % en haut et en bas)
+      var r = f.w / f.h, best = null, proche = null, ecart = 0.075;
       lus.forEach(function (o) {
-        if (Math.abs(lw(o.img) / lh(o.img) - r) / r > 0.015) return;
-        if (!best || lw(o.img) * lh(o.img) > lw(best.img) * lh(best.img)) best = o;
+        var d = Math.abs(lw(o.img) / lh(o.img) - r) / r;
+        if (d <= 0.015) { if (!best || lw(o.img) * lh(o.img) > lw(best.img) * lh(best.img)) best = o; }
+        else if (d <= ecart) { proche = o; ecart = d; }
       });
-      if (best) m[f.id] = best;
+      if (best || proche) m[f.id] = best || proche;
     });
     return m;
   }
@@ -353,7 +354,7 @@
   // l'ancien fichier est retiré une fois le nouveau enregistré. Les fichiers de Morgan (liens) restent des sources internes.
   var DIFFUSE = 'Affiche officielle 2027 · ', ESPACES = ['presse', 'partenaire', 'exposant', 'club', 'equipe'];
   async function diffuser(b) {
-    var L = FORMATS.filter(function (f) { return S.officiels[f.id]; });
+    var L = FORMATS.filter(function (f) { return S.officiels[f.id] && !f.interne; }); // signature et partage : pour nous seuls
     if (!L.length) return;
     if (enDemo()) { toast('Démonstration : rien n\'est enregistré.'); return; }
     var t = b.textContent, n = 0; b.disabled = true;
@@ -423,9 +424,9 @@
           '<p class="af-aide">Seuls les partenaires annoncés publiquement apparaissent. Ordre et taille selon les contrats ; aucun montant ni niveau écrit.' +
           (caches ? ' ' + caches + ' partenaire' + (caches > 1 ? 's signés attendent' : ' signé attend') + ' leur annonce.' : '') + '</p></section>' +
         '<section class="af-bloc"><h2>Diffusion</h2>' +
-          '<p class="af-aide">Les fichiers officiels, avec les partenaires ci-contre, vont dans la Médiathèque : espaces presse, partenaires, exposants, Club et équipe.' +
+          '<p class="af-aide">Les fichiers officiels, avec les partenaires ci-contre, vont dans la Médiathèque : espaces presse, partenaires, exposants, Club et équipe. L\'image de partage et signature reste interne.' +
           (S.diffuse ? ' Dernière mise à jour le ' + new Date(S.diffuse).toLocaleDateString('fr-FR') + '.' : ' Pas encore diffusés.') + '</p>' +
-          (nOff ? '<button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-af-diffuser>Mettre à jour la Médiathèque</button>' : '') + '</section>' +
+          (FORMATS.some(function (f) { return S.officiels[f.id] && !f.interne; }) ? '<button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-af-diffuser>Mettre à jour la Médiathèque</button>' : '') + '</section>' +
         '<section class="af-bloc af-bat"><h2>BAT avant impression</h2>' +
           '<label class="af-case"><input type="checkbox" data-af-bat="schar"' + (S.bat.schar ? ' checked' : '') + '><span><b>Schär</b> : BAT obligatoire avant impression de toute nouvelle version (3 jours ouvrés).</span></label>' +
           '<label class="af-case"><input type="checkbox" data-af-bat="scoop"' + (S.bat.scoop ? ' checked' : '') + '><span><b>Radio Scoop</b> : BAT avant chaque reproduction.</span></label>' +
