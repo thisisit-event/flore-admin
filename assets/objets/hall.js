@@ -339,6 +339,7 @@
           '</div>' +
           '<div class="ob-hall-seg"><button type="button" data-hplan aria-pressed="false" title="Vue de dessus">Plan</button><button type="button" data-hnuit aria-pressed="false" title="Ambiance du soir">Soir</button></div>' +
           '<div class="ob-hall-seg ob-hall-calques" aria-label="Afficher"><button type="button" data-hcalque="benevoles" aria-pressed="true">Bénévoles</button><button type="button" data-hcalque="public" aria-pressed="true">Public</button><button type="button" data-hcalque="circulation" aria-pressed="false" title="Entrées, sorties, issues de secours et zones réservées, en mouvement">Circulation</button></div>' +
+          '<div class="ob-hall-seg ob-hall-ecran"><button type="button" data-hplein aria-pressed="false" title="Plein écran (Échap pour sortir)">Plein écran</button></div>' +
         '</div>' +
         '<div class="ob-hall-bulle" hidden></div>' +
         '<p class="ob-hall-aide">Glisser pour tourner, clic droit pour déplacer, molette pour zoomer. Cliquez un stand.</p>' +
@@ -1926,6 +1927,7 @@
         else if (b.hasAttribute('data-hplanlien')) { if (ctx.aller) ctx.aller('#/plan'); }
         else if (b.hasAttribute('data-hlien')) { if (ctx.aller) ctx.aller(b.getAttribute('data-hlien')); }
         else if (b.hasAttribute('data-hattribuer') || b.hasAttribute('data-hliberer')) { attribuer(b); }
+        else if (b.hasAttribute('data-hplein')) { pleinEcran(); }
         else if (b.hasAttribute('data-hva')) {
           if (E.aller) E.aller(b.getAttribute('data-hva'));
           var sc = el.querySelector('.ob-hall-scene'); if (sc && sc.getBoundingClientRect().top < 0) sc.scrollIntoView({ behavior: reduit() ? 'auto' : 'smooth', block: 'start' });
@@ -1949,6 +1951,33 @@
         E.off.forEach(function (f) { try { f(); } catch (e) { /* déjà retiré */ } }); E.off = [];
         E.suivant = window.FLORE_OBJETS.hall.monter(el, ctx);
       }
+      // Plein écran : la maquette seule (fiche, horloge et légende comprises) ; sans l'API (iPhone), plein cadre en CSS
+      function scenePlein() { return el.querySelector('.ob-hall-scene'); }
+      function enPlein() { var sc = scenePlein(), f = document.fullscreenElement || document.webkitFullscreenElement; return !!sc && (f === sc || sc.classList.contains('plein')); }
+      function majPlein() {
+        var on = enPlein(), b = el.querySelector('[data-hplein]'); if (!b) return;
+        b.setAttribute('aria-pressed', on); b.textContent = on ? 'Quitter le plein écran' : 'Plein écran';
+        document.documentElement.classList.toggle('ob-hall-fige', on && scenePlein().classList.contains('plein'));
+      }
+      function pleinEcran() {
+        var sc = scenePlein(); if (!sc) return;
+        if (enPlein()) {
+          if (sc.classList.contains('plein')) sc.classList.remove('plein');
+          else if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          var rq = sc.requestFullscreen || sc.webkitRequestFullscreen;
+          if (rq) { try { var pr = rq.call(sc); if (pr && pr.catch) pr.catch(function () { sc.classList.add('plein'); majPlein(); }); } catch (e) { sc.classList.add('plein'); } }
+          else sc.classList.add('plein');
+        }
+        majPlein();
+      }
+      document.addEventListener('fullscreenchange', majPlein); document.addEventListener('webkitfullscreenchange', majPlein);
+      E.off.push(function () {
+        document.removeEventListener('fullscreenchange', majPlein); document.removeEventListener('webkitfullscreenchange', majPlein);
+        document.documentElement.classList.remove('ob-hall-fige');
+        var sc = scenePlein(), f = document.fullscreenElement || document.webkitFullscreenElement;
+        if (sc && f === sc) { if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); }
+      });
       function heureTxt(m) { return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
       function horloge(ev) {
         var t = ev.target; if (!t.hasAttribute('data-hheure') && !t.hasAttribute('data-hjour')) return;
@@ -1965,7 +1994,11 @@
         if (E.horloge && j && h && !E.horlogeVue) { E.horlogeVue = true; j.value = E.horloge.jour; h.value = E.horloge.min; el.querySelector('[data-hheuretxt]').textContent = heureTxt(E.horloge.min); }
       };
       function saisie(ev) { if (ev.target.hasAttribute('data-hcherche')) { E.texte = ev.target.value; if (E.filtrer) E.filtrer(E.statut || 'tout', E.texte); } }
-      function touche(ev) { if (ev.key === 'Escape' && E.choisir) E.choisir(null); }
+      function touche(ev) {
+        if (ev.key !== 'Escape') return;
+        var sc = scenePlein(); if (sc && sc.classList.contains('plein')) { sc.classList.remove('plein'); majPlein(); return; }
+        if (E.choisir) E.choisir(null);
+      }
       el.addEventListener('click', clic); el.addEventListener('input', saisie); document.addEventListener('keydown', touche);
       E.off.push(function () { el.removeEventListener('click', clic); el.removeEventListener('input', saisie); document.removeEventListener('keydown', touche); });
 

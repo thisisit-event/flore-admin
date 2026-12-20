@@ -155,3 +155,11 @@
 .ob-hall-attrib select { flex: 1; min-width: 0; border: 1px solid var(--trait); border-radius: 10px; background: #fff; padding: 8px 10px; font: 500 13px Inter, system-ui, sans-serif; color: var(--marine); }
 .ob-hall-msg { margin: 8px 0 0; font: 500 12px/1.3 Inter, system-ui, sans-serif; color: #42536A; min-height: 0; }
 .ob-hall-msg:empty { display: none; }
+
+/* Plein écran */
+.ob-hall-ecran { margin-left: auto; }
+.ob-hall-scene:fullscreen { border-radius: 0; border: 0; width: 100vw; height: 100vh; }
+.ob-hall-scene:-webkit-full-screen { border-radius: 0; border: 0; width: 100vw; height: 100vh; }
+.ob-hall-scene.plein { position: fixed; inset: 0; z-index: 1000; width: auto; height: auto; min-height: 0; border-radius: 0; border: 0; }
+html.ob-hall-fige, html.ob-hall-fige body { overflow: hidden; }
+@media (max-width: 760px) { .ob-hall-ecran { margin-left: 0; } }
