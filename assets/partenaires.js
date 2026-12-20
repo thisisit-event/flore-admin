@@ -341,7 +341,7 @@
     D.livrables.forEach(function (x) {
       if (x.partenaire_id !== p.id || x.statut === 'fait' || x.statut === 'sans_objet' || (!x.echeance && !x.mois)) return;
       L.push({ date: x.echeance || finMois(x.mois), mois: x.echeance ? null : x.mois, qui: 'flore', quoi: x.libelle, type: 'livrable', onglet: 'livrables',
-        retard: x.echeance ? x.echeance < t : x.mois < mc });
+        retard: x.source !== 'extra' && (x.echeance ? x.echeance < t : x.mois < mc) });   // hors contrat : jamais « en retard » (même règle que le Tableau de bord, 21/12)
     });
     de(D.mep, p.id).forEach(function (x) {
       var e = x.donnees; if (e.etat === 'fait' || !e.echeance) return;
@@ -384,7 +384,7 @@
       if (x.partenaire_id !== pid || x.statut === 'sans_objet') return;
       r.total++;
       if (x.statut === 'fait') { r.fait++; return; }
-      if (x.echeance ? x.echeance < t : (x.mois && x.mois < mc)) r.retard++;
+      if (x.source !== 'extra' && (x.echeance ? x.echeance < t : (x.mois && x.mois < mc))) r.retard++;
       else if (x.echeance ? x.echeance.slice(0, 7) === mc : x.mois === mc) r.mois++;
     });
     r.afaire = r.total - r.fait - r.retard;
