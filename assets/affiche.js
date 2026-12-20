@@ -36,6 +36,10 @@
   var FORMATS = [
     { id: 'a3', titre: 'A3', detail: '297 × 420 mm, 300 dpi', w: 3508, h: 4961, mm: [297, 420], g: 'portrait', impression: true },
     { id: 'a4', titre: 'A4', detail: '210 × 297 mm, 300 dpi', w: 2480, h: 3508, mm: [210, 297], g: 'portrait', impression: true },
+    // Fond de l'affiche personnalisée des exposants : fichier de Morgan dont le titre contient « exposant » (bas libre en bande
+    // claire, où l'espace exposant pose logo, nom, code promo et QR). Diffusé à l'espace exposant seul ; carte cachée sans ce fichier.
+    { id: 'a4exposant', titre: 'A4 exposant', detail: '210 × 297 mm, bas libre pour l\'affiche de chaque exposant', w: 2480, h: 3508, mm: [210, 297], g: 'portrait', impression: true,
+      source: /exposant/i, espaces: ['exposant'], seulOfficiel: true },
     { id: 'web', titre: 'Affiche web', detail: '1414 × 2000 px', w: 1414, h: 2000, g: 'portrait' },
     { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px', w: 1080, h: 1080, g: 'carre' },
     { id: 'instagram', titre: 'Post Instagram 4:5', detail: '1080 × 1350 px', w: 1080, h: 1350, g: 'portrait' },
@@ -273,15 +277,20 @@
   // Rangés dans la Médiathèque (catégorie Affiche, statut prêt, adresse https) : chacun remplace la composition des formats
   // de même proportion (à 1,5 % près). Le Fondateur est déjà sur le fichier ; les autres partenaires annoncés sont posés
   // en bas à droite, calés sur la grille : [bord droit, bas de la rangée, largeur maximale, hauteur des pastilles], en fraction.
-  var ZONES = { portrait: [0.918, 0.947, 0.45, 0.034], carre: [0.92, 0.961, 0.43, 0.058], story: [0.927, 0.911, 0.45, 0.033], instagram: [0.918, 0.937, 0.47, 0.047], paysage: [0.945, 0.9, 0.27, 0.06],
+  var ZONES = { a4exposant: [0.918, 0.868, 0.45, 0.034], // pastilles AU-DESSUS de la bande claire (elle commence à 88,5 %)
+    portrait: [0.918, 0.947, 0.45, 0.034], carre: [0.92, 0.961, 0.43, 0.058], story: [0.927, 0.911, 0.45, 0.033], instagram: [0.918, 0.937, 0.47, 0.047], paysage: [0.945, 0.9, 0.27, 0.06],
     banniere: [0.9375, 0.91, 0.29, 0.06], og: [0.9375, 0.9393, 0.29, 0.0643] }; // og : tirée du paysage 16:9, recadrée
   function associer(lus) {
     var m = {};
     FORMATS.forEach(function (f) {
       // Même proportion (à 1,5 % près) : le plus grand fichier ; sinon la plus proche à 7,5 % près, recadrée au centre
       // (l'image de partage 1200 × 630 se tire ainsi du paysage 16:9, en rognant 3 % en haut et en bas)
+      // Un fichier réservé (titre « … exposant ») ne sert qu'à son format, jamais aux autres
       var r = f.w / f.h, best = null, proche = null, ecart = 0.075;
-      lus.forEach(function (o) {
+      lus.filter(function (o) {
+        var t = o.titre || '';
+        return f.source ? f.source.test(t) : !FORMATS.some(function (g) { return g.source && g.source.test(t); });
+      }).forEach(function (o) {
         var d = Math.abs(lw(o.img) / lh(o.img) - r) / r;
         if (d <= 0.015) { if (!best || lw(o.img) * lh(o.img) > lw(best.img) * lh(best.img)) best = o; }
         else if (d <= ecart) { proche = o; ecart = d; }
@@ -381,7 +390,7 @@
         var id = x ? x.id : crypto.randomUUID(), chemin = 'elements/' + id + '/' + Date.now().toString(36) + '-flore-affiche-' + f.id + '.jpg';
         var up = await api.client.storage.from('mediatheque').upload(chemin, blob, { contentType: 'image/jpeg', upsert: false });
         if (up.error) throw up.error;
-        var v = { fichier: chemin, url: null, statut: 'pret', format: 'JPG', description: taille + ', avec les partenaires annoncés', public_vise: ESPACES };
+        var v = { fichier: chemin, url: null, statut: 'pret', format: 'JPG', description: taille + ', avec les partenaires annoncés', public_vise: f.espaces || ESPACES };
         var r = x ? await api.client.from('mediatheque').update(v).eq('id', id).select('id')
           : await api.client.from('mediatheque').insert(Object.assign({ id: id, titre: DIFFUSE + f.titre, categorie: 'affiche', ordre: FORMATS.indexOf(f) }, v)).select('id');
         if (r.error || !r.data || !r.data.length) {
@@ -434,7 +443,7 @@
           '<p class="af-aide">Seuls les partenaires annoncés publiquement apparaissent. Ordre et taille selon les contrats ; aucun montant ni niveau écrit.' +
           (caches ? ' ' + caches + ' partenaire' + (caches > 1 ? 's signés attendent' : ' signé attend') + ' leur annonce.' : '') + '</p></section>' +
         '<section class="af-bloc"><h2>Diffusion</h2>' +
-          '<p class="af-aide">Les fichiers officiels, avec les partenaires ci-contre, vont dans la Médiathèque : espaces presse, partenaires, exposants, Club et équipe. L\'image de partage et signature reste interne.' +
+          '<p class="af-aide">Les fichiers officiels, avec les partenaires ci-contre, vont dans la Médiathèque : espaces presse, partenaires, exposants, Club et équipe. L\'A4 exposant va à l\'espace exposant seul : c\'est le fond de l\'affiche personnalisée de chaque exposant. L\'image de partage et signature reste interne.' +
           (S.diffuse ? ' Dernière mise à jour le ' + new Date(S.diffuse).toLocaleDateString('fr-FR') + '.' : ' Pas encore diffusés.') + '</p>' +
           (FORMATS.some(function (f) { return S.officiels[f.id] && !f.interne; }) ? '<button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-af-diffuser>Mettre à jour la Médiathèque</button>' : '') + '</section>' +
         '<section class="af-bloc af-bat"><h2>BAT avant impression</h2>' +
@@ -444,6 +453,7 @@
       '</div>' +
       '<div class="af-options"><label class="af-case af-fp"><input type="checkbox" data-af-fp' + (S.fp ? ' checked' : '') + '><span>Fonds perdus 3 mm (formats d\'impression)</span></label></div>' +
       '<div class="af-grille">' + FORMATS.map(function (f) {
+        if (f.seulOfficiel && !S.officiels[f.id]) return '';
         return '<article class="af-carte" data-af-format="' + f.id + '"><div class="af-apercu af-' + f.g + '"><div class="af-attente">Composition…</div></div>' +
           '<div class="af-corps"><div><b>' + esc(f.titre) + '</b><span>' + esc(sortie(f).detail) + (f.impression && S.fp ? ' + 3 mm' : '') + '</span>' +
           (S.officiels[f.id] ? '<em class="af-off">Fichier officiel</em>' : '<em class="af-off af-prov">Provisoire</em>') + '</div>' +
@@ -458,7 +468,7 @@
     var tour = ++S.tour;
     for (var i = 0; i < FORMATS.length; i++) {
       var f = FORMATS[i], boite = $('[data-af-format="' + f.id + '"] .af-apercu');
-      if (!boite) return;
+      if (!boite) { if (f.seulOfficiel && !S.officiels[f.id]) continue; return; }
       try {
         var e = Math.min(1, 560 / Math.max(f.w, f.h));
         var c = await rendu(f.id, { echelle: e, fondsPerdus: S.fp });
@@ -506,7 +516,7 @@
     ecran();
   }
 
-  window.FLORE_AFFICHE = { formats: FORMATS, composer: composer, ranger: ranger, demo: DEMO };
+  window.FLORE_AFFICHE = { formats: FORMATS, composer: composer, ranger: ranger, demo: DEMO, officiel: officiel, associer: associer };
   window.QG_AFFICHE = {
     ouvrir: ouvrir,
     quitter: function () { S.ouverte = false; S.tour++; },
