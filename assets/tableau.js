@@ -131,8 +131,20 @@
   }
 
   // Toutes les lignes ouvertes (actions de la table + lignes repérées par le QG), triées : l'en-tête et la liste comptent les mêmes
+  // Questions pour Morgan (titre « À trancher : … ») : bloc à part en tête, il y répond en vocal et Claude applique (20/12/2026)
+  function estQuestion(x) { return /^À trancher\s*:/.test(x.titre || ''); }
+  function questions(D) { return (D.actions || []).filter(function (x) { return !x.fait_le && estQuestion(x); }).sort(function (a, b) { return (a.ordre || 0) - (b.ordre || 0); }); }
+  function blocQuestions(D) {
+    var Q = questions(D); if (!Q.length) return '';
+    return '<section class="tbx-q" aria-labelledby="tb-t-q"><header class="tbx-sec-h"><h2 id="tb-t-q">À trancher <span>' + Q.length + '</span></h2>' +
+      '<p class="tbx-q-aide">Une réponse à voix haute suffit : Claude applique.</p></header><ol class="tbx-q-liste">' +
+      Q.map(function (x) {
+        var t = esc(x.titre.replace(/^À trancher\s*:\s*/, '')), av = x.detail ? esc(x.detail) : '';
+        return '<li>' + (x.lien ? '<a href="' + esc(x.lien) + '">' + t + '</a>' : '<b>' + t + '</b>') + (av ? '<span>' + av + '</span>' : '') + '</li>';
+      }).join('') + '</ol></section>';
+  }
   function lignes(D) {
-    var L = (D.actions || []).filter(function (x) { return !x.fait_le; }).concat(reperees(D));
+    var L = (D.actions || []).filter(function (x) { return !x.fait_le && !estQuestion(x); }).concat(reperees(D));
     return L.sort(function (a, b) { var x = a.echeance || '9999', y = b.echeance || '9999'; return x < y ? -1 : x > y ? 1 : ((a.auto ? 1 : 0) - (b.auto ? 1 : 0)) || ((a.ordre || 0) - (b.ordre || 0)); });
   }
   var PLUS_TARD_VUS = 8;   // « Plus tard » : les 8 plus proches, le reste derrière « Voir les N autres » (page de 13 000 px sur téléphone)
@@ -320,12 +332,12 @@
     var p = (window.QG && QG.profil && QG.profil()) || {}, prenom = String(p.prenom || '').trim();
     var jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     var T = tuiles(D), att = T.reduce(function (s, t) { return s + (t.ton !== 'ok' ? t.n : 0); }, 0);
-    var ouvertes = lignes(D), enRetard = ouvertes.filter(function (x) { return groupe(x) === 'retard'; }).length;
+    var ouvertes = lignes(D), enRetard = ouvertes.filter(function (x) { return groupe(x) === 'retard'; }).length, nq = questions(D).length;
     z.innerHTML = '<section class="tbx-hero"><div><p class="tbx-sur">' + esc(jour.charAt(0).toUpperCase() + jour.slice(1)) + '</p><h1>' + (prenom ? 'Bonjour ' + esc(prenom) : 'Aujourd\'hui') + '</h1>' +
-      '<p>' + (att ? '<b>' + att + '</b> chose' + (att > 1 ? 's attendent' : ' attend') + ' votre réponse' : 'Tout ce qui attend une réponse est traité') + (enRetard ? ' · <b class="tbx-alerte">' + enRetard + ' action' + (enRetard > 1 ? 's' : '') + ' en retard</b>' : '') + '.</p></div>' +
+      '<p>' + (att ? '<b>' + att + '</b> chose' + (att > 1 ? 's attendent' : ' attend') + ' votre réponse' : 'Tout ce qui attend une réponse est traité') + (nq ? ' · <b>' + nq + '</b> question' + (nq > 1 ? 's' : '') + ' à trancher' : '') + (enRetard ? ' · <b class="tbx-alerte">' + enRetard + ' action' + (enRetard > 1 ? 's' : '') + ' en retard</b>' : '') + '.</p></div>' +
       '<div class="tbx-kpis"><div><b>' + att + '</b><span>à traiter</span></div><div' + (enRetard ? ' class="tbx-k-rouge"' : '') + '><b>' + enRetard + '</b><span>en retard</span></div>' +
       '<div><b>' + ouvertes.length + '</b><span>actions ouvertes</span></div></div></section>' +
-      blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D);
+      blocQuestions(D) + blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D);
     chargerBP(false);
   }
 

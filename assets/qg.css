@@ -787,3 +787,15 @@ a.tbx-k:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(14, 30
 @keyframes tbx-attente { to { background-position: -200% 0; } }
 @media (max-width: 1100px) { .tbx-argent { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .tbx-argent { grid-template-columns: 1fr; } .tbx-k > b { font-size: 30px; } .tbx-fil-direct { padding: 0 10px; font-size: 11px; } }
+
+/* Tableau de bord · « À trancher » : les questions pour Morgan, en tête, une par ligne avec l'avis de Claude (20/12/2026) */
+.tbx-q { margin: 0 0 22px; padding: 16px 18px 6px; border: 1px solid #D8DEE6; border-left: 4px solid var(--ui-marine); border-radius: 6px; background: #fff; }
+.tbx-q-aide { margin: 0; font-size: 13px; color: #5B6878; }
+.tbx-q-liste { margin: 6px 0 0; padding: 0 0 0 22px; }
+.tbx-q-liste li { padding: 9px 0; border-top: 1px solid #EEF1F5; font-size: 15px; line-height: 1.4; color: #1B2533; }
+.tbx-q-liste li:first-child { border-top: 0; }
+.tbx-q-liste li::marker { font-weight: 700; color: var(--ui-marine); }
+.tbx-q-liste a, .tbx-q-liste b { font-weight: 600; color: var(--ui-marine); text-decoration: none; }
+.tbx-q-liste a:hover { text-decoration: underline; }
+.tbx-q-liste span { display: block; margin-top: 3px; font-size: 13.5px; color: #4A5666; }
+@media (max-width: 640px) { .tbx-q { padding: 14px 14px 4px; } .tbx-q-liste li { font-size: 15px; } }
