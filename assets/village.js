@@ -38,7 +38,7 @@
     { id: 'banque', nom: 'La banque', rub: 'Compta et budget', lien: '/compta', acc: C.or, lieu: 'la maison de maître, son jardin et son cèdre', x: 20, z: -52, ry: -Math.PI / 2, vue: -1.22 },
     { id: 'partenaires', nom: 'La maison des partenaires', rub: 'Partenaires', lien: '/partenaires', acc: C.rose, lieu: 'la grande ferme à galerie et sa treille', x: 17, z: -26, ry: 0, vue: 0.35 },
     { id: 'presse', nom: 'Le kiosque presse', rub: 'Relations presse', lien: '/presse', acc: C.bleuVif, lieu: 'la maison de la presse, au carrefour', x: 10, z: 14, ry: -2.52, vue: -2.2 },
-    { id: 'mairie', nom: 'La mairie', rub: 'Tableau de bord et actions', lien: '/tableau', acc: C.lime, lieu: 'la mairie-école et son campanile', x: -11.5, z: -34, ry: Math.PI / 2, vue: 1.22 },
+    { id: 'mairie', nom: 'La maison', rub: 'Tableau de bord et actions', lien: '/tableau', acc: C.lime, lieu: 'la maison de famille, sa terrasse sous la glycine et son prunier pourpre', x: -11.5, z: -34, ry: Math.PI / 2, vue: 1.22 },
     { id: 'hall', nom: 'Le hall des exposants', rub: 'Exposants', lien: '/exposants', acc: C.bleu, lieu: 'la vieille halle et ses étals, passé le pont', x: 12, z: 78, ry: -Math.PI / 2, vue: -1.22 },
     { id: 'scene', nom: 'La scène', rub: 'Artistes', lien: '/artistes', acc: C.violet, lieu: 'le kiosque à musique du pré', x: 25, z: 32, ry: -Math.PI / 2, vue: -1.22 },
     { id: 'benevoles', nom: 'La cabane des bénévoles', rub: 'Bénévoles et équipes', lien: '/benevoles', acc: C.lime, lieu: 'la cabane des jardins partagés', x: -14, z: 70, ry: Math.PI / 2, vue: 1.22 },
@@ -110,7 +110,7 @@
     if (ac) {
       var a0 = jour(), a7 = dans(7), ret = ac.filter(function (x) { return x.echeance < a0; }), auj = ac.filter(function (x) { return x.echeance === a0; });
       var sem = ac.filter(function (x) { return x.echeance > a0 && x.echeance <= a7; });
-      // Jamais de bulle à zéro (Morgan, 20/12) : sans action du jour, la mairie montre la semaine
+      // Jamais de bulle à zéro (Morgan, 20/12) : sans action du jour, la maison montre la semaine
       var nj = ret.length + auj.length;
       D.mairie = { v: fmt(nj || sem.length), l: nj ? 'actions du jour' : (sem.length > 1 ? 'actions cette semaine' : 'action cette semaine'), alerte: ret.length, lignes: [[fmt(ret.length), 'actions en retard'], [fmt(auj.length), 'pour aujourd\'hui'], [fmt(sem.length), 'cette semaine']] };
       var vn = ac.filter(function (x) { return x.echeance >= a0; }).slice(0, 3);
@@ -490,15 +490,6 @@
       x.fillStyle = g; x.fillRect(0, 0, 256, 256); return c;
     }
     function peindreTache(a) { var c = toile(128), x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return c; }
-    function peindreAffiche() {   // panneau d'affichage de la mairie : le compte à rebours
-      var c = toile(320, 220), x = c.getContext('2d');
-      x.fillStyle = '#3B2E22'; x.fillRect(0, 0, 320, 220); x.fillStyle = '#EFE8D8'; x.fillRect(12, 12, 296, 196);
-      x.fillStyle = '#FFFFFF'; x.fillRect(26, 24, 150, 172); x.fillStyle = '#F6EFC6'; x.fillRect(188, 30, 106, 74); x.fillStyle = '#E3ECF2'; x.fillRect(188, 116, 106, 80);
-      x.fillStyle = '#163657'; x.textAlign = 'center'; x.font = '800 62px Inter, system-ui, sans-serif'; x.fillText('J-' + jMoins(), 101, 104);
-      x.font = '600 19px Inter, system-ui, sans-serif'; x.fillText('FLORE', 101, 140); x.font = '500 15px Inter, system-ui, sans-serif'; x.fillText('17 avril 2027', 101, 166);
-      x.fillStyle = 'rgba(40,40,40,.35)'; for (var i = 0; i < 5; i++) { x.fillRect(198, 44 + i * 11, 86 - (i % 2) * 20, 3); x.fillRect(198, 130 + i * 12, 80 - (i % 3) * 14, 3); }
-      return c;
-    }
     function enseigne(txt, w, h, fond, encre, o) {
       o = o || {}; var k = 220, c = toile(Math.round(w * k), Math.round(h * k)), x = c.getContext('2d');
       if (fond) { x.fillStyle = fond; x.fillRect(0, 0, c.width, c.height); }
@@ -565,6 +556,46 @@
       grains(x, 2500, 256, 256, ['rgba(60,30,20,.2)', 'rgba(255,230,200,.15)'], 0.4, 1);
       return c;
     }
+    // La maison : parpaings nus (256 px = 1 m, blocs de 50 × 20 cm) et carreaux de terre cuite de la terrasse (256 px = 1 m, 33 cm).
+    // Tons tirés du bruit fixe h2, sans toucher au hasard du village (le reste du village reste le même)
+    function peindreParpaing() {
+      var c = toile(256), x = c.getContext('2d'), bw = 128, bh = 256 / 5;
+      x.fillStyle = '#8F8C86'; x.fillRect(0, 0, 256, 256);
+      for (var j = 0; j < 5; j++) for (var i = -1; i < 3; i++) {
+        var x0 = i * bw + (j % 2 ? bw / 2 : 0), v = 0.9 + h2(i + 7, j + 3) * 0.16;
+        x.fillStyle = 'rgb(' + Math.round(178 * v) + ',' + Math.round(176 * v) + ',' + Math.round(170 * v) + ')'; x.fillRect(x0 + 2, j * bh + 2, bw - 4, bh - 4);
+        for (var k = 0; k < 40; k++) { x.fillStyle = k % 2 ? 'rgba(70,68,64,.25)' : 'rgba(235,232,226,.3)'; x.fillRect(x0 + 2 + h2(i * 13 + k, j) * (bw - 6), j * bh + 2 + h2(j * 7 + k, i + 9) * (bh - 6), 2, 2); }
+      }
+      return c;
+    }
+    function peindreCarreaux() {
+      var c = toile(256), x = c.getContext('2d'), n = 3, cw = 256 / n;
+      x.fillStyle = '#C9BBA6'; x.fillRect(0, 0, 256, 256);
+      for (var j = 0; j < n; j++) for (var i = 0; i < n; i++) {
+        var v = 0.88 + h2(i + 3.3, j + 1.7) * 0.2; x.fillStyle = 'rgb(' + Math.round(196 * v) + ',' + Math.round(122 * v) + ',' + Math.round(88 * v) + ')'; x.fillRect(i * cw + 3, j * cw + 3, cw - 6, cw - 6);
+        var gd = x.createLinearGradient(i * cw, j * cw, i * cw + cw, j * cw + cw); gd.addColorStop(0, 'rgba(255,230,200,.12)'); gd.addColorStop(1, 'rgba(80,40,20,.14)'); x.fillStyle = gd; x.fillRect(i * cw + 3, j * cw + 3, cw - 6, cw - 6);
+      }
+      return c;
+    }
+    // Crépi projeté de la maison : 256 px = 2 m, grain fin et voiles à peine marqués
+    function peindreCrepiMaison() {
+      var c = toile(256), x = c.getContext('2d'), i;
+      x.fillStyle = '#F5F4F1'; x.fillRect(0, 0, 256, 256);
+      for (i = 0; i < 12; i++) {
+        var gx = h2(i + 0.5, 7.7) * 256, gy = h2(8.8, i + 0.5) * 256, r = 30 + h2(i + 0.3, i + 0.9) * 50, gr = x.createRadialGradient(gx, gy, 0, gx, gy, r);
+        gr.addColorStop(0, 'rgba(150,140,125,.07)'); gr.addColorStop(1, 'rgba(150,140,125,0)'); x.fillStyle = gr; x.fillRect(gx - r, gy - r, 2 * r, 2 * r);
+      }
+      for (i = 0; i < 3200; i++) { x.fillStyle = h2(i * 0.37, i * 0.11) < 0.55 ? 'rgba(110,105,95,.16)' : 'rgba(255,255,255,.55)'; x.fillRect(h2(i * 0.731, 1.3) * 256, h2(2.7, i * 0.517) * 256, 1.6, 1.6); }
+      return c;
+    }
+    // Plaques ondulées (terrasse, auvent) : 256 px = 1 m, une onde tous les 7,6 cm, un recouvrement par mètre
+    function peindreOndule() {
+      var c = toile(256), x = c.getContext('2d'), n = 13, w = 256 / n;
+      x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, 256, 256);
+      for (var i = 0; i < n; i++) { var g = x.createLinearGradient(i * w, 0, i * w + w, 0); g.addColorStop(0, 'rgba(0,0,0,.16)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(0,0,0,.05)'); g.addColorStop(1, 'rgba(0,0,0,.2)'); x.fillStyle = g; x.fillRect(i * w, 0, w, 256); }
+      x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, 0, 256, 3);
+      return c;
+    }
     var T = {};
     T.pise = texture(peindrePise(), 0.25); T.enduit = texture(peindreEnduit(), 0.25); T.pierre = texture(peindrePierre(), 0.5);
     var tg = peindreGalets(); T.galets = texture(tg[0], 1); T.galetsB = texture(tg[1], 1, false);
@@ -575,6 +606,7 @@
     T.storeV = texture(peindreRayures('#F3EFE4', '#2F6A4F'), [2, 1]); T.barriere = texture(peindreRayures('#F4F1EA', '#C0332B'), [1.2, 1]); T.flanc = texture(peindreFlanc(), [1, 1]);
     T.balustre = texture(peindreBalustre(false), 1); T.grille = texture(peindreBalustre(true), 1); T.lambrequin = texture(peindreLambrequin(), 1);
     T.crepi = texture(peindreCrepi(), [0.25, 0.125]); var tm2 = peindreMeca(); T.meca = texture(tm2[0], 0.5); T.mecaB = texture(tm2[1], 0.5, false); T.brique = texture(peindreBrique(), 1);
+    T.parpaing = texture(peindreParpaing(), 1); T.carreaux = texture(peindreCarreaux(), 1); T.ondule = texture(peindreOndule(), 1); T.crepiM = texture(peindreCrepiMaison(), 0.5);
 
     // ---------------------------------------------------------------- Matériaux (partagés : une couleur, une matière)
     var MAT = {}, SANS_OMBRE = { ombre: 1, vitre: 1, vitreA: 1, vitrail: 1, lanterne: 1, eau: 1, piscine: 1 };
@@ -624,6 +656,13 @@
     std('mecaBrun', Object.assign({ map: T.meca, bumpMap: T.mecaB, bumpScale: 1.6, roughness: 0.8, color: '#A98571' }, DBL));
     std('mecaRouge', Object.assign({ map: T.meca, bumpMap: T.mecaB, bumpScale: 1.6, roughness: 0.75, color: '#D47C55' }, DBL));
     std('brique', { map: T.brique }); std('brique2', { map: T.brique, color: '#E6CDBF' });
+    // La maison : tuiles mécaniques brunes patinées, crépi projeté blanc cassé, ciment gris, parpaings, bois des menuiseries, terrasse
+    std('mecaMaison', Object.assign({ map: T.meca, bumpMap: T.mecaB, bumpScale: 1.6, roughness: 0.82, color: '#9C6553' }, DBL));
+    std('crepiMaison', { map: T.crepiM, color: '#EFEBE3' }); std('cimentGris', { color: '#B7B2A8', roughness: 0.95 }); std('cimentClair', { color: '#D8D3C8', roughness: 0.9 });
+    std('parpaing', { map: T.parpaing }); std('terreCuite', { map: T.carreaux, roughness: 0.75 });
+    std('boisMiel', { map: T.bois, color: '#C08A4E', roughness: 0.6 }); std('boisBrun', { map: T.bois, color: '#7A4A32' }); std('boisVieux', { map: T.bois, color: '#5E4B3C' });
+    std('menuisGris', { color: '#55534F', roughness: 0.5, metalness: 0.2 }); std('alu', { color: '#8E9396', roughness: 0.4, metalness: 0.6 });
+    std('toleClaire', Object.assign({ map: T.ondule, color: '#E2DFD2', roughness: 0.5 }, DBL)); std('toleGalva', Object.assign({ map: T.ondule, color: '#B4B8B6', roughness: 0.45, metalness: 0.35 }, DBL)); std('pourpre', { color: '#6E3B4C', roughness: 0.8 }); std('pourpre2', { color: '#8A4A5C', roughness: 0.8 });
     std('voletPasse', { map: T.bois, color: '#9C8064' }); std('voletTaupe', { map: T.bois, color: '#8F8273' }); std('voletVieux', { map: T.bois, color: '#7D6550' });
     std('poteau', { map: T.bois, color: '#7A6A58' });
     std('autoBlanc', { color: '#E8E8E4', roughness: 0.35, metalness: 0.25 }); std('autoGris', { color: '#8B9298', roughness: 0.35, metalness: 0.4 }); std('autoBleu', { color: '#2F4C70', roughness: 0.35, metalness: 0.35 });
@@ -784,7 +823,7 @@
       });
       var f = new THREE.CylinderGeometry(0.15, 0.15, L + 0.06, 8, 1, false, 0, PI); f.rotateZ(PI / 2); f.translate(0, yR - 0.02, 0); uvEch(f, 1, L); P.mettre(o.faitage || cle, f);
     }
-    // Toit à quatre pans (mairie, banque, halle) : surfaces, sous-face sombre, bordure, arêtiers
+    // Toit à quatre pans (banque, halle) : surfaces, sous-face sombre, bordure, arêtiers
     function toit4(P, w, d, H, r, deb, cle) {
       var W2 = w / 2 + deb, D2 = d / 2 + deb, pente = r / (d / 2), yE = H - deb * pente, yR = H + r, rl = Math.max(0.01, w / 2 - d / 2), sl = Math.hypot(D2, yR - yE);
       var A = [-W2, yE, D2], B = [W2, yE, D2], Cc = [W2, yE, -D2], D = [-W2, yE, -D2], R1 = [-rl, yR, 0], R2 = [rl, yR, 0], pos = [], uv = [];
@@ -892,7 +931,6 @@
       P.mettre('poutre', boite(1.7, 0.1, 0.1, x, 2.3, z)); P.mettre('tuile', boite(1.9, 0.06, 1.0, x, 2.45, z));
       P.mettre('fer', cyl(0.01, 0.01, 0.9, x, 1.4, z, 4)); P.mettre('boisBrut', cyl(0.14, 0.12, 0.25, x, 1.15, z, 8));
     }
-    function cloche(r, h) { var p = [[0, h], [r * 0.25, h], [r * 0.45, h * 0.92], [r * 0.55, h * 0.6], [r * 0.7, h * 0.25], [r, 0.02], [r * 0.98, 0]].map(function (q) { return new THREE.Vector2(q[0], q[1]); }); return new THREE.LatheGeometry(p, 16); }
     function drapeau(parent, P, x, y, z, ry, couleurs, w, h) {
       var c = toile(96, 64), k = c.getContext('2d'), n = couleurs.length;
       couleurs.forEach(function (col, i) { k.fillStyle = col; k.fillRect(i * 96 / n, 0, 96 / n + 1, 64); });
@@ -1300,7 +1338,7 @@
     sx.fillStyle = '#F0EDE4'; trace(sx, decaleBoucle(POOL, 0.42), true); sx.fill();
     sx.fillStyle = '#4FBAC2'; trace(sx, POOL, true); sx.fill();
     ox.fillStyle = '#FF0000'; trace(ox, decaleBoucle(POOL, 2.0), true); ox.fill();
-    // Le carrefour, la placette, l'esplanade de la mairie
+    // Le carrefour, la placette, la cour de la maison sur la rue
     cour(-14.5, 13.5, 17, 15, 0, '#CDBE9C'); var pm0 = versMonde('mairie', 0, 6.5); cour(pm0[0], pm0[1], 15, 4.6, bat('mairie').ry, '#CFC3A6');
     var pc0 = versMonde('calendrier', -17, 0); cour(pc0[0], pc0[1], 8, 7, bat('calendrier').ry, '#CFC3A6');
     cour(-4.6, 92.8, 3.4, 5.6, 0, '#CFC3A6');
@@ -1376,9 +1414,10 @@
     // Vergers en fleurs
     function verger(x0, z0, nx, nz, pas, ry) { for (var i = 0; i < nx; i++) for (var j = 0; j < nz; j++) { var u = (i - (nx - 1) / 2) * pas, v = (j - (nz - 1) / 2) * pas, x = x0 + u * Math.cos(ry) + v * Math.sin(ry), z = z0 - u * Math.sin(ry) + v * Math.cos(ry); if (!(occ(x, z) & 5) && Math.hypot(x, z) < R_SOL - 10) arbre(rnd() < 0.45 ? 'fruitierRose' : 'fruitier', x + entre(-0.5, 0.5), z + entre(-0.5, 0.5), 0.85 + rnd() * 0.3); } }
     verger(-34, -45, 3, 3, 6, 0.1); verger(26, 82, 3, 3, 6.2, -0.1); verger(-30, 72, 2, 3, 6, 0.15); verger(28, -98, 3, 2, 6.2, 0); verger(-30, -104, 3, 2, 6, -0.1);
-    // Platanes de la placette et de la mairie, tilleul de l'église
+    // Platanes de la placette, le cyprès d'Italie devant la terrasse de la maison, tilleul de l'église
     [[-21, 7.5], [-21, 19], [-9.5, 9.5], [-8, 19]].forEach(function (p) { arbre('platane', p[0], p[1], 0.9 + rnd() * 0.15); });
-    [versMonde('mairie', -7.5, 7), versMonde('mairie', 7.5, 7)].forEach(function (p) { arbre('platane', p[0], p[1], 0.85); });
+    var cy0 = versMonde('mairie', -1.4, -6.75); arbre('cypresIt', cy0[0], cy0[1], 1.05);
+    rnd(); rnd();   // le prunier pourpre de l'angle est posé avec la maison : même tirage qu'avant, le reste du village ne bouge pas
     var tl0 = versMonde('calendrier', -16, -5.5); arbre('chene', tl0[0], tl0[1], 0.95);
     // Chênes isolés dans les prés et au bord des champs
     for (var ci = 0, e2 = 0; ci < 16 && e2 < 900; e2++) { var cxx = entre(-130, 130), czz = entre(-130, 130), zc2 = zone(cxx, czz); if ((zc2 !== 'plaine' && zc2 !== 'plateau') || !loinDesBats(cxx, czz, 10) || Math.hypot(cxx, czz) > R_SOL - 8) continue; var ts = typeSol(cxx, czz); if (libre(cxx, czz, 3) || ((ts === 'pre' || ts === 'fauche') && !(occ(cxx, czz) & 5) && rnd() < 0.35)) { arbre('chene', cxx, czz, 0.95 + rnd() * 0.5); ci++; } }
@@ -1528,34 +1567,171 @@
       velo(P, -w / 2 - 0.6, 1.5, PI / 2, 'rouge'); banc(P, 1.6, d / 2 + 1.6, 0);
       GENS.push({ P: P, lx: -2.2, lz: d / 2 + 1.9, lry: PI });
     };
-    // La mairie-école : enduit clair, chaînes d'angle, cordon, corniche, toit à quatre pans, campanile, drapeaux, panneau d'affichage
+    // La maison : un long logis bas, crépi clair sur un soubassement de ciment, toit de tuiles mécaniques brunes à deux pans,
+    // rehaussé côté rue au bout ouest pour l'étage (petite jouée au ressaut). Côté rue : porte de garage à hublots sous un
+    // bandeau de parpaings et une vieille poutre, porte vitrée à grille, fenêtre à barreaux, porte-fenêtre en bois miel.
+    // Au pignon est, le grand auvent de tôle sur poteaux et jambes de force ; au jardin, la terrasse couverte sous la glycine,
+    // volets taupe à écharpe. Fenêtres de toit, cheminée et son antenne, conduit du poêle, parabole, prunier pourpre à l'angle.
+    // Les tirages au sort de l'ancien bâtiment sont rejoués à la fin : le reste du village ne bouge pas.
     F.mairie = function (P, g) {
-      var w = 16, d = 9, H = 7.2;
-      maison(P, { w: w, d: d, H: H, r: 2.3, mur: 'enduitCreme', soub: 0.6, soubMat: 'pierre', toit4: true, deb: 0.55, toit: 'tuile' });
-      P.mettre('pierre', boite(w + 0.14, 0.2, d + 0.14, 0, 3.45, 0)); P.mettre('pierre', boite(w + 0.26, 0.28, d + 0.26, 0, H - 0.28, 0));
-      var S = facade(P, w, d, 'S'), N = facade(P, w, d, 'N'), E = facade(P, w, d, 'E'), O = facade(P, w, d, 'W');
-      [-6, -3, 3, 6].forEach(function (x) { fenetre(S, x, 0.95, 1.1, 1.9, { volet: 'voletGris', encadre: 'pierre', fleurs: false }); fenetre(S, x, 4.2, 1.05, 1.7, { volet: 'voletGris', encadre: 'pierre', fleurs: false }); });
-      porte(S, 0, 1.7, 2.7, { couleur: 'porteBleue', double: true, imposte: true, marches: 3 });
-      fenetre(S, 0, 4.2, 1.05, 1.7, { volet: false, encadre: 'pierre', balcon: true, fleurs: false });
-      [-6, -3, 0, 3, 6].forEach(function (x) { fenetre(N, x, 1.0, 1.0, 1.6, { volet: 'voletGris', encadre: 'pierre' }); fenetre(N, x, 4.2, 1.0, 1.5, { volet: 'voletGris', encadre: 'pierre' }); });
-      [-2, 2].forEach(function (x) { [0.95, 4.2].forEach(function (y) { fenetre(E, x, y, 1.0, 1.5, { volet: 'voletGris', encadre: 'pierre' }); fenetre(O, x, y, 1.0, 1.5, { volet: 'voletGris', encadre: 'pierre' }); }); });
-      poser(S, enseigne('MAIRIE', 3.2, 0.55, '#E3D9C3', '#3A3328', { esp: 0.4, cadre: '#CFC2A8', ep: 0.08 }), 0, 6.45, 0.03, 0, g);
-      poser(E, enseigne('ÉCOLE', 1.8, 0.4, '#E3D9C3', '#3A3328', { esp: 0.3 }), 0, 3.05, 0.03, 0, g);
-      // Campanile
-      var cp = P.sous(0, H + 2.3 - 0.35, 0);
-      cp.mettre('pierre', boite(1.5, 0.5, 1.5, 0, 0, 0));
-      [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]].forEach(function (c) { cp.mettre('fer', cyl(0.05, 0.05, 1.6, c[0], 0.5, c[1], 6)); });
-      var cl = cloche(0.36, 0.5); cl.translate(0, 0.75, 0); cp.mettre('bronze', cl);
-      cp.mettre('ardoise', pyramide(1.7, 1.0, 0, 2.1, 0)); cp.mettre('fer', cyl(0.025, 0.025, 0.9, 0, 3.0, 0, 4)); cp.mettre('or', boule(0.08, 0, 3.9, 0, 1, 1, 1, 1));
-      // Drapeaux
-      [-1, 1].forEach(function (s) { var hp = P.sous(s * 0.45, 3.0, d / 2 + 0.05, 0, 0.6, -s * 0.5); hp.mettre('blanc', cyl(0.03, 0.03, 2.0, 0, 0, 0, 6)); drapeau(g, hp, 0, 1.9, 0, s > 0 ? 0 : PI, ['#244C9A', '#F4F1EA', '#C8352B'], 0.9, 0.6); });
-      // Panneau d'affichage avec le compte à rebours
-      var aff = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), new THREE.MeshStandardMaterial({ map: texture(peindreAffiche()), roughness: 0.6 })); poser(P, aff, 4.6, 1.5, d / 2 + 1.33, 0, g);
-      P.mettre('boisSombre', boite(1.75, 1.25, 0.08, 4.6, 0.88, d / 2 + 1.27)); [-0.85, 0.85].forEach(function (x) { P.mettre('boisSombre', boite(0.1, 1.0, 0.1, 4.6 + x, 0, d / 2 + 1.27)); }); P.mettre('tuile', boite(1.95, 0.06, 0.5, 4.6, 2.18, d / 2 + 1.3));
-      P.mettre('buis', cyl(1.1, 1.1, 0.3, -4.5, 0, d / 2 + 1.7, 14)); for (var k = 0; k < 8; k++) { var a = k / 8 * TAU; P.mettre('geranium', boule(0.18, -4.5 + Math.cos(a) * 0.75, 0.38, d / 2 + 1.7 + Math.sin(a) * 0.75, 1, 0.7, 1, 0)); }
-      lampadaire(P, -2.4, d / 2 + 2.2, 3.4); lampadaire(P, 2.4, d / 2 + 2.2, 3.4);
-      [[-7.2, -1.8], [7.2, 1.8]].forEach(function (c) { P.mettre('enduitCreme', boite(0.7, 2.4, 0.55, c[0], H + 0.7, c[1])); P.mettre('pierre', boite(0.86, 0.1, 0.7, c[0], H + 3.1, c[1])); });
-      GENS.push({ P: P, lx: 4.0, lz: d / 2 + 2.2, lry: PI + 0.3 });
+      var g0 = graine, L = 16.5, D = 8.8, He = 3.85, Hr = 4.6, Yf = 6.3, xs = 2.25, soub = 0.45, dx = 0.35, yR = Yf + 0.03, k, x;
+      var M = P.sous(2.85, 0, 1.6), ar = Math.atan2(Yf - He, D / 2);
+      // Soubassement, murs, combles, ressaut de la partie ouest
+      M.mettre('cimentGris', boite(L + 0.06, soub, D + 0.06, 0, 0, 0));
+      M.mettre('crepiMaison', boite(L, He - soub, D, 0, soub, 0));
+      var sh = new THREE.Shape(); sh.moveTo(-D / 2, He - 0.05); sh.lineTo(D / 2, He - 0.05); sh.lineTo(0, Yf - 0.08); sh.lineTo(-D / 2, He - 0.05);
+      var gp = extr(sh, L); gp.translate(0, 0, -L / 2); gp.rotateY(PI / 2); M.mettre('crepiMaison', uvMonde(gp));
+      var sr = new THREE.Shape(); sr.moveTo(-D / 2, He - 0.05); sr.lineTo(-D / 2, Hr); sr.lineTo(0, Yf - 0.08); sr.lineTo(-D / 2, He - 0.05);
+      var gr = extr(sr, L / 2 - xs); gr.translate(0, 0, xs); gr.rotateY(PI / 2); M.mettre('crepiMaison', uvMonde(gr));
+      // Un pan de toit : tuiles, chevrons et planches du débord, planches de rive, gouttière
+      function pan(xa, xb, s, Hm, deb, rives) {
+        var a = Math.atan2(Yf - Hm, D / 2), run = D / 2 + deb, len = run / Math.cos(a), lx = xb - xa, xc = (xa + xb) / 2, i;
+        function pose(geo, cle) { geo.rotateX(s * a); geo.translate(0, yR, 0); M.mettre(cle, geo); }
+        var t = new THREE.BoxGeometry(lx, 0.14, len); t.translate(xc, 0, 0); uvMonde(t);
+        if (s < 0) { var uv = t.attributes.uv, nn = t.attributes.normal; for (i = 0; i < uv.count; i++) if (Math.abs(nn.getY(i)) > 0.5) uv.setY(i, -uv.getY(i)); }
+        t.translate(0, -0.07, s * len / 2); pose(t, 'mecaMaison');
+        var lc = (deb + 0.12) / Math.cos(a), zc = (D / 2 - 0.12 + run) / 2 / Math.cos(a);
+        for (var c = xa + 0.3; c <= xb - 0.2; c += 0.6) { var ch = new THREE.BoxGeometry(0.08, 0.12, lc); ch.translate(c, -0.2, s * zc); pose(uvMonde(ch), 'boisBrun'); }
+        var so = new THREE.BoxGeometry(lx, 0.025, lc); so.translate(xc, -0.275, s * zc); pose(uvMonde(so), 'boisBrun');
+        rives.forEach(function (xe) { var rv = new THREE.BoxGeometry(0.05, 0.26, len + 0.02); rv.translate(xe, -0.1, s * len / 2); pose(uvMonde(rv), 'boisBrun'); });
+        var yG = yR - run * Math.tan(a) - 0.17, gt = new THREE.CylinderGeometry(0.07, 0.07, lx - 0.1, 8); gt.rotateZ(PI / 2); gt.translate(xc, yG, s * (run - 0.03)); M.mettre('zinc', gt);
+        return yG;
+      }
+      var yGs = pan(-L / 2 - dx, L / 2 + dx, -1, He, 0.45, [-L / 2 - dx - 0.02, L / 2 + dx + 0.02]);   // pan du jardin
+      var yGn = pan(-L / 2 - dx, xs, 1, He, 0.45, [-L / 2 - dx - 0.02]);                                // pan de la rue
+      pan(xs - 0.06, L / 2 + dx, 1, Hr, 0.45, [xs - 0.08, L / 2 + dx + 0.02]);                            // pan rehaussé de l'étage
+      var fa = new THREE.CylinderGeometry(0.15, 0.15, L + 2 * dx + 0.06, 8, 1, false, 0, PI); fa.rotateZ(PI / 2); fa.translate(0, yR - 0.02, 0); uvEch(fa, 1, L); M.mettre('mecaMaison', fa);
+      M.mettre('zinc', cyl(0.05, 0.05, yGn, -5.15, 0, D / 2 + 0.12, 6)); M.mettre('zinc', cyl(0.05, 0.05, yGs, 8.0, 0, -D / 2 - 0.12, 6));
+      // Fenêtres de toit : quatre au jardin, une sur la rue
+      function velux(x, s, dist, w, h) {
+        var V = M.sous(x, yR - dist * Math.sin(ar), s * dist * Math.cos(ar), 0, s * ar);
+        V.mettre('alu', boite(w, 0.09, h, 0, -0.02, 0)); V.mettre('vitre', boite(w - 0.12, 0.02, h - 0.12, 0, 0.07, 0));
+      }
+      [6.65, 3.95, 1.15, -3.85].forEach(function (x) { velux(x, -1, 1.9, 0.78, 0.98); });
+      velux(-0.35, 1, 1.7, 0.66, 0.98);
+      // Cheminée crépie à chapeau sur le pan de la rue, et son antenne râteau
+      var cx = 1.45, cz = 0.7, cyb = Yf - cz * Math.tan(ar) - 0.3, cht = Yf + 1.0 - cyb, ct = cyb + cht;
+      M.mettre('crepiMaison', boite(0.62, cht, 0.5, cx, cyb, cz)); M.mettre('cimentClair', boite(0.74, 0.07, 0.62, cx, ct, cz));
+      [[-0.28, -0.22], [0.28, -0.22], [-0.28, 0.22], [0.28, 0.22]].forEach(function (c) { M.mettre('cimentGris', boite(0.08, 0.22, 0.08, cx + c[0], ct + 0.07, cz + c[1])); });
+      M.mettre('cimentClair', boite(0.8, 0.07, 0.68, cx, ct + 0.29, cz));
+      var ax = cx + 0.36, ay = ct + 1.5;
+      M.mettre('fer', cyl(0.025, 0.025, ay + 0.3 - (ct - 0.7), ax, ct - 0.7, cz, 5)); M.mettre('fer', boite(1.6, 0.035, 0.035, ax - 0.5, ay, cz));
+      for (k = 0; k < 8; k++) M.mettre('fer', boite(0.02, 0.02, 0.62 - k * 0.04, ax - 1.2 + k * 0.17, ay + 0.01, cz));
+      M.mettre('fer', boite(0.9, 0.025, 0.025, ax - 0.1, ay - 0.45, cz));
+      // Conduit inox du poêle, sur le pan du jardin
+      var fx = -1.35, fz = -3.6, fy = Yf - Math.abs(fz) * Math.tan(ar), fh = Yf + 0.75;
+      M.mettre('alu', cyl(0.09, 0.09, fh - fy + 0.1, fx, fy - 0.1, fz, 10)); M.mettre('alu', cyl(0.17, 0.17, 0.05, fx, fy - 0.02, fz, 10));
+      M.mettre('alu', cyl(0.03, 0.2, 0.15, fx, fh + 0.06, fz, 10)); M.mettre('fer', cyl(0.012, 0.012, 0.08, fx, fh, fz + 0.12, 4));
+      // Parabole blanche au coin du jardin, sur le pignon est
+      var Pa = M.sous(-L / 2 - 0.35, He + 0.45, -D / 2 + 0.7, 0.4, -0.95);
+      Pa.mettre('blanc', cyl(0.42, 0.07, 0.1, 0, 0, 0, 14)); Pa.mettre('fer', tube([0, 0.05, 0], [0, 0.6, 0.12], 0.015, 4)); Pa.mettre('noir', boite(0.07, 0.09, 0.07, 0, 0.58, 0.1));
+      M.mettre('fer', tube([-L / 2, He + 0.2, -D / 2 + 0.7], [-L / 2 - 0.35, He + 0.42, -D / 2 + 0.7], 0.025, 4));
+
+      // Une ouverture : retrait sombre, vitrage, cadre et meneaux, appui, encadrement, barreaux, volets à écharpe
+      function voletZ(F, x, y, w, h, s) {
+        F.mettre('voletTaupe', boite(w, h, 0.04, x, y - 0.01, 0.03));
+        [0.2, h - 0.32].forEach(function (yy) { F.mettre('voletTaupe', boite(w - 0.08, 0.12, 0.03, x, y + yy, 0.065)); });
+        var lg = Math.hypot(w - 0.16, h - 0.64), z = new THREE.BoxGeometry(0.1, lg, 0.03); z.rotateZ(s * Math.atan2(w - 0.16, h - 0.64)); z.translate(x, y + h / 2, 0.065); F.mettre('voletTaupe', uvMonde(z));
+      }
+      function ouv(F, x, y, w, h, o) {
+        o = o || {}; var m = o.cadre || 'menuisGris', e = 0.065, n = o.vant || 2, i;
+        F.mettre('ombre', boite(w, h, 0.03, x, y, 0));
+        F.mettre(o.allume ? 'vitreA' : 'vitre', boite(w - 0.12, h - 0.12, 0.02, x, y + 0.06, 0.02));
+        F.mettre(m, boite(w, e, 0.05, x, y, 0.03)); F.mettre(m, boite(w, e, 0.05, x, y + h - e, 0.03));
+        F.mettre(m, boite(e, h, 0.05, x - w / 2 + e / 2, y, 0.03)); F.mettre(m, boite(e, h, 0.05, x + w / 2 - e / 2, y, 0.03));
+        for (i = 1; i < n; i++) F.mettre(m, boite(0.06, h, 0.045, x - w / 2 + i * w / n, y, 0.035));
+        if (o.soubas) F.mettre(m, boite(w - 0.1, o.soubas, 0.04, x, y + 0.05, 0.032));
+        if (o.appui !== false) F.mettre('cimentClair', boite(w + 0.18, 0.06, 0.16, x, y - 0.06, 0.05));
+        if (o.encadre) { F.mettre(o.encadre, boite(0.18, h + 0.12, 0.05, x - w / 2 - 0.09, y - 0.02, 0.012)); F.mettre(o.encadre, boite(0.18, h + 0.12, 0.05, x + w / 2 + 0.09, y - 0.02, 0.012)); F.mettre(o.encadre, boite(w + 0.36, 0.18, 0.05, x, y + h, 0.012)); }
+        if (o.barreaux) for (i = 1; i <= o.barreaux; i++) F.mettre('fer', boite(0.025, h - 0.12, 0.025, x - w / 2 + i * w / (o.barreaux + 1), y + 0.06, 0.09));
+        if (o.volets) [-1, 1].forEach(function (s) { voletZ(F, x + s * (w * 0.75 + 0.05), y, w / 2 + 0.02, h + 0.02, s); });
+      }
+      var N = facade(M, L, D, 'S'), S = facade(M, L, D, 'N'), O = facade(M, L, D, 'E'), E = facade(M, L, D, 'W');
+      // Sur la rue, d'est en ouest : la porte de garage à hublots, son linteau, le bandeau de parpaings, la vieille poutre, le jour au-dessus
+      var gx = -6.75;
+      N.mettre('ombre', boite(2.44, 2.02, 0.03, gx, 0, 0)); N.mettre('boisBrun', boite(2.38, 1.98, 0.05, gx, 0.02, 0.03));
+      for (k = -5; k <= 5; k++) N.mettre('boisVieux', boite(0.02, 1.94, 0.02, gx + k * 0.2, 0.04, 0.062));
+      for (k = 0; k < 5; k++) { N.mettre('boisVieux', boite(0.3, 0.3, 0.02, gx - 0.84 + k * 0.42, 1.38, 0.062)); N.mettre('vitre', boite(0.2, 0.2, 0.02, gx - 0.84 + k * 0.42, 1.43, 0.072)); }
+      N.mettre('fer', boite(0.04, 0.12, 0.05, gx + 0.15, 0.95, 0.08));
+      N.mettre('cimentClair', boite(2.95, 0.15, 0.08, gx, 2.02, 0.02)); N.mettre('parpaing', boite(3.0, 0.45, 0.05, gx, 2.17, 0.012));
+      N.mettre('boisVieux', boite(3.5, 0.22, 0.14, gx, 2.62, 0.05)); ouv(N, gx + 0.35, 2.92, 0.6, 0.42, { vant: 1, cadre: 'boisBrun' });
+      // La porte vitrée à grille, sa marche, son applique
+      var px = -4.15;
+      N.mettre('cimentClair', boite(1.9, 0.12, 1.0, px, 0, 0.5)); N.mettre('ombre', boite(1.02, 2.18, 0.03, px, 0.12, 0)); N.mettre('boisBrun', boite(0.96, 2.14, 0.05, px, 0.12, 0.03));
+      N.mettre('vitre', boite(0.6, 1.1, 0.02, px, 1.0, 0.06));
+      for (k = 0; k < 4; k++) N.mettre('fer', boite(0.022, 1.1, 0.022, px - 0.225 + k * 0.15, 1.0, 0.08));
+      [1.3, 1.75].forEach(function (yy) { N.mettre('fer', boite(0.62, 0.022, 0.022, px, yy, 0.08)); });
+      N.mettre('boisBrun', boite(1.2, 0.1, 0.07, px, 2.3, 0.03)); N.mettre('fer', boite(0.04, 0.04, 0.07, px + 0.34, 1.05, 0.08));
+      N.mettre('lanterne', boite(0.16, 0.24, 0.12, px + 0.85, 2.05, 0.07)); N.mettre('fer', boite(0.2, 0.04, 0.16, px + 0.85, 2.29, 0.07));
+      ouv(N, -2.55, 1.0, 1.0, 1.15, { cadre: 'boisBrun', barreaux: 5 });
+      // La partie rehaussée : la porte-fenêtre en bois miel dans son encadrement de ciment, la fenêtre du bas, la fenêtre d'étage
+      N.mettre('cimentClair', boite(3.4, 0.05, 2.6, 4.6, 0, 1.3)); N.mettre('cimentGris', boite(1.9, 0.2, 0.7, 4.3, 0, 0.35));
+      ouv(N, 4.3, 0.2, 1.35, 2.15, { cadre: 'boisMiel', encadre: 'cimentGris', appui: false, soubas: 0.55 });
+      ouv(N, 6.9, 1.0, 0.9, 1.2, {}); ouv(N, 6.9, 3.3, 0.8, 0.75, { allume: true });
+      // Pignon ouest (derrière le prunier), pignon est (sous l'auvent)
+      ouv(O, -1.7, 1.0, 0.9, 1.2, { allume: true }); ouv(O, -1.1, 3.6, 0.8, 0.9, {});
+      E.mettre('ombre', boite(0.94, 2.02, 0.03, 2.3, 0, 0)); E.mettre('boisVieux', boite(0.88, 1.98, 0.05, 2.3, 0.02, 0.03)); ouv(E, 0, 4.35, 0.5, 0.5, { vant: 1 });
+      // Au jardin, d'ouest en est : fenêtre, porte-fenêtre, grande baie, porte-fenêtre, fenêtre, toutes à volets taupe
+      [-6.4, 6.4].forEach(function (x) { ouv(S, x, 1.0, 1.0, 1.2, { volets: true }); });
+      [-3.6, 3.6].forEach(function (x) { ouv(S, x, 0.15, 1.1, 2.15, { volets: true, appui: false, soubas: 0.5 }); });
+      ouv(S, 0, 0.15, 2.2, 2.15, { volets: true, appui: false, allume: true });
+
+      // La terrasse couverte : dalle de terre cuite, poteaux et poutres sombres, plaques claires, plafond en planches
+      var zT = -D / 2, zP = -7.55, zB = zP - 0.3, yT0 = 3.4, yP = 2.75, bT = Math.atan2(yT0 - yP, zT - zP), lenT = (zT - zB) / Math.cos(bT);
+      M.mettre('terreCuite', boite(L + 0.1, 0.15, zT - zB - 0.1, 0, 0, (zT + zB + 0.1) / 2));
+      [-8.1, -4.9, -1.65, 1.6, 4.85, 8.1].forEach(function (x) { M.mettre('boisVieux', boite(0.15, yP - 0.15, 0.15, x, 0.15, zP)); M.mettre('cimentGris', boite(0.24, 0.06, 0.24, x, 0.15, zP)); });
+      M.mettre('boisVieux', boite(L + 0.5, 0.22, 0.16, 0, yP - 0.2, zP)); M.mettre('boisVieux', boite(L, 0.16, 0.12, 0, yT0 - 0.32, zT - 0.06));
+      function rampant(cle, ep, dy, larg, xc) { var t = new THREE.BoxGeometry(larg, ep, lenT); t.translate(xc || 0, dy - ep / 2, -lenT / 2); uvMonde(t); t.rotateX(-bT); t.translate(0, yT0, zT); M.mettre(cle, t); }
+      rampant('toleClaire', 0.03, 0.03, L + 0.5); rampant('boisBrun', 0.025, -0.14, L + 0.4);
+      [-1, 1].forEach(function (s) { rampant('boisVieux', 0.18, 0.03, 0.04, s * (L / 2 + 0.23)); });
+      var yB = yT0 - (zT - zB) * Math.tan(bT); M.mettre('boisVieux', boite(L + 0.5, 0.19, 0.04, 0, yB - 0.16, zB));
+      // La glycine et la vigne sur la poutre de façade
+      [-1.4, 5.1].forEach(function (x0) { var pr = null; for (var j = 0; j <= 6; j++) { var p = [x0 + Math.cos(j * 1.4) * 0.12, 0.15 + j * (yP - 0.15) / 6, zP + 0.2 + Math.sin(j * 1.4) * 0.12]; if (pr) M.mettre('boisSombre', tube(pr, p, 0.06, 5)); pr = p; } });
+      for (k = 0; k < 120; k++) M.mettre(rnd() < 0.78 ? 'glycineF' : 'vigne', boule(entre(0.22, 0.42), entre(-8.5, 8.5), yP + entre(-0.35, 0.3), zP + entre(-0.5, 0.4), 1, 0.65, 1, 0));
+      for (k = 0; k < 44; k++) { var ln = entre(0.3, 0.6), gc = new THREE.ConeGeometry(0.1, ln, 5); gc.rotateX(PI); gc.translate(entre(-8, 8), yP - 0.2 - ln / 2, zP + entre(-0.35, 0.3)); M.mettre(rnd() < 0.55 ? 'glycine' : 'glycine2', gc); }
+      for (k = 0; k < 14; k++) M.mettre('lanterne', boule(0.08, -7.8 + k * 1.2, yP - 0.32 - 0.08 * Math.abs(Math.sin(k * 1.57)), zP + 0.12, 1, 1, 1, 0));
+      // La table, les chaises, les palmiers en pots
+      M.mettre('boisBrut', boite(2.0, 0.05, 0.9, 1.2, 0.89, -5.9));
+      [[-0.9, -0.38], [0.9, -0.38], [-0.9, 0.38], [0.9, 0.38]].forEach(function (c) { M.mettre('boisBrut', boite(0.06, 0.74, 0.06, 1.2 + c[0], 0.15, -5.9 + c[1])); });
+      [[0.6, -1], [1.8, -1], [0.6, 1], [1.8, 1]].forEach(function (c) { var C = M.sous(c[0], 0.15, -5.9 + c[1] * 0.72, c[1] > 0 ? PI : 0); C.mettre('boisBrut', boite(0.44, 0.04, 0.44, 0, 0.44, 0)); C.mettre('boisBrut', boite(0.44, 0.48, 0.04, 0, 0.48, -0.2)); [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]].forEach(function (q) { C.mettre('boisBrut', boite(0.035, 0.44, 0.035, q[0], 0, q[1])); }); });
+      [[-6.0, -7.15], [7.0, -7.1], [-3.0, -4.9]].forEach(function (c) {
+        M.mettre('terre', cyl(0.28, 0.22, 0.5, c[0], 0.15, c[1], 10)); M.mettre('poteau', cyl(0.05, 0.08, 0.7, c[0], 0.6, c[1], 6));
+        for (var j = 0; j < 7; j++) { var a = j / 7 * TAU, f = new THREE.BoxGeometry(0.12, 0.02, 0.7); f.translate(0, 0, 0.35); f.rotateX(-0.35); f.rotateY(a); f.translate(c[0], 1.3, c[1]); M.mettre('palme', f); }
+      });
+
+      // L'auvent du pignon est : tôle ondulée, poteaux, jambes de force, bois rangé, armoire, poubelle
+      var xa0 = -L / 2, xa1 = -L / 2 - 3.0, za0 = zB, za1 = D / 2 + 0.3, zm = (za0 + za1) / 2, lz = za1 - za0, ya0 = 3.2, aa = 0.15, la = (xa0 - xa1 + 0.15) / Math.cos(aa);
+      M.mettre('cimentClair', boite(3.0, 0.05, lz - 0.3, (xa0 + xa1) / 2, 0, zm));
+      var ta = new THREE.BoxGeometry(la, 0.05, lz + 0.3); ta.translate(-la / 2, 0.025, 0); uvMonde(ta); var tu = ta.attributes.uv; for (k = 0; k < tu.count; k++) tu.setXY(k, tu.getY(k), tu.getX(k)); ta.rotateZ(Math.atan(aa)); ta.translate(xa0 + 0.04, ya0, zm); M.mettre('toleGalva', ta);
+      var xpo = xa1 + 0.15, ypo = ya0 - (xa0 - xpo) * aa - 0.27;
+      M.mettre('boisVieux', boite(0.16, 0.22, lz + 0.1, xpo, ypo, zm)); M.mettre('boisVieux', boite(0.12, 0.16, lz + 0.1, xa0 - 1.5, ya0 - 1.5 * aa - 0.2, zm)); M.mettre('boisVieux', boite(0.14, 0.2, D, xa0 - 0.07, ya0 - 0.22, 0));
+      [za0 + 0.25, -3.4, 0.65, za1 - 0.3].forEach(function (z, i) {
+        M.mettre('boisVieux', boite(0.14, ypo, 0.14, xpo, 0, z)); M.mettre('cimentGris', boite(0.22, 0.08, 0.22, xpo, 0, z));
+        [-1, 1].forEach(function (s) { if ((i === 0 && s < 0) || (i === 3 && s > 0)) return; M.mettre('boisVieux', tube([xpo, ypo - 0.75, z], [xpo, ypo + 0.02, z + s * 0.8], 0.05, 4)); });
+      });
+      M.mettre('boisBrut', boite(0.9, 1.35, 3.2, xa0 - 0.5, 0.05, -2.0));
+      for (k = 0; k < 26; k++) { var bc = new THREE.CylinderGeometry(0.075, 0.075, 0.04, 7); bc.rotateZ(PI / 2); bc.translate(xa0 - 0.96, 0.15 + rnd() * 1.15, -3.5 + rnd() * 3.0); M.mettre('boisGris', bc); }
+      M.mettre('boisBrun', boite(0.6, 1.15, 1.3, xa0 - 0.4, 0.05, 1.6)); M.mettre('boisGris', boite(0.55, 0.45, 0.6, xa1 + 0.9, 0.05, 2.9));
+      M.mettre('cimentGris', boite(0.62, 0.95, 0.66, xa1 + 0.75, 0.05, 3.9)); M.mettre('menuisGris', boite(0.66, 0.06, 0.7, xa1 + 0.75, 1.0, 3.9));
+      // La boîte aux lettres blanche à l'angle de la rue
+      M.mettre('fer', cyl(0.03, 0.03, 1.0, -L / 2 - 0.35, 0, D / 2 + 0.75, 5)); M.mettre('blanc', boite(0.34, 0.38, 0.28, -L / 2 - 0.35, 1.0, D / 2 + 0.75)); M.mettre('blanc', boite(0.38, 0.04, 0.32, -L / 2 - 0.35, 1.38, D / 2 + 0.75));
+
+      // Le prunier à feuillage pourpre, à l'angle de la rue et du pignon ouest
+      var Pr = M.sous(L / 2 + 1.9, 0, D / 2 + 0.4);
+      Pr.mettre('poutre', tube([0, 0, 0], [0.1, 1.5, 0.05], 0.15, 6));
+      [[-1.0, 3.1, 0.5], [1.0, 3.3, -0.4], [0.1, 3.6, 0.9], [0.3, 3.4, -1.0]].forEach(function (b) { Pr.mettre('poutre', tube([0.1, 1.45, 0.05], b, 0.08, 5)); });
+      for (k = 0; k < 18; k++) { var a = k * 2.4, r = entre(0.3, 1.4); Pr.mettre(k % 3 ? 'pourpre' : 'pourpre2', boule(entre(0.85, 1.25), Math.cos(a) * r, entre(2.4, 5.3), Math.sin(a) * r * 0.9, 1, 0.9, 1, 1)); }
+
+      // Lumières du soir (porte de la rue, terrasse) et quelqu'un sur la terrasse
+      LAMPES.push(N.point(px, 0, 0.9), M.point(0.5, 0, -6.0));
+      GENS.push({ P: M, lx: 2.6, lz: -6.75, lry: PI, y: 0.15 });
+      // Mêmes tirages au sort que l'ancien bâtiment (fenêtres, volets, jardinières, drapeaux)
+      graine = g0;
+      function tirage(fleurs) { rnd(); if (rnd() >= 0.1) { rnd(); rnd(); } if (fleurs && rnd() < 0.16) for (var i = 0; i < 15; i++) rnd(); }
+      for (k = 0; k < 8; k++) tirage(false);
+      rnd();
+      for (k = 0; k < 18; k++) tirage(true);
+      rnd(); rnd();
     };
     // La vieille halle (hall des exposants) : piliers de pierre, charpente apparente, grand toit à quatre pans, étals colorés
     F.hall = function (P, g) {
@@ -2495,8 +2671,8 @@
     envSc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), envMat));
     var flaqueMat = new THREE.MeshBasicMaterial({ map: texture(peindreTache(0.9)), color: '#FFC77A', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 });
     (function () { var gs = LAMPES.map(function (p) { var g = new THREE.PlaneGeometry(9, 9); g.rotateX(-PI / 2); g.translate(p.x, 0.1, p.z); return g; }); if (gs.length) { var m = new THREE.Mesh(BGU.mergeGeometries(gs), flaqueMat); m.renderOrder = 3; sc.add(m); } })();
-    var hallC = versMonde('hall', 0, 0), mairieC = versMonde('mairie', 0, 7);
-    var PL = [[-14.5, 4.2, 13.5, 9], [mairieC[0], 3.2, mairieC[1], 6], [hallC[0], 3.0, hallC[1], 10], [-45, 2.3, 10.6, 7]].map(function (p) { var l = new THREE.PointLight(0xffc27a, 0, 20, 1.6); l.position.set(p[0], p[1], p[2]); l.userData.i = p[3]; sc.add(l); return l; });
+    var hallC = versMonde('hall', 0, 0), mairieC = versMonde('mairie', -1.45, 7.1);
+    var PL = [[-14.5, 4.2, 13.5, 9], [mairieC[0], 2.9, mairieC[1], 5], [hallC[0], 3.0, hallC[1], 10], [-45, 2.3, 10.6, 7]].map(function (p) { var l = new THREE.PointLight(0xffc27a, 0, 20, 1.6); l.position.set(p[0], p[1], p[2]); l.userData.i = p[3]; sc.add(l); return l; });
     // Les lucioles bleutées, la nuit, dans le grand jardin, le long des haies et du ruisseau
     var lucioles = (function () {
       var n = leger ? 90 : 170, L = [], pos = new Float32Array(n * 3), col = new Float32Array(n * 3), sites = [], k;
