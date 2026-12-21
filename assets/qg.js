@@ -23,7 +23,15 @@
   var ONGLETS = [
     // Le village (assets/village.js) : le Dashboard en petit monde 3D, un bâtiment par rubrique avec ses vrais chiffres (20/12/2026).
     // Admin complet seulement (il montre la banque et les billets).
-    { id: 'village', titre: 'Le village', admin: true, module: 'QG_VILLAGE' },
+    // sous : les établissements qui ont leur propre vue (/village/<id>, OBJETS de village.js) et aucun onglet du menu (Morgan, 21/12/2026).
+    // Ceux qui renvoient vers un onglet existant (banque, partenaires, presse, mairie, scène, poste) n'y sont pas.
+    { id: 'village', titre: 'Le village', admin: true, module: 'QG_VILLAGE', sous: [
+      { id: 'calendrier', titre: 'Le calendrier' },
+      { id: 'hall', titre: 'Les halls' },
+      { id: 'usine', titre: 'Les automates' },
+      { id: 'billetterie', titre: 'Les billets' },
+      { id: 'benevoles', titre: 'Les pass bénévoles' }
+    ] },
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     // Demandes d'accès (assets/demandes.js) : une boîte pour tous les espaces, valider = ouvrir l'accès + envoyer le code (13/12/2026)
     { id: 'demandes', titre: 'Demandes d\'accès', rubriques: ['exposants', 'partenaires', 'equipes', 'club', 'presse'], module: 'QG_DEMANDES' },
@@ -114,7 +122,14 @@
     return !!o.module && !!window[o.module] && (o.rubriques ? o.rubriques.some(function (r) { return lignes(r).length > 0; }) : lignes(o.rubrique).length > 0);
   }
   function module(o) { return o && o.outils ? window.QG_OUTILS : o && o.module ? window[o.module] : null; }
-  function avecSousMenu(o, m) { return m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id))); }
+  function avecSousMenu(o, m) { return !!o.sous || (m && (m.sousMenu === true || (typeof m.sousMenu === 'function' && m.sousMenu(o.id)))); }
+  // Sous-onglets fixes d'une entrée de ONGLETS (sous : [{ id, titre }]) : liens vers #/<onglet>/<id>, celui de l'adresse ouverte surligné
+  function htmlSousFixe(o) {
+    var ici = courant && courant.id === o.id ? String(courantReste || '').split(/[/?]/)[0] : '';
+    return o.sous.map(function (s) {
+      return '<a href="#/' + o.id + '/' + s.id + '"' + (s.id === ici ? ' aria-current="page"' : '') + '><span>' + esc(s.titre) + '</span></a>';
+    }).join('');
+  }
   // Membre qui n'a que l'espace Ainterexpo : menu réduit à ses trois onglets, accueil en tutoiement
   function ainterexpoSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'ainterexpo'; }); }
   // Membre qui n'a que l'espace comptable (l'expert-comptable) : vouvoiement, barre latérale aux couleurs de l'espace
@@ -230,7 +245,7 @@
     return '<div class="lat-item' + (actif ? ' actif' : '') + '"><div class="lat-ligne"><a href="#/' + o.id + '"' + (actif ? ' aria-current="page"' : '') + ' title="' + esc(o.titre) + '">' + icone(o.id) + '<span class="lat-t">' + esc(o.titre) + '</span>' +
       (bientot ? '<span class="qg-bientot">bientôt</span>' : '') + htmlPastille(o.id) + (aSous && !sous ? '<span class="lat-fleche" title="Contient des sous-onglets">' + CHEVRON + '</span>' : '') + '</a>' +
       (sous ? '<button type="button" class="lat-plier" data-plier="' + o.id + '" aria-controls="sous-onglets" aria-expanded="' + (plie ? 'false' : 'true') + '" title="' + (plie ? 'Déplier' : 'Replier') + '" aria-label="' + (plie ? 'Déplier' : 'Replier') + ' ' + esc(o.titre) + '">' + CHEVRON + '</button>' : '') +
-      '</div>' + (sous ? '<div class="qg-sous' + (plie ? ' cache' : '') + '" id="sous-onglets"></div>' : '') + '</div>';
+      '</div>' + (sous ? '<div class="qg-sous' + (plie ? ' cache' : '') + '" id="sous-onglets">' + (o.sous ? htmlSousFixe(o) : '') + '</div>' : '') + '</div>';
   }
   function majMenu() {
     var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
@@ -784,6 +799,7 @@
           var outils = window.QG_OUTILS.pour(o.id);
           if (outils.length > 1) outils.forEach(function (t) { r.push({ titre: window.QG_OUTILS.titre(t, o.id), sous: o.titre, groupe: 'Écrans', aller: '#/' + o.id + '/' + t.id }); });
         }
+        if (o.sous) o.sous.forEach(function (s) { r.push({ titre: s.titre, sous: o.titre, groupe: 'Écrans', aller: '#/' + o.id + '/' + s.id }); });
       });
       // Sous-vues que l'onglet ouvert affiche dans son sous-menu (Exposants : Suivi, Argent, Réglages…)
       document.querySelectorAll('#sous-onglets a[href^="#/"]').forEach(function (a) {
