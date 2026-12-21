@@ -3,8 +3,9 @@
 // aucun exposant, aucun partenaire. Côté admin complet : en plus, ancien prix barré, « Vu », marge, « Je valide », visibilité.
 // Le site écrit seulement par les fonctions ainterexpo_* (journalisées) ; options_catalogue ne change qu'au clic « Je valide ».
 // Version du 21/12/2026 (rendez-vous avec le site le 22/12) :
-//   Options : une carte = un geste (écrire son prix puis Entrée, « Je confirme », « Pas proposé », glisser une photo),
-//             « N sur M options réglées », rayons avec leur reste à faire, la saisie au clavier passe à la carte suivante.
+//   Options : un magasin. Fiches produits (grande photo entière, prix HT par unité, quantité sur la carte), rayons et états à gauche,
+//             recherche, tri, vue « Liste » pour chiffrer vite (Entrée passe à la ligne suivante). Un clic ouvre la fiche : galerie de
+//             toutes les photos, détails, éditeur avec l'aperçu de la carte en direct, option précédente ou suivante.
 //   Questions : sujets, une carte par question, réponse en un geste (C'est juste, Oui, Non, texte court), répondu en bas,
 //               version imprimable pour le rendez-vous ; photo jointe quand la base le permet (migration en attente).
 //   Plan de masse : dessiné à l'exécution depuis le plan CAD maître (ImplantCAD) lu en base, plus aucune image figée.
@@ -63,13 +64,23 @@
   var PRIO = { rouge: 0, orange: 1, vert: 2, gris: 3 };
   function aFaire(a) { var c = etat(a).cle; return c === 'rouge' || c === 'orange'; }
 
-  // ================================================================== Options
+  // ================================================================== Options : le magasin
+  // Une option = une fiche produit : grande photo entière (jamais recadrée), nom, prix HT par unité, état, quantité sur la carte.
+  // Rayons et états à gauche (en haut sur téléphone), recherche, tri, vue « Liste » pour chiffrer vite (Entrée ouvre la ligne suivante).
+  // Un clic ouvre la fiche : toutes les photos de l'option, ses détails, et pour qui écrit un éditeur avec l'aperçu de la carte en direct.
+  function lireReglage(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
+  function garderReglage(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* navigation privée */ } }
   var O = { ouverte: false, ctx: null, articles: [], catalogue: {}, reglages: null, journal: {}, urls: {}, qte: {}, filtre: null, cat: '', q: '',
-            ouvert: {}, ajout: null, canal: null, charge: false, focusApres: null, attente: false };
+            vue: lireReglage('ax-o-vue', 'grille'), tri: lireReglage('ax-o-tri', ''), ouvert: {}, canal: null, charge: false, focusApres: null,
+            texte: null, galerie: {}, nav: [], surligne: null };
   function admin() { return !!(O.ctx && O.ctx.admin); }
   function ecriture() { return !!(O.ctx && O.ctx.ecriture) && !(O.ctx && O.ctx.apercu); }
   function site() { return !admin(); }
   function aVoir(a, email) { var moi = email || (O.ctx && O.ctx.email); return !!(a.maj_par && a.maj_par.indexOf('@') > 0 && a.maj_par !== moi && (!a.vu_par_morgan_le || a.vu_par_morgan_le < a.maj_le)); }
+  function pl(n) { return n > 1 ? 's' : ''; }
+  var SVG_LOUPE = '<svg class="ax-loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+  var ICO_VUE = { grille: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg>',
+                  liste: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h3v3H2zM7 4.5h7M2 10h3v3H2zM7 11.5h7"/></svg>' };
 
   async function lireOptions() {
     var c = api.client;
@@ -87,6 +98,10 @@
       O.catalogue = {}; (res[0].data || []).forEach(function (x) { O.catalogue[x.code] = x; });
       O.reglages = res[1].error ? null : (res[1].data || { marge_pct: 15, arrondi: 'euro_superieur' });
       O.journal = {}; (res[2].data || []).forEach(function (j) { if (!O.journal[j.ligne]) O.journal[j.ligne] = j; });
+    } else if (ecriture() && O.texte == null) {
+      // Nom et description modifiables par le site seulement si la base a la fonction ainterexpo_article_texte (migration en attente)
+      var t = await c.rpc('ainterexpo_article_texte', { p_code: '', p_libelle: null, p_description: null });
+      O.texte = !(t.error && absente(t.error));
     }
     var chemins = O.articles.map(function (a) { return a.photo_path; }).filter(function (p) { return p && !O.urls[p]; });
     if (chemins.length) {
@@ -102,136 +117,217 @@
     var p = cout * (1 + Number(g.marge_pct) / 100);
     return { cout: Math.round(cout * 100) / 100, prix: g.arrondi === 'centime' ? Math.round(p * 100) / 100 : Math.ceil(p - 1e-9) };
   }
+  function aRevoir(a) {
+    if (a.cout_ht == null || a.statut === 'pas_propose' || !a.option_code || !O.catalogue[a.option_code]) return false;
+    return Number(O.catalogue[a.option_code].prix_ht) !== prixPropose(a).prix;
+  }
   var FILTRES = {
     a_faire: aFaire, rouge: function (a) { return etat(a).cle === 'rouge'; }, orange: function (a) { return etat(a).cle === 'orange'; },
     vert: function (a) { return etat(a).cle === 'vert'; }, gris: function (a) { return etat(a).cle === 'gris'; }, tous: function () { return true; },
     sans_photo: function (a) { return !a.photo_path && a.statut !== 'pas_propose'; }, tension: function (a) { return tension(a); },
     modifies: function (a) { return admin() ? aVoir(a) : a.maj_par === (O.ctx && O.ctx.email); }
   };
+  var TRIS = [['afaire', 'À faire d\'abord'], ['rayon', 'Par rayon'], ['prix', 'Prix croissant'], ['prix_desc', 'Prix décroissant'], ['recent', 'Dernières modifiées']];
+  function triActif() { return O.tri && TRIS.some(function (t) { return t[0] === O.tri; }) ? O.tri : (site() ? 'afaire' : 'rayon'); }
+  function parOrdre(x, y) { return (x.ordre || 0) - (y.ordre || 0) || (x.code < y.code ? -1 : 1); }
+  function comparer() {
+    var t = triActif();
+    if (t === 'afaire') return function (x, y) { return PRIO[etat(x).cle] - PRIO[etat(y).cle] || parOrdre(x, y); };
+    if (t === 'prix' || t === 'prix_desc') {
+      var s = t === 'prix' ? 1 : -1;
+      return function (x, y) {
+        var a = x.cout_ht == null ? null : Number(x.cout_ht), b = y.cout_ht == null ? null : Number(y.cout_ht);
+        if (a == null || b == null) return a == null && b == null ? parOrdre(x, y) : (a == null ? 1 : -1);
+        return s * (a - b) || parOrdre(x, y);
+      };
+    }
+    if (t === 'recent') return function (x, y) { return String(y.maj_le || '').localeCompare(String(x.maj_le || '')) || parOrdre(x, y); };
+    return parOrdre;
+  }
+  function groupee() { var t = triActif(); return !O.cat && (t === 'afaire' || t === 'rayon'); }
   function norm(s) { return UI && UI.normaliser ? UI.normaliser(s) : String(s || '').toLowerCase(); }
   function filtrer(sansRayon) {
     var q = norm(O.q), f = FILTRES[O.filtre] || FILTRES.tous;
     return O.articles.filter(function (a) {
       if (!sansRayon && O.cat && a.categorie !== O.cat) return false;
       if (!f(a)) return false;
-      if (q && norm(a.libelle + ' ' + desc(a) + ' ' + (CAT[a.categorie] || '')).indexOf(q) < 0) return false;
+      if (q && norm(a.libelle + ' ' + desc(a) + ' ' + (a.dimensions || '') + ' ' + (CAT[a.categorie] || '')).indexOf(q) < 0) return false;
       return true;
-    }).sort(function (x, y) { return PRIO[etat(x).cle] - PRIO[etat(y).cle] || x.ordre - y.ordre || (x.code < y.code ? -1 : 1); });
+    }).sort(comparer());
+  }
+  function filtresEtat() {
+    var tous = O.articles, n = { rouge: 0, orange: 0, vert: 0, gris: 0 };
+    tous.forEach(function (a) { n[etat(a).cle]++; });
+    var L = [['a_faire', 'À faire', n.rouge + n.orange, ''], ['rouge', 'À chiffrer', n.rouge, 'rouge'], ['orange', 'Notre estimation', n.orange, 'orange'],
+             ['vert', 'Confirmé', n.vert, 'vert'], ['gris', 'Pas proposé', n.gris, 'gris'], ['tous', 'Toutes', tous.length, '']];
+    if (tous.some(tension)) L.push(['tension', 'Quantité épuisée', tous.filter(tension).length, '']);
+    L.push(['sans_photo', 'Sans photo', tous.filter(FILTRES.sans_photo).length, '']);
+    var nm = tous.filter(FILTRES.modifies).length;
+    if (nm || site()) L.push(['modifies', admin() ? 'Modifiées par le site' : 'Modifiées par toi', nm, '']);
+    return L;
   }
 
   function rendreOptions() {
     var z = $('#ax-vue'); if (!z) return;
-    var tous = O.articles, n = { rouge: 0, orange: 0, vert: 0, gris: 0 };
+    var tous = O.articles, n = { rouge: 0, orange: 0, vert: 0, gris: 0 }, w = ecriture();
     tous.forEach(function (a) { n[etat(a).cle]++; });
-    var regles = n.vert + n.gris, total = tous.length, photos = tous.filter(function (a) { return a.photo_path; }).length;
+    var regles = n.vert + n.gris, total = tous.length;
     var nonVus = admin() ? tous.filter(function (a) { return aVoir(a); }).length : 0;
-    var h = '<div class="titre-vue"><h1>Options</h1></div>';
-    // Bilan : réglées sur le total, barre en 4 couleurs, chaque couleur est un filtre
-    h += '<section class="ax-bilan" aria-label="Avancement">';
-    h += '<div class="ax-bilan-haut"><p class="ax-bilan-chiffre"><b>' + regles + '</b> sur <b>' + total + '</b> options réglées</p>' +
-         '<p class="ax-bilan-sous">' + n.vert + ' prix confirmés · ' + n.gris + ' pas proposées · ' + photos + ' photo' + (photos > 1 ? 's' : '') + (nonVus ? ' · <b class="ax-a-voir">' + nonVus + ' modification' + (nonVus > 1 ? 's' : '') + ' du site à voir</b>' : '') + '</p></div>';
-    h += '<div class="ax-seg" aria-hidden="true">' + ['vert', 'gris', 'orange', 'rouge'].map(function (k) { return n[k] ? '<i class="ax-seg-' + k + '" style="flex:' + n[k] + '"></i>' : ''; }).join('') + '</div>';
-    var L = [['a_faire', 'À faire', n.rouge + n.orange, ''], ['rouge', 'À chiffrer', n.rouge, 'rouge'], ['orange', 'Notre estimation', n.orange, 'orange'], ['vert', 'Confirmé', n.vert, 'vert'], ['gris', 'Pas proposé', n.gris, 'gris'], ['tous', 'Toutes', total, '']];
-    if (O.articles.some(tension)) L.push(['tension', 'Quantité épuisée', O.articles.filter(tension).length, '']);
-    L.push(['sans_photo', 'Sans photo', tous.filter(FILTRES.sans_photo).length, '']);
-    if (nonVus || site()) L.push(['modifies', admin() ? 'Modifiées par le site' : 'Modifiées par toi', tous.filter(FILTRES.modifies).length, '']);
-    h += '<div class="ax-filtres" role="group" aria-label="Filtrer les options">' + L.map(function (f) {
-      return '<button type="button" class="ax-filtre' + (O.filtre === f[0] ? ' actif' : '') + '" aria-pressed="' + (O.filtre === f[0]) + '" data-filtre="' + f[0] + '">' +
-        (f[3] ? '<span class="ax-pt ax-pt-' + f[3] + '"></span>' : '') + esc(f[1]) + ' <b>' + f[2] + '</b></button>'; }).join('') + '</div>';
-    h += '<p class="ax-mode">' + (site()
-      ? 'Une carte, un geste : écris ton prix hors taxes et appuie sur Entrée, ou « Je confirme » si notre estimation est juste, ou « Pas proposé ». Ajoute une photo de ton matériel quand tu peux : glisse-la sur la carte. Il te manque quelque chose ? « Ajouter une option » en bas de chaque rayon.'
-      : 'Prix auxquels Ainterexpo facture FLORE, hors taxes. Le site remplit chaque carte ; rien ne change pour les exposants sans votre clic « Je valide ».') + '</p>';
-    if (admin()) {
-      var g = O.reglages;
-      h += '<p class="ax-marge">' + (g ? 'Marge proposée sur les options exposants : <b>' + String(g.marge_pct).replace('.', ',') + ' %</b>, ' + (g.arrondi === 'centime' ? 'au centime' : 'arrondi à l\'euro supérieur') +
-           ' <button type="button" class="ui-btn ui-btn-lien" data-ax="marge">Modifier</button>' : 'Réglage de la marge indisponible (15 % par défaut).') + '</p>';
-    }
-    h += '</section>';
-    // Rayons : reste à faire de chaque rayon (selon la recherche, pas selon le rayon choisi)
-    var vis = filtrer(true);
-    h += '<nav class="ax-rayons" aria-label="Rayons"><button type="button" class="ax-rayon-btn' + (!O.cat ? ' actif' : '') + '" data-cat="" aria-pressed="' + !O.cat + '">Tous les rayons</button>' +
-      CATS.filter(function (c) { return O.articles.some(function (a) { return a.categorie === c[0]; }); }).map(function (c) {
-        var l = O.articles.filter(function (a) { return a.categorie === c[0]; }), rf = l.filter(aFaire).length, nv = vis.filter(function (a) { return a.categorie === c[0]; }).length;
-        return '<button type="button" class="ax-rayon-btn' + (O.cat === c[0] ? ' actif' : '') + (nv ? '' : ' vide') + '" data-cat="' + c[0] + '" aria-pressed="' + (O.cat === c[0]) + '">' + esc(c[1]) +
-          (rf ? ' <span class="ax-reste" title="' + rf + ' à faire">' + rf + '</span>' : ' <span class="ax-fini">fait</span>') + '</button>';
-      }).join('') + '</nav>';
-    h += '<div class="ax-barre-outils"><input class="ax-recherche" type="search" placeholder="Rechercher une option (ex. 32 A, moquette, nacelle)" aria-label="Rechercher une option" value="' + esc(O.q) + '"></div>';
-    var liste = filtrer();
+    var h = '<header class="ax-o-tete"><div class="ax-o-titre"><h1>Options</h1><p>' + (site()
+        ? 'Ton catalogue pour FLORE : un prix hors taxes par option, et une photo quand tu peux.'
+        : 'Ce qu\'Ainterexpo facture à FLORE, hors taxes. Rien ne change pour les exposants sans votre clic « Je valide ».') + '</p></div>' +
+      '<div class="ax-o-actions">' + (admin() ? '<button type="button" class="ui-btn" data-ax="selection">Sélection FLORE <b class="ax-nb-sel">' + selection().length + '</b></button>' : '') +
+      (w ? '<button type="button" class="ui-btn ui-btn-principal" data-ax="ajouter">Ajouter une option</button>' : '') + '</div></header>';
+    h += '<section class="ax-avance" aria-label="Avancement"><p class="ax-avance-chiffre"><b>' + regles + '</b> sur <b>' + total + '</b> options réglées</p>' +
+      '<div class="ax-seg" aria-hidden="true">' + ['vert', 'gris', 'orange', 'rouge'].map(function (k) { return n[k] ? '<i class="ax-seg-' + k + '" style="flex:' + n[k] + '"></i>' : ''; }).join('') + '</div>' +
+      '<p class="ax-avance-detail">' + n.rouge + ' à chiffrer · ' + n.orange + ' estimation' + pl(n.orange) + ' à confirmer · ' + n.vert + ' confirmée' + pl(n.vert) + ' · ' + n.gris + ' pas proposée' + pl(n.gris) +
+      (nonVus ? ' · <button type="button" class="ax-a-voir" data-filtre="modifies">' + nonVus + ' modification' + pl(nonVus) + ' du site à voir</button>' : '') + '</p></section>';
+    var vis = filtrer(true), liste = filtrer();
+    h += '<div class="ax-magasin"><aside class="ax-cote" aria-label="Rayons et états">' + cote(vis) + '</aside><div class="ax-etal">';
+    h += '<div class="ax-outils"><label class="ax-cherche"><span class="ax-sr">Rechercher une option</span>' + SVG_LOUPE +
+      '<input class="ax-recherche" type="search" placeholder="Rechercher : 32 A, moquette, nacelle" value="' + esc(O.q) + '"></label>' +
+      '<div class="ax-outils-d"><span class="ax-compte" aria-live="polite">' + liste.length + ' option' + pl(liste.length) + '</span>' +
+      '<label class="ax-etat-choix"><span class="ax-sr">État</span><select data-ax-etat>' + filtresEtat().map(function (f) { return '<option value="' + f[0] + '"' + (O.filtre === f[0] ? ' selected' : '') + '>' + esc(f[1]) + ' (' + f[2] + ')</option>'; }).join('') + '</select></label>' +
+      '<label class="ax-tri"><span>Trier</span><select data-ax-tri>' + TRIS.map(function (t) { return '<option value="' + t[0] + '"' + (triActif() === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
+      '<div class="ax-vues" role="group" aria-label="Affichage">' + [['grille', 'Grille'], ['liste', 'Liste']].map(function (v) {
+        return '<button type="button" data-vue="' + v[0] + '" aria-pressed="' + (O.vue === v[0]) + '" aria-label="' + v[1] + '"' + (O.vue === v[0] ? ' class="actif"' : '') + '>' + ICO_VUE[v[0]] + '<span class="ax-vue-txt">' + v[1] + '</span></button>'; }).join('') + '</div></div></div>';
+    if (site() && w) h += '<p class="ax-mode">' + (O.vue === 'liste'
+      ? 'Écris le prix hors taxes et appuie sur Entrée : la ligne suivante s\'ouvre. « Pas proposé » si tu n\'as pas cette option.'
+      : 'Clique sur une option pour ouvrir sa fiche : photos, prix, précisions. Pour chiffrer vite, passe en « Liste ».') + '</p>';
     if (!liste.length) h += '<div class="ax-vide">' + (O.filtre === 'a_faire' && !O.q ? (O.cat ? 'Tout est réglé dans ce rayon.' : 'Tout est réglé. Merci !') : 'Aucune option ne correspond.') +
       (O.filtre !== 'tous' ? ' <button type="button" class="ui-btn ui-btn-lien" data-filtre="tous">Voir toutes les options</button>' : '') + '</div>';
-    CATS.forEach(function (c) {
-      var l = liste.filter(function (a) { return a.categorie === c[0]; });
-      var tout = O.articles.filter(function (a) { return a.categorie === c[0]; });
-      if (!l.length && !(O.ajout === c[0])) return;
-      var r = tout.filter(function (a) { return !aFaire(a); }).length;
-      h += '<section class="ax-section" id="ax-r-' + c[0] + '"><h2>' + picto(c[0]) + esc(c[1]) + ' <span>' + r + ' sur ' + tout.length + ' réglées</span></h2><div class="ax-grille">' + l.map(carte).join('') +
-        (ecriture() ? (O.ajout === c[0] ? formAjout(c[0]) : '<button type="button" class="ax-carte-ajout" data-ax="ajouter" data-rayon="' + c[0] + '"><span>+</span>Ajouter une option dans ce rayon</button>') : '') + '</div></section>';
-    });
-    if (ecriture() && O.ajout === '*') h += '<section class="ax-section">' + formAjout('') + '</section>';
-    else if (ecriture()) h += '<p class="ax-fin"><button type="button" class="ui-btn" data-ax="ajouter" data-rayon="*">Ajouter une option qui n\'est dans aucun rayon</button></p>';
+    else if (O.vue === 'liste') h += '<div class="ax-liste" role="list">' + liste.map(ligne).join('') + '</div>';
+    else if (groupee()) {
+      CATS.forEach(function (c) {
+        var l = liste.filter(function (a) { return a.categorie === c[0]; }); if (!l.length) return;
+        var tout = O.articles.filter(function (a) { return a.categorie === c[0]; }), r = tout.filter(function (a) { return !aFaire(a); }).length;
+        h += '<section class="ax-section ax-rayon" id="ax-r-' + c[0] + '"><h2>' + picto(c[0]) + esc(c[1]) + ' <span>' + r + ' sur ' + tout.length + ' réglées</span></h2>' +
+          '<div class="ax-grille">' + l.map(function (a) { return carte(a); }).join('') + tuileAjout(c[0]) + '</div></section>';
+      });
+    } else h += '<div class="ax-grille">' + liste.map(function (a) { return carte(a, { rayon: !O.cat }); }).join('') + tuileAjout(O.cat) + '</div>';
+    h += '</div></div>';
     var focus = document.activeElement, garde = focus && focus.classList && focus.classList.contains('ax-recherche');
     z.innerHTML = h;
     if (garde) { var rr = $('.ax-recherche'); if (rr) { rr.focus(); rr.setSelectionRange(rr.value.length, rr.value.length); } }
     if (O.focusApres != null) {
-      var cartes = $$('#ax-vue .ax-carte'), i = O.focusApres; O.focusApres = null;
-      for (var k = i; k < cartes.length; k++) { var inp = cartes[k].querySelector('input[name=prix]'); if (inp) { inp.focus(); inp.select(); cartes[k].scrollIntoView({ block: 'nearest' }); break; } }
+      var lignes = $$('#ax-vue .ax-ligne'), i = O.focusApres; O.focusApres = null;
+      for (var k = i; k < lignes.length; k++) { var inp = lignes[k].querySelector('input[name=prix]'); if (inp) { inp.focus(); inp.select(); lignes[k].scrollIntoView({ block: 'nearest' }); break; } }
     }
+    // Téléphone : le rayon choisi reste visible dans la barre de rayons qui défile
+    var actif = $('#ax-vue .ax-rayons .ax-rayon-btn.actif'), barre = actif && actif.parentNode;
+    if (barre && barre.scrollWidth > barre.clientWidth) { var dx = actif.getBoundingClientRect().left - barre.getBoundingClientRect().left; if (dx < 0 || dx + actif.offsetWidth > barre.clientWidth) barre.scrollLeft += dx - 12; }
+    if (O.surligne) {
+      var s = $('#ax-vue [data-code="' + O.surligne + '"]'); O.surligne = null;
+      if (s) { s.classList.add('ax-surligne'); s.scrollIntoView({ block: 'center' }); setTimeout(function () { s.classList.remove('ax-surligne'); }, 2600); }
+    }
+  }
+  function tuileAjout(rayon) {
+    return ecriture() ? '<button type="button" class="ax-tuile-ajout" data-ax="ajouter" data-rayon="' + esc(rayon || '') + '"><span aria-hidden="true">+</span>Ajouter une option' + (rayon ? ' dans ce rayon' : '') + '</button>' : '';
+  }
+  function cote(vis) {
+    var h = '<div class="ax-cote-bloc"><h2>Rayons</h2><div class="ax-cote-liste ax-rayons">' +
+      '<button type="button" class="ax-rayon-btn' + (!O.cat ? ' actif' : '') + '" data-cat="" aria-pressed="' + !O.cat + '"><span class="ax-rayon-nom">Tous les rayons</span>' + resteRayon(O.articles) + '</button>' +
+      CATS.filter(function (c) { return O.articles.some(function (a) { return a.categorie === c[0]; }); }).map(function (c) {
+        var l = O.articles.filter(function (a) { return a.categorie === c[0]; }), nv = vis.filter(function (a) { return a.categorie === c[0]; }).length;
+        return '<button type="button" class="ax-rayon-btn' + (O.cat === c[0] ? ' actif' : '') + (nv ? '' : ' vide') + '" data-cat="' + c[0] + '" aria-pressed="' + (O.cat === c[0]) + '">' +
+          picto(c[0]) + '<span class="ax-rayon-nom">' + esc(c[1]) + '</span>' + resteRayon(l) + '</button>';
+      }).join('') + '</div></div>';
+    h += '<div class="ax-cote-bloc ax-cote-etats"><h2>État</h2><div class="ax-cote-liste">' + filtresEtat().map(function (f) {
+      return '<button type="button" class="ax-etat-btn' + (O.filtre === f[0] ? ' actif' : '') + '" aria-pressed="' + (O.filtre === f[0]) + '" data-filtre="' + f[0] + '">' +
+        (f[3] ? '<span class="ax-pt ax-pt-' + f[3] + '"></span>' : '<span class="ax-pt ax-pt-vide"></span>') + '<span class="ax-rayon-nom">' + esc(f[1]) + '</span><b>' + f[2] + '</b></button>'; }).join('') + '</div></div>';
+    if (admin()) {
+      var g = O.reglages;
+      h += '<p class="ax-marge">' + (g ? 'Marge sur les options exposants : <b>' + String(g.marge_pct).replace('.', ',') + ' %</b>, ' + (g.arrondi === 'centime' ? 'au centime' : 'arrondi à l\'euro supérieur') +
+        '. <button type="button" class="ui-btn ui-btn-lien" data-ax="marge">Modifier</button>' : 'Réglage de la marge indisponible (15 % par défaut).') + '</p>';
+    }
+    return h;
+  }
+  function resteRayon(l) {
+    var rf = l.filter(aFaire).length;
+    return rf ? '<span class="ax-reste" title="' + rf + ' à faire sur ' + l.length + '">' + rf + '</span>' : '<span class="ax-fini">fait</span>';
   }
 
   // Photo d'exemple (Wikimedia Commons) : chemin « articles/<code>/exemple-… », crédit noté en fin de description entre crochets ; caché dès que la photo est remplacée
   var RE_CREDIT = /\s*\[Photo d'exemple : ([^\]]+)\]\s*$/;
   function desc(a) { return String(a.description || '').replace(RE_CREDIT, ''); }
   function credit(a) { var m = /\/exemple-/.test(a.photo_path || '') && RE_CREDIT.exec(a.description || ''); return m ? m[1] : ''; }
-  function photoZone(a, e) {
-    var url = a.photo_path && O.urls[a.photo_path], w = ecriture(), cr = credit(a);
-    if (url) return '<div class="ax-photo-zone a-photo"><button type="button" class="ax-photo" data-ax="photo-voir" aria-label="Voir la photo de ' + esc(a.libelle) + '"><img src="' + esc(url) + '" alt="' + esc(a.libelle) + '" loading="lazy"></button>' +
-      (cr ? '<span class="ax-photo-exemple" title="Photo d\'exemple : ' + esc(cr) + '">Exemple</span>' : '') +
-      (w ? '<label class="ax-photo-changer"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' + (cr && site() ? 'Mettre la tienne' : 'Changer') + '</label>' : '') + '</div>';
-    if (w) return '<div class="ax-photo-zone"><label class="ax-photo-vide"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' + SVG_PHOTO +
-      '<b>' + (site() ? 'Photo de ton matériel' : 'Ajouter une photo') + '</b><span>Clique ou glisse une photo ici</span></label></div>';
-    return '<div class="ax-photo-zone"><div class="ax-photo-vide muet">' + picto(a.categorie) + '<span>Pas encore de photo</span></div></div>';
+
+  // Carte produit. opt.apercu : aperçu dans l'éditeur (sans geste) ; opt.url : photo locale pas encore envoyée ; opt.rayon : nom du rayon au-dessus du nom
+  function visuel(a, opt) {
+    var url = opt.url || (a.photo_path && O.urls[a.photo_path]), cr = credit(a);
+    var img = url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span class="ax-visuel-vide">' + picto(a.categorie) + (opt.apercu || !ecriture() ? '<small>Pas encore de photo</small>' : '') + '</span>';
+    var h = '<div class="ax-visuel' + (url ? ' a-photo' : '') + '">';
+    h += opt.apercu ? '<div class="ax-visuel-in">' + img + '</div>' : '<button type="button" class="ax-visuel-in" data-ax="fiche" tabindex="-1" aria-hidden="true">' + img + '</button>';
+    if (cr && url) h += '<span class="ax-photo-exemple" title="Photo d\'exemple : ' + esc(cr) + '">Exemple</span>';
+    if (!opt.apercu && !url && ecriture()) h += '<label class="ax-visuel-ajout"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' + SVG_PHOTO + '<b>Ajouter une photo</b></label>';
+    return h + '</div>';
+  }
+  function prixHTML(a, e) {
+    var u = UNITES[a.unite] || a.unite;
+    if (a.cout_ht == null) return '<p class="ax-prix ax-sans-prix">' + (e.cle === 'gris' ? 'Pas proposé par Ainterexpo' : 'Prix à indiquer') + '</p>';
+    var j = admin() && O.journal[a.code], ancien = j && j.avant != null && aVoir(a) && Number(j.avant) !== Number(a.cout_ht) ? '<s>' + eur(j.avant) + '</s> ' : '';
+    return '<p class="ax-prix' + (e.cle === 'gris' ? ' ax-prix-gris' : '') + '">' + ancien + '<b>' + eur(a.cout_ht) + '</b> HT <span>/ ' + esc(u) + '</span>' +
+      (e.cle === 'orange' ? '<em>' + (site() ? 'notre estimation, à confirmer' : 'estimation FLORE') + '</em>' : '') + '</p>';
+  }
+  function carte(a, opt) {
+    opt = opt || {};
+    var e = etat(a);
+    var h = '<article class="ax-carte ax-' + e.cle + (!opt.apercu && admin() && aVoir(a) ? ' ax-nouveau' : '') + '"' + (opt.apercu ? '' : ' data-code="' + esc(a.code) + '"') + '>' + visuel(a, opt);
+    h += '<div class="ax-infos">';
+    h += '<p class="ax-infos-haut"><span class="ax-pill ax-pill-' + e.cle + '">' + e.lib + '</span>' + (opt.rayon ? '<span class="ax-infos-rayon">' + esc(CAT[a.categorie] || '') + '</span>' : '') + '</p>';
+    h += '<h3>' + (opt.apercu ? tx(a.libelle || 'Nom de l\'option') : '<button type="button" class="ax-lien" data-ax="fiche">' + tx(a.libelle) + '</button>') + '</h3>';
+    h += prixHTML(a, e);
+    if (desc(a)) h += '<p class="ax-infos-desc">' + tx(desc(a)) + '</p>';
+    if (!opt.apercu) {
+      if (STOCK[a.categorie] && a.statut !== 'pas_propose') h += qteCarte(a);
+      h += actionsCarte(a, e);
+    }
+    return h + '</div></article>';
+  }
+  function qteCarte(a) {
+    if (site()) return '<div class="ax-qte-carte"><span>Combien en as-tu ?</span>' +
+      (ecriture() ? compteur('qte', a.stock, 'Quantité disponible chez Ainterexpo : ' + a.libelle, 'qte') : '<b>' + (a.stock == null ? 'à indiquer' : a.stock) + '</b>') + '</div>';
+    var x = O.qte[a.code] || {}, r = x.reserve_flore != null ? x.reserve_flore : (a.reserve_flore || 0), lie = !!a.option_code;
+    var dispo = a.stock == null ? 'Quantité Ainterexpo à venir' : a.stock + ' chez Ainterexpo' + (x.reste != null ? ' · reste ' + x.reste : '');
+    return '<div class="ax-qte-carte' + (tension(a) ? ' ax-qte-tendu' : '') + '"><span>' + (lie ? 'Gardé par FLORE' : 'Pris par FLORE') + '</span>' +
+      (ecriture() ? compteur('res', r, (lie ? 'Quantité gardée par FLORE : ' : 'Quantité prise par FLORE : ') + a.libelle, 'res') : '<b>' + r + '</b>') + '<small>' + esc(dispo) + '</small></div>';
+  }
+  function actionsCarte(a, e) {
+    var act = [];
+    if (ecriture()) {
+      if (e.cle === 'rouge') act.push('<button type="button" class="ui-btn ui-btn-principal ui-btn-petit" data-ax="prix">Indiquer le prix</button>');
+      else if (e.cle === 'orange') act.push('<button type="button" class="ui-btn ui-btn-principal ui-btn-petit" data-ax="confirmer">Je confirme</button><button type="button" class="ax-act" data-ax="prix">Corriger</button>');
+    }
+    if (admin() && aVoir(a)) act.push('<span class="ax-modif">Modifié par Ainterexpo le ' + date(a.maj_le) + '</span><button type="button" class="ax-act ax-act-fort" data-ax="vu">Vu</button>');
+    if (admin() && aRevoir(a)) act.push('<button type="button" class="ax-chip" data-ax="fiche">Prix exposant à revoir</button>');
+    return act.length ? '<div class="ax-carte-acts">' + act.join('') + '</div>' : '';
   }
 
+  // Vue « Liste » : une ligne par option, le prix se saisit dans la ligne, Entrée passe à la suivante
+  function ligne(a) {
+    var e = etat(a), w = ecriture(), ouvert = !!O.ouvert[a.code], url = a.photo_path && O.urls[a.photo_path];
+    var formVisible = w && (e.cle === 'rouge' || e.cle === 'orange' || ouvert);
+    var h = '<div class="ax-ligne ax-' + e.cle + (admin() && aVoir(a) ? ' ax-nouveau' : '') + '" data-code="' + esc(a.code) + '" role="listitem">';
+    h += '<button type="button" class="ax-ligne-img" data-ax="fiche" tabindex="-1" aria-hidden="true">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : picto(a.categorie)) + '</button>';
+    h += '<div class="ax-ligne-nom"><p><span class="ax-pill ax-pill-' + e.cle + '">' + e.lib + '</span>' + (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') + '</p>' +
+      '<h3><button type="button" class="ax-lien" data-ax="fiche">' + tx(a.libelle) + '</button></h3><small>' + esc(CAT[a.categorie] || '') + (desc(a) ? ' · ' + tx(desc(a)) : '') + '</small></div>';
+    h += '<div class="ax-ligne-prix">' + (formVisible ? formPrix(a, e) : prixHTML(a, e)) + '</div>';
+    var acts = [];
+    if (STOCK[a.categorie] && a.statut !== 'pas_propose') acts.push(qteCarte(a));
+    if (w && (e.cle === 'rouge' || e.cle === 'orange')) acts.push('<button type="button" class="ax-act" data-ax="pas-propose">Pas proposé</button>');
+    if (w && !formVisible) acts.push('<button type="button" class="ax-act" data-ax="ouvrir">' + (e.cle === 'gris' ? 'Finalement, je le propose' : 'Modifier le prix') + '</button>');
+    if (ouvert) acts.push('<button type="button" class="ax-act" data-ax="fermer">Annuler</button>');
+    if (admin() && aVoir(a)) acts.push('<button type="button" class="ax-act ax-act-fort" data-ax="vu">Vu</button>');
+    return h + '<div class="ax-ligne-acts">' + acts.join('') + '</div></div>';
+  }
   function formPrix(a, e) {
     var v = a.cout_ht != null ? String(Number(a.cout_ht)).replace('.', ',') : '', conf = e.cle === 'orange';
     return '<form class="ax-saisie" data-ax-form="prix" data-init="' + esc(v) + '" data-unite="' + esc(a.unite) + '" data-conf="' + (conf ? 1 : 0) + '">' +
       '<label class="ax-champ-prix"><span class="ax-sr">Prix HT en euros de ' + esc(a.libelle) + '</span><input name="prix" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="' + (site() ? 'Ton prix' : 'Prix') + '" value="' + esc(v) + '"><i>€ HT</i></label>' +
-      '<label class="ax-champ-unite"><span class="ax-sr">Unité</span><select name="unite">' + Object.keys(UNITES).map(function (k) { return '<option value="' + k + '"' + (k === a.unite ? ' selected' : '') + '>par ' + UNITES[k] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="ax-champ-unite"><span class="ax-sr">Unité</span><select name="unite">' + optionsUnite(a.unite) + '</select></label>' +
       '<button class="ui-btn ui-btn-principal ax-ok">' + (conf ? 'Je confirme' : 'Enregistrer') + '</button></form>';
   }
-
-  function carte(a) {
-    var e = etat(a), u = UNITES[a.unite] || a.unite, w = ecriture(), ouvert = !!O.ouvert[a.code];
-    var h = '<article class="ax-carte ax-' + e.cle + (admin() && aVoir(a) ? ' ax-nouveau' : '') + '" data-code="' + esc(a.code) + '">' + photoZone(a, e);
-    h += '<div class="ax-corps"><div class="ax-carte-tete"><span class="ax-pill ax-pill-' + e.cle + '">' + e.lib + '</span>' +
-      (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') +
-      '</div>';
-    h += '<h3><button type="button" class="ax-lien" data-ax="fiche">' + tx(a.libelle) + '</button></h3>';
-    if (desc(a)) h += '<p class="ax-desc">' + tx(desc(a)) + '</p>';
-    if (a.ce_qu_on_sait) h += '<p class="ax-sait">' + tx(a.ce_qu_on_sait) + '</p>';
-    if (a.commentaire_ainterexpo) h += '<p class="ax-com"><b>Ainterexpo :</b> ' + tx(a.commentaire_ainterexpo) + '</p>';
-    // Prix affiché
-    var ancien = admin() && O.journal[a.code] && O.journal[a.code].avant && aVoir(a) && O.journal[a.code].avant !== String(a.cout_ht) ? '<s>' + eur(O.journal[a.code].avant) + '</s> ' : '';
-    var formVisible = w && (e.cle === 'rouge' || e.cle === 'orange' || ouvert);
-    if (a.cout_ht != null && !(formVisible && e.cle === 'rouge')) h += '<p class="ax-prix">' + ancien + '<b>' + eur(a.cout_ht) + '</b> HT <span>/ ' + esc(u) + '</span>' + (e.cle === 'orange' ? ' <em>estimation FLORE</em>' : '') + '</p>';
-    else if (!formVisible) h += '<p class="ax-prix ax-sans-prix">' + (e.cle === 'gris' ? 'Pas proposé par Ainterexpo' : 'Prix à indiquer') + '</p>';
-    if (formVisible) h += formPrix(a, e);
-    if (STOCK[a.categorie] && a.statut !== 'pas_propose') h += blocQuantites(a);
-    if (admin() && aVoir(a)) h += '<p class="ax-modif">Modifié par Ainterexpo le ' + date(a.maj_le) + '</p>';
-    if (admin() && a.statut === 'a_confirmer' && a.source) h += '<p class="ax-source">Source : ' + tx(a.source) + '</p>';
-    if (admin()) h += lienExposant(a);
-    if (w) {
-      var act = [];
-      if (e.cle === 'rouge' || e.cle === 'orange') act.push('<button type="button" class="ax-act" data-ax="pas-propose">Pas proposé</button>');
-      if (e.cle === 'vert' && !ouvert) act.push('<button type="button" class="ax-act" data-ax="ouvrir">Modifier le prix</button>');
-      if (e.cle === 'gris' && !ouvert) act.push('<button type="button" class="ax-act" data-ax="ouvrir">Finalement, je le propose</button>');
-      if (ouvert) act.push('<button type="button" class="ax-act" data-ax="fermer">Annuler</button>');
-      act.push('<button type="button" class="ax-act" data-ax="fiche">' + (a.commentaire_ainterexpo || a.dimensions ? 'Précisions' : 'Ajouter une précision') + '</button>');
-      if (admin() && aVoir(a)) act.push('<button type="button" class="ax-act ax-act-fort" data-ax="vu">Vu</button>');
-      h += '<div class="ax-acts">' + act.join('') + '</div>';
-    }
-    return h + '</div></article>';
-  }
+  function optionsUnite(u) { return Object.keys(UNITES).map(function (k) { return '<option value="' + k + '"' + (k === u ? ' selected' : '') + '>par ' + UNITES[k] + '</option>'; }).join(''); }
 
   // Quantités : seulement pour le matériel. Deux sources qui se parlent : la quantité d'Ainterexpo (seul le site la remplit)
   // et ce que FLORE en fait (sa réserve, les demandes des exposants). Le reste est calculé par la base (ainterexpo_quantites).
@@ -244,15 +340,13 @@
     return '<div class="ax-qte">' + pas(act + '-moins', 'Une de moins', false) +
       '<input data-ax-' + champ + ' inputmode="numeric" placeholder="?" value="' + (val == null ? '' : val) + '" aria-label="' + esc(lib) + '">' + pas(act + '-plus', 'Une de plus', true) + '</div>';
   }
+  // Détail des quantités dans la fiche (admin), en lecture : les gestes restent sur la carte
   function blocQuantites(a) {
-    var s = a.stock;
-    if (site()) return '<div class="ax-qtes ax-qtes-site"><div class="ax-q-ligne"><span>Combien en as-tu ?</span>' +
-      (ecriture() ? compteur('qte', s, 'Quantité disponible chez Ainterexpo : ' + a.libelle, 'qte') : '<b>' + (s == null ? 'à indiquer' : s) + '</b>') + '</div></div>';
-    var x = O.qte[a.code] || { stock: s, reserve_flore: a.reserve_flore || 0, demande: 0, reste: s == null ? null : s - (a.reserve_flore || 0), articles_lies: a.option_code ? 1 : 0 };
+    var s = a.stock, x = O.qte[a.code] || { stock: s, reserve_flore: a.reserve_flore || 0, demande: 0, reste: s == null ? null : s - (a.reserve_flore || 0), articles_lies: a.option_code ? 1 : 0 };
     var lie = !!a.option_code, r = x.reserve_flore || 0;
     var h = '<div class="ax-qtes" role="group" aria-label="Quantités de ' + esc(a.libelle) + '">';
     h += '<div class="ax-q-ligne ax-q-site"><span>Chez Ainterexpo</span><b' + (s == null ? ' class="ax-q-vide"' : '') + ' title="Remplie par Ainterexpo">' + (s == null ? 'à indiquer' : s) + '</b></div>';
-    h += '<div class="ax-q-ligne"><span>' + (lie ? 'Gardé par FLORE' : 'Pris par FLORE') + '</span>' + (ecriture() ? compteur('res', r, (lie ? 'Quantité gardée par FLORE : ' : 'Quantité prise par FLORE : ') + a.libelle, 'res') : '<b>' + r + '</b>') + '</div>';
+    h += '<div class="ax-q-ligne"><span>' + (lie ? 'Gardé par FLORE' : 'Pris par FLORE') + '</span><b>' + r + '</b></div>';
     if (lie) h += '<div class="ax-q-ligne"><span>Demandé (exposants)</span><b>' + (x.demande || 0) + '</b></div>';
     var reste = x.reste, cle = reste == null ? 'inconnu' : reste < 0 ? 'depasse' : reste === 0 ? 'zero' : 'ok';
     var txt = reste == null ? (s == null ? 'en attente' : 'autres tailles en attente') : reste < 0 ? reste + ' (dépassé)' : reste === 0 ? '0, épuisé' : String(reste);
@@ -278,15 +372,16 @@
     var avant = (O.qte[a.code] && O.qte[a.code].reserve_flore) || 0;
     if (n == null) n = 0;
     if (isNaN(n) || n < 0 || n > 100000 || Math.round(n) !== n) { toast('Réserve FLORE : un nombre entier.', 'erreur'); if (champ) champ.value = avant; return; }
-    if (O.qte[a.code]) O.qte[a.code].reserve_flore = n; if (champ) champ.value = n;
+    if (!O.qte[a.code]) O.qte[a.code] = { code: a.code };
+    O.qte[a.code].reserve_flore = n; if (champ) champ.value = n;
     clearTimeout(qteMinuteurs['r' + a.code]);
     qteMinuteurs['r' + a.code] = setTimeout(async function () {
-      try { await rpc('ainterexpo_reserve_maj', { p_code: a.code, p_reserve: n }); toast(a.libelle + ' : ' + n + ' gardé' + (n > 1 ? 's' : '') + ' par FLORE.'); await recharger(); }
+      try { await rpc('ainterexpo_reserve_maj', { p_code: a.code, p_reserve: n }); toast(a.libelle + ' : ' + n + ' pris par FLORE.'); await recharger(); }
       catch (e) { toast(erreurTexte(e), 'erreur'); recharger(); }
     }, 700);
   }
 
-  // Côté admin : lien avec l'option vue par les exposants
+  // Côté admin : lien avec l'option vue par les exposants (dans la fiche)
   function lienExposant(a) {
     if (a.cout_ht == null || a.statut === 'pas_propose') return '';
     var p = prixPropose(a);
@@ -311,80 +406,92 @@
     if (vers && o.prix_ht == null) throw new Error('Fixez d\'abord le prix exposant de cette option.');
     var ok = await UI.confirmer(b, { texte: (vers ? 'Montrer' : 'Masquer') + ' « ' + o.libelle + ' » aux exposants ?',
       consequence: vers ? 'Elle apparaît tout de suite dans « Mon stand », à ' + eur(o.prix_ht) + ' HT.' : 'Elle disparaît de « Mon stand ». Les exposants qui l\'ont déjà choisie la gardent.', ok: vers ? 'Montrer' : 'Masquer' });
-    if (!ok) return;
+    if (!ok) return false;
     b.disabled = true;
     var r = await api.client.from('options_catalogue').update({ actif: vers }).eq('code', code).select('code');
     if (r.error) throw r.error;
     if (!r.data || !r.data.length) throw new Error('Option exposant introuvable.');
     toast(vers ? 'Visible par les exposants.' : 'Masquée aux exposants.');
-    return recharger();
+    await recharger(); return true;
   }
   function catExpo(c) { return { electricite: 'electricite', eau: 'eau', froid: 'froid', mobilier: 'mobilier', structure: 'separation' }[c] || null; }
 
-  function formAjout(rayon) {
-    return '<form class="ax-ajout" data-ax-form="ajout"><h3>Nouvelle option</h3>' +
-      '<label class="ax-large">Nom<input name="libelle" required maxlength="200" placeholder="Ex. coffret 32 A triphasé, nacelle 12 m, moquette aiguilletée"></label>' +
-      '<label>Rayon<select name="categorie">' + CATS.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === rayon ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select></label>' +
-      '<label>Prix HT<input name="prix" inputmode="decimal" placeholder="Ex. 45"></label>' +
-      '<label>par<select name="unite">' + Object.keys(UNITES).map(function (k) { return '<option value="' + k + '">' + UNITES[k] + '</option>'; }).join('') + '</select></label>' +
-      '<label class="ax-large">Précision (facultatif)<textarea name="description" maxlength="2000" rows="2" placeholder="Dimensions, ce qui est compris, délai…"></textarea></label>' +
-      '<div class="ax-acts-form"><button class="ui-btn ui-btn-principal">Ajouter</button><button type="button" class="ui-btn" data-ax="annuler-ajout">Annuler</button></div></form>';
-  }
   function article(code) { return O.articles.filter(function (a) { return a.code === code; })[0]; }
-  async function majPrix(a, prix, unite, statut) {
-    return rpc('ainterexpo_article_maj', { p_code: a.code, p_cout_ht: prix, p_unite: unite, p_stock: a.stock, p_dimensions: a.dimensions,
-      p_commentaire: a.commentaire_ainterexpo, p_statut: statut || 'confirme', p_photo_path: null });
+  async function majPrix(a, prix, unite, statut, infos) {
+    infos = infos || a;
+    return rpc('ainterexpo_article_maj', { p_code: a.code, p_cout_ht: prix, p_unite: unite, p_stock: infos.stock, p_dimensions: infos.dimensions,
+      p_commentaire: infos.commentaire_ainterexpo, p_statut: statut || 'confirme', p_photo_path: null });
+  }
+  // Nom et description : l'admin écrit dans la table ; le site passe par ainterexpo_article_texte (si la base l'a). Le crédit d'une photo d'exemple est gardé.
+  function texteModifiable() { return ecriture() && (admin() || O.texte === true); }
+  async function majTexte(a, libelle, description) {
+    var cr = credit(a), d = String(description || '').trim();
+    if (cr) d = (d ? d + ' ' : '') + '[Photo d\'exemple : ' + cr + ']';
+    if (admin()) {
+      var r = await api.client.from('ainterexpo_articles').update({ libelle: libelle, description: d || null }).eq('code', a.code).select('code');
+      if (r.error) throw r.error;
+      if (!(r.data || []).length) throw new Error('Le nom n\'a pas pu être modifié.');
+      return;
+    }
+    return rpc('ainterexpo_article_texte', { p_code: a.code, p_libelle: libelle, p_description: d || null });
   }
   async function recharger() { try { await lireOptions(); } catch (e) { toast(erreurTexte(e), 'erreur'); } if (O.ouverte) rendreOptions(); majPastilles(); }
-  function indexCarte(el) { return $$('#ax-vue .ax-carte').indexOf(el); }
+  function remonter() {
+    var t = $('#ax-vue .ax-magasin'); if (!t) return;
+    var y = t.getBoundingClientRect().top + window.scrollY - 8;
+    if (window.scrollY > y) window.scrollTo(0, y);
+  }
 
   async function clicOptions(ev) {
-    var b = ev.target.closest('[data-filtre],[data-cat],[data-ax]'); if (!b || b.tagName === 'FORM' || b.tagName === 'INPUT') return;
-    if (b.dataset.filtre) { O.filtre = b.dataset.filtre; return rendreOptions(); }
-    if (b.dataset.cat != null && !b.dataset.ax) { O.cat = O.cat === b.dataset.cat ? '' : b.dataset.cat; rendreOptions(); var t = $('.ax-rayons'); if (t && window.scrollY > t.offsetTop) window.scrollTo(0, t.offsetTop - 8); return; }
-    var act = b.dataset.ax, carteEl = b.closest('[data-code]'), a = carteEl && article(carteEl.dataset.code);
+    var b = ev.target.closest('[data-filtre],[data-cat],[data-ax],[data-vue]');
+    if (!b) {
+      var c = ev.target.closest('.ax-carte[data-code]');
+      if (c && !ev.target.closest('input,select,label,textarea,form,a,.ax-qte-carte,.ax-carte-acts')) return ouvrirFiche(article(c.dataset.code));
+      return;
+    }
+    if (b.tagName === 'FORM' || b.tagName === 'INPUT') return;
+    if (b.dataset.vue) { O.vue = b.dataset.vue; garderReglage('ax-o-vue', O.vue); return rendreOptions(); }
+    if (b.dataset.filtre) { O.filtre = b.dataset.filtre; rendreOptions(); return remonter(); }
+    if (b.dataset.cat != null && !b.dataset.ax) { O.cat = O.cat === b.dataset.cat ? '' : b.dataset.cat; rendreOptions(); return remonter(); }
+    var act = b.dataset.ax, el = b.closest('[data-code]'), a = el && article(el.dataset.code);
     try {
-      if (act === 'ajouter') { O.ajout = b.dataset.rayon || '*'; rendreOptions(); var i = $('.ax-ajout input'); if (i) i.focus(); return; }
-      if (act === 'annuler-ajout') { O.ajout = null; return rendreOptions(); }
-      if (act === 'ouvrir') { O.ouvert[a.code] = true; rendreOptions(); var p = $('[data-code="' + a.code + '"] input[name=prix]'); if (p) { p.focus(); p.select(); } return; }
-      if (act === 'fermer') { delete O.ouvert[a.code]; return rendreOptions(); }
-      if (act === 'res-plus' || act === 'res-moins') { var cr = carteEl.querySelector('[data-ax-res]'), r0 = (O.qte[a.code] && O.qte[a.code].reserve_flore) || 0; return changerReserve(a, Math.max(0, r0 + (act === 'res-plus' ? 1 : -1)), cr); }
-      if (act === 'qte-plus' || act === 'qte-moins') { var champ = carteEl.querySelector('[data-ax-qte]'); return changerStock(a, Math.max(0, (a.stock || 0) + (act === 'qte-plus' ? 1 : -1)), champ); }
-      if (act === 'fiche') return fiche(a);
-      if (act === 'photo-voir') return voirPhoto(a);
+      if (act === 'ajouter') return ouvrirAjout(b.dataset.rayon != null ? b.dataset.rayon : O.cat);
+      if (act === 'selection') return ouvrirSelection();
       if (act === 'marge') return reglerMarge(b);
+      if (!a) return;
+      if (act === 'fiche') return ouvrirFiche(a);
+      if (act === 'prix') return ouvrirFiche(a, { focus: 'prix' });
+      if (act === 'confirmer') {
+        b.disabled = true; await majPrix(a, a.cout_ht, a.unite, 'confirme');
+        toast('« ' + a.libelle + ' » : ' + eur(a.cout_ht) + ' HT par ' + UNITES[a.unite] + ', confirmé.'); return recharger();
+      }
+      if (act === 'ouvrir') { O.ouvert[a.code] = true; rendreOptions(); var p = $('#ax-vue [data-code="' + a.code + '"] input[name=prix]'); if (p) { p.focus(); p.select(); } return; }
+      if (act === 'fermer') { delete O.ouvert[a.code]; return rendreOptions(); }
+      if (act === 'res-plus' || act === 'res-moins') { var cr = el.querySelector('[data-ax-res]'), r0 = (O.qte[a.code] && O.qte[a.code].reserve_flore) || 0; return changerReserve(a, Math.max(0, r0 + (act === 'res-plus' ? 1 : -1)), cr); }
+      if (act === 'qte-plus' || act === 'qte-moins') { var champ = el.querySelector('[data-ax-qte]'); return changerStock(a, Math.max(0, (a.stock || 0) + (act === 'qte-plus' ? 1 : -1)), champ); }
       if (act === 'pas-propose') {
         b.disabled = true; await majPrix(a, a.cout_ht, a.unite, 'pas_propose'); delete O.ouvert[a.code];
         toast('« ' + a.libelle + ' » : pas proposé par Ainterexpo.'); return recharger();
       }
       if (act === 'vu') { var r = await api.client.from('ainterexpo_articles').update({ vu_par_morgan_le: new Date().toISOString() }).eq('code', a.code); if (r.error) throw r.error; return recharger(); }
-      if (act === 'valider') return valider(a, b);
-      if (act === 'proposer') return proposer(a, b);
-      if (act === 'visible') return basculerVisible(b.dataset.option, b);
     } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
   }
 
+  // Saisie dans la vue « Liste »
   async function soumettreOptions(ev) {
-    var f = ev.target.closest('form[data-ax-form]'); if (!f) return;
+    var f = ev.target.closest('form[data-ax-form="prix"]'); if (!f) return;
     ev.preventDefault();
     var d = new FormData(f), prix = nombre(d.get('prix'));
     if (isNaN(prix)) return toast('Indique un prix valide, par exemple 45 ou 12,50.', 'erreur');
+    if (prix == null) return toast('Indique le prix HT.', 'erreur');
     var bouton = f.querySelector('button:not([type=button])'); if (bouton) bouton.disabled = true;
     try {
-      if (f.dataset.axForm === 'prix') {
-        var el = f.closest('[data-code]'), a = article(el.dataset.code), unite = d.get('unite');
-        if (prix == null) throw new Error('Indique le prix HT.');
-        var idx = indexCarte(el);
-        await majPrix(a, prix, unite, 'confirme');
-        delete O.ouvert[a.code];
-        toast('« ' + a.libelle + ' » : ' + eur(prix) + ' HT par ' + UNITES[unite] + ', confirmé.');
-        O.focusApres = O.viaClavier ? idx : null;
-      } else {
-        var lib = String(d.get('libelle') || '').trim();
-        await rpc('ainterexpo_article_ajouter', { p_categorie: d.get('categorie'), p_libelle: lib, p_cout_ht: prix, p_unite: d.get('unite'),
-          p_stock: null, p_dimensions: null, p_commentaire: null, p_description: String(d.get('description') || '').trim() || null });
-        O.ajout = null; toast('« ' + lib + ' » ajoutée.');
-      }
+      var el = f.closest('[data-code]'), a = article(el.dataset.code), unite = d.get('unite');
+      var idx = $$('#ax-vue .ax-ligne').indexOf(el);
+      await majPrix(a, prix, unite, 'confirme');
+      delete O.ouvert[a.code];
+      toast('« ' + a.libelle + ' » : ' + eur(prix) + ' HT par ' + UNITES[unite] + ', confirmé.');
+      O.focusApres = O.viaClavier ? idx : null;
       await recharger();
     } catch (e) { if (bouton) bouton.disabled = false; toast(erreurTexte(e), 'erreur'); }
   }
@@ -393,18 +500,18 @@
     var o = O.catalogue[a.option_code], p = prixPropose(a);
     var ok = await UI.confirmer(b, { texte: 'Passer « ' + o.libelle + ' » à ' + eur(p.prix) + ' HT pour les exposants ?',
       consequence: 'L\'espace exposant affichera ce prix tout de suite (coût ' + eur(p.cout) + ' HT). Les options déjà figées ne changent pas.', ok: 'Je valide' });
-    if (!ok) return;
+    if (!ok) return false;
     var r = await api.client.from('options_catalogue').update({ cout_ht: p.cout, prix_ht: p.prix }).eq('code', a.option_code).select('code');
     if (r.error) throw r.error;
     if (!r.data || !r.data.length) throw new Error('Option exposant introuvable.');
     toast('Prix exposant mis à jour : ' + eur(p.prix) + ' HT.');
-    return recharger();
+    await recharger(); return true;
   }
   async function proposer(a, b) {
     var p = prixPropose(a);
     var ok = await UI.confirmer(b, { texte: 'Proposer « ' + a.libelle + ' » aux exposants à ' + eur(p.prix) + ' HT ?',
       consequence: 'L\'option est créée au prix de ' + eur(p.prix) + ' HT (coût ' + eur(p.cout) + ' HT), masquée : vous la rendez visible d\'un clic.', ok: 'Je valide' });
-    if (!ok) return;
+    if (!ok) return false;
     var code = ('ax_' + a.code).slice(0, 60);
     var ordre = Object.keys(O.catalogue).length * 10 + 10;
     var r = await api.client.from('options_catalogue').insert({ code: code, libelle: a.libelle.slice(0, 200), categorie: catExpo(a.categorie), unite: a.unite,
@@ -414,7 +521,7 @@
     if (l.error) throw l.error;
     if (!(l.data || []).length) throw { message: 'Option créée, mais pas reliée à l\'article : droits insuffisants.' };
     toast('Option créée, encore masquée aux exposants.');
-    return recharger();
+    await recharger(); return true;
   }
   async function reglerMarge(b) {
     var g = O.reglages || { marge_pct: 15, arrondi: 'euro_superieur' };
@@ -435,68 +542,199 @@
     UI.panneau.ouvrir({ titre: 'Marge des options exposants', contenu: corps });
   }
 
-  function voirPhoto(a) {
-    var url = a.photo_path && O.urls[a.photo_path]; if (!url) return fiche(a);
-    var cr = credit(a), webp = /\.webp$/i.test(a.photo_path);
-    if (UI && UI.visionneuse) UI.visionneuse.ouvrir({ titre: a.libelle, elements: [{ titre: a.libelle, sous: cr ? 'Photo d\'exemple : ' + cr : (CAT[a.categorie] || ''), format: webp ? 'image/webp' : 'image/jpeg', nom: a.code + (webp ? '.webp' : '.jpg'), url: function () { return url; } }] });
-    else fiche(a);
+  // ------------------------------------------------------------------ Fiche produit (panneau)
+  // Galerie (toutes les photos de articles/<code>/, la principale d'abord), détails, et pour qui écrit : éditeur + aperçu de la carte en direct.
+  // Flèches du panneau (et Alt + flèche) : option précédente ou suivante dans la liste affichée.
+  function ouvrirFiche(a, opt) {
+    if (!a) return;
+    opt = opt || {};
+    if (!opt.garderNav || !O.nav.length) O.nav = filtrer().map(function (x) { return x.code; });
+    var i = O.nav.indexOf(a.code), prec = i > 0 ? O.nav[i - 1] : null, suiv = i >= 0 && i < O.nav.length - 1 ? O.nav[i + 1] : null;
+    var el = construireFiche(a, suiv);
+    UI.panneau.ouvrir({ titre: a.libelle, contenu: el,
+      precedent: prec ? function () { ouvrirFiche(article(prec), { garderNav: true }); } : null,
+      suivant: suiv ? function () { ouvrirFiche(article(suiv), { garderNav: true }); } : null });
+    dessinerGalerie(el, a);
+    brancherFiche(el, a, suiv);
+    chargerGalerie(a, el);
+    if (opt.focus === 'prix') { var p = el.querySelector('.ax-editeur input[name=prix]'); if (p) { p.focus(); p.select(); p.scrollIntoView({ block: 'center' }); } }
   }
-
-  // Fiche d'une option (panneau) : photo, dimensions, quantité, commentaire du site, « pas proposé », retrait d'une option du site
-  function fiche(a) {
+  function construireFiche(a, suiv) {
     var e = etat(a), w = ecriture();
-    var el = document.createElement('div');
-    el.className = 'ax-fiche';
-    var url = a.photo_path && O.urls[a.photo_path];
-    el.innerHTML = (url ? '<div class="ax-fiche-photo"><img src="' + esc(url) + '" alt="' + esc(a.libelle) + '"></div>' + (credit(a) ? '<p class="ax-credit">Photo d\'exemple : ' + esc(credit(a)) + '.' + (site() ? ' Remplace-la par celle de ton matériel quand tu peux.' : '') + '</p>' : '') : '') +
-      (w ? '<label class="ax-depot" tabindex="0">' + SVG_PHOTO + '<span>Glisse une photo ici, ou <u>choisis un fichier</u></span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden></label>' : '') +
-      '<p><span class="ax-pill ax-pill-' + e.cle + '">' + e.lib + '</span> · ' + esc(CAT[a.categorie] || a.categorie) + '</p>' +
-      '<p class="ax-prix">' + (a.cout_ht != null ? '<b>' + eur(a.cout_ht) + '</b> HT / ' + esc(UNITES[a.unite] || a.unite) : 'Prix à indiquer') + '</p>' +
-      (desc(a) ? '<p>' + tx(desc(a)) + '</p>' : '') +
-      (a.ce_qu_on_sait ? '<p class="ax-aide">Ce qu\'on sait : ' + tx(a.ce_qu_on_sait) + '</p>' : '') +
-      '<form class="ax-form-panneau" data-fiche="infos">' +
-      '<label>Dimensions, modèle, couleur<input name="dimensions" maxlength="200" value="' + esc(a.dimensions || '') + '"' + (w ? '' : ' disabled') + '></label>' +
-      '<label>Quantité disponible chez Ainterexpo' + (admin() ? ' (remplie par Ainterexpo)' : '') + '<input name="stock" inputmode="numeric" value="' + (a.stock == null ? '' : a.stock) + '"' + (w && site() ? '' : ' disabled') + '></label>' +
-      '<label>' + (site() ? 'Ta précision (ce qui est compris, délai, conditions)' : 'Commentaire d\'Ainterexpo') + '<textarea name="commentaire" rows="3" maxlength="2000"' + (w ? '' : ' disabled') + '>' + esc(a.commentaire_ainterexpo || '') + '</textarea></label>' +
-      (w ? '<button class="ui-btn ui-btn-principal">Enregistrer</button>' : '') + '</form>' +
-      (w && a.statut !== 'pas_propose' ? '<p><button type="button" class="ui-btn ui-btn-lien" data-fiche="pas-propose">Ainterexpo ne propose pas cette option</button></p>' : '') +
-      (w && a.statut === 'propose_ainterexpo' && !a.option_code ? '<p><button type="button" class="ui-btn ui-btn-danger ui-btn-petit" data-fiche="retirer">Supprimer cette option</button></p>' : '');
-    UI.panneau.ouvrir({ titre: a.libelle, contenu: el });
-    var form = el.querySelector('form');
-    form.addEventListener('submit', async function (ev) {
-      ev.preventDefault();
-      var s = String(form.stock.value || '').trim(), stock = s === '' ? null : parseInt(s, 10);
-      if (s !== '' && (isNaN(stock) || stock < 0)) return toast('Quantité : un nombre entier.', 'erreur');
-      try {
-        await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: site() ? stock : a.stock, p_dimensions: form.dimensions.value.trim() || null, p_commentaire: form.commentaire.value.trim() || null, p_photo_path: null });
-        toast('Fiche enregistrée.'); UI.panneau.fermer(); await recharger();
-      } catch (e) { toast(erreurTexte(e), 'erreur'); }
-    });
+    var el = document.createElement('div'); el.className = 'ax-produit';
+    var h = '<div class="ax-galerie"></div>';
+    if (w) h += '<label class="ax-depot" tabindex="0">' + SVG_PHOTO + '<span>' + (credit(a) ? 'Remplace la photo d\'exemple par la tienne : glisse-la ici, ou <u>choisis un fichier</u>' : 'Ajoute des photos : glisse-les ici, ou <u>choisis des fichiers</u>') +
+      '</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>';
+    if (credit(a)) h += '<p class="ax-credit">Photo d\'exemple : ' + esc(credit(a)) + '.' + (site() ? ' Remplace-la par celle de ton matériel quand tu peux.' : '') + '</p>';
+    h += '<div class="ax-produit-tete"><p class="ax-produit-fil">' + picto(a.categorie) + '<span>' + esc(CAT[a.categorie] || a.categorie) + '</span><span class="ax-pill ax-pill-' + e.cle + '">' + e.lib + '</span>' +
+      (a.statut === 'propose_ainterexpo' ? '<span class="ax-tag">Ajoutée par Ainterexpo</span>' : '') + '</p>' + prixHTML(a, e) + '</div>';
+    if (desc(a)) h += '<p class="ax-produit-desc">' + tx(desc(a)) + '</p>';
+    var dl = [];
+    if (a.dimensions) dl.push(['Dimensions, modèle', tx(a.dimensions)]);
+    if (STOCK[a.categorie] && a.statut !== 'pas_propose' && site()) dl.push(['Quantité disponible', a.stock == null ? 'à indiquer' : String(a.stock)]);
+    if (a.commentaire_ainterexpo) dl.push([site() ? 'Ta précision' : 'Précision d\'Ainterexpo', tx(a.commentaire_ainterexpo)]);
+    if (a.ce_qu_on_sait) dl.push(['Ce qu\'on sait', tx(a.ce_qu_on_sait)]);
+    if (admin() && a.source) dl.push(['Source', tx(a.source)]);
+    if (admin() && aVoir(a)) dl.push(['Modifié', 'par Ainterexpo le ' + esc(date(a.maj_le))]);
+    if (dl.length) h += '<dl class="ax-carac">' + dl.map(function (d) { return '<div><dt>' + d[0] + '</dt><dd>' + d[1] + '</dd></div>'; }).join('') + '</dl>';
+    if (admin() && aVoir(a)) h += '<p><button type="button" class="ax-act ax-act-fort" data-fiche="vu">Vu</button></p>';
+    if (admin() && STOCK[a.categorie] && a.statut !== 'pas_propose') h += blocQuantites(a);
+    if (admin()) { var lx = lienExposant(a); if (lx) h += '<div class="ax-produit-expo"><h3>Espace exposant</h3>' + lx + '</div>'; }
+    if (w) h += editeur(a, e, suiv);
+    el.innerHTML = h;
+    return el;
+  }
+  function editeur(a, e, suiv) {
+    var v = a.cout_ht != null ? String(Number(a.cout_ht)).replace('.', ',') : '', s = site();
+    var titre = e.cle === 'rouge' ? (s ? 'Indique ton prix' : 'Indiquer le prix') : e.cle === 'orange' ? (s ? 'Confirme ou corrige notre estimation' : 'Confirmer le prix') : 'Modifier cette option';
+    var ok = e.cle === 'orange' ? 'Je confirme' : e.cle === 'gris' ? 'Je le propose à ce prix' : 'Enregistrer';
+    var h = '<section class="ax-editeur"><h3>' + titre + '</h3><div class="ax-editeur-cadre"><form class="ax-editeur-form" novalidate>';
+    h += '<div class="ax-editeur-prix"><label class="ax-champ-prix"><span>Prix HT</span><input name="prix" inputmode="decimal" autocomplete="off" value="' + esc(v) + '" placeholder="Ex. 45"><i>€ HT</i></label>' +
+      '<label><span>Unité</span><select name="unite">' + optionsUnite(a.unite) + '</select></label></div>';
+    if (texteModifiable()) h += '<label><span>Nom</span><input name="libelle" maxlength="200" value="' + esc(a.libelle) + '"></label>' +
+      '<label><span>Description</span><textarea name="description" rows="3" maxlength="1900">' + esc(desc(a)) + '</textarea></label>';
+    h += '<label><span>Dimensions, modèle, couleur</span><input name="dimensions" maxlength="200" value="' + esc(a.dimensions || '') + '"></label>';
+    if (s && STOCK[a.categorie]) h += '<label><span>Combien en as-tu ?</span><input name="stock" inputmode="numeric" value="' + (a.stock == null ? '' : a.stock) + '"></label>';
+    h += '<label><span>' + (s ? 'Ta précision (ce qui est compris, délai, conditions)' : 'Précision d\'Ainterexpo') + '</span><textarea name="commentaire" rows="2" maxlength="2000">' + esc(a.commentaire_ainterexpo || '') + '</textarea></label>';
+    h += '<div class="ax-editeur-btns"><button class="ui-btn ui-btn-principal" data-suite="0" data-ok="' + esc(ok) + '">' + ok + '</button>' +
+      (suiv ? '<button class="ui-btn" data-suite="1">Enregistrer et suivante</button>' : '') + '</div>';
+    h += '</form><div class="ax-editeur-apercu"><p>Aperçu de la carte</p><div class="ax-apercu-carte">' + carte(a, { apercu: true }) + '</div></div></div>';
+    var gestes = [];
+    if (a.statut !== 'pas_propose') gestes.push('<button type="button" class="ui-btn ui-btn-lien" data-fiche="pas-propose">' + (s ? 'Je ne propose pas cette option' : 'Ainterexpo ne propose pas cette option') + '</button>');
+    if (a.statut === 'propose_ainterexpo' && !a.option_code) gestes.push('<button type="button" class="ui-btn ui-btn-danger ui-btn-petit" data-fiche="retirer">Supprimer cette option</button>');
+    if (gestes.length) h += '<div class="ax-editeur-gestes">' + gestes.join('') + '</div>';
+    return h + '</section>';
+  }
+  function apercuDepuis(form, a) {
+    var t = Object.assign({}, a), p = nombre(form.prix.value);
+    if (p != null && !isNaN(p)) { t.cout_ht = p; if (a.statut !== 'propose_ainterexpo') t.statut = 'confirme'; }
+    t.unite = form.unite.value;
+    if (form.libelle) t.libelle = form.libelle.value.trim() || a.libelle;
+    if (form.description) { var cr = credit(a); t.description = form.description.value.trim() + (cr ? ' [Photo d\'exemple : ' + cr + ']' : ''); }
+    return t;
+  }
+  function dessinerGalerie(el, a, sel) {
+    var g = el.querySelector('.ax-galerie'); if (!g) return;
+    var chemins = O.galerie[a.code] || (a.photo_path && O.urls[a.photo_path] ? [a.photo_path] : []), w = ecriture();
+    if (!sel || chemins.indexOf(sel) < 0) sel = chemins[0] || '';
+    el.dataset.sel = sel;
+    var url = sel && O.urls[sel];
+    var h = '<div class="ax-galerie-grande">' + (url
+      ? '<button type="button" class="ax-galerie-zoom" data-fiche="zoom" aria-label="Agrandir la photo"><img src="' + esc(url) + '" alt="' + esc(a.libelle) + '"></button>' + (/\/exemple-/.test(sel) ? '<span class="ax-photo-exemple">Exemple</span>' : '')
+      : '<div class="ax-galerie-vide">' + picto(a.categorie) + '<span>' + (w ? 'Pas encore de photo : ajoute la première juste en dessous.' : 'Pas encore de photo') + '</span></div>') + '</div>';
+    if (chemins.length > 1) h += '<div class="ax-vignettes" role="group" aria-label="Photos de l\'option">' + chemins.map(function (p, k) {
+      return '<button type="button" class="ax-vignette' + (p === sel ? ' actif' : '') + '" data-fiche="vignette" data-chemin="' + esc(p) + '" aria-pressed="' + (p === sel) + '" aria-label="Photo ' + (k + 1) + (p === a.photo_path ? ', principale' : '') + '"><img src="' + esc(O.urls[p]) + '" alt=""></button>'; }).join('') + '</div>';
+    if (w && url) h += '<div class="ax-galerie-outils">' + (sel !== a.photo_path ? '<button type="button" class="ui-btn ui-btn-petit" data-fiche="principale">Mettre en photo principale</button>' : (chemins.length > 1 ? '<span class="ax-galerie-note">Photo principale, montrée sur la carte</span>' : '')) +
+      '<button type="button" class="ui-btn ui-btn-lien" data-fiche="retirer-photo">Retirer cette photo</button></div>';
+    g.innerHTML = h;
+  }
+  async function chargerGalerie(a, el) {
+    var st = api.client.storage.from('ainterexpo');
+    try {
+      var r = await st.list('articles/' + a.code, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+      if (r.error) throw r.error;
+      var chemins = (r.data || []).filter(function (f) { return f.id && /\.(jpe?g|png|webp)$/i.test(f.name); }).map(function (f) { return 'articles/' + a.code + '/' + f.name; })
+        .filter(function (p) { return p !== a.photo_path && !/\/exemple-/.test(p); });
+      if (a.photo_path) chemins.unshift(a.photo_path);
+      var manque = chemins.filter(function (p) { return !O.urls[p]; });
+      if (manque.length) { var s = await st.createSignedUrls(manque, 3600); (s.data || []).forEach(function (x) { if (x.signedUrl) O.urls[x.path] = x.signedUrl; }); }
+      O.galerie[a.code] = chemins.filter(function (p) { return O.urls[p]; });
+      if (el.isConnected) dessinerGalerie(el, a, el.dataset.sel);
+    } catch (e) { /* la photo principale reste affichée */ }
+  }
+  function zoomGalerie(a, sel) {
+    var l = (O.galerie[a.code] || [sel]).filter(function (p) { return p && O.urls[p]; }); if (!l.length || !(UI && UI.visionneuse)) return;
+    UI.visionneuse.ouvrir({ titre: a.libelle, index: Math.max(0, l.indexOf(sel)), elements: l.map(function (p, k) {
+      var webp = /\.webp$/i.test(p);
+      return { titre: a.libelle, sous: /\/exemple-/.test(p) && credit(a) ? 'Photo d\'exemple : ' + credit(a) : (l.length > 1 ? 'Photo ' + (k + 1) + ' sur ' + l.length : (CAT[a.categorie] || '')),
+               format: webp ? 'image/webp' : 'image/jpeg', nom: a.code + '-' + (k + 1) + (webp ? '.webp' : '.jpg'), url: function () { return O.urls[p]; } };
+    }) });
+  }
+  function rouvrir(code) { var na = article(code); if (na) ouvrirFiche(na, { garderNav: true }); else UI.panneau.fermer(); }
+  function brancherFiche(el, a, suiv) {
+    var form = el.querySelector('.ax-editeur-form');
+    if (form) {
+      var bOk = form.querySelector('[data-suite="0"]'), init = form.prix.value.trim();
+      form.addEventListener('input', function () {
+        var c = el.querySelector('.ax-apercu-carte'); if (c) c.innerHTML = carte(apercuDepuis(form, a), { apercu: true });
+        if (etat(a).cle === 'orange') bOk.textContent = form.prix.value.trim() === init && form.unite.value === a.unite ? 'Je confirme' : 'Enregistrer';
+      });
+      form.addEventListener('change', function () { var c = el.querySelector('.ax-apercu-carte'); if (c) c.innerHTML = carte(apercuDepuis(form, a), { apercu: true }); });
+      form.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var suite = !!(ev.submitter && ev.submitter.dataset.suite === '1'), e = etat(a);
+        var prix = nombre(form.prix.value), unite = form.unite.value;
+        if (isNaN(prix)) { form.prix.focus(); return toast('Indique un prix valide, par exemple 45 ou 12,50.', 'erreur'); }
+        var stock = a.stock;
+        if (form.stock) { var s = String(form.stock.value || '').trim(); stock = s === '' ? null : Number(s.replace(',', '.')); if (stock != null && (isNaN(stock) || stock < 0 || Math.round(stock) !== stock)) { form.stock.focus(); return toast('Quantité : un nombre entier.', 'erreur'); } }
+        var lib = form.libelle ? form.libelle.value.trim() : a.libelle;
+        if (form.libelle && !lib) { form.libelle.focus(); return toast('Indique le nom de l\'option.', 'erreur'); }
+        var infos = { stock: stock, dimensions: form.dimensions.value.trim() || null, commentaire_ainterexpo: form.commentaire.value.trim() || null };
+        var boutons = $$('button', form); boutons.forEach(function (x) { x.disabled = true; });
+        try {
+          if (form.libelle && (lib !== a.libelle || form.description.value.trim() !== desc(a).trim())) await majTexte(a, lib, form.description.value);
+          var ancien = a.cout_ht == null ? null : Number(a.cout_ht), change = prix !== ancien || unite !== a.unite;
+          if (prix != null && (change || e.cle === 'orange' || e.cle === 'gris' || e.cle === 'rouge')) await majPrix(a, prix, unite, 'confirme', infos);
+          else await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: infos.stock, p_dimensions: infos.dimensions, p_commentaire: infos.commentaire_ainterexpo, p_photo_path: null });
+          toast(prix != null && (change || e.cle !== 'vert') ? '« ' + lib + ' » : ' + eur(prix) + ' HT par ' + UNITES[unite] + ', enregistré.' : 'Fiche enregistrée.');
+          await recharger();
+          if (suite && suiv && article(suiv)) ouvrirFiche(article(suiv), { garderNav: true, focus: 'prix' }); else rouvrir(a.code);
+        } catch (err) { boutons.forEach(function (x) { x.disabled = false; }); toast(erreurTexte(err), 'erreur'); }
+      });
+    }
     el.addEventListener('click', async function (ev) {
-      var b = ev.target.closest('button[data-fiche]'); if (!b) return;
+      var b = ev.target.closest('button[data-fiche],button[data-ax]'); if (!b) return;
+      var f = b.dataset.fiche, act = b.dataset.ax;
       try {
-        if (b.dataset.fiche === 'pas-propose') {
-          if (!(await UI.confirmer(b, { texte: 'Marquer « ' + a.libelle + ' » comme non proposée ?', consequence: 'Elle passe en gris et compte comme réglée.', ok: 'Confirmer' }))) return;
-          await majPrix(a, a.cout_ht, a.unite, 'pas_propose');
-        } else if (b.dataset.fiche === 'retirer') {
-          if (!(await UI.confirmer(b, { texte: 'Supprimer « ' + a.libelle + ' » ?', consequence: 'L\'option disparaît de la liste.', ok: 'Supprimer', danger: true }))) return;
-          await rpc('ainterexpo_article_retirer', { p_code: a.code });
+        if (f === 'zoom') return zoomGalerie(a, el.dataset.sel);
+        if (f === 'vignette') return dessinerGalerie(el, a, b.dataset.chemin);
+        if (f === 'principale') {
+          b.disabled = true;
+          await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: el.dataset.sel });
+          toast('Photo principale changée.'); await recharger(); return rouvrir(a.code);
         }
-        UI.panneau.fermer(); toast('Enregistré.'); recharger();
-      } catch (e) { toast(erreurTexte(e), 'erreur'); }
+        if (f === 'retirer-photo') return retirerPhoto(a, el.dataset.sel, b);
+        if (f === 'vu') { var r = await api.client.from('ainterexpo_articles').update({ vu_par_morgan_le: new Date().toISOString() }).eq('code', a.code); if (r.error) throw r.error; await recharger(); return rouvrir(a.code); }
+        if (f === 'pas-propose') {
+          if (!(await UI.confirmer(b, { texte: 'Marquer « ' + a.libelle + ' » comme non proposée ?', consequence: 'Elle passe en gris et compte comme réglée.', ok: 'Confirmer' }))) return;
+          await majPrix(a, a.cout_ht, a.unite, 'pas_propose'); toast('« ' + a.libelle + ' » : pas proposé.'); await recharger(); return rouvrir(a.code);
+        }
+        if (f === 'retirer') {
+          if (!(await UI.confirmer(b, { texte: 'Supprimer « ' + a.libelle + ' » ?', consequence: 'L\'option disparaît de la liste.', ok: 'Supprimer', danger: true }))) return;
+          await rpc('ainterexpo_article_retirer', { p_code: a.code }); UI.panneau.fermer(); toast('Option supprimée.'); return recharger();
+        }
+        var fait = false;
+        if (act === 'valider') fait = await valider(a, b);
+        else if (act === 'proposer') fait = await proposer(a, b);
+        else if (act === 'visible') fait = await basculerVisible(b.dataset.option, b);
+        if (fait) rouvrir(a.code);
+      } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
     });
     var depot = el.querySelector('.ax-depot');
-    if (depot) {
-      var input = depot.querySelector('input');
-      depot.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); input.click(); } });
-      input.addEventListener('change', function () { if (input.files[0]) envoyerPhoto(a, input.files[0], depot); });
-      ['dragover', 'dragenter'].forEach(function (t) { depot.addEventListener(t, function (ev) { ev.preventDefault(); depot.classList.add('survol'); }); });
-      depot.addEventListener('dragleave', function () { depot.classList.remove('survol'); });
-      depot.addEventListener('drop', function (ev) { ev.preventDefault(); depot.classList.remove('survol'); var f = ev.dataTransfer.files[0]; if (f) envoyerPhoto(a, f, depot); });
-    }
+    if (depot) brancherDepot(depot, function (fichiers) { envoyerPhotos(a, fichiers, depot); });
+  }
+  function brancherDepot(depot, quand) {
+    var input = depot.querySelector('input');
+    depot.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); input.click(); } });
+    input.addEventListener('change', function () { if (input.files.length) quand(input.files); });
+    ['dragover', 'dragenter'].forEach(function (t) { depot.addEventListener(t, function (ev) { ev.preventDefault(); depot.classList.add('survol'); }); });
+    depot.addEventListener('dragleave', function () { depot.classList.remove('survol'); });
+    depot.addEventListener('drop', function (ev) { ev.preventDefault(); depot.classList.remove('survol'); if (ev.dataTransfer.files.length) quand(ev.dataTransfer.files); });
+  }
+  async function retirerPhoto(a, chemin, b) {
+    if (!chemin) return;
+    if (!(await UI.confirmer(b, { texte: 'Retirer cette photo ?', consequence: 'Elle est supprimée de l\'option' + (chemin === a.photo_path ? ' ; la suivante devient la photo principale.' : '.'), ok: 'Retirer', danger: true }))) return;
+    var reste = (O.galerie[a.code] || []).filter(function (p) { return p !== chemin; });
+    if (chemin === a.photo_path) await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: reste[0] || '' });
+    var r = await api.client.storage.from('ainterexpo').remove([chemin]);
+    if (r.error) throw r.error;
+    if (!(r.data || []).length) toast('La photo n\'est plus montrée, mais elle n\'a pas pu être supprimée du stockage.', 'erreur'); else toast('Photo retirée.');
+    delete O.galerie[a.code]; delete O.urls[chemin];
+    await recharger(); rouvrir(a.code);
   }
 
-  // Photo : réduite dans le navigateur (1600 px, JPEG), rangée sous articles/<code>/ dans le stockage privé
+  // Photo : réduite dans le navigateur (1600 px, JPEG), rangée sous articles/<code>/ dans le stockage privé.
+  // La première photo envoyée devient la principale si l'option n'en a pas encore (ou seulement une photo d'exemple).
   function reduire(fichier) {
     return new Promise(function (ok, ko) {
       var img = new Image(), url = URL.createObjectURL(fichier);
@@ -510,17 +748,108 @@
       img.src = url;
     });
   }
-  async function envoyerPhoto(a, f, zone, depuisCarte) {
-    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Photo au format JPEG, PNG ou WebP.', 'erreur');
-    if (f.size > 20 * 1024 * 1024) return toast('Photo trop lourde (20 Mo au plus).', 'erreur');
-    if (zone) { zone.classList.add('envoi'); var t = zone.querySelector('b,span'); if (t) t.textContent = 'Envoi de la photo…'; }
+  function photosValides(l) {
+    if (!l.length) return false;
+    if (l.length > 12) { toast('12 photos au plus à la fois.', 'erreur'); return false; }
+    if (l.some(function (f) { return !/^image\/(jpeg|png|webp)$/.test(f.type) || f.size > 20 * 1024 * 1024; })) { toast('Photo au format JPEG, PNG ou WebP, 20 Mo au plus.', 'erreur'); return false; }
+    return true;
+  }
+  async function envoyerLot(code, l) {
+    var st = api.client.storage.from('ainterexpo'), chemins = [];
+    for (var i = 0; i < l.length; i++) {
+      var b = await reduire(l[i]), chemin = 'articles/' + code + '/' + Date.now() + '-' + i + '.jpg';
+      var u = await st.upload(chemin, b, { contentType: 'image/jpeg', upsert: false }); if (u.error) throw u.error;
+      chemins.push(chemin);
+    }
+    return chemins;
+  }
+  async function envoyerPhotos(a, fichiers, zone, depuisCarte) {
+    var l = Array.prototype.slice.call(fichiers || []);
+    if (!photosValides(l)) return;
+    if (zone) { zone.classList.add('envoi'); var t = zone.querySelector('b,span'); if (t) t.textContent = l.length > 1 ? 'Envoi de ' + l.length + ' photos…' : 'Envoi de la photo…'; }
     try {
-      var b = await reduire(f), chemin = 'articles/' + a.code + '/' + Date.now() + '.jpg';
-      var u = await api.client.storage.from('ainterexpo').upload(chemin, b, { contentType: 'image/jpeg', upsert: false });
-      if (u.error) throw u.error;
-      await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: chemin });
-      toast('Photo ajoutée : ' + a.libelle + '.'); if (!depuisCarte) UI.panneau.fermer(); await recharger();
+      var chemins = await envoyerLot(a.code, l);
+      if (!a.photo_path || /\/exemple-/.test(a.photo_path)) await rpc('ainterexpo_article_infos', { p_code: a.code, p_stock: a.stock, p_dimensions: a.dimensions, p_commentaire: a.commentaire_ainterexpo, p_photo_path: chemins[0] });
+      delete O.galerie[a.code];
+      toast((l.length > 1 ? l.length + ' photos ajoutées : ' : 'Photo ajoutée : ') + a.libelle + '.');
+      await recharger();
+      if (!depuisCarte) rouvrir(a.code);
     } catch (e) { if (zone) zone.classList.remove('envoi'); toast(erreurTexte(e), 'erreur'); recharger(); }
+  }
+
+  // ------------------------------------------------------------------ Nouvelle option (panneau) avec l'aperçu de sa carte
+  function ouvrirAjout(rayon) {
+    var el = document.createElement('div'); el.className = 'ax-produit';
+    var cat = rayon && CAT[rayon] ? rayon : (O.cat || CATS[0][0]), photo = null, urlLocale = null;
+    el.innerHTML = '<p class="ax-aide">' + (site() ? 'Une option que tu proposes et qui manque à la liste. Elle apparaît tout de suite, marquée « Ajoutée par Ainterexpo ».' : 'Une option qui manque à la liste.') + '</p>' +
+      '<div class="ax-editeur-cadre"><form class="ax-editeur-form" novalidate>' +
+      '<label><span>Nom</span><input name="libelle" maxlength="200" placeholder="Ex. coffret 32 A triphasé, nacelle 12 m"></label>' +
+      '<label><span>Rayon</span><select name="categorie">' + CATS.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === cat ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select></label>' +
+      '<div class="ax-editeur-prix"><label class="ax-champ-prix"><span>Prix HT</span><input name="prix" inputmode="decimal" autocomplete="off" placeholder="Ex. 45"><i>€ HT</i></label>' +
+      '<label><span>Unité</span><select name="unite">' + optionsUnite('piece') + '</select></label></div>' +
+      '<label><span>Description (facultatif)</span><textarea name="description" rows="3" maxlength="1900" placeholder="Dimensions, ce qui est compris, délai"></textarea></label>' +
+      '<label class="ax-depot" tabindex="0">' + SVG_PHOTO + '<span>Photo (facultatif) : glisse-la ici, ou <u>choisis un fichier</u></span><input type="file" accept="image/jpeg,image/png,image/webp" hidden></label>' +
+      '<div class="ax-editeur-btns"><button class="ui-btn ui-btn-principal">Ajouter l\'option</button></div></form>' +
+      '<div class="ax-editeur-apercu"><p>Aperçu de la carte</p><div class="ax-apercu-carte"></div></div></div>';
+    UI.panneau.ouvrir({ titre: 'Nouvelle option', contenu: el, fermer: function () { if (urlLocale) URL.revokeObjectURL(urlLocale); } });
+    var form = el.querySelector('form'), depot = el.querySelector('.ax-depot');
+    function brouillon() {
+      var p = nombre(form.prix.value);
+      return { code: '', categorie: form.categorie.value, libelle: form.libelle.value.trim(), description: form.description.value.trim(), unite: form.unite.value,
+               cout_ht: p != null && !isNaN(p) ? p : null, statut: 'propose_ainterexpo', photo_path: null };
+    }
+    function apercu() { el.querySelector('.ax-apercu-carte').innerHTML = carte(brouillon(), { apercu: true, url: urlLocale }); }
+    form.addEventListener('input', apercu); form.addEventListener('change', apercu); apercu();
+    brancherDepot(depot, function (fichiers) {
+      var f = fichiers[0]; if (!photosValides([f])) return;
+      photo = f; if (urlLocale) URL.revokeObjectURL(urlLocale); urlLocale = URL.createObjectURL(f);
+      depot.querySelector('span').textContent = 'Photo choisie : ' + f.name + '. Glisse-en une autre pour la remplacer.'; apercu();
+    });
+    form.libelle.focus();
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var d = brouillon(), p = nombre(form.prix.value);
+      if (!d.libelle) { form.libelle.focus(); return toast('Indique le nom de l\'option.', 'erreur'); }
+      if (isNaN(p)) { form.prix.focus(); return toast('Indique un prix valide, par exemple 45 ou 12,50.', 'erreur'); }
+      var b = form.querySelector('button'); b.disabled = true; b.textContent = 'Ajout…';
+      try {
+        var r = await rpc('ainterexpo_article_ajouter', { p_categorie: d.categorie, p_libelle: d.libelle, p_cout_ht: p, p_unite: d.unite,
+          p_stock: null, p_dimensions: null, p_commentaire: null, p_description: d.description || null });
+        var nouveau = Array.isArray(r) ? r[0] : r;
+        if (photo && nouveau && nouveau.code) {
+          var ch = await envoyerLot(nouveau.code, [photo]);
+          await rpc('ainterexpo_article_infos', { p_code: nouveau.code, p_stock: null, p_dimensions: null, p_commentaire: null, p_photo_path: ch[0] });
+        }
+        UI.panneau.fermer(); toast('« ' + d.libelle + ' » ajoutée.');
+        await lireOptions();
+        var na = nouveau && article(nouveau.code);
+        if (na) { O.q = ''; if (O.cat && O.cat !== na.categorie) O.cat = na.categorie; if (!(FILTRES[O.filtre] || FILTRES.tous)(na)) O.filtre = 'tous'; O.surligne = na.code; }
+        if (O.ouverte) rendreOptions(); majPastilles();
+      } catch (e) { b.disabled = false; b.textContent = 'Ajouter l\'option'; toast(erreurTexte(e), 'erreur'); }
+    });
+  }
+
+  // ------------------------------------------------------------------ Sélection FLORE (admin) : ce que FLORE prend chez Ainterexpo
+  function reserve(a) { var x = O.qte[a.code]; return (x && x.reserve_flore != null ? x.reserve_flore : a.reserve_flore) || 0; }
+  function selection() { return O.articles.filter(function (a) { return reserve(a) > 0; }); }
+  function ouvrirSelection() {
+    var l = selection(), total = 0, horsTotal = 0;
+    var el = document.createElement('div'); el.className = 'ax-selection';
+    if (!l.length) el.innerHTML = '<p class="ax-vide">Rien de pris pour l\'instant. Choisissez les quantités avec « Pris par FLORE » sur les cartes du matériel.</p>';
+    else {
+      el.innerHTML = '<ul class="ax-sel-liste">' + l.map(function (a) {
+        var n = reserve(a), url = a.photo_path && O.urls[a.photo_path], u = UNITES[a.unite] || a.unite, ligneTotal = '';
+        if (a.cout_ht == null) { horsTotal++; ligneTotal = '<em>prix à venir</em>'; }
+        else if (a.unite === 'piece' || a.unite === 'forfait') { var t = n * Number(a.cout_ht); total += t; ligneTotal = '<b>' + eur(t) + '</b>'; }
+        else { horsTotal++; ligneTotal = '<em>' + eur(n * Number(a.cout_ht)) + ' par ' + esc(u) + '</em>'; }
+        return '<li><button type="button" class="ax-sel-ligne" data-code="' + esc(a.code) + '"><span class="ax-sel-img">' + (url ? '<img src="' + esc(url) + '" alt="">' : picto(a.categorie)) + '</span>' +
+          '<span class="ax-sel-nom"><b>' + tx(a.libelle) + '</b><small>' + n + ' × ' + (a.cout_ht != null ? eur(a.cout_ht) + ' HT / ' + esc(u) : 'prix à venir') + '</small></span>' + ligneTotal + '</button></li>';
+      }).join('') + '</ul>' +
+      '<p class="ax-sel-total"><span>Total HT à la pièce et au forfait</span><b>' + eur(total) + '</b></p>' +
+      (horsTotal ? '<p class="ax-aide">' + horsTotal + ' article' + pl(horsTotal) + ' hors total : facturé' + pl(horsTotal) + ' au jour, au mètre, à l\'heure, ou sans prix pour l\'instant.</p>' : '');
+    }
+    UI.panneau.ouvrir({ titre: 'Sélection FLORE', contenu: el });
+    el.addEventListener('click', function (ev) { var b = ev.target.closest('[data-code]'); if (b) ouvrirFiche(article(b.dataset.code)); });
   }
 
   // Le temps réel ne réécrit pas la page pendant une saisie : il attend que le champ soit quitté
@@ -528,7 +857,7 @@
   function ecouterOptions() {
     if (O.canal || !api.client.channel) return;
     O.canal = api.client.channel('ax-options').on('postgres_changes', { event: '*', schema: 'public', table: 'ainterexpo_articles' }, function () {
-      clearTimeout(O.t); O.t = setTimeout(function tenter() { if (!O.ouverte) return; if (occupe() || O.ajout) { O.t = setTimeout(tenter, 2500); return; } recharger(); }, 500);
+      clearTimeout(O.t); O.t = setTimeout(function tenter() { if (!O.ouverte) return; if (occupe()) { O.t = setTimeout(tenter, 2500); return; } recharger(); }, 500);
     }).subscribe();
   }
 
@@ -543,26 +872,29 @@
       if (!O.ouverte) return;
       var f = ev.target.closest && ev.target.closest('#ax-vue .ax-saisie');
       if (f && f.dataset.conf === '1') { var b = f.querySelector('.ax-ok'), pr = f.querySelector('input[name=prix]'), un = f.querySelector('select'); b.textContent = (pr.value.trim() === f.dataset.init && un.value === f.dataset.unite) ? 'Je confirme' : 'Enregistrer'; }
-      if (ev.target.classList.contains('ax-recherche')) { O.q = ev.target.value; clearTimeout(O.tq); O.tq = setTimeout(rendreOptions, 160); }
+      if (ev.target.classList && ev.target.classList.contains('ax-recherche')) { O.q = ev.target.value; clearTimeout(O.tq); O.tq = setTimeout(rendreOptions, 160); }
     });
     document.addEventListener('change', function (ev) {
-      if (!O.ouverte) return;
-      var f = ev.target.closest && ev.target.closest('#ax-vue .ax-saisie');
+      if (!O.ouverte || !ev.target.closest) return;
+      if (ev.target.matches('#ax-vue [data-ax-tri]')) { O.tri = ev.target.value; garderReglage('ax-o-tri', O.tri); return rendreOptions(); }
+      if (ev.target.matches('#ax-vue [data-ax-etat]')) { O.filtre = ev.target.value; return rendreOptions(); }
+      var f = ev.target.closest('#ax-vue .ax-saisie');
       if (f && f.dataset.conf === '1' && ev.target.tagName === 'SELECT') { var b = f.querySelector('.ax-ok'); b.textContent = ev.target.value === f.dataset.unite && f.querySelector('input[name=prix]').value.trim() === f.dataset.init ? 'Je confirme' : 'Enregistrer'; }
       var q = ev.target.closest('#ax-vue [data-ax-qte]');
       if (q) { var aq = article(q.closest('[data-code]').dataset.code), v = q.value.trim(); if (aq) changerStock(aq, v === '' ? null : Number(v.replace(',', '.')), q); }
       var rs = ev.target.closest('#ax-vue [data-ax-res]');
       if (rs) { var ar = article(rs.closest('[data-code]').dataset.code), vr = rs.value.trim(); if (ar) changerReserve(ar, vr === '' ? 0 : Number(vr.replace(',', '.')), rs); }
-      var inp = ev.target.closest('#ax-vue .ax-photo-zone input[type=file]');
-      if (inp && inp.files[0]) { var ap = article(inp.closest('[data-code]').dataset.code); if (ap) envoyerPhoto(ap, inp.files[0], inp.closest('label'), true); }
+      var inp = ev.target.closest('#ax-vue .ax-visuel-ajout input[type=file]');
+      if (inp && inp.files[0]) { var ap = article(inp.closest('[data-code]').dataset.code); if (ap) envoyerPhotos(ap, [inp.files[0]], inp.closest('label'), true); }
     });
+    // Glisser une photo sur une carte : elle devient sa photo principale si la carte n'en a pas
     ['dragover', 'dragenter'].forEach(function (ty) { document.addEventListener(ty, function (ev) {
-      var zz = O.ouverte && ecriture() && ev.target.closest && ev.target.closest('#ax-vue .ax-photo-zone'); if (!zz) return; ev.preventDefault(); zz.classList.add('survol'); }); });
-    document.addEventListener('dragleave', function (ev) { var zz = ev.target.closest && ev.target.closest('.ax-photo-zone'); if (zz && !zz.contains(ev.relatedTarget)) zz.classList.remove('survol'); });
+      var zz = O.ouverte && ecriture() && ev.target.closest && ev.target.closest('#ax-vue .ax-visuel'); if (!zz) return; ev.preventDefault(); zz.classList.add('survol'); }); });
+    document.addEventListener('dragleave', function (ev) { var zz = ev.target.closest && ev.target.closest('.ax-visuel'); if (zz && !zz.contains(ev.relatedTarget)) zz.classList.remove('survol'); });
     document.addEventListener('drop', function (ev) {
-      var zz = O.ouverte && ecriture() && ev.target.closest && ev.target.closest('#ax-vue .ax-photo-zone'); if (!zz) return; ev.preventDefault(); zz.classList.remove('survol');
-      var f = ev.dataTransfer.files[0], a = article(zz.closest('[data-code]').dataset.code);
-      if (f && a) envoyerPhoto(a, f, zz.querySelector('label') || zz, true);
+      var zz = O.ouverte && ecriture() && ev.target.closest && ev.target.closest('#ax-vue .ax-visuel'); if (!zz) return; ev.preventDefault(); zz.classList.remove('survol');
+      var a = article(zz.closest('[data-code]').dataset.code);
+      if (ev.dataTransfer.files.length && a) envoyerPhotos(a, ev.dataTransfer.files, zz.querySelector('label') || null, true);
     });
   }
   async function ouvrirOptions(reste, ctx) {
@@ -578,7 +910,7 @@
     if (!O.ouverte) return;
     rendreOptions(); ecouterOptions();
   }
-  function quitterOptions() { O.ouverte = false; O.ouvert = {}; O.ajout = null; if (O.canal) { api.client.removeChannel(O.canal); O.canal = null; } }
+  function quitterOptions() { O.ouverte = false; O.ouvert = {}; if (O.canal) { api.client.removeChannel(O.canal); O.canal = null; } }
 
   // ================================================================== Questions
   var Q = { ouverte: false, ctx: null, liste: [], theme: undefined, modif: {}, v2: false, urls: {}, voirRepondues: {} };
@@ -1318,7 +1650,7 @@
     rendreDocuments();
   }
 
-  window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, demarrer: demarrer, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; O.filtre = null; } };
+  window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, demarrer: demarrer, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; O.galerie = {}; O.filtre = null; O.texte = null; } };
   window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: quitterQuestions, reinitialiser: function () { quitterQuestions(); Q.liste = []; Q.theme = undefined; } };
   window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; clearInterval(P.minuterie); if (P.canal) { api.client.removeChannel(P.canal); P.canal = null; } },
     reinitialiser: function () { P.ouverte = false; P.plan = []; P.cad = null; P.image = ''; P.sel = null; clearInterval(P.minuterie); } };
