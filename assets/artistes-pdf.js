@@ -202,7 +202,7 @@
     else if (a.arr) E.push({ d: JOUR_J, h: a.arr, q: 'Arrivée sur site, retrait des bracelets' });
     if (a.inst) E.push({ d: JOUR_J, h: a.inst, q: 'Déchargement terminé, installation sur scène' });
     // Balances et line check : aucune heure n'est donnée à l'artiste tant que la direction technique ne l'a pas calée
-    if (hhmm(l.balance_debut)) E.push({ d: JOURS[l.balance_jour] || JOUR_J, h: null, q: (l.balance_jour === 'line_check' ? 'Line check sur scène' : 'Balance, ' + sc) + ' : horaire communiqué par notre direction technique', cal: true });
+    if (hhmm(l.balance_debut) || sansHeure(l)) E.push({ d: JOURS[l.balance_jour] || JOUR_J, h: null, q: (l.balance_jour === 'line_check' ? 'Line check sur scène' : 'Balance, ' + sc) + (sansHeure(l) ? ', le matin avant l\'ouverture' : '') + ' : horaire communiqué par notre direction technique', cal: true });
     if (hhmm(l.line_check)) E.push({ d: JOUR_J, h: null, q: 'Line check pendant le changement de plateau : horaire communiqué par notre direction technique', cal: true });
     E.push({ d: JOUR_J, h: OUVERTURE, q: 'Ouverture des portes au public', rep: true });
     if (hhmm(l.passage_debut)) {
@@ -328,6 +328,9 @@
     return x ? String(x[1]).trim().split(/\s+/)[0] : '';
   }
   function aCaler(R) { var n = dtNom(R); return 'à caler avec ' + (n || 'la direction technique'); }
+  function aConfirmer(R) { return aCaler(R).replace(/^à caler/, 'à confirmer'); }
+  // Balance au jour décidé sans heure arrêtée : le samedi, avant l'ouverture au public (décision du 21/12/2026)
+  function sansHeure(l) { return !!l && !hhmm(l.balance_debut) && l.balance_jour === 'samedi'; }
 
   // ================================================================== Feuille de route d'un artiste (aucun montant)
   function pagesFeuille(P, l, B, R) {
@@ -398,7 +401,7 @@
     var P = nouveau(res), g = B.log[l.id] || {};
     entete(P, 'FICHE TECHNIQUE', { lib: 'Artiste :', nom: l.nom, note: confirme(l.statut) ? '' : '(' + (STATUTS[l.statut] || l.statut) + ')' });
     section(P, 'Accueil technique FLORE');
-    var bal = hhmm(l.balance_debut) ? ['Hypothèse de travail : ' + (l.balance_jour === 'vendredi' ? 'vendredi 16 avril' : 'samedi 17 avril') + ', ' + hm(l.balance_debut) + (hhmm(l.balance_fin) ? ' à ' + hm(l.balance_fin) : '') + (l.balance_jour === 'line_check' ? ' (line check)' : '') + ', ' + aCaler(R), 1] : ['À caler, ' + aCaler(R), 1];
+    var bal = sansHeure(l) ? ['Samedi 17 avril, le matin avant l\'ouverture au public à ' + hm(OUVERTURE) + ' ; créneau ' + aConfirmer(R), 1] : hhmm(l.balance_debut) ? ['Hypothèse de travail : ' + (l.balance_jour === 'vendredi' ? 'vendredi 16 avril' : 'samedi 17 avril') + ', ' + hm(l.balance_debut) + (hhmm(l.balance_fin) ? ' à ' + hm(l.balance_fin) : '') + (l.balance_jour === 'line_check' ? ' (line check)' : '') + ', ' + aCaler(R), 1] : ['À caler, ' + aCaler(R), 1];
     tableau(P, null, [['Scène', scene(l, B)],
       ['Passage', hhmm(l.passage_debut) ? 'Samedi 17 avril, ' + hm(l.passage_debut) + (hhmm(l.passage_fin) ? ' à ' + hm(l.passage_fin) : '') + (l.passage_duree ? ' · ' + l.passage_duree : '') : ['À définir', 1]],
       ['Balance', bal], ['Line check', hhmm(l.line_check) ? ['Hypothèse de travail : samedi 17 avril, ' + hm(l.line_check) + ', ' + aCaler(R), 1] : 'Aucun']], { cle: true, colonnes: { 0: { cellWidth: 40 } } });
@@ -435,6 +438,7 @@
       else if (a.arr) E.push({ d: JOUR_J, h: a.arr, q: 'Arrivée', a: nom, i: 'sur site' });
       if (a.inst) E.push({ d: JOUR_J, h: a.inst, q: 'Installation (hypothèse)', a: nom, i: '' });
       if (hhmm(l.balance_debut)) E.push({ d: JOURS[l.balance_jour] || JOUR_J, h: hhmm(l.balance_debut), q: (l.balance_jour === 'line_check' ? 'Line check' : 'Balance') + ' (hypothèse)', a: nom, i: (hhmm(l.balance_fin) ? 'jusqu\'à ' + hm(l.balance_fin) + ', ' : '') + 'à caler' });
+      else if (sansHeure(l)) E.push({ d: JOUR_J, h: OUVERTURE, q: 'Balance, avant l\'ouverture', a: nom, i: 'le matin, créneau à confirmer' });
       if (hhmm(l.line_check)) E.push({ d: JOUR_J, h: hhmm(l.line_check), q: 'Line check (hypothèse)', a: nom, i: 'pendant le changement de plateau, à caler' });
       if (hhmm(l.passage_debut)) E.push({ d: JOUR_J, h: hhmm(l.passage_debut), q: 'Passage', a: nom, i: (hhmm(l.passage_fin) ? 'jusqu\'à ' + hm(l.passage_fin) : '') + (l.passage_duree ? ' · ' + l.passage_duree : ''), k: 'fort' });
       if (hhmm(g.depart_heure)) E.push({ d: g.depart_date || JOUR_J, h: hhmm(g.depart_heure), q: 'Départ', a: nom, i: lieu('depart') });
@@ -478,7 +482,7 @@
       var g = B.log[l.id] || {}, acc = accompagnants(g), n = Math.max(Number(g.accompagnants) || 0, acc.length);
       var quand = function (p) { return [g[p + '_date'] ? jourCourt(g[p + '_date']) : '', hm(g[p + '_heure'])].filter(Boolean).join(' ') || ['À caler', 1]; };
       var hor = [hhmm(l.passage_debut) ? 'Passage ' + hm(l.passage_debut) + (hhmm(l.passage_fin) ? ' à ' + hm(l.passage_fin) : '') : 'Passage à définir',
-        hhmm(l.balance_debut) ? (l.balance_jour === 'line_check' ? 'Line check ' : 'Balance ') + (l.balance_jour === 'vendredi' ? 'ven. ' : 'sam. ') + hm(l.balance_debut) + ' (hypothèse)' : '',
+        hhmm(l.balance_debut) ? (l.balance_jour === 'line_check' ? 'Line check ' : 'Balance ') + (l.balance_jour === 'vendredi' ? 'ven. ' : 'sam. ') + hm(l.balance_debut) + ' (hypothèse)' : sansHeure(l) ? 'Balance sam. matin, avant ' + hm(OUVERTURE) + ' (à confirmer)' : '',
         hhmm(l.line_check) ? 'Line check ' + hm(l.line_check) + ' (hypothèse)' : ''].filter(Boolean).join('\n');
       var trans = [g.arrivee_moyen ? 'Aller : ' + g.arrivee_moyen + (g.arrivee_lieu ? ', ' + g.arrivee_lieu : '') : '', g.depart_moyen ? 'Retour : ' + g.depart_moyen + (g.depart_lieu ? ', ' + g.depart_lieu : '') : ''].filter(Boolean).join('\n');
       var rt = retards[l.id] || [];
@@ -652,7 +656,7 @@
     return hhmm(l.passage_debut) ? 'Samedi ' + hm(l.passage_debut) + (hhmm(l.passage_fin) ? ' à ' + hm(l.passage_fin) : '') + (l.passage_duree ? ' · ' + l.passage_duree : '') : 'À définir';
   }
   function texteBalance(l) {
-    var b = hhmm(l.balance_debut) ? (l.balance_jour === 'vendredi' ? 'Ven. ' : 'Sam. ') + hm(l.balance_debut) + (hhmm(l.balance_fin) ? ' à ' + hm(l.balance_fin) : '') + (l.balance_jour === 'line_check' ? ' (line check)' : '') : '';
+    var b = hhmm(l.balance_debut) ? (l.balance_jour === 'vendredi' ? 'Ven. ' : 'Sam. ') + hm(l.balance_debut) + (hhmm(l.balance_fin) ? ' à ' + hm(l.balance_fin) : '') + (l.balance_jour === 'line_check' ? ' (line check)' : '') : sansHeure(l) ? 'Sam. matin, avant ' + hm(OUVERTURE).replace('h00', ' h') : '';
     if (hhmm(l.line_check)) b += (b ? ' ; ' : '') + 'line check ' + hm(l.line_check);
     return b;
   }
@@ -674,7 +678,7 @@
       p.nom = (p.rider && p.r.nom) || p.membres.map(function (m) { return m.nom; }).join(' et ');
       p.slugs = p.membres.map(function (m) { return m.slug; });
       p.statut = p.membres.some(function (m) { return confirme(m.statut); }) ? 'confirme' : p.l.statut;
-      p.passage = textePassage(p.l); p.balance = texteBalance(p.l);
+      p.passage = textePassage(p.l); p.balance = texteBalance(p.l); p.balanceSans = sansHeure(p.l); p.balanceTag = p.balanceSans ? aConfirmer(R) : 'hypothèse, ' + aCaler(R);
       p.docs = []; p.membres.forEach(function (m) { (B.docs[m.id] || []).forEach(function (d) { p.docs.push(d); }); });
       p.fiche = []; var vus = {};
       p.membres.forEach(function (m) { lignesRider(m, B).forEach(function (r) { var k = norm(r[0]); if (!vus[k]) { vus[k] = 1; p.fiche.push([r[0], r[1]]); } }); });
@@ -709,7 +713,7 @@
         lignes(r.backline, 4).length ? (function () { var bl = lignes(r.backline, 4), f = bl.filter(function (x) { return /festival/i.test(valeur(x[2])); }).length;
           return f + ' fourni' + (f > 1 ? 's' : '') + ' par le festival' + (bl.length - f ? '\n' + (bl.length - f) + ' apporté' + (bl.length - f > 1 ? 's' : '') + ' ou à préciser' : ''); })()
           : (r.sansBackline || (r.sans || {}).backline ? 'Aucun' : valeur(e.back) ? e.back : ['À recevoir', 1]),
-        p.balance ? [p.balance + '\n(hypothèse, ' + M.aCaler + ')', 1] : ['À caler', 1], ETATS_RIDER[p.etat]] };
+        p.balance ? [p.balance + '\n(' + p.balanceTag + ')', 1] : ['À caler', 1], ETATS_RIDER[p.etat]] };
     });
     M.artistes = trierParPassage(B.liste).map(function (l) { return { id: l.id, slug: l.slug, nom: l.nom, statut: l.statut }; });
     M.global = R ? consolide(P.filter(function (p) { return confirme(p.statut); }), M, R) : null;
@@ -758,7 +762,12 @@
     G.balances = P.map(function (p) {
       var dem = lignes((p.r || {}).planning, 2).filter(function (x) { return /balance|install|line check|d[ée]chargement|changement/i.test(valeur(x[0])); })
         .map(function (x) { return valeur(x[0]) + ' : ' + valeur(x[1]); }).join('\n');
-      return { id: p.id, nom: p.nom, passage: p.passage, demande: dem, creneau: p.balance };
+      return { id: p.id, nom: p.nom, passage: p.passage, demande: dem, creneau: p.balance, tag: p.balanceTag };
+    });
+    // Loges : la ligne « Loge » de chaque fiche (une loge par duo, décision du 21/12/2026), sinon « à préciser »
+    G.loges = P.map(function (p) {
+      var L = lignes((p.r || {}).loges, 2), l = L.find(function (x) { return /^loge/i.test(valeur(x[0])); });
+      return { nom: p.nom, loge: l ? valeur(l[1]) : '', doute: !!(l && l.aConfirmer) };
     });
     // Énergie : plan d'implantation, document technique, puis besoins de chaque plateau
     G.energie = [];
@@ -819,6 +828,11 @@
       var d = hhmm(p.l.balance_debut), f = hhmm(p.l.balance_fin), lib = (p.l.balance_jour === 'line_check' ? 'Line check ' : 'Balance ') + p.nom;
       var r = ligne(d, f, lib + (confirme(p.statut) ? '' : marque(p.statut).replace(/\)$/, ',')) + (confirme(p.statut) ? ' (' : ' ') + 'hypothèse)'); var n0 = valeur(note(lib));
       r[3] = [(n0 ? n0 + ' ; ' : '') + hyp, 1]; r.k = 'hyp'; S.push([d, r]);
+    });
+    // Balances au jour décidé sans heure : avant l'ouverture, créneau à confirmer
+    Pl.filter(function (p) { return sansHeure(p.l); }).forEach(function (p) {
+      var lib = 'Balance ' + p.nom, n0 = valeur(note(lib)), r = ['Avant ' + hm(OUVERTURE), '', lib + ' (créneau à confirmer)', [(n0 ? n0 + ' ; ' : '') + aConfirmer(R), 1]];
+      r.k = 'hyp'; S.push([OUVERTURE, r]);
     });
     S.push([OUVERTURE, ligne(OUVERTURE, null, 'Ouverture des portes au public', 3)]);
     var ps = Pl.filter(function (p) { return hhmm(p.l.passage_debut); }), prec = null;
@@ -886,7 +900,7 @@
     plateaux.forEach(function (p, i) {
       if (!seul || i > 0) nouvellePage(p.nom.toUpperCase(), 'Rider technique · ' + ETATS_RIDER[p.etat]);
       var r = p.r || {};
-      tableau(P, null, [['Passage', p.passage], ['Balance', p.balance ? ['Hypothèse de travail : ' + p.balance + ', ' + M.aCaler, 1] : ['À caler, ' + M.aCaler, 1]],
+      tableau(P, null, [['Passage', p.passage], ['Balance', p.balance ? [(p.balanceSans ? '' : 'Hypothèse de travail : ') + p.balance + ', ' + (p.balanceSans ? p.balanceTag : M.aCaler), 1] : ['À caler, ' + M.aCaler, 1]],
         ['Document reçu', r.version || ['Rien reçu', 1]], ['État du rider', ETATS_RIDER[p.etat] + (r.valide_le ? ', le ' + new Date(r.valide_le).toLocaleDateString('fr-FR') : '')]].concat(r.consigne ? [['Consigne', [r.consigne, 1]]] : []),
         { cle: true, taille: 8.8, colonnes: { 0: { cellWidth: 36 } } });
       if (p.contacts.length) { section(P, 'Contacts'); tableau(P, ['Rôle', 'Nom', 'Téléphone', 'E-mail'], p.contacts.map(function (c) { return c.slice(0, 4); }), { taille: 8.2, colonnes: { 0: { cellWidth: 40 }, 2: { cellWidth: 32 } } }); }
@@ -944,8 +958,10 @@
     if (G.apporte.length) { section(P, 'Apporté par les artistes'); tableau(P, ['Élément', 'Plateau', 'Remarque'], G.apporte.map(function (x) { return x[3] ? [[x[0], 1], x[1], x[2]] : [x[0], x[1], x[2]]; }), { taille: 8, colonnes: { 0: { cellWidth: 50 }, 1: { cellWidth: 34 } } }); }
     section(P, 'Planning des balances (hypothèses de travail, ' + M.aCaler + ')');
     tableau(P, ['Plateau', 'Passage', 'Demandé dans la fiche', 'Créneau de travail'], G.balances.map(function (x) {
-      return [x.nom, x.passage, x.demande || ['Non précisé', 1], x.creneau ? [x.creneau + ' (hypothèse)', 1] : ['À caler', 1]];
+      return [x.nom, x.passage, x.demande || ['Non précisé', 1], x.creneau ? [x.creneau + ' (' + x.tag + ')', 1] : ['À caler', 1]];
     }), { taille: 8, colonnes: { 0: { cellWidth: 34, fontStyle: 'bold' } } });
+    section(P, 'Loges');
+    tableau(P, ['Plateau', 'Loge'], G.loges.map(function (x) { return [x.nom, x.loge ? (x.doute ? [x.loge, 1] : x.loge) : ['À préciser', 1]]; }), { taille: 8, colonnes: { 0: { cellWidth: 40, fontStyle: 'bold' } } });
     section(P, 'Besoins électriques de la scène');
     if (G.energie.length) tableau(P, ['Où', 'Alimentation', 'Usage', 'Source'], G.energie, { taille: 7.8, colonnes: { 0: { cellWidth: 26 }, 3: { cellWidth: 30 } } });
     else paragraphe(P, 'Aucun besoin électrique précisé pour l\'instant.');

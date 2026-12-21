@@ -46,7 +46,7 @@
   function dateCourte(s) { return s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
   function hhmm(t) { if (!t) return ''; var p = String(t).split(':'); return pad(Number(p[0])) + ':' + (p[1] || '00').slice(0, 2); }
   // Créneau de balance ou de line check : toujours une hypothèse de travail, à caler avec le directeur technique
-  function hyp(texte) { return texte ? '<span class="chiffre ar-hyp">' + esc(texte) + '</span> <span class="tag manque">hypothèse, ' + esc(A().aCaler()) + '</span>' : ''; }
+  function hyp(texte, l) { return texte ? '<span class="chiffre ar-hyp">' + esc(texte) + '</span> <span class="tag manque">' + esc(l ? A().balanceTag(l) : 'hypothèse, ' + A().aCaler()) + '</span>' : ''; }
   function lien(slug, onglet) { return '#/artistes/lineup' + (slug ? '/' + encodeURIComponent(slug) + (onglet ? '/' + onglet : '') : ''); }
   function courant() { return D.artistes.find(function (a) { return a.slug === vue.slug; }) || null; }
   function droitsBudget() { return { lecture: peut('artistes_contrats', 'lecture') || peut('compta', 'lecture'), ecriture: peut('artistes_contrats', 'ecriture') }; }
@@ -233,7 +233,7 @@
         '<span class="ar-af-fl" aria-hidden="true"></span></summary>' +
       '<div class="ar-af-corps"><dl class="ar-af-faits">' +
           '<div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
-          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? hyp(A().balance(l) + (l.line_check ? ' · line check ' + A().hm(l.line_check) : '')) : 'à caler') + '</dd></div>' +
+          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? hyp(A().balance(l) + (l.line_check ? ' · line check ' + A().hm(l.line_check) : ''), l) : 'à caler') + '</dd></div>' +
           '<div><dt>Arrivée</dt><dd>' + esc(arr) + '</dd></div>' +
           '<div><dt>Ce qui manque</dt><dd class="ar-manque">' + (a.statut === 'annule' ? '' : m.length ? m.map(pilule).join('') : '<span class="tag vert">Complet</span>') + '</dd></div>' +
         '</dl>' +
@@ -256,7 +256,7 @@
       '<header class="ar-tete">' + photo(a, 'ar-tete-photo') + '<div><h1>' + esc(a.nom) + '</h1><p><span class="tag ' + (TAG_STATUT[a.statut] || '') + '">' + esc(STATUTS[a.statut] || a.statut) + '</span>' +
           (a.annonce_publique ? ' <span class="tag type">Annoncé</span>' : ' <span class="tag">Pas encore annoncé</span>') + (a.scene ? ' · ' + esc(a.scene) : '') + '</p></div>' +
         '<dl class="ar-horaires"><div><dt>Passage</dt><dd>' + (A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' : 'à définir') + '</dd></div>' +
-          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre ar-hyp">' + esc(A().balance(l)) + '</span><small class="ar-hyp-note">hypothèse, ' + esc(A().aCaler()) + '</small>' : 'à caler') + '</dd></div>' +
+          '<div><dt>Balances</dt><dd>' + (A().balance(l) ? '<span class="chiffre ar-hyp">' + esc(A().balance(l)) + '</span><small class="ar-hyp-note">' + esc(A().balanceTag(l)) + '</small>' : 'à caler') + '</dd></div>' +
           '<div><dt>Contrat</dt><dd>' + esc(CONTRAT[a.contrat_etat] || 'À envoyer') + '</dd></div></dl>' +
         (window.FLORE_ART_PDF ? '<div class="ar-tete-act"><button type="button" class="btn sec petit" data-ar="pdf-feuille">Feuille de route (PDF)</button></div>' : '') + '</header>' +
       '<nav class="ar-nav" aria-label="Sections de la fiche">' + onglets.map(function (o) {
@@ -339,7 +339,7 @@
     } else {
       h = carte('Horaires', champs([
         ['Passage', A().passage(l) ? '<span class="chiffre">' + esc(A().passage(l)) + '</span>' + (l.passage_duree ? ' · ' + esc(l.passage_duree) : '') : ''],
-        ['Balances', A().balance(l) ? hyp(A().balance(l)) : '<span class="ar-pale">à caler</span>', true],
+        ['Balances', A().balance(l) ? hyp(A().balance(l), l) : '<span class="ar-pale">à caler</span>', true],
         ['Line check', l.line_check ? hyp(A().hm(l.line_check)) : '<span class="ar-pale">Aucun</span>', true]
       ]), ecr ? '<button type="button" class="btn sec petit" data-ar="modifier-horaires">Modifier</button>' : '');
     }
@@ -492,7 +492,8 @@
     var bd = v('#fh-bal-d'), bf = v('#fh-bal-f'), sd = v('#fh-set-d'), sf = v('#fh-set-f'), st = v('#fh-set-t'), ck = v('#fh-check');
     if (/€|\d\s*euros?\b/i.test(st)) { msg.textContent = 'Pas de montant ici : il va dans le budget des artistes.'; return; }
     if ((bd && bf && bf <= bd) || (sd && sf && sf <= sd)) { msg.textContent = 'L\'heure de fin doit suivre l\'heure de début.'; return; }
-    if (bd) H.bal = [v('#fh-bal-j'), bd, bf || bd]; else delete H.bal;
+    // Sans heure : un jour décidé seul (balance « samedi matin, avant 11 h ») est gardé tant que le jour ne change pas
+    if (bd) H.bal = [v('#fh-bal-j'), bd, bf || bd]; else if (!(Array.isArray(H.bal) && H.bal[0] === v('#fh-bal-j') && !H.bal[1])) delete H.bal;
     if (sd) H.set = [sd, sf || sd, st]; else delete H.set;
     if (ck) H.check = ck; else delete H.check;
     b.disabled = true;

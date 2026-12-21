@@ -88,7 +88,10 @@
     g = g || {};
     return [g.depart_date ? jourCourt(g.depart_date) : '', g.depart_heure ? hm(g.depart_heure) : '', g.depart_moyen || '', g.depart_lieu || ''].filter(Boolean).join(' · ');
   }
+  // Balance au jour décidé sans heure arrêtée (samedi : avant l'ouverture au public), décision du 21/12/2026
+  function balanceSansHeure(a) { return !!a && !a.balance_debut && a.balance_jour === 'samedi'; }
   function balance(a) {
+    if (balanceSansHeure(a)) return 'Sam. matin, avant 11 h';
     if (!a.balance_debut) return '';
     var j = a.balance_jour === 'vendredi' ? 'Ven.' : a.balance_jour === 'line_check' ? 'Line check' : 'Sam.';
     return j + ' ' + hm(a.balance_debut) + (a.balance_fin ? ' à ' + hm(a.balance_fin) : '');
@@ -113,7 +116,9 @@
   }
   function aCaler() { return 'à caler avec ' + (DT.nom || 'la direction technique'); }
   /** Créneau de balance lu comme une hypothèse de travail (jamais comme un horaire arrêté). */
-  function balanceHyp(a) { var b = balance(a); return b ? b + ' · hypothèse, ' + aCaler() : ''; }
+  /** Ce qui suit une balance : « hypothèse, à caler avec … » ou, jour décidé sans heure, « à confirmer avec … ». */
+  function balanceTag(a) { return balanceSansHeure(a) ? 'à confirmer avec ' + (DT.nom || 'la direction technique') : 'hypothèse, ' + aCaler(); }
+  function balanceHyp(a) { var b = balance(a); return b ? b + ' · ' + balanceTag(a) : ''; }
   function lineCheckHyp(a) { return a.line_check ? hm(a.line_check) + ' · hypothèse, ' + aCaler() : ''; }
   /** Loge attribuée sur le plan (provisoire) ; sinon « à attribuer ». */
   function logeTexte(g) { g = g || {}; return g.loge_num ? 'Loge ' + g.loge_num + ' (provisoire)' : ''; }
@@ -144,7 +149,7 @@
       ['Arrivée', esc(arrivee(g))],
       ['Départ', esc(depart(g))],
       ['Passage', esc(passage(a)) + (a.passage_duree ? ' <span class="ca-pale">(' + esc(a.passage_duree) + ')</span>' : '')],
-      ['Balances', balance(a) ? esc(balance(a)) + ' <span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : ''],
+      ['Balances', balance(a) ? esc(balance(a)) + ' <span class="tag manque">' + esc(balanceTag(a)) + '</span>' : ''],
       ['Line check', a.line_check ? esc(hm(a.line_check)) + ' <span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : ''],
       ['Loge', g.loge_num ? esc('Loge ' + g.loge_num) + ' <span class="tag">provisoire</span>' : '<span class="ca-pale">à attribuer</span>'],
       ['Loge demandée', esc(g.loge || '')],
@@ -243,7 +248,7 @@
   window.FLORE_ART = {
     lire: lire, enregistrer: enregistrer, erreur: erreur, details: details, formulaire: formulaire, lireFormulaire: lireFormulaire,
     arrivee: arrivee, depart: depart, balance: balance, passage: passage, repas: repas, horsCreneau: horsCreneau, hm: hm,
-    balanceHyp: balanceHyp, lineCheckHyp: lineCheckHyp, aCaler: aCaler, chargerDT: chargerDT, logeTexte: logeTexte,
+    balanceHyp: balanceHyp, balanceTag: balanceTag, balanceSansHeure: balanceSansHeure, lineCheckHyp: lineCheckHyp, aCaler: aCaler, chargerDT: chargerDT, logeTexte: logeTexte,
     heureDe: heureDe, STATUTS: STATUTS, peut: peut, lecture: lecture, ecriture: ecriture, TEXTES: TEXTES,
     accompagnants: accompagnants, accompagnantsListe: accompagnantsListe, ZONES: ZONES, moment: moment, JOURS: JOURS, JOUR_J: JOUR_J, jourCourt: jourCourt
   };

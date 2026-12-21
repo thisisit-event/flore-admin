@@ -175,7 +175,7 @@
       '<div class="rd-tete-l"><h2>' + esc(p.nom) + '</h2><div class="rd-etat">' + etat + '</div></div>' +
       '<dl class="rd-repere">' +
         '<div><dt>Passage</dt><dd>' + esc(p.passage) + '</dd></div>' +
-        '<div><dt>Balance</dt><dd>' + (p.balance ? '<span class="ar-hyp">' + esc(p.balance) + '</span> <span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : '<span class="tag manque">' + esc('À caler, ' + aCaler().replace(/^à caler /, '')) + '</span>') + '</dd></div>' +
+        '<div><dt>Balance</dt><dd>' + (p.balance ? '<span class="ar-hyp">' + esc(p.balance) + '</span> <span class="tag manque">' + esc(p.balanceTag) + '</span>' : '<span class="tag manque">' + esc('À caler, ' + aCaler().replace(/^à caler /, '')) + '</span>') + '</dd></div>' +
         '<div><dt>Document reçu</dt><dd>' + (r.version ? esc(r.version) : '<span class="tag rouge">Rien reçu</span>') + '</dd></div>' +
         (cp ? '<div><dt>Contact technique</dt><dd>' + esc([cp[1], cp[0] && cp[0] !== 'Contact technique' ? cp[0] : ''].filter(Boolean).join(' · ')) + '</dd></div>' : '') +
       '</dl>' +
@@ -263,7 +263,7 @@
     var bal = '<div class="ar-table rd-table"><table><thead><tr><th scope="col">Plateau</th><th scope="col">Passage</th><th scope="col">Demandé dans la fiche</th><th scope="col">Créneau de travail</th></tr></thead><tbody>' +
       G.balances.map(function (x) {
         return '<tr><th scope="row">' + lienP(x.nom) + '</th><td>' + esc(x.passage) + '</td><td class="rd-pre">' + (x.demande ? esc(x.demande) : '<span class="tag manque">Non précisé</span>') + '</td>' +
-          '<td>' + (x.creneau ? '<span class="ar-hyp">' + esc(x.creneau) + '</span><br><span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : '<span class="tag manque">À caler</span>') + '</td></tr>';
+          '<td>' + (x.creneau ? '<span class="ar-hyp">' + esc(x.creneau) + '</span><br><span class="tag manque">' + esc(x.tag) + '</span>' : '<span class="tag manque">À caler</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     h += carte('Retours', retours);
     var balCarte = carte('Planning des balances', bal + '<p class="ar-note">Rien n\'est arrêté : les créneaux sont des hypothèses de travail.</p>');
@@ -278,6 +278,11 @@
       '<p class="ar-note">Besoin max : le plus grand nombre demandé par un même plateau, les plateaux se succédant. Le détail de chaque ligne est dans la fiche du plateau.</p>' +
       (G.apporte.length ? '<h3 class="rd-sous">Apporté par les artistes</h3>' + tableau(['Élément', 'Plateau', 'Remarque'], G.apporte.map(function (x) { var r = [x[0], x[1], x[2]]; if (x[3]) r.aConfirmer = true; return r; })) : ''));
     h += balCarte;
+    // Loges
+    h += carte('Loges', '<div class="ar-table rd-table"><table><thead><tr><th scope="col">Plateau</th><th scope="col">Loge</th></tr></thead><tbody>' +
+      G.loges.map(function (x) {
+        return '<tr><th scope="row">' + lienP(x.nom) + '</th>' + (x.loge ? '<td' + (x.doute ? ' class="rd-valider"' : '') + '>' + esc(x.loge) + '</td>' : '<td><span class="tag manque">À préciser</span></td>') + '</tr>';
+      }).join('') + '</tbody></table></div>');
     // Énergie
     h += carte('Besoins électriques de la scène', G.energie.length ? tableau(['Où', 'Alimentation', 'Usage', 'Source'], G.energie) +
       (M.planLisible ? '' : '<p class="ar-note">Les arrivées dessinées dans le plan d\'implantation s\'affichent avec l\'accès Plan en lecture.</p>') : '<p class="rd-vide manque"><b>Manque</b> Aucun besoin électrique précisé.</p>');
