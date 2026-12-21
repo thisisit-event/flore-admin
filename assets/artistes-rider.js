@@ -8,6 +8,10 @@
 //     fichiers reçus, contacts ; état du rider (à recevoir, reçu en partie, à valider, validé) et actions.
 //   · Planning : passages fermes ; balances, line checks et installations en hypothèses de travail, à caler avec
 //     la direction technique (décision de Morgan du 20/12 : aucune heure de balance arrêtée sans elle).
+//   · Rider consolidé (21/12, Morgan : « des vrais formats de fiches techniques », « plus de contraste ») : état des
+//     fiches, patch commun, retours, planning des balances, backline mutualisé, besoins électriques de la scène.
+//     Chaque fiche de plateau montre toutes les rubriques d'une fiche technique française ; une rubrique clé vide
+//     s'affiche « Manque » en rouge, les autres « Sans objet » ou « Non précisé ».
 //   · Matériel et devis, Points ouverts.
 // Données : document de la direction technique (outils_docs « technique-rider », clé RIDERS par plateau) et tables
 // des artistes, lus avec les droits de la personne connectée ; rien de réel dans ce fichier. Aucun montant d'artiste.
@@ -18,7 +22,7 @@
   'use strict';
   var api = window.FLORE_API, MD = window.FLORE_MD;
   var esc = MD.echapper;
-  var FIXES = ['festival', 'planning', 'materiel', 'points'];
+  var FIXES = ['festival', 'consolide', 'planning', 'materiel', 'points'];
   var V = { ouverte: false, M: null, desabonner: [], minuterie: null, onglet: 'festival', decision: null, question: false };
 
   function X() { return window.FLORE_ART_PDF; }
@@ -98,7 +102,7 @@
       var actif = V.onglet === id;
       return '<a class="rd-onglet' + (actif ? ' actif' : '') + '" href="' + lien(id) + '"' + (actif ? ' aria-current="page"' : '') + '>' + lib + (extra || '') + '</a>';
     };
-    return '<nav class="rd-onglets" aria-label="Rider technique">' + o('festival', 'Festival') +
+    return '<nav class="rd-onglets" aria-label="Rider technique">' + o('festival', 'Festival') + (M.global ? o('consolide', 'Rider consolidé') : '') +
       '<span class="rd-sep" aria-hidden="true"></span>' +
       P.map(function (p) { return o(p.id, '<span class="rd-pastille ' + classeEtat(p.etat) + '" aria-hidden="true"></span>' + esc(p.nom), '<span class="rd-lu">' + esc(libEtat(p.etat)) + '</span>'); }).join('') +
       '<span class="rd-sep" aria-hidden="true"></span>' +
@@ -186,15 +190,21 @@
     h += '<div class="ar-grille rd-grille">' +
       carte('Ce qui manque', p.manque.length ? '<ul class="rd-manque">' + p.manque.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="ar-note">Rien ne manque.</p>', { classe: 'rd-c-manque' }) +
       carte('Points à trancher et questions', pointsHtml(p, pts), { classe: 'rd-c-points', actions: M.ecriture && V.question !== p.id ? '<button type="button" class="btn sec petit" data-rd="question" data-p="' + esc(p.id) + '">Noter une question</button>' : '' }) + '</div>';
-    h += '<div class="ar-grille rd-grille">' + carte('Formation', X().lignes(r.formation, 2).length ? kv(r.formation) : '<p class="ar-note">À recevoir.</p>') + carte('Contacts', contacts(p.contacts)) + '</div>';
-    h += carte('Patch list' + (r.entrees ? ' · ' + r.entrees + ' entrées' : ''), X().lignes(r.patch, 5).length ? grille(r.patch, X().COLS.patch, 'rd-patch') + (r.patch_note ? '<p class="ar-note">' + esc(r.patch_note) + '</p>' : '') : '<p class="ar-note">À recevoir.</p>');
-    h += '<div class="ar-grille rd-grille">' +
-      carte('Retours', X().lignes(r.sorties, 4).length ? grille(r.sorties, X().COLS.sorties) : '<p class="ar-note">À recevoir.</p>') +
-      carte('Backline', X().lignes(r.backline, 3).length ? grille(r.backline, X().COLS.backline) : '<p class="ar-note">' + (r.sansBackline ? 'Aucun backline.' : 'À recevoir.') + '</p>') + '</div>';
-    var kvs = [['regie', 'Régie et diffusion'], ['lumiere', 'Lumière'], ['video', 'Vidéo'], ['plateau', 'Plateau'], ['planning', 'Planning plateau (durées demandées)'], ['echeances', 'Échéances']];
-    var autres = kvs.filter(function (k) { return X().lignes(r[k[0]], 2).length; }).map(function (k) { return carte(k[1], kv(r[k[0]])); });
-    if (r.implantation) autres.push(carte('Plan de scène', '<p class="rd-texte">' + esc(r.implantation) + '</p>'));
-    if (autres.length) h += '<div class="ar-grille rd-grille">' + autres.join('') + '</div>';
+    // La fiche technique, rubrique par rubrique (ordre des fiches françaises) : rien n'est caché, ce qui manque se voit
+    var S = X().sectionsPlateau(r), parS = {}; S.forEach(function (x) { parS[x.k] = x; });
+    var bloc = function (x) {
+      if (!x) return '';
+      var corps = x.etat === 'manque' ? '<p class="rd-vide manque"><b>Manque</b> Non reçu : à demander au contact technique.</p>'
+        : x.etat === 'sans' ? '<p class="rd-vide"><b>Sans objet</b> ' + esc(x.sans) + '</p>'
+        : x.etat === 'np' ? '<p class="rd-vide"><b>Non précisé</b> Rien dans les documents reçus.</p>'
+        : x.type === 'texte' ? '<p class="rd-texte">' + esc(x.lignes[0]) + '</p>'
+        : x.type === 'kv' ? kv(r[x.k])
+        : grille(r[x.k], x.cols, 'rd-' + x.type) + (x.type === 'patch' && r.patch_note ? '<p class="ar-note">' + esc(r.patch_note) + '</p>' : '');
+      return carte(x.titreN, corps, { classe: 'rd-s-' + x.etat });
+    };
+    var paire = function (a, b) { return '<div class="ar-grille rd-grille">' + bloc(parS[a]) + (b === 'contacts' ? carte('Contacts', contacts(p.contacts)) : bloc(parS[b])) + '</div>'; };
+    h += paire('equipe', 'contacts') + paire('formation', 'implantation') + bloc(parS.patch) + bloc(parS.sorties) + bloc(parS.backline) +
+      paire('regie', 'lumiere') + paire('video', 'energie') + paire('loges', 'plateau') + paire('planning', 'echeances');
     if (p.ecarts.length) h += carte('Écarts avec le matériel prévu', tableau(['Poste', 'Besoin', 'Devis GL Events', 'Statut'], p.ecarts, '', true) + '<p class="ar-note">Lignes du tableau Matériel et devis qui citent ce plateau et restent à valider.</p>');
     var docs = carte('Fichiers reçus', p.docs.length ? '<ul class="rd-docs">' + p.docs.map(function (d) {
       return '<li><button type="button" class="rd-doc" data-rd="doc" data-d="' + esc(d.id) + '" data-p="' + esc(p.id) + '"' + (d.chemin ? '' : ' disabled') + '><span>' + esc(d.titre || 'Document') + '</span>' + (d.date_doc ? '<small>' + esc(new Date(d.date_doc + 'T12:00:00').toLocaleDateString('fr-FR')) + '</small>' : '') + '</button></li>';
@@ -223,6 +233,54 @@
         (x.d ? '<p>' + esc(x.d) + '</p>' : '') + dec + form +
         (M.ecriture && V.decision !== cle ? '<button type="button" class="rd-lien" data-rd="decider" data-p="' + esc(p.id) + '" data-x="' + esc(x.id) + '">' + (x.decision ? 'Modifier la décision' : 'Noter la décision') + '</button>' : '') + '</li>';
     }).join('') + '</ul>';
+    return h;
+  }
+
+  // ---------------------------------------------------------------- Rider consolidé (21/12/2026) : toutes les fiches réunies
+  function vueConsolide() {
+    var M = V.M, G = M.global, h = '';
+    var lienP = function (nom) { var q = G.plateaux.find(function (x) { return x.nom === nom; }); return q ? '<a href="' + lien(q.id) + '">' + esc(nom) + '</a>' : esc(nom); };
+    // État des fiches
+    h += carte('État des fiches', '<div class="ar-table rd-table rd-etat-fiches"><table><thead><tr><th scope="col">Plateau</th><th scope="col">Passage</th><th scope="col">Rider</th><th scope="col">Ce qui manque</th></tr></thead><tbody>' +
+      M.plateaux.filter(function (p) { return confirme(p.statut); }).map(function (p) {
+        return '<tr><th scope="row"><a href="' + lien(p.id) + '">' + esc(p.nom) + '</a></th><td>' + esc(p.passage) + '</td><td><span class="tag ' + classeEtat(p.etat) + '">' + esc(libEtat(p.etat)) + '</span></td>' +
+          '<td>' + (p.manque.length ? '<b class="rd-nb-manque">' + p.manque.length + '</b> ' + esc(p.manque.slice(0, 2).join(' ; ')) + (p.manque.length > 2 ? '…' : '') : 'Rien') + '</td></tr>';
+      }).join('') + '</tbody></table></div>');
+    // Patch commun
+    h += carte('Patch commun · ' + G.patch.max + ' entrées au plus sur un plateau', G.patch.lignes.length
+      ? '<div class="ar-table rd-table rd-matrice"><table><thead><tr><th scope="col">N°</th>' + G.patch.cols.map(function (c) { return '<th scope="col">' + lienP(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        G.patch.lignes.map(function (r) { return '<tr>' + r.map(function (v, i) { return i ? cellule(v, 'td') : '<th scope="row">' + esc(v) + '</th>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+        '<p class="ar-note">Numérotation de chaque fiche, source puis micro ou DI. ' + (G.patch.sans.length ? 'Sans patch reçu : ' + esc(G.patch.sans.join(', ')) + '.' : '') + '</p>'
+      : '<p class="rd-vide manque"><b>Manque</b> Aucun patch reçu.</p>');
+    // Retours
+    var maxIe = Math.max.apply(null, G.retours.map(function (x) { return x.ie; }).concat(0)), maxWe = Math.max.apply(null, G.retours.map(function (x) { return x.we; }).concat(0));
+    var retours = '<div class="ar-table rd-table"><table><thead><tr><th scope="col">Plateau</th><th scope="col" class="rd-num">In-ear stéréo</th><th scope="col" class="rd-num">Wedges</th><th scope="col">Remarque</th></tr></thead><tbody>' +
+      G.retours.map(function (x) {
+        return '<tr><th scope="row">' + lienP(x.nom) + '</th>' + (x.vide ? '<td class="rd-num"><span class="tag rouge">À recevoir</span></td><td></td><td>Aucun retour précisé</td>'
+          : '<td class="rd-num">' + x.ie + '</td><td class="rd-num">' + x.we + '</td><td>' + (x.doute ? '<span class="tag manque">Une ligne au moins à confirmer</span>' : '') + '</td>') + '</tr>';
+      }).join('') + '<tr class="rd-fort"><th scope="row">Besoin maximal</th><td class="rd-num">' + maxIe + '</td><td class="rd-num">' + maxWe + '</td><td>Sur un même plateau</td></tr></tbody></table></div>';
+    // Planning des balances
+    var bal = '<div class="ar-table rd-table"><table><thead><tr><th scope="col">Plateau</th><th scope="col">Passage</th><th scope="col">Demandé dans la fiche</th><th scope="col">Créneau de travail</th></tr></thead><tbody>' +
+      G.balances.map(function (x) {
+        return '<tr><th scope="row">' + lienP(x.nom) + '</th><td>' + esc(x.passage) + '</td><td class="rd-pre">' + (x.demande ? esc(x.demande) : '<span class="tag manque">Non précisé</span>') + '</td>' +
+          '<td>' + (x.creneau ? '<span class="ar-hyp">' + esc(x.creneau) + '</span><br><span class="tag manque">hypothèse, ' + esc(aCaler()) + '</span>' : '<span class="tag manque">À caler</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    h += carte('Retours', retours);
+    var balCarte = carte('Planning des balances', bal + '<p class="ar-note">Rien n\'est arrêté : les créneaux sont des hypothèses de travail.</p>');
+    // Backline mutualisé
+    var noms = G.plateaux.map(function (x) { return x.nom; });
+    h += carte('Backline mutualisé · fourni par le festival', '<div class="ar-table rd-table rd-mutualise"><table><thead><tr><th scope="col">Élément</th>' +
+      noms.map(function (n) { return '<th scope="col" class="rd-num">' + lienP(n) + '</th>'; }).join('') + '<th scope="col" class="rd-num">Besoin max</th></tr></thead><tbody>' +
+      G.backline.map(function (b) {
+        return '<tr' + (b.doute ? ' class="rd-doute"' : '') + ' title="' + esc(b.rem.join(' ; ')) + '"><th scope="row">' + esc(b.nom) + (b.doute ? ' <span class="tag manque">à confirmer</span>' : '') + '</th>' +
+          b.q.map(function (q) { return '<td class="rd-num">' + (q || '<span class="rd-zero">·</span>') + '</td>'; }).join('') + '<td class="rd-num rd-max">' + b.max + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="ar-note">Besoin max : le plus grand nombre demandé par un même plateau, les plateaux se succédant. Le détail de chaque ligne est dans la fiche du plateau.</p>' +
+      (G.apporte.length ? '<h3 class="rd-sous">Apporté par les artistes</h3>' + tableau(['Élément', 'Plateau', 'Remarque'], G.apporte.map(function (x) { var r = [x[0], x[1], x[2]]; if (x[3]) r.aConfirmer = true; return r; })) : ''));
+    h += balCarte;
+    // Énergie
+    h += carte('Besoins électriques de la scène', G.energie.length ? tableau(['Où', 'Alimentation', 'Usage', 'Source'], G.energie) +
+      (M.planLisible ? '' : '<p class="ar-note">Les arrivées dessinées dans le plan d\'implantation s\'affichent avec l\'accès Plan en lecture.</p>') : '<p class="rd-vide manque"><b>Manque</b> Aucun besoin électrique précisé.</p>');
     return h;
   }
 
@@ -258,7 +316,7 @@
     var M = V.M, art = racine() === 'artistes';
     var lineup = art && window.QG_ARTISTES && window.QG_ARTISTES.visible();
     var p = plateau(V.onglet);
-    var corps = V.onglet === 'planning' ? vuePlanning() : V.onglet === 'materiel' && M.materiel ? vueMateriel() : V.onglet === 'points' && M.technique ? vuePoints() : p ? vuePlateau(p) : vueFestival();
+    var corps = V.onglet === 'consolide' && M.global ? vueConsolide() : V.onglet === 'planning' ? vuePlanning() : V.onglet === 'materiel' && M.materiel ? vueMateriel() : V.onglet === 'points' && M.technique ? vuePoints() : p ? vuePlateau(p) : vueFestival();
     z.innerHTML = '<div class="titre-vue ar-titre"><h1>Rider technique global</h1><p>' + esc(X().texte('Scène du festival' + (M.version ? ' · ' + M.version : ''))) + '</p>' +
         '<div class="ar-titre-act">' + (lineup ? '<a class="btn sec" href="#/artistes/lineup">Line-up</a>' : '') +
         '<button type="button" class="btn lime" data-rd="pdf">PDF complet</button></div></div>' +

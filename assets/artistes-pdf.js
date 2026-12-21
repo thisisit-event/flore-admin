@@ -26,7 +26,7 @@
   var OUVERTURE = '11:00', FERMETURE = '22:00';
   // Couleurs « régie » (assets/admin.css) : marine pour la structure ; pas de lime sur le papier (réservé aux actions)
   var MARINE = [21, 57, 91], TEXTE = [18, 38, 61], DOUX = [78, 95, 114], TRAIT = [201, 193, 177];
-  var TH = [245, 241, 232], VOILE = [228, 239, 248], A_VALIDER = [252, 236, 214], GRIS = [125, 139, 153];
+  var TH = [245, 241, 232], VOILE = [228, 239, 248], A_VALIDER = [252, 236, 214], GRIS = [84, 98, 114], MANQUE = [253, 226, 221], ROUGE = [150, 38, 28];
   var ZONES = { loges: 'Loges', backstage: 'Backstage', scene: 'Scène' };
   var STATUTS = { pressenti: 'Pressenti', option: 'En option', confirme: 'Confirmé', contrat_signe: 'Confirmé', annule: 'Annulé' };
   var CAT_COUT = [['cachet', 'Cachet'], ['charges', 'Charges'], ['hebergement', 'Héberg.'], ['transport', 'Transport'], ['repas', 'Repas'], ['technique', 'Technique'], ['autre', 'Autre']];
@@ -271,7 +271,7 @@
     place(P, L.length * 4 + 2);
     d.text(L, P.M, P.y + 3); P.y += L.length * (o.taille || 8.8) * 0.42 + 3;
   }
-  var STYLE = { font: 'Inter', fontSize: 9, textColor: TEXTE, lineColor: TRAIT, lineWidth: 0.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 }, valign: 'top', overflow: 'linebreak' };
+  var STYLE = { font: 'Inter', fontSize: 9, textColor: TEXTE, lineColor: [170, 163, 150], lineWidth: 0.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 }, valign: 'top', overflow: 'linebreak' };
   function cellule(v, extra) {
     var c = { content: texte(valeur(v) == null ? '' : valeur(v)), styles: Object.assign({}, extra || {}) };
     if (aValider(v)) { c.styles.fillColor = A_VALIDER; c.styles.textColor = TEXTE; c.styles.fontStyle = 'normal'; }
@@ -525,7 +525,25 @@
   //    plateau, planning, trancher, points, manque, consigne, etat, ... } }, écrit par la direction technique.
   // 3. Horaires : passages lus dans le line-up ; balances et line checks en hypothèses de travail.
   var ETATS_RIDER = { a_recevoir: 'À recevoir', partiel: 'Reçu en partie', a_valider: 'Reçu, à valider', valide: 'Validé' };
-  var COLS = { patch: ['N°', 'Source', 'Micro / DI', 'Pied', 'Remarque'], sorties: ['Mix', 'Destination', 'Type', 'Contenu'], backline: ['Élément', 'Fourni par', 'Remarque'] };
+  var COLS = { patch: ['N°', 'Source', 'Micro / DI', 'Pied', 'Remarque'], sorties: ['Mix', 'Destination', 'Type', 'Contenu'], backline: ['Élément', 'Qté', 'Fourni par', 'Remarque'],
+    energie: ['Emplacement', 'Alimentation', 'Usage'] };
+  // Les rubriques d'une fiche technique, dans l'ordre des fiches françaises (21/12/2026). « cle » : sans elle, la fiche est incomplète.
+  var SECTIONS = [
+    ['equipe', 'Équipe en tournée', 'kv'], ['formation', 'Formation', 'kv', 1], ['patch', 'Patch list (entrées)', 'patch', 1], ['sorties', 'Retours', 'sorties', 1],
+    ['backline', 'Backline et matériel demandé', 'backline', 1], ['implantation', 'Plan de scène', 'texte', 1], ['regie', 'Régie et diffusion', 'kv'],
+    ['lumiere', 'Lumière', 'kv'], ['video', 'Vidéo', 'kv'], ['energie', 'Énergie au plateau', 'energie'], ['loges', 'Loges et accueil', 'kv'],
+    ['plateau', 'Plateau et sécurité', 'kv'], ['planning', 'Planning plateau (durées demandées)', 'kv'], ['echeances', 'Échéances', 'kv']
+  ];
+  /** Chaque rubrique d'un plateau : son contenu, ou « manque » (rubrique clé vide), ou « sans objet », ou « non précisé ». */
+  function sectionsPlateau(r) {
+    r = r || {}; var sans = r.sans || {};
+    if (r.sansBackline && !sans.backline) sans = Object.assign({ backline: 'Aucun backline.' }, sans);
+    return SECTIONS.map(function (x) {
+      var k = x[0], cols = COLS[x[2]] || null, L = x[2] === 'texte' ? (r[k] ? [r[k]] : []) : lignes(r[k], cols ? cols.length : 2);
+      return { k: k, titre: x[1], type: x[2], cols: cols, lignes: L, cle: !!x[3], sans: sans[k] || '', etat: L.length ? 'ok' : sans[k] ? 'sans' : x[3] ? 'manque' : 'np',
+        titreN: k === 'patch' && (r.entrees || L.length) ? 'Patch list · ' + (r.entrees || L.length) + ' entrées' : x[1] };
+    });
+  }
   var RUBRIQUES_PLAN = [
     ['scene', 'Scène et plateau'], ['structure', 'Structure et accroches'], ['energie', 'Énergie'], ['diffusion', 'Diffusion façade'],
     ['retours', 'Retours'], ['foh', 'Régie façade (FOH)'], ['lumiere', 'Lumière'], ['video', 'Vidéo'], ['loges', 'Loges et accueil des artistes'], ['securite', 'Sécurité et circulation']
@@ -617,16 +635,16 @@
   }
   /** Ce qui manque encore pour un plateau : calculé depuis les rubriques vides, plus la liste de la direction technique. */
   function manquesPlateau(p) {
-    var r = p.r || {}, M = [];
-    if (!lignes(r.patch, 5).length) M.push('Patch list (entrées)');
-    if (!lignes(r.sorties, 4).length) M.push('Retours : nombre et type de mixes');
-    if (!lignes(r.backline, 3).length && !r.sansBackline) M.push('Backline : ce qui est fourni, ce qui est apporté');
-    if (!r.implantation) M.push('Plan de scène (implantation)');
-    if (!p.docs.length && !r.ficheDans) M.push('Fiche technique en PDF dans les fichiers reçus');
+    var r = p.r || {}, M = [], dt = (r.manque || []).filter(Boolean);
+    // La liste de la direction technique d'abord ; une rubrique déjà citée n'est pas répétée
+    var debut = function (x) { return norm(x).split(/[(:]/)[0].trim(); };
+    var deja = function (x) { var d = debut(x); return dt.some(function (y) { var e = debut(y); return e.indexOf(d) === 0 || d.indexOf(e) === 0; }); };
+    dt.forEach(function (x) { if (M.indexOf(x) < 0) M.push(x); });
+    var LIB = { formation: 'Formation (qui joue quoi)', patch: 'Patch list (entrées)', sorties: 'Retours : nombre et type de mixes', backline: 'Backline : ce qui est fourni, ce qui est apporté', implantation: 'Plan de scène' };
+    sectionsPlateau(r).forEach(function (s) { if (s.etat === 'manque' && !deja(LIB[s.k])) M.push(LIB[s.k]); });
+    if (!p.docs.length && !r.ficheDans && !deja('Fiche technique')) M.push('Fiche technique en PDF');
     if (!(r.contact && (r.contact.mail || r.contact.tel))) M.push('Contact technique de l\'artiste');
-    (r.manque || []).forEach(function (x) { if (x && M.indexOf(x) < 0) M.push(x); });
-    var n = ['patch', 'sorties', 'backline'].reduce(function (t, k) { return t + lignes(r[k], COLS[k].length).filter(function (x) { return x.aConfirmer; }).length; }, 0) +
-      ['formation', 'regie', 'lumiere', 'video', 'plateau', 'planning', 'echeances'].reduce(function (t, k) { return t + lignes(r[k], 2).filter(function (x) { return x.aConfirmer; }).length; }, 0);
+    var n = sectionsPlateau(r).reduce(function (t, s) { return t + (s.type === 'texte' ? 0 : s.lignes.filter(function (x) { return x.aConfirmer; }).length); }, 0);
     if (n) M.push(n + (n > 1 ? ' lignes à confirmer (surlignées)' : ' ligne à confirmer (surlignée)'));
     return M;
   }
@@ -688,11 +706,71 @@
       var nb = lignes(r.patch, 5).length, so = lignes(r.sorties, 4);
       return { id: p.id, c: [p.nom + marque(p.statut) + '\n' + p.passage, valeur(e.form) ? e.form : (lignes(r.formation, 2)[0] || [])[1] || ['À recevoir', 1],
         nb ? String(r.entrees || nb) : (valeur(e.ins) ? e.ins : ['À recevoir', 1]), so.length ? so.map(function (x) { return x[0] + ' : ' + x[2]; }).join('\n') : (valeur(e.ret) ? e.ret : ['À recevoir', 1]),
-        lignes(r.backline, 3).length ? lignes(r.backline, 3).map(function (x) { return x[0] + (x[1] ? ' (' + x[1] + ')' : ''); }).join('\n') : (r.sansBackline ? 'Aucun' : valeur(e.back) ? e.back : ['À recevoir', 1]),
+        lignes(r.backline, 4).length ? (function () { var bl = lignes(r.backline, 4), f = bl.filter(function (x) { return /festival/i.test(valeur(x[2])); }).length;
+          return f + ' fourni' + (f > 1 ? 's' : '') + ' par le festival' + (bl.length - f ? '\n' + (bl.length - f) + ' apporté' + (bl.length - f > 1 ? 's' : '') + ' ou à préciser' : ''); })()
+          : (r.sansBackline || (r.sans || {}).backline ? 'Aucun' : valeur(e.back) ? e.back : ['À recevoir', 1]),
         p.balance ? [p.balance + '\n(hypothèse, ' + M.aCaler + ')', 1] : ['À caler', 1], ETATS_RIDER[p.etat]] };
     });
     M.artistes = trierParPassage(B.liste).map(function (l) { return { id: l.id, slug: l.slug, nom: l.nom, statut: l.statut }; });
+    M.global = R ? consolide(P.filter(function (p) { return confirme(p.statut); }), M, R) : null;
     return M;
+  }
+  /** Rider consolidé (21/12/2026) : patch commun, retours, backline mutualisé, balances, énergie, calculés depuis les fiches des plateaux. */
+  function consolide(P, M, R) {
+    var G = { plateaux: P.map(function (p) { return { id: p.id, nom: p.nom }; }) };
+    // Patch commun : une ligne par numéro d'entrée, une colonne par plateau qui a un patch
+    var avec = P.filter(function (p) { return lignes((p.r || {}).patch, 5).length; });
+    var max = avec.reduce(function (m, p) { return Math.max(m, lignes(p.r.patch, 5).length); }, 0);
+    G.patch = { cols: avec.map(function (p) { return p.nom; }), sans: P.filter(function (p) { return avec.indexOf(p) < 0; }).map(function (p) { return p.nom; }), lignes: [] };
+    for (var i = 0; i < max; i++) {
+      G.patch.lignes.push([String(i + 1)].concat(avec.map(function (p) {
+        var x = lignes(p.r.patch, 5)[i]; if (!x) return '';
+        var t = valeur(x[1]) + (valeur(x[2]) ? ' · ' + valeur(x[2]) : '');
+        return x.aConfirmer ? [t, 1] : t;
+      })));
+    }
+    G.patch.max = max;
+    // Retours : mixes in-ear et wedges, plateau par plateau
+    G.retours = P.map(function (p) {
+      var S = lignes((p.r || {}).sorties, 4), ie = 0, we = 0, doute = false;
+      S.forEach(function (x) { var t = norm(valeur(x[2]) + ' ' + valeur(x[1])); if (/in-?ear/.test(t)) ie++; if (/wedge/.test(t)) we++; if (x.aConfirmer) doute = true; });
+      return { nom: p.nom, ie: ie, we: we, doute: doute, vide: !S.length };
+    });
+    // Backline mutualisé : ce que le festival fournit, besoin maximal sur un même plateau
+    var B = {}, ordre = [], apporte = [];
+    P.forEach(function (p) {
+      lignes((p.r || {}).backline, 4).forEach(function (x) {
+        var nom = valeur(x[0]), q = parseInt(valeur(x[1]), 10), par = norm(valeur(x[2]));
+        if (!/festival/.test(par)) { apporte.push([nom, p.nom, valeur(x[3]) || '', x.aConfirmer ? 1 : 0]); return; }
+        var k = norm(nom);
+        if (!B[k]) { B[k] = { nom: nom, q: {}, rem: [], doute: false }; ordre.push(k); }
+        B[k].q[p.id] = (B[k].q[p.id] || 0) + (isNaN(q) ? 1 : q);
+        if (valeur(x[3])) B[k].rem.push(p.nom + ' : ' + valeur(x[3]));
+        if (x.aConfirmer) B[k].doute = true;
+      });
+    });
+    G.backline = ordre.map(function (k) {
+      var b = B[k], vals = P.map(function (p) { return b.q[p.id] || 0; });
+      return { nom: b.nom, q: vals, max: Math.max.apply(null, vals), total: vals.reduce(function (t, v) { return t + v; }, 0), rem: b.rem, doute: b.doute };
+    });
+    G.apporte = apporte;
+    // Balances : durées demandées dans les fiches et créneaux de travail (hypothèses)
+    G.balances = P.map(function (p) {
+      var dem = lignes((p.r || {}).planning, 2).filter(function (x) { return /balance|install|line check|d[ée]chargement|changement/i.test(valeur(x[0])); })
+        .map(function (x) { return valeur(x[0]) + ' : ' + valeur(x[1]); }).join('\n');
+      return { id: p.id, nom: p.nom, passage: p.passage, demande: dem, creneau: p.balance };
+    });
+    // Énergie : plan d'implantation, document technique, puis besoins de chaque plateau
+    G.energie = [];
+    if (M.plan && M.plan.R && M.plan.R.energie) {
+      M.plan.R.energie.notes.forEach(function (n) { G.energie.push(['Scène (plan)', n, '', 'Plan d\'implantation']); });
+      M.plan.R.energie.items.forEach(function (x) { G.energie.push(['Scène (plan)', x[0] + ' × ' + x[1], '', 'Plan d\'implantation']); });
+    }
+    (R.TECH_INFO || []).filter(function (r) { return /lectricit/i.test(r[0]); }).forEach(function (r) { G.energie.push(['Arrivées', r[2] ? [r[1], 1] : r[1], '', 'Document technique']); });
+    P.forEach(function (p) {
+      lignes((p.r || {}).energie, 3).forEach(function (x) { var r = [valeur(x[0]), valeur(x[1]), valeur(x[2]), p.nom]; G.energie.push(x.aConfirmer ? r.map(function (v) { return [v, 1]; }) : r); });
+    });
+    return G;
   }
   function contactsPlateau(p, R, B) {
     var L = [], vus = {};
@@ -800,6 +878,7 @@
       paragraphe(P, 'Sur fond marine : les concerts. En gris : balances, line checks et installations en hypothèse de travail (' + M.aCaler + '), changements et repères.');
       section(P, 'Vue d\'ensemble des plateaux');
       tableau(P, ['Plateau et passage', 'Formation', 'Entrées', 'Retours', 'Backline', 'Balance', 'Rider'], M.ensemble.map(function (x) { return x.c; }), { taille: 7.2, colonnes: { 0: { cellWidth: 30, fontStyle: 'bold' }, 2: { cellWidth: 14 }, 6: { cellWidth: 20 } } });
+      if (M.global) pagesConsolide(P, M, nouvellePage);
     } else {
       var p0 = plateaux[0];
       entete(P, 'RIDER TECHNIQUE', { lib: 'Plateau :', nom: p0 ? p0.nom : '', note: M.version ? '· ' + M.version : '' });
@@ -811,17 +890,17 @@
         ['Document reçu', r.version || ['Rien reçu', 1]], ['État du rider', ETATS_RIDER[p.etat] + (r.valide_le ? ', le ' + new Date(r.valide_le).toLocaleDateString('fr-FR') : '')]].concat(r.consigne ? [['Consigne', [r.consigne, 1]]] : []),
         { cle: true, taille: 8.8, colonnes: { 0: { cellWidth: 36 } } });
       if (p.contacts.length) { section(P, 'Contacts'); tableau(P, ['Rôle', 'Nom', 'Téléphone', 'E-mail'], p.contacts.map(function (c) { return c.slice(0, 4); }), { taille: 8.2, colonnes: { 0: { cellWidth: 40 }, 2: { cellWidth: 32 } } }); }
-      kv(P, r.formation, 'Formation');
-      grille(P, r.patch, COLS.patch, 'Patch list' + (r.entrees ? ' · ' + r.entrees + ' entrées' : ''), { colonnes: { 0: { cellWidth: 12 }, 3: { cellWidth: 22 } } });
-      grille(P, r.sorties, COLS.sorties, 'Retours');
-      grille(P, r.backline, COLS.backline, 'Backline');
-      kv(P, r.regie, 'Régie et diffusion');
-      kv(P, r.lumiere, 'Lumière');
-      kv(P, r.video, 'Vidéo');
-      kv(P, r.plateau, 'Plateau');
-      if (r.implantation) { section(P, 'Plan de scène'); paragraphe(P, r.implantation, { couleur: TEXTE, taille: 8.8 }); }
-      kv(P, r.planning, 'Planning plateau (durées)');
-      kv(P, r.echeances, 'Échéances');
+      // Toutes les rubriques de la fiche, dans l'ordre : contenu, « Manque » ou « Sans objet »
+      sectionsPlateau(r).forEach(function (sx) {
+        if (sx.etat === 'np') return;
+        if (sx.etat !== 'ok') { section(P, sx.titreN); manqueLigne(P, sx.etat === 'sans' ? sx.sans : 'Non reçu : à demander au contact technique.', sx.etat === 'manque'); return; }
+        if (sx.type === 'texte') { section(P, sx.titreN); paragraphe(P, sx.lignes[0], { couleur: TEXTE, taille: 8.8 }); return; }
+        if (sx.type === 'kv') { kv(P, r[sx.k], sx.titreN); return; }
+        grille(P, r[sx.k], sx.cols, sx.titreN, sx.type === 'patch' ? { colonnes: { 0: { cellWidth: 12 }, 3: { cellWidth: 30 } } } : sx.type === 'backline' ? { colonnes: { 1: { cellWidth: 12, halign: 'right' }, 2: { cellWidth: 24 } } } : {});
+        if (sx.type === 'patch' && r.patch_note) paragraphe(P, r.patch_note);
+      });
+      var np = sectionsPlateau(r).filter(function (sx) { return sx.etat === 'np'; }).map(function (sx) { return sx.titre.toLowerCase(); });
+      if (np.length) paragraphe(P, 'Non précisé dans les documents reçus : ' + np.join(', ') + '.');
       var pts = pointsPlateau(r);
       if (pts.length) { section(P, 'À trancher par la direction technique'); tableau(P, ['Point', 'Détail', 'Décision'], pts.map(function (x) { return [x.t, x.d || '', x.decision ? x.decision : ['À trancher', 1]]; }), { taille: 8.2, colonnes: { 0: { cellWidth: 40 } } }); }
       if (p.ecarts.length) { section(P, 'Écarts avec le matériel prévu'); tableau(P, ['Poste', 'Besoin', 'Devis GL Events', 'Statut'], p.ecarts, { taille: 8, colonnes: { 0: { cellWidth: 32 } } }); }
@@ -839,6 +918,38 @@
     }
     return finir(P, seul && plateaux[0] ? 'FLORE-2027-Rider-technique-' + plateaux[0].id + '.pdf' : 'FLORE-2027-Rider-technique-global.pdf', 'Direction technique · ' + ORGA);
   }
+  /** Une rubrique vide : « Manque » en rouge clair, « Sans objet » en clair. */
+  function manqueLigne(P, t, manque) {
+    tableau(P, null, [[manque ? 'Manque' : 'Sans objet', t]], { taille: 8.6, colonnes: { 0: { cellWidth: 30, fillColor: manque ? MANQUE : TH, textColor: manque ? ROUGE : TEXTE, fontStyle: 'bold' } } });
+  }
+  /** Pages du rider consolidé : patch commun, retours, backline mutualisé, balances, énergie. */
+  function pagesConsolide(P, M, nouvellePage) {
+    var G = M.global, noms = G.plateaux.map(function (p) { return p.nom; });
+    nouvellePage('RIDER CONSOLIDÉ', 'Toutes les fiches, plateau par plateau');
+    section(P, 'Patch commun · ' + G.patch.max + ' entrées au plus sur un plateau');
+    if (G.patch.lignes.length) tableau(P, ['N°'].concat(G.patch.cols), G.patch.lignes, { taille: 7.4, colonnes: { 0: { cellWidth: 9, fontStyle: 'bold' } } });
+    paragraphe(P, 'Numérotation de chaque fiche. ' + (G.patch.sans.length ? 'Sans patch reçu : ' + G.patch.sans.join(', ') + '.' : 'Tous les plateaux ont un patch.'));
+    section(P, 'Retours');
+    tableau(P, ['Plateau', 'In-ear stéréo', 'Wedges', 'Remarque'], G.retours.map(function (x) {
+      return [x.nom, x.vide ? ['À recevoir', 1] : String(x.ie), x.vide ? '' : String(x.we), x.vide ? ['Aucun retour précisé', 1] : x.doute ? ['Une ligne au moins à confirmer', 1] : ''];
+    }).concat([(function () { var t = ['Besoin maximal', String(Math.max.apply(null, G.retours.map(function (x) { return x.ie; }).concat(0))), String(Math.max.apply(null, G.retours.map(function (x) { return x.we; }).concat(0))), 'Sur un même plateau']; t.k = 'fort'; return t; })()]),
+      { taille: 8.2, colonnes: { 0: { cellWidth: 40, fontStyle: 'bold' }, 1: { cellWidth: 24, halign: 'right' }, 2: { cellWidth: 18, halign: 'right' } } });
+    section(P, 'Backline mutualisé (fourni par le festival)');
+    var col = {}; col[0] = { cellWidth: 46, fontStyle: 'bold' }; noms.forEach(function (n, i) { col[i + 1] = { halign: 'right', cellWidth: 16 }; }); col[noms.length + 1] = { halign: 'right', cellWidth: 16, fontStyle: 'bold' };
+    tableau(P, ['Élément'].concat(noms).concat(['Besoin max']), G.backline.map(function (b) {
+      var r = [b.nom].concat(b.q.map(function (q) { return q ? String(q) : ''; })).concat([String(b.max)]);
+      return b.doute ? r.map(function (v, i) { return i ? v : [v, 1]; }) : r;
+    }), { taille: 7.2, colonnes: col });
+    paragraphe(P, 'Besoin max : le plus grand nombre demandé par un même plateau (les plateaux se succèdent). Surligné : au moins un plateau doit confirmer.');
+    if (G.apporte.length) { section(P, 'Apporté par les artistes'); tableau(P, ['Élément', 'Plateau', 'Remarque'], G.apporte.map(function (x) { return x[3] ? [[x[0], 1], x[1], x[2]] : [x[0], x[1], x[2]]; }), { taille: 8, colonnes: { 0: { cellWidth: 50 }, 1: { cellWidth: 34 } } }); }
+    section(P, 'Planning des balances (hypothèses de travail, ' + M.aCaler + ')');
+    tableau(P, ['Plateau', 'Passage', 'Demandé dans la fiche', 'Créneau de travail'], G.balances.map(function (x) {
+      return [x.nom, x.passage, x.demande || ['Non précisé', 1], x.creneau ? [x.creneau + ' (hypothèse)', 1] : ['À caler', 1]];
+    }), { taille: 8, colonnes: { 0: { cellWidth: 34, fontStyle: 'bold' } } });
+    section(P, 'Besoins électriques de la scène');
+    if (G.energie.length) tableau(P, ['Où', 'Alimentation', 'Usage', 'Source'], G.energie, { taille: 7.8, colonnes: { 0: { cellWidth: 26 }, 3: { cellWidth: 30 } } });
+    else paragraphe(P, 'Aucun besoin électrique précisé pour l\'instant.');
+  }
   /** Points à trancher d'un plateau : ceux de l'organisation (trancher) puis les questions de la direction technique (points). */
   function pointsPlateau(r) {
     var L = [];
@@ -852,6 +963,7 @@
     feuilleDeRoute: feuilleDeRoute, ficheTechnique: ficheTechnique, synthese: synthese, rider: riderPdf, modeleRider: modeleRider,
     texte: texte, valeur: valeur, aValider: aValider, COL_PLATEAU: COL_PLATEAU, dernier: null, sansApercu: false,
     ETATS_RIDER: ETATS_RIDER, COLS: COLS, RUBRIQUES_PLAN: RUBRIQUES_PLAN, lignes: lignes, pointsPlateau: pointsPlateau, manquesPlateau: manquesPlateau,
+    sectionsPlateau: sectionsPlateau,
     viderCache: function () { riderCache = null; planCache = null; },
     /** Bouton occupé pendant la préparation ; message d'erreur dans le toast du QG. */
     avecBouton: function (b, f) {

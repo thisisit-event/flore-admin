@@ -70,7 +70,9 @@
       c.rpc('artistes_liste'),
       c.from('artistes_logistique').select('*'),
       bud.lecture ? c.from('artistes_couts').select('*').order('ordre') : Promise.resolve({ data: [] }),
-      c.from('artistes_docs').select('*').order('ordre').order('cree_le')
+      c.from('artistes_docs').select('*').order('ordre').order('cree_le'),
+      // La bio seule (texte, source), jamais le reste de « donnees »
+      c.from('artistes').select('id,bio:donnees->bio')
     ]);
     if (r[0].error) throw r[0].error;
     D.artistes = r[0].data || [];
@@ -79,6 +81,7 @@
     D.coutsLisibles = bud.lecture && !r[3].error;
     D.couts = r[3].error ? [] : (r[3].data || []);
     D.docs = r[4].error ? [] : (r[4].data || []);
+    D.bios = {}; (r[5].error ? [] : r[5].data || []).forEach(function (x) { if (x.bio && Array.isArray(x.bio.texte) && x.bio.texte.length) D.bios[x.id] = x.bio; });
     // Photo de chaque artiste : le dernier document « photo » (ou « visuel »), en lien signé d'une heure (stockage privé)
     var ph = {}; D.docs.forEach(function (d) { if ((d.categorie === 'photo' || (d.categorie === 'visuel' && !ph[d.artiste_id])) && d.chemin && /^image\//.test(d.type_mime || '')) ph[d.artiste_id] = d.chemin; });
     var chemins = Object.keys(ph).map(function (k) { return ph[k]; }), urls = {};
@@ -119,7 +122,7 @@
     if (k === 'facture') return ['facture_recue', 'guso_declare', 'sans_objet'].indexOf(a.paiement_piece) >= 0;
     if (k === 'hebergement') return !!g.hebergement;
     if (k === 'transport') return !!g.arrivee_moyen;
-    if (k === 'bio_photo') return docsDe(a, ['bio']).length > 0 && docsDe(a, ['photo', 'visuel']).length > 0;
+    if (k === 'bio_photo') return (docsDe(a, ['bio']).length > 0 || !!(D.bios || {})[a.id]) && docsDe(a, ['photo', 'visuel']).length > 0;
     return false;
   }
   /** État de chaque point : ok, manque, retard ou sans_objet. */
@@ -275,6 +278,17 @@
     }).join('') + '</select>';
   }
 
+  // Bio officielle (texte reçu de l'artiste ou de son équipe, avec sa source) : lue dans donnees.bio (21/12/2026)
+  function carteBio(a) {
+    var b = (D.bios || {})[a.id], pdf = docsDe(a, ['bio']), hd = docsDe(a, ['photo']).filter(function (d) { return d.ordre < 0; });
+    if (!b) return carte('Bio', '<p class="ar-pale">Aucune bio reçue pour l\'instant.' + (pdf.length ? ' Un PDF est rangé dans Documents.' : '') + '</p>');
+    var src = '<p class="ar-note ar-bio-src"><b>Source</b> ' + esc(b.source || '') + (b.publiee ? ' En ligne : ' + esc(String(b.publiee).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '.' : '') + '</p>';
+    var plus = [pdf.length ? 'PDF d\'origine' : '', hd.length ? 'photo HD officielle' : ''].filter(Boolean);
+    return carte('Bio', '<div class="ar-bio">' + b.texte.map(function (t) { return '<p>' + esc(t).replace(/\*([^*]+)\*/g, '<i>$1</i>') + '</p>'; }).join('') + '</div>' + src +
+      (plus.length ? '<p class="ar-note">Dans Documents : ' + plus.join(' et ') + '.</p>' : ''),
+      '<button type="button" class="btn sec petit" data-ar="copier-bio">Copier la bio</button>', 'ar-c-bio');
+  }
+
   // Résumé : ce qui manque, la prochaine action, le suivi
   function ongletResume(a, l) {
     var P = points(a), pa = a.statut === 'annule' ? null : prochaineAction(a), ecr = ecrArt(), g = D.log[a.id] || {};
@@ -297,7 +311,7 @@
       ['Arrivée', esc(A().arrivee(g))], ['Départ', esc(A().depart(g))],
       ['Accompagnants', A().accompagnants(g)], ['Sur place', pointage(g)]
     ]), '<a class="btn sec petit" href="' + esc(lien(a.slug, 'planning')) + '">Ouvrir le planning</a>');
-    return '<div class="ar-grille">' + action + suivi + '</div>' + liste + bref;
+    return '<div class="ar-grille">' + action + suivi + '</div>' + liste + carteBio(a) + bref;
   }
   function pointage(g) {
     return '<span class="ar-pointage">' + [['arrive_le', 'Arrivé'], ['balances_faites_le', 'Balances faites'], ['parti_le', 'Parti']].map(function (p) {
@@ -588,6 +602,10 @@
     else if (a === 'enregistrer-cout') enregistrerCout(t);
     else if (a === 'supprimer-cout') supprimerCout(t.getAttribute('data-c'), t);
     else if (a === 'notes') { t.disabled = true; lireNotes(); }
+    else if (a === 'copier-bio' && x && (D.bios || {})[x.id]) {
+      var txt = D.bios[x.id].texte.join('\n\n').replace(/\*/g, '');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast('Bio copiée'); }, function () { toast('Copie impossible'); });
+    }
     else if (a === 'ajouter-doc') { vue.ajoutDoc = t.getAttribute('data-cats'); rendre(); }
     else if (a === 'envoyer-doc') envoyerDoc(t);
     else if (a === 'supprimer-doc') supprimerDoc(t.getAttribute('data-d'), t);

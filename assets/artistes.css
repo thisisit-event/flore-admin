@@ -595,3 +595,55 @@ a.rd-p-src { color: var(--marine); font-weight: 600; }
   .rd-contacts li { grid-template-columns: 1fr; gap: 2px; }
   .rd-plan { grid-template-columns: 1fr; }
 }
+
+/* ======================================================================= Bio officielle dans le Résumé (21/12) */
+.ar-bio { display: flex; flex-direction: column; gap: 8px; max-width: 72ch; }
+.ar-bio p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--texte); }
+.ar-bio-src b { color: var(--texte); margin-right: 4px; }
+
+/* ======================================================================= Rider : contraste renforcé et rider consolidé (21/12)
+   Morgan : « mets plus de contraste ». Texte en encre pleine, en-têtes de tableau marine, bords lisibles, manques en rouge. */
+.rd .ar-carte { border-color: var(--trait-fort); }
+.rd .ar-carte-tete h2 { font-weight: 700; font-size: 16px; color: var(--marine); }
+.rd .ar-note { color: #2F3742; }
+.rd .ar-hyp { color: var(--texte); }
+.rd .tag.manque { border-color: var(--ui-orange); color: #7A3000; }
+.rd .tag.rouge { border-color: var(--ui-rouge); color: #8E2017; }
+.rd .tag.vert { border-color: var(--vert); }
+.rd-table { border-color: #ABABA2; }
+.rd-table th, .rd-table td { color: var(--texte); border-bottom-color: #D6D6CE; }
+.rd-table thead th { background: var(--marine); color: #FFFFFF; font-weight: 600; font-size: 13px; border-bottom: 0; }
+.rd-table thead th a { color: #FFFFFF; text-decoration: underline; text-underline-offset: 3px; }
+.rd-table tbody th { background: #EFEFE9; color: var(--texte); font-weight: 600; }
+.rd-table tbody th a { color: var(--marine); }
+.rd-table .rd-valider { background: #FFE2C0; color: #3D1A00; box-shadow: inset 3px 0 0 var(--ui-orange); }
+.rd-table tr.rd-hyp td, .rd-table tr.rd-hyp th { color: var(--texte); }
+.rd-table tr.rd-gris th, .rd-table tr.rd-gris td { color: #39414B; }
+.rd-table tr.rd-fort th, .rd-table tr.rd-fort td { background: var(--marine); color: #FFFFFF; }
+.rd-onglet { color: var(--texte); }
+.rd-onglet:hover { color: var(--marine); background: var(--marine-voile); }
+.rd-onglet.actif { color: #FFFFFF; background: var(--marine); border-color: var(--marine); border-bottom-color: var(--marine); }
+.rd-onglet.actif .rd-pastille { box-shadow: 0 0 0 2px #FFFFFF; }
+.rd-onglet.actif .rd-nb { background: #FFFFFF; color: var(--marine); }
+.rd-repere dt { color: #39414B; }
+.rd-repere dd { color: var(--texte); font-weight: 600; }
+.rd-manque li { color: var(--texte); }
+.rd-manque li::before { border-color: var(--ui-rouge); }
+.rd-p-src, .rd-points p, .rd-c-role, .rd-meta { color: #39414B; }
+.rd-vide { margin: 0; padding: 9px 12px; border: 1px solid var(--trait-fort); border-radius: var(--r-p); background: var(--zone); color: var(--texte); font-size: 14px; }
+.rd-vide b { margin-right: 6px; }
+.rd-vide.manque { border-color: var(--ui-rouge); border-left-width: 4px; background: var(--rouge-bg); color: #5C140D; }
+.rd-vide.manque b { color: var(--ui-rouge-fonce); }
+.ar-carte.rd-s-manque { border-color: var(--ui-rouge-trait); }
+.rd-num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-zero { color: #8A9098; }
+.rd-table td.rd-max { font-weight: 700; background: var(--marine-voile); color: var(--marine); }
+.rd-table tr.rd-doute th { box-shadow: inset 3px 0 0 var(--ui-orange); }
+.rd-sous { margin: 16px 0 8px; font: 700 13px var(--police); letter-spacing: .04em; text-transform: uppercase; color: var(--marine); }
+.rd-table td.rd-pre { white-space: pre-line; }
+.rd-nb-manque { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-right: 4px; padding: 0 6px; border-radius: 10px; background: var(--ui-rouge); color: #FFFFFF; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rd-matrice table { min-width: 680px; }
+.rd-matrice td { font-size: 13px; }
+.rd-mutualise table { min-width: 720px; }
+.rd-etat-fiches table { min-width: 640px; }
+.rd-table.rd-backline td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; width: 44px; }
