@@ -158,7 +158,7 @@
     var titre = rel.length ? rel.length + ' relance' + (rel.length > 1 ? 's t\'attendent' : ' t\'attend') + ' aujourd\'hui'
       : nv.length ? nv.length + ' journaliste' + (nv.length > 1 ? 's ont' : ' a') + ' écrit depuis le site'
       : vSans.length ? 'Trouve les contacts de la vague ' + v.numero + (jv > 0 ? ' : elle démarre dans ' + jv + ' jours' : '')
-      : vPrets.length ? vPrets.length + ' média' + (vPrets.length > 1 ? 's sont prêts' : ' est prêt') + ' à recevoir ton message'
+      : vPrets.length ? vPrets.length + ' média' + (vPrets.length > 1 ? 's sont prêts' : ' est prêt') + ' à être contacté' + (vPrets.length > 1 ? 's' : '')
       : 'Tout est à jour. Prochaine étape : la vague suivante';
     var h = '<section class="prj-hero"><div class="prj-hero-t"><small>Relations presse · J-' + jj + '</small><h2>' + esc(titre) + '</h2>' +
       '<p>' + (v ? 'Vague ' + v.numero + ' · ' + esc(v.titre) + (v.debut ? ' · du ' + dateFr(v.debut).slice(0, 5) + (v.fin ? ' au ' + dateFr(v.fin).slice(0, 5) : '') : '') : 'Aucune vague prévue') + '</p></div>' +
@@ -180,7 +180,8 @@
     if (rel.length) Mi.push({ ton: 'rouge', t: 'Relancer ' + rel.length + ' média' + (rel.length > 1 ? 's' : ''), s: rel.slice(0, 4).map(function (m) { return m.nom; }).join(' · '), cta: 'Voir les relances', pr: 'vue', v: 'strategie' });
     var sans = M.filter(function (m) { return !aContact(m) && m.statut !== 'sans_suite'; });
     if (sans.length) Mi.push({ ton: 'lime', t: 'Sprint contacts : ' + sans.length + ' média' + (sans.length > 1 ? 's' : '') + ' sans contact', s: (vSans.length ? vSans.length + ' dans la vague ' + v.numero + ', à faire en premier. ' : '') + 'Un média à la fois, recherche en un clic, environ 2 minutes chacun.', cta: 'Lancer le sprint', pr: 'sprint', v: '' });
-    if (vPrets.length) Mi.push({ ton: 'marine', t: 'Écrire aux ' + vPrets.length + ' média' + (vPrets.length > 1 ? 's' : '') + ' prêts de la vague ' + v.numero, s: 'Le message de la vague est déjà rédigé : vous relisez et envoyez.', cta: 'Ouvrir la vague', pr: 'vue', v: 'strategie' });
+    // Les premiers contacts partent des séances de prospection (décision du 21/12) : la mission montre la file, elle ne pousse pas à écrire en double.
+    if (vPrets.length) Mi.push({ ton: 'marine', t: vPrets.length + ' média' + (vPrets.length > 1 ? 's' : '') + ' de la vague ' + v.numero + ' à contacter', s: 'Les séances de prospection les écrivent un par un, en semaine, à partir du message de la vague. Avant d\'écrire toi-même, regarde la prochaine action de la fiche pour éviter un doublon.', cta: 'Ouvrir la vague', pr: 'vue', v: 'strategie' });
     if (kitManque.length) Mi.push({ ton: 'orange', t: 'Compléter le kit presse', s: 'Manque : ' + kitManque.map(function (c) { return lib(KCAT, c); }).join(', '), cta: 'Ouvrir le kit', pr: 'vue', v: 'kit' });
     h += '<section class="prj-missions"><h3>Tes missions <span>' + Mi.length + '</span></h3>' + (Mi.length ? '<ol>' + Mi.map(function (x, i) {
       return '<li class="prj-m prj-m-' + x.ton + '"><span class="prj-m-n">' + (i + 1) + '</span><div><b>' + esc(x.t) + '</b><p>' + esc(x.s) + '</p></div>' +
