@@ -44,7 +44,9 @@
   // Échéances du contrat (partenaires.donnees.echeances : date, quoi, sens, article, montant_ht facultatif)
   var SENS = { encaissement: 'Encaissement', flore: 'À faire par FLORE', partenaire: 'À faire par le partenaire', info: 'Info' };
   var TAG_SENS = { encaissement: 'vert', flore: 'type', partenaire: 'manque', info: '' };
-  var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'espace', 'infos'];
+  var ONGLETS = ['synthese', 'mise-en-place', 'conferences', 'livrables', 'documents', 'chiffrage', 'espace', 'infos'];
+  // Onglet Chiffrage : module à part (assets/chiffrage.js, QG_CHIFFRAGE), montré seulement à qui lit les coûts (partenaires sans cible)
+  function chf() { var m = window.QG_CHIFFRAGE; return m && m.visible() ? m : null; }
 
   var vue = { ouverte: false, desabonner: [], slug: null, onglet: 'synthese', doc: null, version: null, form: null, aRelire: false, repli: {},
     // Prospection : recherche, filtres, étape choisie, cartes affichées par colonne, fiche ouverte dans le panneau
@@ -262,6 +264,7 @@
     if (vue.prosp) majFicheProspect();
     else if (vue.proPanneau && window.FLORE_UI) { vue.proPanneau = false; window.FLORE_UI.panneau.fermer(); }
     if (p && vue.onglet === 'documents') { afficherDoc(p); afficherSigne(); }
+    if (p && vue.onglet === 'chiffrage' && chf()) chf().apres(p);
     // Barres d'onglets défilantes (téléphone) : l'onglet actif reste visible
     ['.part-nav', '.part-tete .bascule'].forEach(function (sel) {
       var b = z.querySelector(sel), x = b && b.querySelector('[aria-current="page"]');
@@ -565,6 +568,7 @@
       conferences: 'Conférences' + (nConf ? ' <span class="nb">' + nConf + '</span>' : ''),
       livrables: 'Livrables' + (lv.total ? ' <span class="nb">' + (lv.total - lv.fait) + '</span>' : ''),
       documents: 'Documents' + (nDocs ? ' <span class="nb">' + nDocs + '</span>' : ''),
+      chiffrage: chf() ? chf().titre(p) : 'Chiffrage',
       espace: 'Espace partenaire' + (nonLus(p.id) ? ' <span class="nb pe-nb">' + nonLus(p.id) + '</span>' : ''),
       infos: 'Infos'
     };
@@ -577,7 +581,7 @@
     var tete = '<div class="part-tete pf-tete">' +
       '<div class="pf-bande">' + marque(p, 'grand') + '<div class="pf-id"><h1>' + esc(p.nom) + '</h1><p class="pf-sous">' + sous.map(function (s) { return '<span>' + s + '</span>'; }).join('') + '</p></div></div>' +
       '<p class="pf-etat ton-' + e.ton + '"><i aria-hidden="true"></i><span>' + esc(e.texte) + '</span></p>' +
-      '<div class="bascule pf-onglets" role="tablist">' + ONGLETS.filter(function (o) { return o !== 'conferences' || aConf(p); }).map(function (o) {
+      '<div class="bascule pf-onglets" role="tablist">' + ONGLETS.filter(function (o) { return (o !== 'conferences' || aConf(p)) && (o !== 'chiffrage' || chf()); }).map(function (o) {
         return '<a role="tab" href="' + lien(p.slug, o) + '"' + (vue.onglet === o ? ' aria-current="page"' : '') + '>' + titres[o] + '</a>';
       }).join('') + '</div></div>';
     var corps = '';
@@ -588,6 +592,7 @@
     if (vue.onglet === 'livrables') corps = blocLivrables(p);
     if (vue.onglet === 'infos') corps = blocInfos(p);
     if (vue.onglet === 'espace') corps = blocEspace(p);
+    if (vue.onglet === 'chiffrage') corps = chf() ? chf().corps(p) : blocSynthese(p, e, docs);
     if (!D.stockage && ['synthese', 'mise-en-place', 'conferences'].indexOf(vue.onglet) >= 0) corps = '<div class="msg info part-msg">La mise en place et les conférences ne sont pas lisibles avec vos accès.</div>' + corps;
     return '<div class="structure part-fiche">' + tete + corps + '</div>';
   }
