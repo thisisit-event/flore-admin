@@ -16,7 +16,7 @@
   var PAS_BENEVOLE = /event manager|régie générale|pc organisation/i;
   var R = { ouverte: false, ctx: null, postes: [], aff: [], eq: [], ouvertes: null, jour: '', tous: false, serie: null, serieCle: '' };
   function ecriture() { return !!(R.ctx && R.ctx.ecriture); }
-  function hm(t) { var s = String(t || '').slice(0, 5).split(':'); return s.length < 2 ? '' : Number(s[0]) + ' h' + (s[1] !== '00' ? ' ' + s[1] : ''); }
+  function hm(t) { var s = String(t || '').slice(0, 5).split(':'); return s.length < 2 ? '' : s[0] === '00' && s[1] === '00' ? 'minuit' : Number(s[0]) + ' h' + (s[1] !== '00' ? ' ' + s[1] : ''); }
   function jourLib(j, i) { for (var k = 0; k < JOURS.length; k++) if (JOURS[k][0] === j) return JOURS[k][i == null ? 1 : i]; return j; }
   function pris(p) { return R.aff.filter(function (a) { return a.poste_id === p.id; }).length; }
   function manque(p) { return Math.max(0, (p.besoin || 0) - pris(p)); }

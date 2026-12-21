@@ -75,7 +75,7 @@
   function fonction(p) { var m = morceaux(p)[0]; return m && m.length <= 42 ? m : lib(PROFILS, p.type); }
   function competences(p) { var m = morceaux(p); return m[0] && m[0].length <= 42 ? m.slice(1) : m; }
   function couleur(e) { return (e && COULEURS[e.couleur]) || '#7D8B99'; }
-  function hm(t) { return t ? String(t).slice(0, 5).replace(':', ' h ') : ''; }
+  function hm(t) { var s = t ? String(t).slice(0, 5) : ''; return s === '00:00' ? 'minuit' : s.replace(':', ' h '); }
   function membres(e) { return O.pers.filter(function (p) { return p.equipe_id === e.id; }); }
   function postesEq(e) { return O.postes.filter(function (p) { return p.equipe_id === e.id; }); }
   function affPoste(id) { return O.aff.filter(function (a) { return a.poste_id === id; }); }
