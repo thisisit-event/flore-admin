@@ -843,10 +843,11 @@
     if (ev.key === 'Escape' && document.body.classList.contains('menu-ouvert')) { fermerTiroir(true); ev.stopImmediatePropagation(); }
   }, true);
 
-  // Même calcul que l'écran Aujourd'hui (tableau.js) : jours restants jusqu'à l'ouverture, arrondis au-dessus
-  var j = Math.ceil((new Date('2027-04-17T11:00:00+02:00') - Date.now()) / 864e5);
-  $('#jm').innerHTML = j > 0 ? '<b>J-' + j + '</b><span>Samedi 17 avril 2027<br>Ainterexpo</span>' : '<b>Festival passé</b>';
-  $('#jm').setAttribute('aria-label', j > 0 ? 'Festival dans ' + j + ' jours, samedi 17 avril 2027 à Ainterexpo' : 'Festival');
+  // Jours de calendrier, comme le village : même chiffre toute la journée
+  var aj = new Date(); aj.setHours(0, 0, 0, 0);
+  var j = Math.round((new Date(2027, 3, 17) - aj) / 864e5);
+  $('#jm').innerHTML = j > 0 ? '<b>J-' + j + '</b><span>Samedi 17 avril 2027<br>Ainterexpo</span>' : j === 0 ? '<b>Jour J</b><span>Samedi 17 avril 2027<br>Ainterexpo</span>' : '<b>Festival passé</b>';
+  $('#jm').setAttribute('aria-label', j > 0 ? 'Festival dans ' + j + ' jours, samedi 17 avril 2027 à Ainterexpo' : j === 0 ? 'Festival aujourd\'hui, Ainterexpo' : 'Festival');
 
   // Démo locale de la vue comité (assets/exposants.js) : seulement sur 127.0.0.1 ou localhost ET avec ?demo-comite.
   // Pas de connexion, pas de session : un faux compte comité en mémoire, l'onglet Exposants seul, données fictives, aucune écriture.

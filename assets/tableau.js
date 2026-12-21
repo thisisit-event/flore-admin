@@ -329,7 +329,7 @@
 
   function rendre(D) {
     var z = $('#tb-vue'); if (!z) return;
-    var j = Math.ceil((JOUR_J - new Date()) / 86400000);
+    var j = joursAvant('2027-04-17'); // jours de calendrier, même chiffre que le menu et le village
     var p = (window.QG && QG.profil && QG.profil()) || {}, prenom = String(p.prenom || '').trim();
     var jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     var T = tuiles(D), att = T.reduce(function (s, t) { return s + (t.ton !== 'ok' ? t.n : 0); }, 0);
