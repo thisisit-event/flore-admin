@@ -1,4 +1,4 @@
-// FLORE 2027 · QG · Objet « L'usine des automates » (v2, 20/12)
+// FLORE 2027 · QG · Objet « L'usine des automates » (v3, 21/12 : retour au grand plan de métro de la v1, demandé par Morgan)
 // Tous les robots de FLORE comme un réseau de métro :
 //   - le tableau des départs (prochains passages de chaque automate, calculés depuis son horaire) et des arrivées
 //     (derniers passages réels), avec l'info trafic qui défile ;
@@ -282,25 +282,17 @@
     racine.className = 'ob-us' + (reduit ? ' ob-us-calme' : '');
     racine.setAttribute('lang', 'fr');
     racine.innerHTML =
-      '<div class="ob-us-tableau" role="group" aria-label="Tableau des départs et des arrivées">' +
+      '<div class="ob-us-tableau" role="group" aria-label="Départs des automates">' +
         '<div class="ob-us-tete">' +
-          '<span class="ob-us-titre-pan"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2.5" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 9.5h12M7.5 17.5l1.5-3M12.5 17.5l-1.5-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7.5" cy="12" r="1" fill="currentColor"/><circle cx="12.5" cy="12" r="1" fill="currentColor"/></svg>Gare des automates</span>' +
-          '<div class="ob-us-onglets" role="tablist" aria-label="Tableau">' +
-            '<button type="button" role="tab" data-onglet="departs" aria-selected="true">Départs</button>' +
-            '<button type="button" role="tab" data-onglet="arrivees" aria-selected="false">Arrivées</button>' +
-          '</div>' +
+          '<span class="ob-us-titre-pan"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2.5" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 9.5h12M7.5 17.5l1.5-3M12.5 17.5l-1.5-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7.5" cy="12" r="1" fill="currentColor"/><circle cx="12.5" cy="12" r="1" fill="currentColor"/></svg>Départs des automates</span>' +
           '<span class="ob-us-horloge" aria-label="Heure"></span>' +
         '</div>' +
         '<div class="ob-us-compteurs">' +
           '<div class="ob-us-cpt" data-k="lignes"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">automates en service</span></div>' +
           '<div class="ob-us-cpt" data-k="jour"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">départs d’ici minuit</span></div>' +
-          '<div class="ob-us-cpt" data-k="envoyes"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">mails partis en 7 jours</span></div>' +
-          '<div class="ob-us-cpt" data-k="attente"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">en attente d’envoi</span></div>' +
           '<div class="ob-us-cpt ob-us-cpt-alerte" data-k="erreurs"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">erreurs à regarder</span></div>' +
           '<div class="ob-us-cpt" data-k="demandes"><span class="ob-us-flaps"></span><span class="ob-us-cpt-txt">demandes à valider</span></div>' +
         '</div>' +
-        '<div class="ob-us-continu" aria-label="Lignes en continu"></div>' +
-        '<div class="ob-us-quai" role="tabpanel"></div>' +
         '<div class="ob-us-defile" aria-hidden="true"><div class="ob-us-piste"></div></div>' +
       '</div>' +
       '<div class="ob-us-scene">' +
@@ -424,34 +416,7 @@
       '</div>';
     }
     var signatureQuai = '';
-    function majQuai() {
-      var now = new Date(), NB = largeurVue && largeurVue < 700 ? 5 : 7, rows, html;
-      var entete = '<div class="ob-us-r ob-us-r-tete" role="row"><span role="columnheader">' + (onglet === 'departs' ? 'Départ' : 'Arrivée') + '</span><span role="columnheader">Ligne</span><span role="columnheader">' + (onglet === 'departs' ? 'Destination' : 'Ce qui s’est passé') + '</span><span role="columnheader">Voie</span><span role="columnheader">Info</span></div>';
-      if (onglet === 'departs') {
-        rows = departsTableau(now).slice(0, NB);
-        html = rows.length ? rows.map(function (r) { return rangeeDepart(r, now); }).join('') : '<p class="ob-us-q-vide">Aucun départ prévu dans les deux mois.</p>';
-      } else {
-        rows = arrivees(now).slice(0, NB);
-        html = rows.length ? rows.map(function (r) { return rangeeArrivee(r, now); }).join('') : '<p class="ob-us-q-vide">' + (charge ? 'Aucun passage relevé pour l’instant.' : 'Lecture en cours…') + '</p>';
-      }
-      var sig = onglet + html;
-      if (sig !== signatureQuai) {
-        signatureQuai = sig;
-        quai.innerHTML = '<div class="ob-us-grille" role="table" aria-label="' + (onglet === 'departs' ? 'Prochains départs' : 'Derniers passages') + '">' + entete + html + '</div>';
-        quai.querySelectorAll('.ob-us-r-h[data-heure]').forEach(function (c, i) {
-          var t = c.getAttribute('data-heure'), sp = document.createElement('span'); sp.className = 'ob-us-r-flaps';
-          c.insertBefore(sp, c.firstChild);
-          if (reduit) palettesTexte(sp, t, 'ob-us-flap-q');
-          else plusTard(function () { palettesTexte(sp, t, 'ob-us-flap-q'); }, 40 * i);
-        });
-      }
-      // lignes en continu : un bandeau compact au lieu d'occuper le tableau
-      bandeau.innerHTML = '<span class="ob-us-c-tete">En continu</span>' + LIGNES.filter(continu).map(function (L) {
-        var e = etat(L, now), p = departs(L, now, 1)[0];
-        return '<button type="button" class="ob-us-c" data-ligne="' + esc(L.id) + '" style="--c:' + L.couleur + '"><i>' + esc(L.lettre) + '</i><span>' + esc(L.nom) + '</span><b>' + esc(frequence(L)) + '</b>' +
-          (p && e.k !== 'pause' ? '<small>' + esc(dans(p.date - now)) + '</small>' : '') + pastilleEtat(e) + '</button>';
-      }).join('');
-    }
+    function majQuai() { /* v3 : plus de grille des départs, le plan et le défilé suffisent */ }
     function majTableau() {
       var now = new Date(), minuit = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       var jour = 0;
@@ -486,12 +451,15 @@
       if (prochain) items.push('<span class="ob-us-dep">Prochain départ <b>' + esc(quand(prochain.d.date, now)) + '</b><i style="--c:' + prochain.L.couleur + '">' + esc(prochain.L.lettre) + '</i>' + esc(prochain.L.stations[prochain.L.stations.length - 1]) + '</span>');
       var sess = LIGNES.filter(function (L) { return L.horaire.session; });
       if (sess.length) items.push('<span class="ob-us-dep ob-us-dep-gris">Lignes ' + sess.map(function (L) { return esc(L.lettre); }).join(' et ') + ' : en service tant que la session de travail est ouverte</span>');
-      var bloc = '<span class="ob-us-dep-tete">Info trafic</span>' + items.join('');
+      var prochains = departsTableau(now).slice(0, 6).map(function (r) {
+        return '<span class="ob-us-dep"><i style="--c:' + r.L.couleur + '">' + esc(r.L.lettre) + '</i>' + esc(r.L.nom) + ' <b>' + esc(ecartJours(r.d.date, now) === 0 ? dans(r.d.date - now) : jourCourt(r.d.date, now) + ' ' + hhmm(r.d.date)) + '</b></span>';
+      });
+      var bloc = '<span class="ob-us-dep-tete">Info trafic</span>' + items.join('') + (prochains.length ? '<span class="ob-us-dep-tete">Prochains passages</span>' + prochains.join('') : '');
       piste.innerHTML = '<div class="ob-us-boucle">' + bloc + '</div><div class="ob-us-boucle">' + bloc + '</div>';
     }
 
     /* ---------- le plan du réseau ---------- */
-    var G = { W: 1210, x0: 372, depot: 336, xHub: 1028, xFin: 1000, pas: 58, haut: 74, entete: 34 };
+    var G = null, uid = Math.floor(Math.random() * 1e6);
     var etatsCourants = {};
     function etatStations() {
       var e = {};
@@ -505,8 +473,24 @@
       });
       return e;
     }
+    function couper(texte, max) {
+      var mots = String(texte).split(/\s+/), lignes = [], cour = '';
+      mots.forEach(function (m) {
+        if (!cour) cour = m;
+        else if ((cour + ' ' + m).length <= max) cour += ' ' + m;
+        else { lignes.push(cour); cour = m; }
+      });
+      if (cour) lignes.push(cour);
+      if (lignes.length > 2) lignes = [lignes[0], lignes.slice(1).join(' ')];
+      if (lignes[1] && lignes[1].length > max + 2) lignes[1] = lignes[1].slice(0, max + 1) + '…';
+      return lignes;
+    }
+    function geometrie(W) {
+      // Plan large : chaque ligne traverse la carte, son nom au-dessus, ses stations dessous ;
+      // les lignes d'un même terminus finissent dans la même grande station (correspondance).
+      return { W: W, badge: 34, x0: 124, xHub: W - 196, xFin: W - 40, pas: 118, entete: 66, haut: 86 };
+    }
     function mise() {
-      // rangées par terminus (Morgan, Dashboard, sur place), avec un titre par groupe
       var y = G.haut, rangs = [], groupes = [];
       ORDRE_HUBS.forEach(function (h) {
         var ls = LIGNES.filter(function (L) { return L.hub === h; });
@@ -514,58 +498,82 @@
         var g = { hub: h, titreY: y, lignes: [] }; y += G.entete;
         ls.forEach(function (L) {
           var n = L.stations.length, xe = h ? G.xHub : G.xFin, st = [];
-          for (var j = 0; j < n; j++) st.push(G.x0 + (xe - G.x0) * j / (n - 1));
-          var r = { L: L, y: y, st: st, xe: xe }; rangs.push(r); g.lignes.push(r); y += G.pas;
+          for (var j = 0; j < n; j++) st.push(G.x0 + (xe - G.x0) * j / Math.max(1, n - 1));
+          var r = { L: L, y: y, st: st, xe: xe, xDepot: G.x0 - 40 }; rangs.push(r); g.lignes.push(r); y += G.pas;
         });
-        g.y0 = g.lignes[0].y; g.y1 = g.lignes[g.lignes.length - 1].y; groupes.push(g); y += 10;
+        g.y0 = g.lignes[0].y; g.y1 = g.lignes[g.lignes.length - 1].y; groupes.push(g); y += 18;
       });
-      return { rangs: rangs, groupes: groupes, h: y + 16 };
+      return { rangs: rangs, groupes: groupes, h: y + 6 };
     }
     function svgCarte(M, etats, now) {
-      var s = '<svg class="ob-us-svg" viewBox="0 0 ' + G.W + ' ' + M.h + '" role="img" aria-label="Plan du réseau des automates">';
-      s += '<g class="ob-us-cartouche"><rect x="14" y="12" width="250" height="44" rx="10"/><text class="ob-us-cart-t" x="30" y="33">Plan du réseau</text><text class="ob-us-cart-s ob-us-cart-maj" x="30" y="49"></text></g>';
-      s += '<text class="ob-us-col" x="' + G.depot + '" y="44" text-anchor="middle">Prochain</text><text class="ob-us-col" x="' + G.depot + '" y="57" text-anchor="middle">départ</text>';
+      var W = G.W, H = M.h, nbSt = 0;
+      LIGNES.forEach(function (L) { nbSt += L.stations.length; });
+      var s = '<svg class="ob-us-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Plan du réseau des automates : ' + LIGNES.length + ' lignes">';
+      s += '<defs><pattern id="ob-us-grille-' + uid + '" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="rgba(16,35,63,.05)" stroke-width="1"/></pattern></defs>';
+      s += '<rect class="ob-us-fond" width="' + W + '" height="' + H + '" fill="url(#ob-us-grille-' + uid + ')"/>';
+      // la rivière, en fond, comme sur un vrai plan de métro
+      var yr = Math.round(H * 0.56);
+      s += '<path class="ob-us-riviere" d="M-20 ' + (yr + 30) + ' C' + f(W * 0.16) + ' ' + (yr - 20) + ' ' + f(W * 0.3) + ' ' + (yr + 60) + ' ' + f(W * 0.48) + ' ' + (yr + 18) + ' S' + f(W * 0.78) + ' ' + (yr - 40) + ' ' + (W + 20) + ' ' + (yr + 10) + '"/>';
+      // (pas d'étiquette sur la rivière : elle gênait les noms des terminus)
+      s += '<g class="ob-us-cartouche"><rect x="16" y="14" width="' + Math.min(330, W - 32) + '" height="56" rx="12"/><text class="ob-us-cart-t" x="34" y="39">Réseau des automates</text><text class="ob-us-cart-s ob-us-cart-maj" x="34" y="58"></text></g>';
       M.groupes.forEach(function (g) {
-        var H = HUBS[g.hub];
-        s += '<text class="ob-us-gtitre" x="18" y="' + (g.titreY + 14) + '">' + esc(H.groupe.toUpperCase()) + '</text><path class="ob-us-gfil" d="M18 ' + (g.titreY + 22) + ' H' + (G.W - 18) + '"/>';
+        var Hb = HUBS[g.hub];
+        s += '<text class="ob-us-gtitre" x="18" y="' + (g.titreY + 16) + '">' + esc(Hb.groupe.toUpperCase()) + '</text><path class="ob-us-gfil" d="M18 ' + (g.titreY + 24) + ' H' + (W - 18) + '"/>';
         if (g.hub) {
           var yc = (g.y0 + g.y1) / 2;
-          s += '<g class="ob-us-capsule"><rect x="' + (G.xHub - 18) + '" y="' + (g.y0 - 20) + '" width="36" height="' + (g.y1 - g.y0 + 40) + '" rx="18"/></g>';
-          s += '<g class="ob-us-hubnom"><text class="ob-us-hub-t" x="' + (G.xHub + 32) + '" y="' + (yc - 6) + '">' + esc(H.nom) + '</text>' +
-            H.sous.map(function (t, i) { return '<text class="ob-us-hub-s" x="' + (G.xHub + 32) + '" y="' + (yc + 11 + i * 14) + '">' + esc(t) + '</text>'; }).join('') + '</g>';
+          s += '<g class="ob-us-capsule"><rect x="' + (G.xHub - 19) + '" y="' + (g.y0 - 22) + '" width="38" height="' + (g.y1 - g.y0 + 44) + '" rx="19"/>' +
+            (g.y1 > g.y0 ? '<path class="ob-us-capsule-lien" d="M' + G.xHub + ' ' + (g.y0 + 14) + ' V' + (g.y1 - 14) + '"/>' : '') + '</g>';
+          s += '<g class="ob-us-hubnom"><text class="ob-us-hub-t" x="' + (G.xHub + 34) + '" y="' + (yc - 8) + '">' + esc(Hb.nom) + '</text>' +
+            Hb.sous.map(function (t, i) { return '<text class="ob-us-hub-s" x="' + (G.xHub + 34) + '" y="' + (yc + 10 + i * 15) + '">' + esc(t) + '</text>'; }).join('') + '</g>';
         }
       });
       var traits = '', ombres = '', stations = '', etiq = '', badges = '', extras = '';
       M.rangs.forEach(function (r) {
         var L = r.L, e = etat(L, now), y = r.y, cid = esc(L.id), sty = ' style="--c:' + L.couleur + '"';
-        var d = 'M' + G.depot + ' ' + y + ' H' + r.xe;
-        ombres += '<path class="ob-us-ombre" d="M' + G.x0 + ' ' + (y + 3) + ' H' + r.xe + '"/>';
-        traits += '<path class="ob-us-voie" d="M' + G.depot + ' ' + y + ' H' + G.x0 + '" data-ligne="' + cid + '"/>' +
+        var d = 'M' + r.xDepot + ' ' + y + ' H' + r.xe;
+        ombres += '<path class="ob-us-ombre" d="M' + G.x0 + ' ' + y + ' H' + r.xe + '" transform="translate(3 4)"/>';
+        traits += '<path class="ob-us-voie" d="M' + r.xDepot + ' ' + y + ' H' + G.x0 + '" data-ligne="' + cid + '"/>' +
           '<path class="ob-us-trait' + (e.k === 'pause' ? ' ob-us-trait-pause' : '') + '" data-ligne="' + cid + '"' + sty + ' d="M' + G.x0 + ' ' + y + ' H' + r.xe + '"/>' +
           '<path class="ob-us-zone" data-ligne="' + cid + '" d="' + d + '"/>';
         if (L.horaire.session) traits += '<path class="ob-us-creux" data-ligne="' + cid + '" d="M' + G.x0 + ' ' + y + ' H' + r.xe + '"/>';
-        badges += '<g class="ob-us-badge" data-ligne="' + cid + '"' + sty + '><circle cx="34" cy="' + y + '" r="15"/><text x="34" y="' + (y + 5) + '" text-anchor="middle">' + esc(L.lettre) + '</text></g>' +
-          '<text class="ob-us-btitre" x="60" y="' + (y - 3) + '" data-ligne="' + cid + '">' + esc(L.nom.length > 37 ? L.nom.slice(0, 36) + '…' : L.nom) + '</text>' +
-          '<text class="ob-us-brythme" x="60" y="' + (y + 13) + '" data-ligne="' + cid + '">' + esc(L.rythme || frequence(L)) + '</text>';
-        // ticket du prochain départ, au-dessus du dépôt
+        // pastille de ligne, nom au-dessus, rythme et état à droite
+        badges += '<g class="ob-us-badge" data-ligne="' + cid + '"' + sty + '><circle cx="' + G.badge + '" cy="' + y + '" r="16"/><text x="' + G.badge + '" y="' + (y + 5.5) + '" text-anchor="middle">' + esc(L.lettre) + '</text></g>';
+        var nom = L.nom.length > 46 ? L.nom.slice(0, 45) + '…' : L.nom;
+        badges += '<text class="ob-us-btitre" x="' + (G.x0 - 12) + '" y="' + (y - 26) + '" data-ligne="' + cid + '">' + esc(nom) + '</text>';
+        var pe = e.t, pw = pe.length * 6.6 + 18, px = G.x0 - 12 + nom.length * 8.4 + 14;
+        if (px + pw < r.xe - 160) extras += '<g class="ob-us-etat ob-us-etat-' + e.k + '" data-ligne="' + cid + '"><rect x="' + f(px) + '" y="' + (y - 40) + '" width="' + f(pw) + '" height="19" rx="9.5"/><text x="' + f(px + pw / 2) + '" y="' + (y - 26.5) + '" text-anchor="middle">' + esc(pe) + '</text></g>';
+        badges += '<text class="ob-us-brythme" x="' + (r.xe - (L.hub ? 30 : 4)) + '" y="' + (y - 26) + '" text-anchor="end" data-ligne="' + cid + '">' + esc(L.rythme || frequence(L)) + '</text>';
+        // ticket du prochain départ, sous la pastille
         var p = departs(L, now, 1)[0];
         var tk = e.k === 'pause' ? 'arrêt' : continu(L) ? frequence(L).replace('toutes les ', '') : (p ? (ecartJours(p.date, now) === 0 ? hhmm(p.date) : JC[p.date.getDay()].replace('.', '') + ' ' + hhmm(p.date)) : 'aucun');
-        var tw = Math.max(40, tk.length * 6.6 + 14);
-        extras += '<g class="ob-us-ticket ob-us-ticket-' + e.k + '" data-ligne="' + cid + '"' + sty + '><rect x="' + f(G.depot - tw / 2) + '" y="' + (y - 33) + '" width="' + f(tw) + '" height="17" rx="8.5"/><text x="' + G.depot + '" y="' + (y - 21) + '" text-anchor="middle">' + esc(tk) + '</text></g>';
+        var tw = Math.max(44, tk.length * 6.8 + 16);
+        var tx = Math.max(6, G.badge - tw / 2);
+        extras += '<g class="ob-us-ticket ob-us-ticket-' + e.k + '" data-ligne="' + cid + '"' + sty + '><rect x="' + f(tx) + '" y="' + (y + 22) + '" width="' + f(tw) + '" height="18" rx="9"/><text x="' + f(tx + tw / 2) + '" y="' + (y + 35) + '" text-anchor="middle">' + esc(tk) + '</text></g>';
+        var n = r.st.length, esp = n > 1 ? (r.st[1] - r.st[0]) : 200;
         r.st.forEach(function (x, j) {
-          var dernier = j === r.st.length - 1, es = etats[L.id + ':' + j] || {}, err = es.erreur ? ' ob-us-st-erreur' : '';
-          if (dernier && L.hub) stations += '<circle class="ob-us-hubpoint' + err + '" data-ligne="' + cid + '"' + sty + ' cx="' + f(x) + '" cy="' + y + '" r="6"/>';
-          else stations += '<circle class="ob-us-station' + (dernier ? ' ob-us-st-term' : '') + err + '" data-ligne="' + cid + '"' + sty + ' cx="' + f(x) + '" cy="' + y + '" r="' + (dernier ? 9 : 7.5) + '"/>';
+          var dernier = j === n - 1, es = etats[L.id + ':' + j] || {}, err = es.erreur ? ' ob-us-st-erreur' : '';
+          if (dernier && L.hub) stations += '<circle class="ob-us-hubpoint' + err + '" data-ligne="' + cid + '"' + sty + ' cx="' + f(x) + '" cy="' + y + '" r="6.5"/>';
+          else stations += '<circle class="ob-us-station' + (dernier ? ' ob-us-st-term' : '') + err + '" data-ligne="' + cid + '"' + sty + ' cx="' + f(x) + '" cy="' + y + '" r="' + (dernier ? 10 : 8) + '"/>';
           if (es.erreur) {
-            extras += '<circle class="ob-us-alarme" cx="' + f(x) + '" cy="' + y + '" r="10"/>' +
-              '<g class="ob-us-bulle" data-ligne="' + cid + '"><rect x="' + f(x - 34) + '" y="' + (y - 38) + '" width="68" height="20" rx="10"/><text x="' + f(x) + '" y="' + (y - 24) + '" text-anchor="middle">' + esc(pluriel(es.erreur, 'erreur', 'erreurs')) + '</text></g>';
+            var bt = pluriel(es.erreur, 'erreur', 'erreurs'), bw = bt.length * 7 + 22;
+            extras += '<circle class="ob-us-alarme" cx="' + f(x) + '" cy="' + y + '" r="12"/>' +
+              '<g class="ob-us-bulle" data-ligne="' + cid + '"><rect x="' + f(x - bw / 2) + '" y="' + (y - 64) + '" width="' + f(bw) + '" height="22" rx="11"/><text x="' + f(x) + '" y="' + (y - 49) + '" text-anchor="middle">' + esc(bt) + '</text></g>';
           } else if (es.pastille) {
-            var pw = es.pastille.length * 6.4 + 16;
-            extras += '<g class="ob-us-pastille" data-ligne="' + cid + '"' + sty + '><rect x="' + f(x - pw / 2) + '" y="' + (y - 34) + '" width="' + f(pw) + '" height="18" rx="9"/><text x="' + f(x) + '" y="' + (y - 21) + '" text-anchor="middle">' + esc(es.pastille) + '</text></g>';
+            // sous l'étiquette de la station, pour ne jamais couvrir le nom de la ligne ni le titre du groupe
+            var ppw = es.pastille.length * 6.6 + 18, ax = dernier ? x - ppw + (L.hub ? -16 : 10) : (j === 0 ? x - 10 : x - ppw / 2);
+            extras += '<g class="ob-us-pastille" data-ligne="' + cid + '"' + sty + '><rect x="' + f(ax) + '" y="' + (y + 50) + '" width="' + f(ppw) + '" height="19" rx="9.5"/><text x="' + f(ax + ppw / 2) + '" y="' + (y + 63.5) + '" text-anchor="middle">' + esc(es.pastille) + '</text></g>';
           }
-          var nom = L.stations[j];
-          if (dernier && L.hub) etiq += '<text class="ob-us-etiq ob-us-etiq-fin" data-ligne="' + cid + '" x="' + f(x - 26) + '" y="' + (y - 12) + '" text-anchor="end">' + esc(nom) + '</text>';
-          else etiq += '<text class="ob-us-etiq" data-ligne="' + cid + '" x="' + f(x) + '" y="' + (y + 25) + '" text-anchor="' + (j === 0 ? 'start' : dernier ? 'end' : 'middle') + '" dx="' + (j === 0 ? -8 : dernier ? 9 : 0) + '">' + esc(nom) + '</text>';
+          var nomSt = L.stations[j];
+          if (dernier && L.hub) {
+            var lt = couper(nomSt, Math.max(9, Math.min(22, Math.floor((esp - 26) * 0.52 / 6.9))));
+            etiq += '<text class="ob-us-etiq ob-us-etiq-fin" data-ligne="' + cid + '" x="' + f(x - 26) + '" y="' + (y + 26) + '" text-anchor="end">' + lt.map(function (t, i) { return '<tspan x="' + f(x - 26) + '" dy="' + (i ? 14 : 0) + '">' + esc(t) + '</tspan>'; }).join('') + '</text>';
+            return;
+          }
+          var part = n === 2 ? 0.8 : ((j === 0 || dernier) ? 0.66 : 0.58);
+          var lignesTxt = couper(nomSt, Math.max(8, Math.floor(esp * part / 6.9)));
+          var anc = j === 0 ? 'start' : (dernier ? 'end' : 'middle'), ex = j === 0 ? x - 8 : (dernier ? x + 9 : x);
+          etiq += '<text class="ob-us-etiq" data-ligne="' + cid + '" x="' + f(ex) + '" y="' + (y + 28) + '" text-anchor="' + anc + '">' +
+            lignesTxt.map(function (t, i) { return '<tspan x="' + f(ex) + '" dy="' + (i ? 14 : 0) + '">' + esc(t) + '</tspan>'; }).join('') + '</text>';
         });
       });
       s += '<g class="ob-us-ombres">' + ombres + '</g>' + traits + stations + badges + etiq + extras +
@@ -598,19 +606,21 @@
       var W = carte.clientWidth || 900, now = new Date(), etats = etatStations();
       arreterTrains();
       etatsCourants = etats;
-      if (W < 760) {
+      if (W < 560) {
         vue = null;
         carte.classList.add('ob-us-carte-bande');
         carte.innerHTML = listeMobile(now, etats);
         return;
       }
       carte.classList.remove('ob-us-carte-bande');
+      G = geometrie(Math.max(560, Math.round(W)));
       var M = mise();
       carte.innerHTML = svgCarte(M, etats, now);
       var svg = carte.querySelector('svg'), maj = svg.querySelector('.ob-us-cart-maj');
-      if (maj) maj.textContent = demo ? 'Démonstration, lignes fictives' : !charge ? 'Lecture en cours' : (LIGNES.length + ' lignes, lu à ' + heure(now) + (donnees.registre === 'base' ? '' : ', lignes génériques'));
+      var nbS = 0; LIGNES.forEach(function (L) { nbS += L.stations.length; });
+      if (maj) maj.textContent = (demo ? 'Démonstration, ' : '') + LIGNES.length + ' lignes, ' + nbS + ' stations' + (demo ? '' : !charge ? ', lecture en cours' : ', lu à ' + heure(now) + (donnees.registre === 'base' ? '' : ', lignes génériques'));
       vue = { svg: svg, M: M, lignes: {} };
-      M.rangs.forEach(function (r) { vue.lignes[r.L.id] = { r: r, arrets: r.st.map(function (x) { return x - G.depot; }) }; });
+      M.rangs.forEach(function (r) { vue.lignes[r.L.id] = { r: r, arrets: r.st.map(function (x) { return x - r.xDepot; }) }; });
       if (ligneOuverte) surligner(ligneOuverte);
       demarrerTrains();
     }
@@ -640,7 +650,7 @@
       g.setAttribute('class', 'ob-us-train' + (cls ? ' ' + cls : ''));
       g.setAttribute('style', '--c:' + L.couleur);
       g.setAttribute('data-ligne', L.id);
-      g.innerHTML = '<g transform="scale(.82)"><rect class="ob-us-train-ombre" x="-18" y="-6" width="40" height="17" rx="8"/>' +
+      g.innerHTML = '<g transform="scale(.95)"><rect class="ob-us-train-ombre" x="-18" y="-6" width="40" height="17" rx="8"/>' +
         '<path class="ob-us-train-corps" d="M-20 -8.5 H12 Q21 -8.5 21 0 Q21 8.5 12 8.5 H-20 Q-22 8.5 -22 6.5 V-6.5 Q-22 -8.5 -20 -8.5Z"/>' +
         '<rect class="ob-us-train-bande" x="-22" y="2.5" width="40" height="3"/>' +
         '<rect class="ob-us-vitre" x="-17" y="-5" width="6" height="5.5" rx="1.5"/><rect class="ob-us-vitre" x="-9" y="-5" width="6" height="5.5" rx="1.5"/><rect class="ob-us-vitre" x="-1" y="-5" width="6" height="5.5" rx="1.5"/>' +
@@ -655,7 +665,7 @@
       trains.push(t);
       return t;
     }
-    function poser(t, l) { t.el.setAttribute('transform', 'translate(' + f(G.depot + l) + ' ' + t.info.r.y + ')'); }
+    function poser(t, l) { t.el.setAttribute('transform', 'translate(' + f(t.info.r.xDepot + l) + ' ' + t.info.r.y + ')'); }
     function anneau(x, y, coul, rouge) {
       if (!vue || reduit) return;
       var c = document.createElementNS(NS, 'circle');
@@ -717,7 +727,7 @@
         if (m === 'depot' || m === 'pret' || reduit) {
           // train garé au dépôt, phare allumé à l'approche du départ
           var g = corpsTrain(L, 'ob-us-train-gare' + (m === 'pret' ? ' ob-us-train-pret' : ''));
-          g.setAttribute('transform', 'translate(' + G.depot + ' ' + vue.lignes[L.id].r.y + ')');
+          g.setAttribute('transform', 'translate(' + vue.lignes[L.id].r.xDepot + ' ' + vue.lignes[L.id].r.y + ')');
           gares.push(g);
           return;
         }
@@ -864,9 +874,9 @@
     var ro = window.ResizeObserver ? new ResizeObserver(function () {
       var W = Math.round(carte.clientWidth);
       if (!W || Math.abs(W - largeurVue) < 2) return;
-      var avant = largeurVue < 760, apres = W < 760;
+      var avant = largeurVue < 560, apres = W < 560;
       largeurVue = W;
-      if (!vue || avant !== apres) { dessinerCarte(); signatureQuai = ''; majQuai(); }
+      if (!vue || avant !== apres || Math.abs(W - (G ? G.W : 0)) > 24) { dessinerCarte(); }
     }) : null;
 
     function toutRedessiner() {

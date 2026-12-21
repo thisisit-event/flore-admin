@@ -399,3 +399,31 @@
   .ob-us-r-i { font-size: 11px; padding: 2px 7px; white-space: normal; }
   .ob-us-c small { display: none; }
 }
+
+/* ---------- v3 (21/12) : retour au grand plan de la v1 ---------- */
+.ob-us-compteurs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ob-us-scene { margin-top: 16px; }
+.ob-us-voie { fill: none; stroke: rgba(16, 35, 63, .18); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 6; }
+.ob-us-trait { stroke-width: 11; }
+.ob-us-trait-pause { opacity: .35; }
+.ob-us-station { stroke-width: 5.5; }
+.ob-us-st-term { stroke: var(--ob-marine); stroke-width: 5; }
+.ob-us-etiq { font-size: 13px; font-weight: 650; }
+.ob-us-etiq-fin { font-size: 12.5px; font-weight: 700; fill: rgba(16, 35, 63, .78); }
+.ob-us-btitre { font-size: 14.5px; font-weight: 800; letter-spacing: -.005em; }
+.ob-us-brythme { font-size: 12px; }
+.ob-us-badge circle { stroke-width: 3.5; }
+.ob-us-badge text { font-size: 16px; }
+.ob-us-hub-t { font-size: 16px; }
+.ob-us-gtitre { font-size: 11px; }
+.ob-us-capsule rect { stroke-width: 5; }
+.ob-us-etat { pointer-events: none; transition: opacity .25s; }
+.ob-us-etat rect { fill: #E2F5EC; }
+.ob-us-etat text { font-size: 11px; font-weight: 700; fill: #0C7556; }
+.ob-us-etat-session rect { fill: #E8F3FB; } .ob-us-etat-session text { fill: #0F6395; }
+.ob-us-etat-cours rect { fill: #FFF2C7; } .ob-us-etat-cours text { fill: #8A6500; }
+.ob-us-etat-alerte rect, .ob-us-etat-retard rect { fill: #FFE3E1; } .ob-us-etat-alerte text, .ob-us-etat-retard text { fill: #C2333A; }
+.ob-us-etat-pause rect { fill: #F2EEE6; } .ob-us-etat-pause text { fill: rgba(16, 35, 63, .6); }
+.ob-us-focus .ob-us-etat:not(.ob-us-actif) { opacity: .2 !important; }
+.ob-us-riviere { stroke-width: 34; opacity: .85; }
+@container (max-width: 700px) { .ob-us-compteurs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
