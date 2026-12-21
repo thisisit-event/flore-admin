@@ -27,7 +27,7 @@
     // Ceux qui renvoient vers un onglet existant (banque, partenaires, presse, mairie, scène, poste) n'y sont pas.
     { id: 'village', titre: 'Le village', admin: true, module: 'QG_VILLAGE', sous: [
       { id: 'calendrier', titre: 'Le calendrier' },
-      { id: 'hall', titre: 'Les halls' },
+      { id: 'hall', titre: 'Le parc Ainterexpo' },
       { id: 'usine', titre: 'Les automates' },
       { id: 'billetterie', titre: 'Les billets' },
       { id: 'benevoles', titre: 'Les pass bénévoles' }

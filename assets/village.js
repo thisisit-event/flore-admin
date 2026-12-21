@@ -3,11 +3,13 @@
 // passé (ocre, sable, beige), arcs de brique et volets fanés, granges à porte charretière et tuiles mécaniques, murets, portails,
 // boîtes aux lettres, voitures garées et poteaux électriques en bois avec leurs fils. Au carrefour central, autour de sa croix, la marguerite.
 // À l'ouest, la Côtière boisée monte au plateau de la Dombes, ses mas et son étang ; à l'est, les prés, les champs de colza, la forêt
-// alluviale et l'Ain large et vert, ses grèves de galets blancs ; au loin, la ligne bleue du Bugey. Au sud, passé le pont du ruisseau,
+// alluviale et l'Ain large et vert, ses grèves de galets blancs ; sur l'autre rive, passé la passerelle de la guinguette, le parc
+// Ainterexpo (ses deux halls, le foyer, le parvis, le parking) ; au loin, la ligne bleue du Bugey. Au sud, passé le pont du ruisseau,
 // le bourg voisin : son église, les ruines de son château. Au pied de la Côtière, un grand jardin : pergola couverte de glycine,
 // piscine en haricot, pins parasols, cyprès, palmiers en pots, lauriers-roses et potager. Le printemps : vergers en fleurs.
 // Chaque rubrique est un établissement du village, avec ses vrais chiffres en bulle (lus en base, jamais inventés).
-// Clic : la caméra s'approche, une carte s'ouvre, « Entrer » mène à l'écran ou à la maquette (/village/<id>).
+// Clic : la caméra s'approche, une carte s'ouvre, « Entrer » mène à l'écran ou à la maquette (/village/<id>) ; le parc Ainterexpo
+// bascule directement sur la sienne (BATS : bascule).
 // Tout est construit en géométrie procédurale three.js : aucun modèle ni aucune texture téléchargés, les matières sont
 // peintes en canvas ; les pièces sont fusionnées par matériau, arbres, haies, promeneurs et bêtes sont instanciés.
 // Souris : glisser = se déplacer, clic droit glissé (ou Maj) = tourner, molette = zoomer. Téléphone : un doigt = tourner,
@@ -39,7 +41,11 @@
     { id: 'partenaires', nom: 'La maison des partenaires', rub: 'Partenaires', lien: '/partenaires', acc: C.rose, lieu: 'la grande ferme à galerie et sa treille', x: 17, z: -26, ry: 0, vue: 0.35 },
     { id: 'presse', nom: 'Le kiosque presse', rub: 'Relations presse', lien: '/presse', acc: C.bleuVif, lieu: 'la maison de la presse, au carrefour', x: 10, z: 14, ry: -2.52, vue: -2.2 },
     { id: 'mairie', nom: 'La maison', rub: 'Tableau de bord et actions', lien: '/tableau', acc: C.lime, lieu: 'la maison, sa terrasse sous la glycine, la piscine et le pré des vaches', x: -11.5, z: -34, ry: Math.PI / 2, vue: 1.22 },
-    { id: 'hall', nom: 'Le hall des exposants', rub: 'Exposants', lien: '/exposants', acc: C.bleu, lieu: 'la vieille halle et ses étals, passé le pont', x: 12, z: 78, ry: -Math.PI / 2, vue: -1.22 },
+    // Les exposants : le parc Ainterexpo, sur l'autre rive de l'Ain (Morgan, 21/12/2026). Un clic bascule tout de suite sur sa page,
+    // la maquette complète des halls (/village/hall), sans carte entre les deux. x, z et ry restent ceux de la vieille halle du village,
+    // gardée en décor à sa place : le tirage du village n'en dépend pas. Le parc fixe hx, hz, hs, haut et vue à sa construction.
+    { id: 'hall', nom: 'Le parc Ainterexpo', rub: 'Exposants', lien: '/exposants', acc: C.bleu, lieu: 'le parc des expositions, sur l\'autre rive de l\'Ain', x: 12, z: 78, ry: -Math.PI / 2, vue: -1.22, bascule: true,
+      liens: [['/exposants', 'Liste des exposants'], ['/options', 'Options'], ['/questions', 'Questions'], ['/exploitation', 'Plan de masse']] },
     { id: 'scene', nom: 'La scène', rub: 'Artistes', lien: '/artistes', acc: C.violet, lieu: 'le kiosque à musique du pré', x: 25, z: 32, ry: -Math.PI / 2, vue: -1.22 },
     { id: 'benevoles', nom: 'La cabane des bénévoles', rub: 'Bénévoles et équipes', lien: '/benevoles', acc: C.lime, lieu: 'la cabane des jardins partagés', x: -14, z: 70, ry: Math.PI / 2, vue: 1.22 },
     { id: 'usine', nom: 'L\'usine des automates', rub: 'Ce que les robots font tout seuls', lien: null, acc: C.orange, lieu: 'le moulin du ruisseau, sa roue tourne toute seule', x: -38.5, z: 38, ry: 1.23, vue: 0.5 },
@@ -186,7 +192,22 @@
         : b.lien ? '<a class="ui-btn ui-btn-principal vl-entrer" href="' + b.lien + '">Entrer</a>' : '');
     p.hidden = false;
   }
+  // Un établissement à bascule (le parc Ainterexpo) : la caméra file vers lui, puis sa page s'ouvre, sans carte entre les deux
+  function basculer(id) {
+    clearTimeout(S.tBascule);
+    S.sel = null; panneau(null);
+    document.querySelectorAll('.vl-bulle.actif, .vl-liste .actif').forEach(function (x) { x.classList.remove('actif'); });
+    if (S.monde) S.monde.choisir(id, true);
+    var vite = !S.monde || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    S.tBascule = setTimeout(function () {
+      S.tBascule = 0; if (!S.ouverte) return;
+      if (window.FLORE_ROUTE) window.FLORE_ROUTE.aller('/village/' + id); else ouvrirObjet(id);
+    }, vite ? 0 : 650);
+  }
   function choisir(id) {
+    var bb = id && bat(id);
+    if (bb && bb.bascule && OBJETS[id]) { basculer(id); return; }
+    clearTimeout(S.tBascule); S.tBascule = 0;
     S.sel = id || null;
     panneau(S.sel);
     document.querySelectorAll('.vl-bulle').forEach(function (x) { x.classList.toggle('actif', x.getAttribute('data-vl-bat') === S.sel); });
@@ -1101,6 +1122,13 @@
     function greveO(z) { return 3 + clamp(-ainK(z) * 4200, 0, 15); }
     function greveE(z) { return 3 + clamp(ainK(z) * 4200, 0, 15); }
     var GUING = [72, 24], PAR = { x0: -59, z0: -2, x1: -25, z1: 30 };
+    // Le parc Ainterexpo, sur la rive est : son repère (x, z), sa clairière (x0 à x1, z0 à z1), le cercle où la caméra peut viser
+    // (centre cx, z ; rayon cr, il touche celui du village), la passerelle qui part de la guinguette (pz, de pxa à pxb).
+    // Rien ici ne consomme le tirage du village.
+    var PARC = { x: 156, z: 8, x0: 125, z0: -30, x1: 190, z1: 48, cx: 142, cr: 42, pz: 22, pxa: 81, pxb: 128 };
+    // Le parc tire au sort avec sa propre graine : le tirage du village reprend ensuite exactement où il en était
+    function tirageParc(fn) { var avant = graine; graine = 20270417; try { return fn(); } finally { graine = avant; } }
+    function auParc(x, z, m) { m = m || 0; return (x > PARC.x0 + 1 - m && x < PARC.x1 - 2 + m && z > PARC.z0 + 2 - m && z < PARC.z1 - 2 + m) || (Math.abs(z - PARC.pz) < 3.5 + m && x > PARC.pxa - 3 - m && x < PARC.pxb + m); }
     function auJardin(x, z, m) { m = m || 0; return x > PAR.x0 - m && x < PAR.x1 + m && z > PAR.z0 - m && z < PAR.z1 + m; }
     // La maison, en haut du grand jardin, au bord de la route de la Côtière (repère : x vers l'est le long de la route, z vers le jardin) ;
     // l'ancienne mairie-école reste au cœur du village, en décor
@@ -1907,7 +1935,8 @@
       b.snap = LD.marque();
       var g1 = graine; laMaison(P); graine = g1;
     };
-    // La vieille halle (hall des exposants) : piliers de pierre, charpente apparente, grand toit à quatre pans, étals colorés
+    // La vieille halle du village : piliers de pierre, charpente apparente, grand toit à quatre pans, étals colorés. Un décor depuis que
+    // les exposants sont au parc Ainterexpo, sur l'autre rive (elle garde sa place dans BATS pour que le tirage du village ne bouge pas)
     F.hall = function (P, g) {
       var w = 26, d = 14, hp = 3.5;
       P.mettre('pierre', boite(w + 1, 0.2, d + 1, 0, 0, 0));
@@ -1936,7 +1965,7 @@
           if ((i + r) % 2 === 0) GENS.push({ P: E2, lx: -0.4, lz: 1.5, lry: PI });
         });
       });
-      poser(P, enseigne('HALL A', 2.6, 0.45, '#4A3726', '#F1E7CF', { esp: 0.25 }), 0, 2.95, 8.35, 0, g); poser(P, enseigne('HALL A', 2.6, 0.45, '#4A3726', '#F1E7CF', { esp: 0.25 }), 0, 2.95, -8.35, PI, g);
+      poser(P, enseigne('LA HALLE', 2.6, 0.45, '#4A3726', '#F1E7CF', { esp: 0.25 }), 0, 2.95, 8.35, 0, g); poser(P, enseigne('LA HALLE', 2.6, 0.45, '#4A3726', '#F1E7CF', { esp: 0.25 }), 0, 2.95, -8.35, PI, g);
       [[-12.8, 4], [12.8, -3], [-12.8, -5]].forEach(function (c) { for (var k = 0; k < 3; k++) P.mettre('boisBrut', boite(0.55, 0.32, 0.4, c[0], 0.2 + k * 0.33, c[1] + (k % 2) * 0.1)); });
       lampadaire(P, -13.8, 7.6, 3.4); lampadaire(P, 13.8, 7.6, 3.4);
     };
@@ -2559,6 +2588,91 @@
       FILS.forEach(function (f) { for (var k = 0; k < 10; k++) { var t0 = k / 10, t1 = (k + 1) / 10; lp.push(new THREE.Vector3(f[0] + (f[3] - f[0]) * t0, f[1] + (f[4] - f[1]) * t0 - Math.sin(t0 * PI) * f[6], f[2] + (f[5] - f[2]) * t0), new THREE.Vector3(f[0] + (f[3] - f[0]) * t1, f[1] + (f[4] - f[1]) * t1 - Math.sin(t1 * PI) * f[6], f[2] + (f[5] - f[2]) * t1)); } });
       if (lp.length) sc.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp), new THREE.LineBasicMaterial({ color: '#2E2D2B', transparent: true, opacity: 0.72 })));
     })();
+    // ---------------------------------------------------------------- Le parc Ainterexpo, sur l'autre rive de l'Ain (Morgan, 21/12/2026) : les halls A et B décalés comme sur le
+    // plan d'ensemble (mêmes rectangles que la maquette des halls, à 0,45), le foyer vitré entre les deux, sa marquise et son enseigne, le
+    // couloir et les annexes, le parvis et ses mâts, le parking, la passerelle depuis la guinguette. Un clic ouvre sa page (BATS : bascule).
+    tirageParc(function () {
+      var gP = new THREE.Group(); sc.add(gP);
+      var P = penMonde(PARC.x, PARC.z, 0);
+      function bloc(x0, z0, x1, z1) { return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }; }
+      var HA = bloc(-11.3, -24.3, 17.0, -4.1), HB = bloc(-25.3, 4.1, 2.9, 24.3), FOY = bloc(-17.4, -4.1, 2.9, 4.1);
+      // Un hall : socle de béton, bardage nervuré, bandeau jaune, bande vitrée haute, pignons, toit de tôle à faible pente
+      function hall(c, H, r) {
+        var w = c.w, d = c.d, Ph = P.sous(c.x, 0, c.z, 0), n = Math.round((w - 3) / 2.4);
+        Ph.mettre('beton', boite(w, 1.0, d, 0, 0, 0));
+        [-1, 1].forEach(function (s) {
+          Ph.mettre('toleClaire', boite(w, H - 1, 0.24, 0, 1, s * (d / 2 - 0.12)));
+          Ph.mettre('jauneP', boite(w + 0.12, 0.5, 0.06, 0, H - 1.05, s * (d / 2 + 0.03)));
+          Ph.mettre('vitreA', boite(w - 3, 0.85, 0.05, 0, H - 2.35, s * (d / 2 + 0.02)));
+          for (var k = 0; k <= n; k++) Ph.mettre('alu', boite(0.09, 0.95, 0.07, -(w - 3) / 2 + k * (w - 3) / n, H - 2.4, s * (d / 2 + 0.03)));
+          var sh = new THREE.Shape(); sh.moveTo(-d / 2, 1); sh.lineTo(d / 2, 1); sh.lineTo(d / 2, H); sh.lineTo(0, H + r); sh.lineTo(-d / 2, H); sh.lineTo(-d / 2, 1);
+          var pg = extr(sh, 0.24); pg.rotateY(PI / 2); pg.translate(s > 0 ? w / 2 - 0.24 : -w / 2, 0, 0); Ph.mettre('toleClaire', uvMonde(pg));
+          Ph.mettre('jauneP', boite(0.06, 0.5, d + 0.12, s * (w / 2 + 0.03), H - 1.05, 0));
+          var a = Math.atan2(r, d / 2), len = (d / 2 + 0.55) / Math.cos(a), g = uvMonde(new THREE.BoxGeometry(w + 0.7, 0.16, len));
+          g.translate(0, -0.08, s * len / 2); g.rotateX(s * a); g.translate(0, H + r + 0.04, 0); Ph.mettre('toleGalva', g);
+          var rv = new THREE.BoxGeometry(0.12, 0.3, len); rv.translate(0, -0.1, s * len / 2); rv.rotateX(s * a); rv.translate(0, H + r + 0.04, 0);
+          [-1, 1].forEach(function (e) { var r2 = rv.clone(); r2.translate(e * (w / 2 + 0.35), 0, 0); Ph.mettre('blanc', r2); }); rv.dispose();
+        });
+        Ph.mettre('alu', boite(w + 0.8, 0.14, 0.6, 0, H + r - 0.02, 0));
+        return Ph;
+      }
+      var hA = hall(HA, 7.4, 1.5), hB = hall(HB, 7.4, 1.5);
+      // Les pignons côté rivière : grandes lettres, porte de livraison du hall A, bâche FLORE et porte de service du hall B
+      poser(hA, enseigne('HALL A', 9.5, 1.7, null, '#2B3046', { esp: 0.2 }), -HA.w / 2 - 0.06, 5.35, 0, -PI / 2, gP);
+      hA.mettre('ombre', boite(0.06, 4.3, 5.9, -HA.w / 2 - 0.02, 0, 0)); hA.mettre('alu', boite(0.08, 4.1, 5.5, -HA.w / 2 - 0.05, 0, 0));
+      for (var kd = 1; kd < 8; kd++) hA.mettre('menuisGris', boite(0.1, 0.04, 5.5, -HA.w / 2 - 0.07, kd * 0.52, 0));
+      poser(hB, enseigne('HALL B', 9.5, 1.7, null, '#2B3046', { esp: 0.2 }), -HB.w / 2 - 0.06, 5.35, 0, -PI / 2, gP);
+      hB.mettre('blanc', boite(0.1, 2.7, 9.6, -HB.w / 2 - 0.06, 0.95, 0.6));
+      poser(hB, enseigne('FLORE 2027', 9.2, 2.3, '#DAEF52', '#10233F', { esp: 0.12, taille: 0.6 }), -HB.w / 2 - 0.12, 2.3, 0.6, -PI / 2, gP);
+      hB.mettre('alu', boite(0.08, 2.4, 1.2, -HB.w / 2 - 0.05, 0, -7.6)); hB.mettre('ombre', boite(0.06, 2.5, 1.4, -HB.w / 2 - 0.02, 0, -7.6));
+      // Le foyer d'entrée : façade vitrée, marquise, enseigne sur l'acrotère
+      (function () {
+        var Pf = P.sous(FOY.x, 0, FOY.z, 0), H = 5.0, w = FOY.w, d = FOY.d, x0 = -w / 2;
+        Pf.mettre('crepiGris', boite(w - 0.6, H, d, 0.3, 0, 0));
+        Pf.mettre('vitreA', boite(0.12, H - 0.3, d - 0.4, x0 + 0.06, 0.1, 0));
+        for (var k = 0; k <= 7; k++) Pf.mettre('alu', boite(0.12, H - 0.2, 0.1, x0 + 0.02, 0.05, -d / 2 + 0.25 + k * (d - 0.5) / 7));
+        Pf.mettre('alu', boite(0.14, 0.12, d - 0.3, x0 + 0.02, 2.7, 0));
+        Pf.mettre('blanc', boite(w + 0.3, 0.45, d + 0.3, 0, H, 0));
+        Pf.mettre('noir', boite(0.3, 1.45, d - 0.6, x0 - 0.05, H + 0.3, 0));
+        poser(Pf, enseigne('AINTEREXPO', d - 1.0, 1.0, '#22252A', '#F2C230', { esp: 0.2 }), x0 - 0.22, H + 1.02, 0, -PI / 2, gP);
+        Pf.mettre('blanc', boite(3.6, 0.26, d - 1.2, x0 - 1.8, 3.25, 0));
+        [-1, 1].forEach(function (s) { Pf.mettre('alu', cyl(0.08, 0.08, 3.25, x0 - 3.3, 0, s * (d / 2 - 1.0), 8)); });
+        Pf.mettre('ombre', boite(0.06, 2.3, 2.6, x0 - 0.02, 0.05, 0));
+      })();
+      // Le couloir sud, l'auditorium et les annexes, derrière : des blocs bas à toit plat
+      [[2.9, -4.1, 9.4, 25.7, 4.4], [9.4, -4.1, 17.2, -1.9, 3.6], [9.4, 10.1, 19.1, 16.3, 3.8], [-8.6, -2.6, -1.0, 2.6, 6.6]].forEach(function (b) {
+        var c = bloc(b[0], b[1], b[2], b[3]); P.mettre('crepiGris', boite(c.w, b[4], c.d, c.x, 0, c.z)); P.mettre('blanc', boite(c.w + 0.2, 0.3, c.d + 0.2, c.x, b[4], c.z));
+      });
+      // Le parvis : mâts et drapeaux, bancs, réverbères ; le parking devant le hall A
+      [['#DAEF52', '#10233F'], ['#F6A9C6', '#FFFFFF'], ['#F2C230', '#22252A'], ['#10233F', '#DAEF52'], ['#B9A7F5', '#FFFFFF']].forEach(function (cl, i) {
+        var x = -25.6, z = -6.2 + i * 2.4; P.mettre('blanc', cyl(0.05, 0.07, 7.4, x, 0, z, 8)); P.mettre('alu', boule(0.09, x, 7.45, z, 1, 1, 1, 0));
+        drapeau(gP, P, x + 0.04, 6.92, z, 0, cl, 1.4, 0.9);
+      });
+      banc(P, -21.5, -5.4, PI / 2); banc(P, -21.5, 3.4, PI / 2);
+      function reverbere(x, z) { P.mettre('alu', cyl(0.05, 0.08, 6, x, 0, z, 8)); P.mettre('alu', boite(1.0, 0.12, 0.3, x + 0.45, 5.95, z)); P.mettre('lanterne', boite(0.7, 0.05, 0.22, x + 0.55, 5.9, z)); LAMPES.push(P.point(x + 0.5, 0, z)); }
+      [[-28.6, -22.5], [-28.6, -12.2], [-28.6, -2.5], [-28.6, 9.5], [-12.5, -9.0]].forEach(function (p) { reverbere(p[0], p[1]); });
+      for (var zr = -22.25; zr < -8; zr += 2.5) [-24.5, -14.6].forEach(function (x, j) { if (rnd() < 0.72) voiture(P, x + (rnd() - 0.5) * 0.3, zr, (j ? -1 : 1) * PI / 2 + (rnd() - 0.5) * 0.06); });
+      // La passerelle sur l'Ain : tablier de bois en arc léger, poutres et garde-corps blancs, deux piles dans l'eau
+      (function () {
+        var Pp = penMonde(PARC.pxa, PARC.pz, 0), L = PARC.pxb - PARC.pxa, n = 28, haut = function (t) { return 0.18 + 3.1 * Math.sin(PI * t); };
+        for (var i = 0; i < n; i++) {
+          var t0 = i / n, t1 = (i + 1) / n, xa = t0 * L, xb = t1 * L, ya = haut(t0), yb = haut(t1), l = Math.hypot(xb - xa, yb - ya), an = Math.atan2(yb - ya, xb - xa);
+          var tb = new THREE.BoxGeometry(l + 0.04, 0.14, 2.4); tb.rotateZ(an); tb.translate((xa + xb) / 2, (ya + yb) / 2, 0); Pp.mettre('boisGris', uvMonde(tb));
+          [-1, 1].forEach(function (s) {
+            var pt = new THREE.BoxGeometry(l + 0.04, 0.42, 0.16); pt.rotateZ(an); pt.translate((xa + xb) / 2, (ya + yb) / 2 - 0.2, s * 1.28); Pp.mettre('blanc', pt);
+            Pp.mettre('blanc', tube([xa, ya + 1.05, s * 1.3], [xb, yb + 1.05, s * 1.3], 0.035, 5));
+            Pp.mettre('alu', tube([xa, ya + 0.5, s * 1.3], [xb, yb + 0.5, s * 1.3], 0.015, 4));
+            if (i % 2 === 0) Pp.mettre('blanc', cyl(0.03, 0.03, 1.05, xa, ya, s * 1.3, 5));
+          });
+        }
+        [0.36, 0.64].forEach(function (t) { var x = t * L; Pp.mettre('beton', boite(0.9, haut(t) - 0.3, 2.0, x, -0.2, 0)); Pp.mettre('beton', boite(1.3, 0.25, 2.4, x, -0.2, 0)); });
+      })();
+      // L'établissement des exposants, c'est désormais le parc : sa bulle, son halo, sa vue et sa boîte de clic (la vieille halle reste en décor)
+      var bh = bat('hall'), cx = PARC.x - 3.1, cz = PARC.z + 0.7, vieux = proxies.filter(function (p) { return p.userData.bat === 'hall'; })[0];
+      if (vieux) { sc.remove(vieux); vieux.geometry.dispose(); proxies.splice(proxies.indexOf(vieux), 1); }
+      var px = new THREE.Mesh(new THREE.BoxGeometry(44.4, 9.6, 50), new THREE.MeshBasicMaterial()); px.position.set(cx, 4.8, cz); px.visible = false; px.userData.bat = 'hall'; px.userData.y0 = 4.8; sc.add(px); proxies.push(px);
+      bh.hx = cx; bh.hz = cz; bh.hs = 46; bh.haut = 10.4; bh.vue = -1.45;
+    });
     LD.faire(sc);
 
     // ---------------------------------------------------------------- Au loin (simples, sans ombres) : le bourg voisin au sud et le village du nord le long de la route,
@@ -2675,6 +2789,13 @@
     })();
 
     // ---------------------------------------------------------------- Le sol : proche (peint finement) et lointain (la plaine à perte de vue), tous deux levés sur la Côtière
+    // La clairière du parc Ainterexpo et le passage de la passerelle : leurs arbres s'effacent (réduits à rien, jamais retirés des listes,
+    // pour que les autres gardent leur forme), puis le parc reçoit ses propres arbres, ajoutés en fin de liste. Seulement des essences déjà
+    // nombreuses (plus de 8, donc deux modèles quoi qu'il arrive) : le nombre de modèles d'une essence, et le tirage qui les dessine, ne bougent pas
+    Object.keys(ARBRES).forEach(function (k) { ARBRES[k].forEach(function (a) { if (auParc(a.x, a.z, 1.5)) a.s = 0.001; }); });
+    tirageParc(function () {
+      [[130.5, -19.5], [143.5, -19.5], [126.5, -8], [126.5, -1], [179, -12], [179, -2], [168, 37.5], [175, 30], [129, 37], [136, 37.5], [148, -22.5], [160, -22.5]].forEach(function (p, i) { arbre(i < 4 ? 'noyer' : i < 8 ? 'foretC' : 'chene', p[0], p[1], i < 4 ? 0.66 : 0.8); });
+    });
     // Ombre douce sous les arbres, peinte sur le sol proche
     var RAYON_OMBRE = { platane: 4.2, chene: 4.4, noyer: 4, peuplier: 1.8, fruitier: 2.2, fruitierRose: 2.2, saule: 3.6, cypres: 1.2, cedre: 4, buisson: 1.4, aubepine: 1.4, foret: 3.4, foretC: 3.0, pin: 4.2, cypresIt: 1.0, hibiscus: 1.0, laurier: 1.1 };
     Object.keys(ARBRES).forEach(function (k) { var rr = RAYON_OMBRE[k] || 2; ARBRES[k].forEach(function (a) { if (Math.hypot(a.x, a.z) < R_SOL) tache(sx, a.x, a.z, rr * a.s, '35,45,20', 0.28); }); });
@@ -2724,6 +2845,34 @@
     }
     var sol = new THREE.Mesh(disque(0, R_SOL, leger ? 200 : 260, leger ? 72 : 100, 1, R_SOL, 0), matSol(solTex, R_SOL, false)); sol.receiveShadow = true; sc.add(sol);
     var loin = new THREE.Mesh(disque(R_SOL - 0.6, R_LOIN, 200, 48, 1.8, R_LOIN, -0.04), matSol(loinTex, R_LOIN, true)); loin.receiveShadow = true; sc.add(loin);
+    // Le sol du parc Ainterexpo, posé sur les deux : pelouse de la clairière, trottoirs, parvis dallé, allée de la passerelle, parking
+    // et ses places, route qui s'en va au nord ; ses bords se fondent dans le sous-bois
+    tirageParc(function () {
+      var w = PARC.x1 - PARC.x0, d = PARC.z1 - PARC.z0, K = 8, c = toile(w * K, d * K), x = c.getContext('2d');
+      function rect(x0, z0, x1, z1, col) { x.fillStyle = col; x.fillRect(PARC.x + x0, PARC.z + z0, x1 - x0, z1 - z0); }
+      x.setTransform(K, 0, 0, K, -PARC.x0 * K, -PARC.z0 * K);
+      x.fillStyle = '#86B356'; x.fillRect(PARC.x0, PARC.z0, w, d);
+      for (var k = 0; k < 220; k++) tache(x, entre(PARC.x0, PARC.x1), entre(PARC.z0, PARC.z1), entre(2, 6), choix(['150,184,90', '110,150,64', '124,160,70']), 0.3);
+      rect(-21, -38, -16, -24, '#6E6D68');
+      rect(-27.5, -24.5, -11.3, -7.5, '#6E6D68');
+      x.fillStyle = '#F4F1EA';
+      for (var zr = -23.5; zr <= -8.4; zr += 2.5) { rect(-27, zr - 0.05, -22, zr + 0.05, '#F4F1EA'); rect(-17.1, zr - 0.05, -12.1, zr + 0.05, '#F4F1EA'); }
+      rect(-28, -7.5, -17.4, 4.6, '#DCD6C9');
+      for (var gx = -28; gx < -17.4; gx += 1.2) rect(gx, -7.5, gx + 0.04, 4.6, 'rgba(120,110,95,.35)');
+      for (var gz = -7.5; gz < 4.6; gz += 1.2) rect(-28, gz, -17.4, gz + 0.04, 'rgba(120,110,95,.35)');
+      rect(-31.5, 4.6, -26.2, 16.5, '#DCD6C9');
+      [[-11.3, -24.3, 17.0, -4.1], [-25.3, 4.1, 2.9, 24.3], [-17.4, -4.1, 19.1, 25.7]].forEach(function (b) { rect(b[0] - 1.4, b[1] - 1.4, b[2] + 1.4, b[3] + 1.4, '#CFCAC0'); });
+      [[-24, -6], [-24, 3.6], [-19, -6.6]].forEach(function (p, i) { for (var f = 0; f < 26; f++) { x.fillStyle = ['#E87CA0', '#F2D649', '#B48ACB', '#F6F3EA'][(f + i) % 4]; x.fillRect(PARC.x + p[0] + entre(-1.4, 1.4), PARC.z + p[1] + entre(-0.6, 0.6), 0.22, 0.22); } });
+      x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in';
+      var fx = x.createLinearGradient(0, 0, c.width, 0); fx.addColorStop(0, 'rgba(0,0,0,0)'); fx.addColorStop(4 / w, 'rgba(0,0,0,1)'); fx.addColorStop(1 - 6 / w, 'rgba(0,0,0,1)'); fx.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = fx; x.fillRect(0, 0, c.width, c.height);
+      var fz = x.createLinearGradient(0, 0, 0, c.height); fz.addColorStop(0, 'rgba(0,0,0,0)'); fz.addColorStop(6 / d, 'rgba(0,0,0,1)'); fz.addColorStop(1 - 6 / d, 'rgba(0,0,0,1)'); fz.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = fz; x.fillRect(0, 0, c.width, c.height);
+      var tp = texture(c); tp.wrapS = tp.wrapT = THREE.ClampToEdgeWrapping;
+      var mp = matSol(tp, R_SOL, false); mp.transparent = true; mp.depthWrite = false; mp.polygonOffset = true; mp.polygonOffsetFactor = -2; mp.polygonOffsetUnits = -2;
+      var gp = new THREE.PlaneGeometry(w, d); gp.rotateX(-PI / 2); gp.translate(PARC.x0 + w / 2, 0.05, PARC.z0 + d / 2);
+      var sp = new THREE.Mesh(gp, mp); sp.receiveShadow = true; sp.renderOrder = 2; sc.add(sp);
+    });
     // Les arbres du lointain : haies bocagères, bosquets, peupliers, et les bois de la Côtière et de la rivière
     var LOIN = [];
     HAIES.forEach(function (e) {
@@ -2741,6 +2890,7 @@
       }
     }
     if (LOIN.length > (leger ? 700 : 1600)) { for (var kx = LOIN.length - 1; kx > 0; kx--) { var jx2 = Math.floor(rnd() * (kx + 1)), tmp = LOIN[kx]; LOIN[kx] = LOIN[jx2]; LOIN[jx2] = tmp; } LOIN.length = leger ? 700 : 1600; }
+    LOIN.forEach(function (a) { if (auParc(a[0], a[1], 3)) a[3] = 0.001; });
 
     // ---------------------------------------------------------------- Arbres et haies : instanciés, avec un peu de vent dans les feuilles
     var feuilleMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
@@ -3148,7 +3298,14 @@
     var YAW0 = -1.57, CIBLE0 = new THREE.Vector3(-30, 0, 2);
     var E = { yaw: YAW0, yawC: YAW0, dist: distDef(), distC: distDef(), cible: CIBLE0.clone(), cibleC: CIBLE0.clone(), y: 1.5, yC: 1.5 };
     function elev(d) { var t = (d - 24) / Math.max(1, distDef() - 24); return (t <= 1 ? 29 + 3 * Math.max(0, t) : 32 + Math.min(1, t - 1) * 12) * PI / 180; }
-    function bornes() { E.distC = clamp(E.distC, 22, distDef() * 1.55); var r = Math.hypot(E.cibleC.x, E.cibleC.z); if (r > 108) E.cibleC.multiplyScalar(108 / r); }
+    // La caméra vise le village (108 m autour du carrefour) ou le parc Ainterexpo, sur l'autre rive (un second cercle qui touche le premier)
+    function bornes() {
+      E.distC = clamp(E.distC, 22, distDef() * 1.55);
+      var x = E.cibleC.x, z = E.cibleC.z, r = Math.hypot(x, z), dx = x - PARC.cx, dz = z - PARC.z, rp = Math.hypot(dx, dz);
+      if (r <= 108 || rp <= PARC.cr) return;
+      var ax = x * 108 / r, az = z * 108 / r, bx = PARC.cx + dx * PARC.cr / rp, bz = PARC.z + dz * PARC.cr / rp;
+      if (Math.hypot(x - ax, z - az) <= Math.hypot(x - bx, z - bz)) E.cibleC.set(ax, E.cibleC.y, az); else E.cibleC.set(bx, E.cibleC.y, bz);
+    }
     function cadrer() {
       cam.aspect = W / H; cam.fov = fovPour(W / H); cam.updateProjectionMatrix();
       var el = elev(E.dist), d = E.dist;
@@ -3292,7 +3449,7 @@
     cv.style.cursor = 'grab';
 
     return {
-      choisir: function (id) {
+      choisir: function (id, centre) {
         var b = bat(id);
         if (b) {
           // Le bâtiment se place à gauche de la carte (ordinateur) ou au-dessus d'elle (téléphone), vu de son meilleur côté
@@ -3300,7 +3457,7 @@
           var dy = ((b.vue - E.yawC) % TAU + TAU + PI) % TAU - PI; E.yawC += dy;
           var fov = fovPour(W / H) * PI / 360, k = 2 * E.distC * Math.tan(fov) / H, el2 = elev(E.distC), dr = new THREE.Vector3(Math.cos(E.yawC), 0, -Math.sin(E.yawC)), av = new THREE.Vector3(-Math.sin(E.yawC), 0, -Math.cos(E.yawC));
           E.cibleC.set(b.hx, 0, b.hz);
-          if (W >= 760) E.cibleC.addScaledVector(dr, 175 * k); else E.cibleC.addScaledVector(av, -0.2 * H * k / Math.sin(el2));
+          if (centre) { /* bascule : pas de carte à côté, le bâtiment reste au milieu */ } else if (W >= 760) E.cibleC.addScaledVector(dr, 175 * k); else E.cibleC.addScaledVector(av, -0.2 * H * k / Math.sin(el2));
         }
         else E.yC = 1.5;
         bornes();
@@ -3373,7 +3530,8 @@
     v.classList.add('vl-a-objet');
     var sec = document.createElement('section'); sec.className = 'vl-objet'; sec.style.setProperty('--acc', b.acc);
     sec.innerHTML = '<div class="vl-objet-barre"><a class="vl-retour" href="/village">← Le village</a><span class="vl-objet-rub"><i></i>' + esc(b.nom) + '</span>' +
-      (b.lien ? '<a class="vl-objet-lien" href="' + b.lien + '">Écran détaillé</a>' : '') + '</div><div class="vl-objet-corps"><div class="vl-charge">Ouverture…</div></div>';
+      ((b.liens || (b.lien ? [[b.lien, 'Écran détaillé']] : [])).length ? '<span class="vl-objet-liens">' + (b.liens || [[b.lien, 'Écran détaillé']]).map(function (l) { return '<a class="vl-objet-lien" href="' + l[0] + '">' + esc(l[1]) + '</a>'; }).join('') + '</span>' : '') +
+      '</div><div class="vl-objet-corps"><div class="vl-charge">Ouverture…</div></div>';
     v.appendChild(sec); window.scrollTo(0, 0);
     try {
       var O = await chargerObjet(nom);
