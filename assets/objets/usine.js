@@ -284,7 +284,8 @@
     var p = null, fin = suivant ? suivant.getTime() - 20 * 60000 : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
     for (var i = 0; i < L.passages.length; i++) {
       var q = new Date(L.passages[i].le);
-      if (q >= new Date(d.getTime() - 20 * 60000) && q.getTime() < fin) { p = L.passages[i]; }
+      // passages triés du plus récent au plus ancien : un passage refait (ok) l'emporte sur l'échec du matin
+      if (q >= new Date(d.getTime() - 20 * 60000) && q.getTime() < fin && (!p || (p.ok === false && L.passages[i].ok !== false))) { p = L.passages[i]; }
     }
     if (p) return p.ok === false ? 'echec' : 'fait';
     if (L.statut === 'en_cours' || now - d < 45 * 60000) return 'encours';
