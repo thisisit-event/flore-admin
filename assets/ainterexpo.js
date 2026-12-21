@@ -6,8 +6,9 @@
 //   Options : un magasin. Fiches produits (grande photo entière, prix HT par unité, quantité sur la carte), rayons et états à gauche,
 //             recherche, tri, vue « Liste » pour chiffrer vite (Entrée passe à la ligne suivante). Un clic ouvre la fiche : galerie de
 //             toutes les photos, détails, éditeur avec l'aperçu de la carte en direct, option précédente ou suivante.
-//   Questions : sujets, une carte par question, réponse en un geste (C'est juste, Oui, Non, texte court), répondu en bas,
-//               version imprimable pour le rendez-vous ; photo jointe quand la base le permet (migration en attente).
+//   Questions : sujets en filtres en haut (nombre à répondre), les plus urgentes d'abord (ou par sujet), une carte par question,
+//               réponse ouverte sur la carte (Oui, Non, quelques mots, photo, Envoyer), répondu en bas, version imprimable.
+//               Les questions déjà réglées par nos échanges restent visibles pour l'admin seulement, avec leur réponse et leur source.
 //   Plan de masse : dessiné à l'exécution depuis le plan CAD maître (ImplantCAD) lu en base, plus aucune image figée.
 //               L'admin lit le CAD et en publie une copie filtrée (sans prix, sans noms de partenaires ni d'exposants)
 //               que le site lit par ainterexpo_plan_cad() ; sans cette fonction, le site garde l'ancienne image.
@@ -913,26 +914,34 @@
   function quitterOptions() { O.ouverte = false; O.ouvert = {}; if (O.canal) { api.client.removeChannel(O.canal); O.canal = null; } }
 
   // ================================================================== Questions
-  var Q = { ouverte: false, ctx: null, liste: [], theme: undefined, modif: {}, v2: false, urls: {}, voirRepondues: {} };
+  // Une carte par question, les plus urgentes en haut, sujets en filtres. Répondre : Oui / Non, quelques mots, une photo, Envoyer.
+  // Urgence lue dans « ordre » : 1xx urgent, 2xx avant le 15 mars (options figées des exposants), 3xx et plus avant le festival.
+  // Les questions déjà réglées par nos échanges (repondu_par = ARCHIVE) gardent leur réponse et sa source pour l'admin ; le site ne les voit jamais.
+  var Q = { ouverte: false, ctx: null, liste: [], theme: null, tri: lireReglage('ax-q-tri', 'urgence'), modif: {}, v2: false, urls: {},
+            voirRepondues: false, voirArchives: false, brouillons: {} };
+  var ARCHIVE = 'archives FLORE';
   // Sujets dans l'ordre d'une visite du site : contrat d'abord, la technique ensuite, le jour J à la fin
-  var ORDRE_QT = ['Contrat et assurance', 'Accès du public et horaires', 'Électricité et wifi', 'Eau et sanitaires', 'Cuisson et gaz', 'Sécurité incendie',
-                  'Matériaux et M1', 'Froid', 'Scène, structure et mobilier', 'Montage et démontage', 'Parking et livraisons', 'Déchets et nettoyage',
-                  'Documents des exposants', 'À toi'];
-  function themesQ() {
-    var l = []; Q.liste.forEach(function (x) { if (l.indexOf(x.theme) < 0) l.push(x.theme); });
-    return l.sort(function (a, b) { var ia = ORDRE_QT.indexOf(a), ib = ORDRE_QT.indexOf(b); return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib); });
+  var ORDRE_QT = ['Contrat et commandes', 'Documents des exposants', 'Accès du public et horaires', 'Électricité', 'Eau et sanitaires', 'Cuisson et gaz',
+                  'Sécurité incendie', 'Décor et matériaux', 'Froid', 'Scène et son', 'Montage et démontage', 'Parking et livraisons', 'Déchets et nettoyage', 'À toi'];
+  var URG = { 1: { nom: 'Urgent', pill: 'ax-pill-rouge' }, 2: { nom: 'Avant le 15 mars', pill: 'ax-pill-orange' }, 3: { nom: 'Avant le festival', pill: 'ax-pill-gris' } };
+  function urgence(x) { var o = Number(x.ordre); return !o || o >= 300 ? 3 : o >= 200 ? 2 : 1; }
+  function archivee(x) { return x.repondu_par === ARCHIVE; }
+  function activesQ() { return Q.liste.filter(function (x) { return !archivee(x); }); }
+  function themesQ(l) {
+    var t = []; l.forEach(function (x) { if (t.indexOf(x.theme) < 0) t.push(x.theme); });
+    return t.sort(function (a, b) { var ia = ORDRE_QT.indexOf(a), ib = ORDRE_QT.indexOf(b); return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib); });
   }
+  function parUrgence(a, b) { return urgence(a) - urgence(b) || (Number(a.ordre) || 999) - (Number(b.ordre) || 999) || a.num - b.num; }
   var REPL = { ok: 'C\'est juste', corrige: 'Correction', repond: 'Réponse', pas_propose: 'Pas proposé', ne_sait_pas: 'Ne sait pas encore' };
   function adQ() { return !!(Q.ctx && Q.ctx.admin); }
   function wQ() { return !!(Q.ctx && Q.ctx.ecriture) && !Q.ctx.apercu; }
-  function nouvelleRep(x) { return adQ() && x.reponse && x.repondu_par && x.repondu_par !== (Q.ctx && Q.ctx.email) && (!x.vu_par_morgan_le || x.vu_par_morgan_le < x.repondu_le); }
-  // Une question fermée (oui ou non) reçoit deux boutons ; une question ouverte (combien, quel, où…) seulement le champ
-  // Question fermée (Oui / Non) : aucun mot interrogatif ouvert, aucune alternative « A ou B » ; les autres se répondent en texte
+  function nouvelleRep(x) { return adQ() && !archivee(x) && x.reponse && x.repondu_par && x.repondu_par !== (Q.ctx && Q.ctx.email) && (!x.vu_par_morgan_le || x.vu_par_morgan_le < x.repondu_le); }
+  // Question fermée (Oui / Non) : aucun mot interrogatif ouvert, aucune alternative « A ou B » (parenthèses ignorées) ; les autres se répondent en texte
   var OUVERTS = ['combien', 'quel', 'quelle', 'quels', 'quelles', 'lequel', 'laquelle', 'lesquels', 'lesquelles', 'qui', 'où', 'quand', 'comment',
                  'pourquoi', 'quoi', 'horaires', 'distance', 'peux-tu', 'envoie', 'envoyer', 'écris', 'conditions', 'règles'];
   function fermee(x) {
-    var s = ' ' + String(x.question || '').toLowerCase().replace(/\u2019/g, "'") + ' ';
-    if (/ ou |qu'|quantit|intitul/.test(s)) return false;
+    var s = ' ' + String(x.question || '').toLowerCase().replace(/’/g, "'").replace(/\([^)]*\)/g, ' ') + ' ';
+    if (/ ou |qu'|quantit|intitul|^ que /.test(s)) return false;
     return !s.split(/[^a-zàâäçéèêëîïôöûùüÿœ-]+/).some(function (m) { return OUVERTS.indexOf(m) >= 0; });
   }
   async function lireQuestions() {
@@ -941,102 +950,138 @@
     var ch = Q.liste.map(function (x) { return x.piece_path; }).filter(function (p) { return p && !Q.urls[p]; });
     if (ch.length) { var s = await api.client.storage.from('ainterexpo').createSignedUrls(ch, 3600); (s.data || []).forEach(function (x) { if (x.signedUrl) Q.urls[x.path] = x.signedUrl; }); }
   }
-  function carteQ(x) {
-    var w = wQ(), nouv = nouvelleRep(x), modif = !!Q.modif[x.num], rep = !!x.reponse;
-    var h = '<article class="ax-qc' + (rep && !modif ? ' repondu' : '') + (nouv ? ' ax-nouveau' : '') + '" data-num="' + x.num + '" id="ax-q-' + x.num + '">';
-    h += '<div class="ax-qc-tete"><span class="ax-qnum">n° ' + x.num + '</span>' + (rep ? '<span class="ax-pill ax-pill-vert">Répondue</span>' : '<span class="ax-pill ax-pill-rouge">À répondre</span>') +
-      (nouv ? '<span class="ax-pill ax-pill-lime">Nouvelle réponse</span>' : '') + '</div>';
+  function pieceQ(x, ouverte) {
+    if (!x.piece_path || !Q.urls[x.piece_path]) return '';
+    return '<span class="ax-qpiece-bloc"><button type="button" class="ax-qpiece" data-q="piece-voir"><img src="' + esc(Q.urls[x.piece_path]) + '" alt="Photo jointe à la question ' + x.num + '"><span>Photo jointe</span></button>' +
+      (ouverte && wQ() ? '<button type="button" class="ax-act" data-q="piece-retirer">Retirer</button>' : '') + '</span>';
+  }
+  function carteQ(x, opt) {
+    opt = opt || {};
+    var w = wQ(), nouv = nouvelleRep(x), modif = !!Q.modif[x.num], rep = !!x.reponse && !modif, u = urgence(x);
+    var h = '<article class="ax-qc ' + (rep ? 'repondu' : 'u' + u) + (nouv ? ' ax-nouveau' : '') + '" data-num="' + x.num + '" id="ax-q-' + x.num + '">';
+    h += '<div class="ax-qc-tete"><span class="ax-qnum">n° ' + x.num + '</span>' +
+      (rep ? '<span class="ax-pill ax-pill-vert">Répondue</span>' : (opt.urgence ? '<span class="ax-pill ' + URG[u].pill + '">' + URG[u].nom + '</span>' : '')) +
+      (nouv ? '<span class="ax-pill ax-pill-lime">Nouvelle réponse</span>' : '') +
+      (opt.sujet ? '<span class="ax-qsujet">' + esc(x.theme) + '</span>' : '') + '</div>';
     h += '<p class="ax-q">' + tx(x.question) + '</p>';
-    if (x.ce_qu_on_sait) h += '<div class="ax-sait-q"><span>Ce qu\'on sait</span><p>' + tx(x.ce_qu_on_sait) + '</p></div>';
-    if (rep && !modif) {
-      var oui = x.reponse === 'repond' && /^(oui|non)\b/i.test(x['precision'] || '');
-      h += '<div class="ax-rep"><b>' + (oui ? esc((x['precision'] || '').split(/[\s.,;:]/)[0]) : esc(REPL[x.reponse] || x.reponse)) + '</b>' +
-        (x['precision'] && !(oui && /^(oui|non)$/i.test(x['precision'].trim())) ? '<p>' + tx(oui ? x['precision'].replace(/^(oui|non)\s*[,.:;]?\s*/i, '') : x['precision']).replace(/\n/g, '<br>') + '</p>' : '') +
-        '<span class="ax-rep-meta">' + date(x.repondu_le) + (adQ() && x.repondu_par ? ' · ' + esc(x.repondu_par === (Q.ctx && Q.ctx.email) ? 'noté par vous' : 'par le site') : '') + '</span></div>';
-      if (x.piece_path && Q.urls[x.piece_path]) h += '<button type="button" class="ax-qpiece" data-q="piece-voir"><img src="' + esc(Q.urls[x.piece_path]) + '" alt="Photo jointe"><span>Photo jointe</span></button>';
-      h += '<div class="ax-acts">' + (w ? '<button type="button" class="ax-act" data-q="modifier">Modifier la réponse</button>' : '') + (nouv ? '<button type="button" class="ax-act ax-act-fort" data-q="vu">Vu</button>' : '') + '</div>';
+    if (x.ce_qu_on_sait) h += '<p class="ax-sait-q"><b>Ce qu\'on sait déjà</b> ' + tx(x.ce_qu_on_sait) + '</p>';
+    if (rep) {
+      var pr = x['precision'] || '', oui = x.reponse === 'repond' && /^(oui|non)\b/i.test(pr);
+      var titre = oui ? pr.split(/[\s.,;:]/)[0] : (REPL[x.reponse] || x.reponse), reste = oui ? pr.replace(/^(oui|non)\s*[,.:;]?\s*/i, '') : pr;
+      h += '<div class="ax-rep"><p class="ax-rep-titre"><b>' + esc(titre) + '</b><span class="ax-rep-meta">' + date(x.repondu_le) +
+        (adQ() && x.repondu_par ? ' · ' + esc(x.repondu_par === (Q.ctx && Q.ctx.email) ? 'noté par vous' : 'par le site') : '') + '</span></p>' +
+        (reste && !(oui && !reste.trim()) ? '<p class="ax-rep-texte">' + tx(reste).replace(/\n/g, '<br>') + '</p>' : '') + pieceQ(x, false) + '</div>';
+      var acts = (w ? '<button type="button" class="ax-act" data-q="modifier">Modifier la réponse</button>' : '') + (nouv ? '<button type="button" class="ax-act ax-act-fort" data-q="vu">Vu</button>' : '');
+      if (acts) h += '<div class="ax-acts">' + acts + '</div>';
     } else if (w) {
-      var gestes = [];
-      if (x.ce_qu_on_sait) gestes.push('<button type="button" class="ui-btn ui-btn-principal" data-q="ok">C\'est juste</button>');
-      if (fermee(x)) { gestes.push('<button type="button" class="ax-geste" data-q="oui">Oui</button>'); gestes.push('<button type="button" class="ax-geste" data-q="non">Non</button>'); }
-      gestes.push('<button type="button" class="ax-geste ax-geste-doux" data-q="ne_sait_pas">' + (adQ() ? 'Il ne sait pas encore' : 'Je ne sais pas encore') + '</button>');
-      h += '<div class="ax-gestes">' + gestes.join('') + '</div>';
+      var ferme = fermee(x), adm = adQ(), brouillon = Q.brouillons[x.num] != null ? Q.brouillons[x.num] : (modif ? (x['precision'] || '') : '');
+      var ph = adm ? 'Noter la réponse du site' : (ferme ? 'Une précision ? (facultatif)' : 'Ta réponse, en quelques mots');
       h += '<form class="ax-qform" data-ax-form="question"><label class="ax-sr" for="ax-qr-' + x.num + '">Réponse à la question ' + x.num + '</label>' +
-        '<textarea id="ax-qr-' + x.num + '" name="precision" rows="1" maxlength="4000" placeholder="' + (adQ() ? 'Noter la réponse du site' : (x.ce_qu_on_sait ? 'Ou corrige ici, en quelques mots' : 'Ta réponse, en quelques mots')) + '">' + esc(modif ? (x['precision'] || '') : '') + '</textarea>' +
-        '<button class="ui-btn ' + (x.ce_qu_on_sait && !rep ? 'ui-btn-marine' : 'ui-btn-principal') + '">Envoyer</button>' +
-        (Q.v2 ? '<label class="ax-qphoto" title="Joindre une photo"><input type="file" accept="image/jpeg,image/png,image/webp" hidden>' + SVG_PHOTO + '<span>Photo</span></label>' : '') +
-        (modif ? '<button type="button" class="ax-act" data-q="annuler">Annuler</button>' : '') + '</form>';
-      if (x.piece_path && Q.urls[x.piece_path]) h += '<button type="button" class="ax-qpiece" data-q="piece-voir"><img src="' + esc(Q.urls[x.piece_path]) + '" alt="Photo jointe"><span>Photo jointe</span></button>';
-    }
+        '<textarea id="ax-qr-' + x.num + '" name="precision" rows="2" maxlength="4000" placeholder="' + ph + '">' + esc(brouillon) + '</textarea>' +
+        '<div class="ax-qform-bas"><div class="ax-gestes">' +
+        (ferme ? '<button type="button" class="ax-geste" data-q="oui">Oui</button><button type="button" class="ax-geste" data-q="non">Non</button>' : '') +
+        '<button type="button" class="ax-geste ax-geste-doux" data-q="ne_sait_pas">' + (adm ? 'Il ne sait pas encore' : 'Je ne sais pas encore') + '</button></div>' +
+        '<div class="ax-qenvoi">' + pieceQ(x, true) +
+        (Q.v2 && !x.piece_path ? '<label class="ax-qphoto"><input type="file" accept="image/jpeg,image/png,image/webp" class="ax-sr">' + SVG_PHOTO + '<span>Photo</span></label>' : '') +
+        (modif ? '<button type="button" class="ax-act" data-q="annuler">Annuler</button>' : '') +
+        '<button class="ui-btn ui-btn-principal ax-qenvoyer">Envoyer</button></div></div></form>';
+    } else if (x.piece_path) h += pieceQ(x, false);
     return h + '</article>';
   }
   function rendreQuestions() {
     var z = $('#ax-vue'); if (!z) return;
-    var adm = adQ(), faites = Q.liste.filter(function (x) { return x.reponse; }).length, tot = Q.liste.length;
-    var nouv = Q.liste.filter(nouvelleRep).length;
-    var h = '<div class="titre-vue"><h1>Questions</h1>' + (adm && tot ? '<button type="button" class="ui-btn" data-q-glob="imprimer">Imprimer pour le rendez-vous</button>' : '') + '</div>';
-    h += '<section class="ax-bilan" aria-label="Avancement"><div class="ax-bilan-haut"><p class="ax-bilan-chiffre"><b>' + faites + '</b> sur <b>' + tot + '</b> questions répondues</p>' +
-      (nouv ? '<p class="ax-bilan-sous"><b class="ax-a-voir">' + nouv + ' nouvelle' + (nouv > 1 ? 's' : '') + ' réponse' + (nouv > 1 ? 's' : '') + ' du site</b></p>' : '') + '</div>' +
-      '<div class="ax-seg" aria-hidden="true">' + (faites ? '<i class="ax-seg-vert" style="flex:' + faites + '"></i>' : '') + (tot - faites ? '<i class="ax-seg-rouge" style="flex:' + (tot - faites) + '"></i>' : '') + '</div>' +
-      '<p class="ax-mode">' + (adm ? 'Les réponses du site arrivent ici en direct. Pendant le rendez-vous, vous pouvez noter ses réponses vous-même : elles sont marquées « noté par vous ».'
-        : 'Une question, une carte. Si ce qu\'on sait est juste : « C\'est juste ». Sinon un clic sur Oui ou Non, ou quelques mots puis Entrée. Ce qui est répondu passe en bas.') + '</p></section>';
-    if (!tot) { z.innerHTML = h + '<div class="ax-vide">Aucune question pour l\'instant.</div>'; return; }
-    var themes = themesQ();
-    if (Q.theme === undefined) { var t0 = themes.filter(function (t) { return Q.liste.some(function (x) { return x.theme === t && !x.reponse; }); })[0]; Q.theme = t0 || null; }
-    if (Q.theme && themes.indexOf(Q.theme) < 0) Q.theme = null;
-    function tuile(id, nom, l) {
-      var r = l.filter(function (x) { return x.reponse; }).length, o = l.length - r, sel = (Q.theme || '') === id, nv = l.filter(nouvelleRep).length;
-      return '<button type="button" class="ax-sujet' + (sel ? ' sel' : '') + (o ? '' : ' fini') + '" aria-pressed="' + sel + '" data-ax-theme="' + esc(id) + '">' +
-        '<b>' + esc(nom) + '</b><span>' + (o ? '<em>' + o + '</em> à répondre' : 'Tout est répondu') + (nv ? ' · ' + nv + ' nouvelle' + (nv > 1 ? 's' : '') : '') + '</span>' +
-        '<i class="ax-sujet-b"><i style="width:' + (l.length ? Math.round(r / l.length * 100) : 0) + '%"></i></i></button>';
+    var adm = adQ(), l = activesQ(), tot = l.length, faites = l.filter(function (x) { return x.reponse; }).length, reste = tot - faites;
+    var nouv = l.filter(nouvelleRep).length, arch = Q.liste.filter(archivee);
+    var h = '<div class="titre-vue"><h1>Questions</h1>' + (adm && reste ? '<button type="button" class="ui-btn" data-q-glob="imprimer">Imprimer pour le rendez-vous</button>' : '') + '</div>';
+    h += '<section class="ax-qbilan" aria-label="Avancement"><p class="ax-bilan-chiffre"><b>' + reste + '</b> question' + (reste > 1 ? 's' : '') + ' à répondre' +
+      '<span class="ax-qbilan-sous">' + faites + ' répondue' + (faites > 1 ? 's' : '') + ' sur ' + tot + '</span>' +
+      (nouv ? '<span class="ax-a-voir">' + nouv + ' nouvelle' + (nouv > 1 ? 's' : '') + ' réponse' + (nouv > 1 ? 's' : '') + ' du site</span>' : '') + '</p>' +
+      '<div class="ax-seg" aria-hidden="true">' + (faites ? '<i class="ax-seg-vert" style="flex:' + faites + '"></i>' : '') + (reste ? '<i class="ax-seg-rouge" style="flex:' + reste + '"></i>' : '') + '</div>' +
+      '<p class="ax-qaide">' + (adm ? 'Les réponses du site arrivent ici en direct. Pendant le rendez-vous, vous pouvez noter ses réponses vous-même : elles sont marquées « noté par vous ».' +
+        (arch.length ? ' Les ' + arch.length + ' questions déjà réglées par nos échanges sont en bas, avec leur réponse et leur source ; le site ne les voit pas.' : '')
+        : 'Les plus urgentes sont en haut. Réponds par Oui ou Non, ou en quelques mots, ajoute une photo si besoin, puis Envoyer (ou Entrée). Ce qui est répondu passe en bas.') + '</p></section>';
+    if (!tot) { z.innerHTML = h + '<div class="ax-vide">Aucune question pour l\'instant.</div>' + archivesQ(arch); return; }
+    var themes = themesQ(l); if (Q.theme && themes.indexOf(Q.theme) < 0) Q.theme = null;
+    function puce(id, nom, liste) {
+      var o = liste.filter(function (x) { return !x.reponse; }).length, sel = (Q.theme || '') === id;
+      return '<button type="button" class="ax-qpuce' + (sel ? ' actif' : '') + (o ? '' : ' fini') + '" aria-pressed="' + sel + '" data-ax-theme="' + esc(id) + '">' +
+        '<span>' + esc(nom) + '</span><b aria-label="' + (o ? o + ' à répondre' : 'tout est répondu') + '">' + (o || 'fait') + '</b></button>';
     }
-    h += '<nav class="ax-sujets" aria-label="Sujets">' + themes.map(function (t) { return tuile(t, t, Q.liste.filter(function (x) { return x.theme === t; })); }).join('') + tuile('', 'Tous les sujets', Q.liste) + '</nav>';
-    (Q.theme ? [Q.theme] : themes).forEach(function (t) {
-      var l = Q.liste.filter(function (x) { return x.theme === t; });
-      var nouvelles = l.filter(nouvelleRep), ouvertes = l.filter(function (x) { return !x.reponse || Q.modif[x.num]; }), faitesT = l.filter(function (x) { return x.reponse && !Q.modif[x.num] && !nouvelleRep(x); });
-      h += '<section class="ax-section ax-section-q"><h2>' + esc(t) + ' <span>' + (l.length - ouvertes.length) + ' sur ' + l.length + ' répondues</span></h2>';
-      if (nouvelles.length) h += '<div class="ax-qliste">' + nouvelles.map(carteQ).join('') + '</div>';
-      if (ouvertes.length) h += '<div class="ax-qliste">' + ouvertes.map(carteQ).join('') + '</div>';
-      else if (!nouvelles.length) h += '<p class="ax-vide ax-vide-petit">Tout est répondu dans ce sujet.</p>';
-      if (faitesT.length) {
-        var ouv = Q.voirRepondues[t] != null ? Q.voirRepondues[t] : adm;
-        h += '<details class="ax-repondues" data-theme="' + esc(t) + '"' + (ouv ? ' open' : '') + '><summary>Répondues <b>' + faitesT.length + '</b></summary><div class="ax-qliste">' + faitesT.map(carteQ).join('') + '</div></details>';
-      }
-      h += '</section>';
-    });
+    h += '<div class="ax-qoutils"><nav class="ax-qpuces" aria-label="Sujets">' + puce('', 'Tous les sujets', l) +
+      themes.map(function (t) { return puce(t, t, l.filter(function (x) { return x.theme === t; })); }).join('') + '</nav>' +
+      '<label class="ax-qtri"><span>Trier</span><select data-q-tri><option value="urgence"' + (Q.tri !== 'sujet' ? ' selected' : '') + '>Les plus urgentes d\'abord</option>' +
+      '<option value="sujet"' + (Q.tri === 'sujet' ? ' selected' : '') + '>Par sujet</option></select></label></div>';
+    var vis = Q.theme ? l.filter(function (x) { return x.theme === Q.theme; }) : l;
+    var nouvelles = vis.filter(nouvelleRep), ouvertes = vis.filter(function (x) { return !x.reponse || Q.modif[x.num]; }).sort(parUrgence);
+    var repondues = vis.filter(function (x) { return x.reponse && !Q.modif[x.num] && !nouvelleRep(x); }).sort(parUrgence);
+    if (nouvelles.length) h += '<section class="ax-qsection"><h2>Nouvelles réponses du site <span>' + nouvelles.length + '</span></h2><div class="ax-qliste">' + nouvelles.map(function (x) { return carteQ(x, { sujet: true }); }).join('') + '</div></section>';
+    if (!ouvertes.length) h += '<p class="ax-vide ax-vide-petit">Tout est répondu' + (Q.theme ? ' dans ce sujet' : '') + '.</p>';
+    else if (Q.tri === 'sujet') {
+      themesQ(ouvertes).forEach(function (t) {
+        var lt = ouvertes.filter(function (x) { return x.theme === t; });
+        h += '<section class="ax-qsection"><h2>' + esc(t) + ' <span>' + lt.length + ' à répondre</span></h2><div class="ax-qliste">' + lt.map(function (x) { return carteQ(x, { urgence: true }); }).join('') + '</div></section>';
+      });
+    } else {
+      [1, 2, 3].forEach(function (u) {
+        var lu = ouvertes.filter(function (x) { return urgence(x) === u; }); if (!lu.length) return;
+        h += '<section class="ax-qsection"><h2><span class="ax-pill ' + URG[u].pill + '">' + URG[u].nom + '</span> <span>' + lu.length + ' question' + (lu.length > 1 ? 's' : '') + '</span></h2>' +
+          '<div class="ax-qliste">' + lu.map(function (x) { return carteQ(x, { sujet: !Q.theme }); }).join('') + '</div></section>';
+      });
+    }
+    if (repondues.length) h += '<details class="ax-repondues" data-q-plier="repondues"' + (Q.voirRepondues ? ' open' : '') + '><summary>Répondues <b>' + repondues.length + '</b></summary><div class="ax-qliste">' +
+      repondues.map(function (x) { return carteQ(x, { sujet: !Q.theme }); }).join('') + '</div></details>';
+    if (!Q.theme) h += archivesQ(arch);
     h += impressionQ();
-    var actif = document.activeElement, idActif = actif && actif.id && actif.id.indexOf('ax-qr-') === 0 ? actif.id : null, val = idActif ? actif.value : '';
+    var actif = document.activeElement, idActif = actif && actif.id && actif.id.indexOf('ax-qr-') === 0 ? actif.id : null, pos = idActif ? actif.selectionStart : null;
     z.innerHTML = h;
-    if (idActif) { var re = document.getElementById(idActif); if (re) { re.value = val; re.focus(); } }
+    if (idActif) { var re = document.getElementById(idActif); if (re) { re.focus(); try { re.setSelectionRange(pos, pos); } catch (e) { /* champ sans curseur */ } } }
     $$('#ax-vue .ax-qform textarea').forEach(grandir);
   }
+  // Admin : ce qui a été retiré de la liste du site, avec la réponse trouvée et sa source
+  function archivesQ(arch) {
+    if (!adQ() || !arch.length) return '';
+    return '<details class="ax-repondues ax-qarchives" data-q-plier="archives"' + (Q.voirArchives ? ' open' : '') + '><summary>Déjà réglées par nos échanges <b>' + arch.length + '</b></summary>' +
+      '<p class="ax-qaide">Retirées de la liste du site : la réponse est déjà dans le contrat, le devis, le règlement intérieur ou les mails d\'Ainterexpo.</p><ul class="ax-qarch">' +
+      arch.slice().sort(function (a, b) { return a.num - b.num; }).map(function (x) {
+        return '<li><p class="ax-qarch-q"><span class="ax-qnum">n° ' + x.num + '</span> ' + tx(x.question) + '</p><p class="ax-qarch-r">' + tx(x['precision'] || '') + '</p></li>';
+      }).join('') + '</ul></details>';
+  }
   function grandir(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 240) + 'px'; }
-  // Version papier : toutes les questions sans réponse, par sujet, avec des lignes pour noter
+  // Version papier : les questions sans réponse, les plus urgentes d'abord, avec des lignes pour noter
   function impressionQ() {
-    var h = '<div class="ax-impression" aria-hidden="true"><h1>FLORE · Questions pour Ainterexpo</h1><p>Rendez-vous du ' + new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' +
-      Q.liste.filter(function (x) { return !x.reponse; }).length + ' questions ouvertes</p>';
-    themesQ().forEach(function (t) {
-      var l = Q.liste.filter(function (x) { return x.theme === t && !x.reponse; }); if (!l.length) return;
-      h += '<h2>' + esc(t) + '</h2>' + l.map(function (x) { return '<div class="ax-imp-q"><p><b>' + x.num + '.</b> ' + tx(x.question) + '</p>' + (x.ce_qu_on_sait ? '<p class="ax-imp-sait">Ce qu\'on sait : ' + tx(x.ce_qu_on_sait) + '</p>' : '') + '<div class="ax-imp-lignes"><i></i><i></i></div></div>'; }).join('');
+    var l = activesQ().filter(function (x) { return !x.reponse; }).sort(parUrgence);
+    var h = '<div class="ax-impression" aria-hidden="true"><h1>FLORE · Questions pour Ainterexpo</h1><p>Rendez-vous du ' + new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + l.length + ' questions ouvertes</p>';
+    [1, 2, 3].forEach(function (u) {
+      var lu = l.filter(function (x) { return urgence(x) === u; }); if (!lu.length) return;
+      h += '<h2>' + URG[u].nom + '</h2>' + lu.map(function (x) { return '<div class="ax-imp-q"><p><b>' + x.num + '.</b> ' + tx(x.question) + ' <i>(' + esc(x.theme) + ')</i></p>' + (x.ce_qu_on_sait ? '<p class="ax-imp-sait">Ce qu\'on sait déjà : ' + tx(x.ce_qu_on_sait) + '</p>' : '') + '<div class="ax-imp-lignes"><i></i><i></i></div></div>'; }).join('');
     });
     return h + '</div>';
   }
   async function repondre(num, rep, pr, b) {
     if (b) b.disabled = true;
     await rpc('ainterexpo_question_repondre', { p_num: num, p_reponse: rep, p_precision: pr || null });
-    delete Q.modif[num]; toast('Réponse enregistrée.');
+    delete Q.modif[num]; delete Q.brouillons[num]; toast('Réponse enregistrée.');
     await lireQuestions(); rendreQuestions(); majPastilles();
     var suivante = $('#ax-vue .ax-qc:not(.repondu) textarea'); if (suivante && O.viaClavierQ) suivante.focus();
   }
   async function joindrePiece(num, f, label) {
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return toast('Photo au format JPEG, PNG ou WebP.', 'erreur');
+    if (f.size > 20 * 1024 * 1024) return toast('Photo trop lourde (20 Mo au plus).', 'erreur');
     label.classList.add('envoi');
     try {
       var b = await reduire(f), chemin = 'questions/' + num + '/' + Date.now() + '.jpg';
       var u = await api.client.storage.from('ainterexpo').upload(chemin, b, { contentType: 'image/jpeg', upsert: false }); if (u.error) throw u.error;
       await rpc('ainterexpo_question_piece', { p_num: num, p_chemin: chemin });
-      toast('Photo jointe à la question ' + num + '.'); await lireQuestions(); rendreQuestions();
+      toast('Photo jointe. Ajoute un mot si besoin, puis Envoyer.'); await lireQuestions(); rendreQuestions();
     } catch (e) { label.classList.remove('envoi'); toast(erreurTexte(e), 'erreur'); }
+  }
+  async function retirerPiece(x, b) {
+    b.disabled = true;
+    try {
+      await rpc('ainterexpo_question_piece', { p_num: x.num, p_chemin: null });
+      api.client.storage.from('ainterexpo').remove([x.piece_path]).catch(function () { /* la photo reste au stockage, plus liée à la question */ });
+      toast('Photo retirée.'); await lireQuestions(); rendreQuestions();
+    } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
   }
   var lieQuestions = false;
   async function ouvrirQuestions(reste, ctx) {
@@ -1049,39 +1094,52 @@
         var g = ev.target.closest('.ax-vue-q [data-q-glob]');
         if (g) { document.body.classList.add('ax-imprime'); window.print(); setTimeout(function () { document.body.classList.remove('ax-imprime'); }, 500); return; }
         var th = ev.target.closest('.ax-vue-q [data-ax-theme]');
-        if (th) { Q.theme = th.dataset.axTheme || null; Q.modif = {}; rendreQuestions(); var s = $('.ax-vue-q .ax-section'); if (s && s.getBoundingClientRect().top < 0) s.scrollIntoView({ block: 'start' }); return; }
+        if (th) {
+          Q.theme = th.dataset.axTheme || null; Q.modif = {}; rendreQuestions();
+          var p = $('.ax-vue-q .ax-qpuces .actif'); if (p && p.scrollIntoView) p.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          var o = $('.ax-vue-q .ax-qoutils'); if (o && o.getBoundingClientRect().top < 0) o.scrollIntoView({ block: 'start' });
+          return;
+        }
         var b = ev.target.closest('.ax-vue-q [data-q]'); if (!b) return;
         var carteEl = b.closest('[data-num]'), num = Number(carteEl.dataset.num), x = Q.liste.filter(function (y) { return y.num === num; })[0];
-        var texte = (carteEl.querySelector('textarea') || {}).value; texte = String(texte || '').trim();
+        var texte = String((carteEl.querySelector('textarea') || {}).value || '').trim();
         try {
           if (b.dataset.q === 'modifier') { Q.modif[num] = true; rendreQuestions(); var t = document.getElementById('ax-qr-' + num); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
-          if (b.dataset.q === 'annuler') { delete Q.modif[num]; return rendreQuestions(); }
+          if (b.dataset.q === 'annuler') { delete Q.modif[num]; delete Q.brouillons[num]; return rendreQuestions(); }
           if (b.dataset.q === 'piece-voir') { var u = Q.urls[x.piece_path]; if (u && UI.visionneuse) UI.visionneuse.ouvrir({ titre: 'Question ' + num, elements: [{ titre: 'Photo jointe', sous: x.question.slice(0, 80), format: 'image/jpeg', nom: 'question-' + num + '.jpg', url: function () { return u; } }] }); return; }
-          if (b.dataset.q === 'ok') return repondre(num, 'ok', texte, b);
-          if (b.dataset.q === 'oui' || b.dataset.q === 'non') return repondre(num, 'repond', (b.dataset.q === 'oui' ? 'Oui' : 'Non') + (texte ? ', ' + texte : ''), b);
-          if (b.dataset.q === 'ne_sait_pas') return repondre(num, 'ne_sait_pas', texte, b);
+          if (b.dataset.q === 'piece-retirer') return retirerPiece(x, b);
+          if (b.dataset.q === 'oui' || b.dataset.q === 'non') return await repondre(num, 'repond', (b.dataset.q === 'oui' ? 'Oui' : 'Non') + (texte ? ', ' + texte : ''), b);
+          if (b.dataset.q === 'ne_sait_pas') return await repondre(num, 'ne_sait_pas', texte, b);
           if (b.dataset.q === 'vu') { var r = await api.client.from('questions_site').update({ vu_par_morgan_le: new Date().toISOString() }).eq('num', num); if (r.error) throw r.error; await lireQuestions(); rendreQuestions(); majPastilles(); }
         } catch (e) { b.disabled = false; toast(erreurTexte(e), 'erreur'); }
       });
-      document.addEventListener('toggle', function (ev) { var d = ev.target; if (Q.ouverte && d.classList && d.classList.contains('ax-repondues')) Q.voirRepondues[d.dataset.theme] = d.open; }, true);
-      document.addEventListener('input', function (ev) { if (Q.ouverte && ev.target.closest && ev.target.closest('.ax-vue-q .ax-qform') && ev.target.tagName === 'TEXTAREA') grandir(ev.target); });
+      document.addEventListener('toggle', function (ev) {
+        var d = ev.target; if (!Q.ouverte || !d.dataset || !d.dataset.qPlier) return;
+        if (d.dataset.qPlier === 'archives') Q.voirArchives = d.open; else Q.voirRepondues = d.open;
+      }, true);
+      document.addEventListener('input', function (ev) {
+        if (!Q.ouverte || ev.target.tagName !== 'TEXTAREA' || !(ev.target.closest && ev.target.closest('.ax-vue-q .ax-qform'))) return;
+        Q.brouillons[Number(ev.target.closest('[data-num]').dataset.num)] = ev.target.value; grandir(ev.target);
+      });
       document.addEventListener('keydown', function (ev) {
-        if (!Q.ouverte || ev.key !== 'Enter' || ev.shiftKey || !(ev.target.closest && ev.target.closest('.ax-vue-q .ax-qform'))) return;
+        if (!Q.ouverte || ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || !(ev.target.closest && ev.target.closest('.ax-vue-q .ax-qform')) || ev.target.tagName !== 'TEXTAREA') return;
         ev.preventDefault(); O.viaClavierQ = true; ev.target.closest('form').requestSubmit();
       });
       document.addEventListener('pointerdown', function () { O.viaClavierQ = false; }, true);
       document.addEventListener('change', function (ev) {
-        var inp = Q.ouverte && ev.target.closest && ev.target.closest('.ax-vue-q .ax-qphoto input'); if (!inp || !inp.files[0]) return;
+        if (!Q.ouverte || !ev.target.closest) return;
+        if (ev.target.matches('.ax-vue-q [data-q-tri]')) { Q.tri = ev.target.value === 'sujet' ? 'sujet' : 'urgence'; garderReglage('ax-q-tri', Q.tri); return rendreQuestions(); }
+        var inp = ev.target.closest('.ax-vue-q .ax-qphoto input'); if (!inp || !inp.files[0]) return;
         joindrePiece(Number(inp.closest('[data-num]').dataset.num), inp.files[0], inp.closest('label'));
       });
       document.addEventListener('submit', async function (ev) {
         var f = Q.ouverte && ev.target.closest('.ax-vue-q form[data-ax-form=question]'); if (!f) return;
         ev.preventDefault();
         var num = Number(f.closest('[data-num]').dataset.num), x = Q.liste.filter(function (y) { return y.num === num; })[0];
-        var pr = String(new FormData(f).get('precision') || '').trim();
-        if (!pr) return toast(x && x.ce_qu_on_sait ? 'Écris ta correction, ou clique « C\'est juste ».' : 'Écris ta réponse en quelques mots.', 'erreur');
-        try { await repondre(num, x && x.ce_qu_on_sait ? 'corrige' : 'repond', pr, f.querySelector('button')); }
-        catch (e) { var bt = f.querySelector('button'); if (bt) bt.disabled = false; toast(erreurTexte(e), 'erreur'); }
+        var pr = String(new FormData(f).get('precision') || '').trim(), bt = f.querySelector('.ax-qenvoyer');
+        if (!pr && !(x && x.piece_path)) return toast(fermee(x || {}) ? 'Clique Oui ou Non, ou écris ta réponse.' : 'Écris ta réponse en quelques mots, ou joins une photo.', 'erreur');
+        try { await repondre(num, 'repond', pr || 'Voir la photo jointe.', bt); }
+        catch (e) { if (bt) bt.disabled = false; toast(erreurTexte(e), 'erreur'); }
       });
     }
     var v = $('#ax-vue'); if (UI && UI.squelette) UI.squelette(v, 5);
@@ -1580,7 +1638,7 @@
     try {
       var r = await Promise.all([c.from('ainterexpo_articles').select('maj_par,maj_le,vu_par_morgan_le'), c.from('questions_site').select('reponse,repondu_par,repondu_le,vu_par_morgan_le')]);
       var nO = (r[0].data || []).filter(function (a) { return aVoir(a, email); }).length;
-      var nQ = (r[1].data || []).filter(function (x) { return x.reponse && x.repondu_par && x.repondu_par !== email && (!x.vu_par_morgan_le || x.vu_par_morgan_le < x.repondu_le); }).length;
+      var nQ = (r[1].data || []).filter(function (x) { return x.reponse && x.repondu_par && x.repondu_par !== email && x.repondu_par !== ARCHIVE && (!x.vu_par_morgan_le || x.vu_par_morgan_le < x.repondu_le); }).length;
       Qg.pastille('options', nO, nO + ' prix modifié' + (nO > 1 ? 's' : '') + ' par Ainterexpo');
       Qg.pastille('questions', nQ, nQ + ' nouvelle' + (nQ > 1 ? 's' : '') + ' réponse' + (nQ > 1 ? 's' : '') + ' d\'Ainterexpo');
     } catch (e) { /* prochaine relecture */ }
@@ -1651,7 +1709,7 @@
   }
 
   window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, demarrer: demarrer, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; O.galerie = {}; O.filtre = null; O.texte = null; } };
-  window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: quitterQuestions, reinitialiser: function () { quitterQuestions(); Q.liste = []; Q.theme = undefined; } };
+  window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: quitterQuestions, reinitialiser: function () { quitterQuestions(); Q.liste = []; Q.theme = null; Q.brouillons = {}; Q.voirRepondues = false; Q.voirArchives = false; } };
   window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; clearInterval(P.minuterie); if (P.canal) { api.client.removeChannel(P.canal); P.canal = null; } },
     reinitialiser: function () { P.ouverte = false; P.plan = []; P.cad = null; P.image = ''; P.sel = null; clearInterval(P.minuterie); } };
   window.QG_AINTEREXPO_DOCUMENTS = { ouvrir: ouvrirDocuments, quitter: function () { D.ouverte = false; }, reinitialiser: function () { D.ouverte = false; D.liste = []; } };
