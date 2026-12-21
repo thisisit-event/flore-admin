@@ -8,6 +8,9 @@
 //   l'admin complet (Morgan) note ce que dit la comptable pendant le rendez-vous (mode « reunion ») ; sa saisie est marquée
 //   lue, il n'a pas de pastille pour lui-même ; sa décision s'inscrit par compta_decider. Aucun e-mail ne part.
 // Sans la migration 20261221090000, l'écran marche en version réduite (pas de piste, ni « à confirmer », ni décision).
+// Dossiers à valider (21/12/2026, migration 20261221140000, table compta_dossiers) : carte « Formulaire M0 à valider »
+//   sous l'en-tête et en tête du mode réunion ; champs par cadre, Enregistrer, « Je valide le M0 », contacts, échanges
+//   ouverts dans la visionneuse (bucket privé comptable). Sans la table, la carte n'apparaît pas.
 // Aucune donnée dans ce fichier : questions, noms et réponses viennent de la base. Vouvoiement côté comptable.
 (function () {
   'use strict';
@@ -111,9 +114,19 @@
   }
 
   // ---------------------------------------------------------------- Données
-  var S = { ouverte: false, ctx: null, liste: [], filtre: 'tout', theme: null, ouvert: null, edition: null, cherche: '', reunion: false, rTout: false, rFaits: {} };
-  async function lire() {
-    var r = await api.client.from('questions_compta').select('*').order('priorite').order('ordre').order('num');
+  var S = { ouverte: false, ctx: null, liste: [], filtre: 'tout', theme: null, ouvert: null, edition: null, cherche: '', reunion: false, rTout: false, rFaits: {},
+    dossiers: [], dOuvert: {}, dOnglet: {}, dBr: {}, dAttente: {} };
+  // Dossiers à valider (table compta_dossiers, migration 20261221140000) : sans la table, l'écran reste celui des questions
+  async function lireDossiers() {
+    try {
+      var r = await api.client.from('compta_dossiers').select('*').order('ordre').order('cree_le');
+      S.dossiers = r.error ? [] : (r.data || []);
+    } catch (e) { S.dossiers = []; }
+    S.dossiers.forEach(function (d) { if (!S.dBr[d.code]) S.dBr[d.code] = dLire(d.code); });
+  }
+  async function lire(sansDossiers) {
+    var rs = await Promise.all([api.client.from('questions_compta').select('*').order('priorite').order('ordre').order('num'), sansDossiers ? null : lireDossiers()]);
+    var r = rs[0];
     if (r.error) throw r.error;
     S.liste = r.data || [];
     if (S.liste.length) V2 = Object.prototype.hasOwnProperty.call(S.liste[0], 'qui');
@@ -182,6 +195,10 @@
         (e === 'confirmer' ? 'Ce que nous avons compris, à confirmer' : 'Ce que nous savons déjà') + '</span>' +
         '<p>' + br(x.piste) + '</p>' + (x.source ? '<p class="cpt-source">Source : ' + tx(x.source) + '</p>' : '') + '</div>';
     }
+    S.dossiers.filter(function (d) { return d.question_num === x.num; }).forEach(function (d) {
+      h += '<div class="cpt-bloc cpt-bloc-dossier"><div><span class="cpt-lib">Dossier lié</span><p>' + tx(d.titre) + ' · ' + (d.valide_le ? 'validé' : 'à valider') + '</p></div>' +
+        '<button type="button" class="ui-btn ui-btn-petit" data-d="aller" data-d-code="' + esc(d.code) + '">Ouvrir le dossier</button></div>';
+    });
     if (x.reponse) h += '<div class="cpt-bloc cpt-bloc-rep"><span class="cpt-lib">' + attribution(x) + '</span><p>' + br(x.reponse) + '</p></div>';
     if (V2 && x.decision) h += '<div class="cpt-bloc cpt-bloc-dec"><span class="cpt-lib">Décision de Morgan' + (x.decide_le ? ' du ' + esc(dateFr(x.decide_le, true)) : '') + '</span><p>' + br(x.decision) + '</p></div>';
     return h;
@@ -238,6 +255,296 @@
       '</button>' + (ouvert ? detail(x) : '') + '</div>';
   }
 
+  // ---------------------------------------------------------------- Dossiers à valider (formulaire M0, 21/12/2026)
+  // Le formulaire (cadres et champs), les valeurs, les contacts et l'historique viennent de la base (compta_dossiers) :
+  // rien de réel dans ce fichier. « Enregistrer » envoie seulement les champs changés (compta_dossier_enregistrer) ;
+  // Claude refait alors le PDF à partir des valeurs (outil iCloud FLORE/outils/compta_dossier_m0.py) et le remet en
+  // aperçu : le PDF ne se corrige jamais à la main. Un changement après validation retire la validation.
+  // Saisie non enregistrée : gardée sur cet ordinateur (comme les réponses), jusqu'à « Enregistrer ».
+  var DCLE = 'flore-cpt-dossier-';
+  function dLire(code) { try { var o = JSON.parse(localStorage.getItem(DCLE + code) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function dGarder(code, o) { try { if (o && Object.keys(o).length) localStorage.setItem(DCLE + code, JSON.stringify(o)); else localStorage.removeItem(DCLE + code); } catch (e) { /* stockage refusé */ } }
+  function dossier(code) { return S.dossiers.find(function (d) { return d.code === code; }); }
+  function aCle(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+  function dChamps(d) { var l = []; (d.formulaire || []).forEach(function (c) { (c.champs || []).forEach(function (f) { l.push(f); }); }); return l; }
+  function dChamp(d, cle) { return dChamps(d).find(function (f) { return f.cle === cle; }); }
+  function dateHeure(v) {
+    if (!v) return '';
+    var x = new Date(v);
+    return x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ' + x.getHours() + ' h ' + String(x.getMinutes()).padStart(2, '0');
+  }
+  // Valeur en base -> texte du champ ; saisie -> valeur en base (null : champ vidé)
+  function dAffiche(f, v) {
+    if (v == null) return '';
+    var s = String(v);
+    return f.format === 'date8' && /^\d{8}$/.test(s) ? s.slice(0, 2) + '/' + s.slice(2, 4) + '/' + s.slice(4) : s;
+  }
+  function dNorm(f, v) {
+    if (f.type === 'case') return !!v;
+    if (f.type === 'choix') return v || null;
+    var s = String(v == null ? '' : v).trim();
+    if (!s) return null;
+    if (f.format === 'date8') return s.replace(/\D/g, '');
+    if (f.format === 'code') return s.replace(/[\s./-]/g, '');
+    return s;
+  }
+  function dEgal(f, a, b) {
+    if (f.type === 'case') return !!a === !!b;
+    return (a == null || a === '' ? null : a) === (b == null || b === '' ? null : b);
+  }
+  function dVal(d, f) { var b = S.dBr[d.code]; return aCle(b, f.cle) ? b[f.cle] : (d.valeurs || {})[f.cle]; }
+  function dModifie(d, f) { var b = S.dBr[d.code]; return aCle(b, f.cle) && !dEgal(f, dNorm(f, b[f.cle]), (d.valeurs || {})[f.cle]); }
+  function dChangements(d) {
+    var out = {}, n = 0;
+    dChamps(d).forEach(function (f) { if (!f.lecture_seule && dModifie(d, f)) { out[f.cle] = dNorm(f, S.dBr[d.code][f.cle]); n++; } });
+    return { valeurs: out, n: n };
+  }
+  function dFaute(f, v) {
+    if (v == null || f.type === 'case' || f.type === 'choix') return '';
+    if (f.format === 'date8') {
+      if (!/^\d{8}$/.test(v)) return 'date à écrire JJ/MM/AAAA';
+      var j = +v.slice(0, 2), m = +v.slice(2, 4), a = +v.slice(4), t = new Date(a, m - 1, j);
+      if (t.getFullYear() !== a || t.getMonth() !== m - 1 || t.getDate() !== j) return 'cette date n\'existe pas';
+    }
+    if (v.length > (f.max || (f.type === 'long' ? 1200 : 300))) return 'texte trop long';
+    return '';
+  }
+  function dQui(courriel, nom) {
+    if (!adm() && courriel && S.ctx && courriel === S.ctx.email) return 'vous';
+    return esc(nom || courriel || '');
+  }
+  function dEtat(d) {
+    var h = d.valide_le
+      ? '<span class="cpt-pill cpt-p-ok">Validé</span><span>par ' + dQui(d.valide_par, d.valide_par_nom) + ' le ' + esc(dateHeure(d.valide_le)) + '</span>'
+      : '<span class="cpt-pill cpt-p-verif">À valider</span>' + (d.modifie_le ? '<span>Modifié par ' + dQui(d.modifie_par, d.modifie_par_nom) + ' le ' + esc(dateHeure(d.modifie_le)) + '</span>' : '');
+    if (!d.pdf_path) h += '<span class="cpt-d-pdf att">PDF en préparation</span>';
+    else if (d.a_regenerer) h += '<span class="cpt-d-pdf att">PDF en cours de mise à jour, quelques minutes</span>';
+    else h += '<span class="cpt-d-pdf">PDF à jour' + (d.pdf_genere_le ? ' du ' + esc(dateHeure(d.pdf_genere_le)) : '') + '</span>';
+    return h;
+  }
+  function dChampHtml(d, f, id) {
+    var v = dVal(d, f), dis = !peutEcrire() || f.lecture_seule ? ' disabled' : '', m = dModifie(d, f) ? ' modif' : '';
+    var attr = ' data-d-code="' + esc(d.code) + '" data-d-cle="' + esc(f.cle) + '"';
+    var aide = f.aide ? '<small class="cpt-d-aide">' + tx(f.aide) + '</small>' : '';
+    if (f.type === 'case') return '<label class="cpt-d-case' + m + '"><input type="checkbox"' + attr + (v ? ' checked' : '') + dis + '><span>' + tx(f.libelle) + '</span></label>';
+    if (f.type === 'choix') {
+      return '<fieldset class="cpt-d-choix' + m + '"><legend>' + tx(f.libelle) + '</legend><div>' + (f.options || []).map(function (o) {
+        return '<label><input type="radio" name="' + id + '" value="' + esc(o.valeur) + '"' + attr + (v === o.valeur ? ' checked' : '') + dis + '><span>' + tx(o.libelle) + '</span></label>';
+      }).join('') + '</div>' + aide + '</fieldset>';
+    }
+    var b = S.dBr[d.code], brut = aCle(b, f.cle) ? String(b[f.cle] == null ? '' : b[f.cle]) : dAffiche(f, v);
+    var max = f.format === 'date8' ? 10 : (f.max || (f.type === 'long' ? 1200 : 300));
+    if (f.type === 'long') {
+      return '<label class="cpt-d-champ cpt-d-long' + m + '"><span>' + tx(f.libelle) + '</span><textarea rows="3" maxlength="' + max + '"' + attr + dis + '>' + esc(brut) + '</textarea>' +
+        '<small class="cpt-d-compte">' + brut.length + ' / ' + max + '</small>' + aide + '</label>';
+    }
+    var court = f.format === 'date8' || f.format === 'code' || max <= 12;
+    return '<label class="cpt-d-champ' + (court ? ' cpt-d-court' : '') + m + '"><span>' + tx(f.libelle) + '</span><input type="text" maxlength="' + max + '" value="' + esc(brut) + '"' + attr + dis +
+      (f.format === 'date8' ? ' placeholder="JJ/MM/AAAA" inputmode="numeric"' : '') + (court ? ' spellcheck="false"' : '') + ' autocomplete="off">' + aide + '</label>';
+  }
+  function dFormulaire(d, suf) {
+    var k = 0, ch = dChangements(d);
+    var h = '<div class="cpt-d-cadres">' + (d.formulaire || []).map(function (c) {
+      return '<fieldset class="cpt-d-cadre"><legend><b>Cadre ' + esc(c.cadre) + '</b>' + tx(c.titre) + '</legend>' + (c.aide ? '<p class="cpt-d-cadre-aide">' + tx(c.aide) + '</p>' : '') +
+        '<div class="cpt-d-grille">' + (c.champs || []).map(function (f) { return dChampHtml(d, f, 'cpt-d-' + d.code + suf + '-' + (k++)); }).join('') + '</div></fieldset>';
+    }).join('') + '</div>';
+    var j = (d.journal || []).slice(-3).reverse().map(function (e) {
+      var n = e.champs ? e.champs.length : 0;
+      return '<li>' + (e.action === 'valide' ? 'Validé' : 'Modifié (' + n + ' champ' + (n > 1 ? 's' : '') + ')') + ' par ' + dQui(e.par, e.nom) + ' le ' + esc(dateHeure(e.le)) + '</li>';
+    }).join('');
+    if (j) h += '<div class="cpt-d-suivi"><span class="cpt-lib">Derniers changements</span><ul>' + j + '</ul></div>';
+    if (peutEcrire()) h += '<div class="cpt-d-barre">' + dBarre(d, ch) + '</div>';
+    return h;
+  }
+  function dBoutonValider(d, n) {
+    if (!peutEcrire() || d.valide_le) return '';
+    var a = adm(), nom = quiPrincipal();
+    return '<button type="button" class="ui-btn ui-btn-principal" data-d="valider"' + (n ? ' disabled title="Enregistrez d\'abord vos modifications"' : '') + '>' +
+      (a ? (nom === 'la comptable' ? 'Elle valide' : esc(nom) + ' valide') + ' le M0' : 'Je valide le M0') + '</button>';
+  }
+  function dBarre(d, ch) {
+    var n = ch.n, a = adm();
+    var msg = n ? '<b>' + n + ' modification' + (n > 1 ? 's' : '') + '</b> pas encore enregistrée' + (n > 1 ? 's' : '') + '.'
+      : (a ? 'Vous notez les corrections de la comptable : le PDF est refait par Claude à partir des valeurs. Rien n\'est envoyé.'
+        : 'Corrigez directement les champs : le PDF est refait automatiquement à partir de vos valeurs. Rien n\'est envoyé sans votre validation.');
+    return '<p class="cpt-d-n">' + msg + '</p><div class="cpt-actions">' +
+      '<button type="button" class="ui-btn' + (n ? ' ui-btn-marine' : '') + '" data-d="enregistrer"' + (n ? '' : ' disabled') + '>Enregistrer</button>' +
+      (n ? '<button type="button" class="ui-btn ui-btn-lien" data-d="annuler">Annuler les modifications</button>' : '') + dBoutonValider(d, n) + '</div>';
+  }
+  function dJour(v) {
+    var x = new Date(String(v).length === 10 ? v + 'T12:00:00' : v), o = { day: 'numeric', month: 'long' };
+    if (x.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+    return x.toLocaleDateString('fr-FR', o);
+  }
+  function dHeure(h) { var m = /^(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? Number(m[1]) + '\u00a0h\u00a0' + m[2] : ''; }
+  function dTel(t) { var c = String(t).replace(/[^\d+]/g, ''); return c.charAt(0) === '0' ? '+33' + c.slice(1) : c; }
+  function dContacts(d) {
+    var l = d.contacts || [];
+    if (!l.length) return '<p class="cpt-d-vide">Aucun contact enregistré.</p>';
+    return '<div class="cpt-d-contacts">' + l.map(function (c) {
+      return '<article class="cpt-d-contact"><h3>' + tx(c.nom) + '</h3>' + (c.role ? '<p class="cpt-d-role">' + tx(c.role) + '</p>' : '') +
+        (c.adresse ? '<p>' + tx(c.adresse) + '</p>' : '') +
+        (c.email ? '<p class="cpt-d-mail"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><button type="button" class="ui-btn ui-btn-lien" data-d="copier" data-texte="' + esc(c.email) + '">Copier</button></p>' : '') +
+        ((c.tels || []).length ? '<p class="cpt-d-tels">' + (c.note ? '<span>' + tx(c.note) + '</span>' : '') + c.tels.map(function (t) { return '<a href="tel:' + esc(dTel(t)) + '">' + esc(t) + '</a>'; }).join('') + '</p>' : '') +
+        '</article>';
+    }).join('') + '</div>';
+  }
+  var SENS = { recu: 'Reçu', envoye: 'Envoyé', appel: 'Appel', document: 'Document', pret: 'Prêt, pas envoyé' };
+  function dEchanges(d) {
+    var l = d.echanges || [], p = 0;
+    if (!l.length) return '<p class="cpt-d-vide">Aucun échange enregistré.</p>';
+    return '<ol class="cpt-d-fil">' + l.map(function (e) {
+      var s = SENS[e.sens] ? e.sens : 'document', voir = e.piece ? '<button type="button" class="ui-btn ui-btn-petit" data-d="piece" data-i="' + (p++) + '">Voir</button>' : '';
+      return '<li class="cpt-d-e cpt-d-e-' + s + '"><span class="cpt-d-e-date">' + esc(dJour(e.le)) + (dHeure(e.heure) ? '<small>' + esc(dHeure(e.heure)) + '</small>' : '') + '</span>' +
+        '<div class="cpt-d-e-txt"><span class="cpt-d-e-sens">' + SENS[s] + '</span><b>' + tx(e.titre) + '</b>' + (e.resume ? '<p>' + tx(e.resume) + '</p>' : '') + '</div>' + voir + '</li>';
+    }).join('') + '</ol>';
+  }
+  function dCarte(d, suf) {
+    var ouvert = !!S.dOuvert[d.code], o = S.dOnglet[d.code] || 'formulaire', id = 'cpt-d-' + d.code + suf, n = dChangements(d).n;
+    var ong = [['formulaire', 'Formulaire', ''], ['contacts', 'Contacts', (d.contacts || []).length], ['echanges', 'Échanges', (d.echanges || []).length]];
+    var h = '<section class="cpt-dos' + (ouvert ? ' ouvert' : '') + (d.valide_le ? ' valide' : '') + '" id="' + esc(id) + '" data-d-carte="' + esc(d.code) + '">' +
+      '<div class="cpt-dos-tete"><div class="cpt-dos-g"><p class="cpt-dos-sur">' + (d.valide_le ? 'Dossier validé' : 'Dossier à valider') + (d.question_num ? ' · <button type="button" class="ui-btn-lien" data-cpt="aller" data-vers="' + esc(d.question_num) + '">question ' + esc(d.question_num) + '</button>' : '') + '</p>' +
+      '<h2>' + tx(d.titre) + (d.valide_le ? ' <em>validé</em>' : ' à valider') + '</h2>' + (d.sous_titre ? '<p class="cpt-dos-sous">' + tx(d.sous_titre) + '</p>' : '') +
+      '<p class="cpt-d-etat">' + dEtat(d) + '</p>' + (n && !ouvert ? '<p class="cpt-d-attente"><span class="cpt-brouillon">' + n + ' modification' + (n > 1 ? 's' : '') + ' pas encore enregistrée' + (n > 1 ? 's' : '') + '</span></p>' : '') + '</div>' +
+      '<div class="cpt-dos-d"><button type="button" class="ui-btn" data-d="voir"' + (d.pdf_path ? '' : ' disabled title="PDF en préparation"') + '>Voir le formulaire</button>' +
+      '<button type="button" class="ui-btn" data-d="basculer" aria-expanded="' + ouvert + '"' + (ouvert ? ' aria-controls="' + esc(id) + '-corps"' : '') + '>' + (ouvert ? 'Replier le dossier' : 'Ouvrir le dossier') + '</button>' +
+      (ouvert ? '' : dBoutonValider(d, n)) + '</div></div>';
+    if (ouvert) {
+      h += '<div class="cpt-dos-ong" role="tablist">' + ong.map(function (x) {
+        return '<button type="button" role="tab" class="cpt-filtre' + (o === x[0] ? ' sel' : '') + '" aria-selected="' + (o === x[0]) + '" data-d="onglet" data-o="' + x[0] + '">' + x[1] + (x[2] !== '' ? ' <span>' + x[2] + '</span>' : '') + '</button>';
+      }).join('') + '</div><div class="cpt-dos-corps" id="' + esc(id) + '-corps" role="tabpanel">' +
+        (o === 'contacts' ? dContacts(d) : o === 'echanges' ? dEchanges(d) : dFormulaire(d, suf)) + '</div>';
+    }
+    return h + '</section>';
+  }
+  function dossiersHtml(suf) {
+    return S.dossiers.filter(function (d) { return suf !== '-r' || S.rTout || !d.valide_le || S.rFaits['d-' + d.code]; })
+      .map(function (d) { return dCarte(d, suf); }).join('');
+  }
+  // Redessine une carte sur place (écran et réunion), sans toucher au reste
+  function dRedessiner(code) {
+    var d = dossier(code); if (!d) return;
+    document.querySelectorAll('[data-d-carte="' + cssId(code) + '"]').forEach(function (el) {
+      var suf = el.closest('#cpt-r') ? '-r' : '', t = document.createElement('div');
+      t.innerHTML = dCarte(d, suf); el.replaceWith(t.firstChild);
+    });
+  }
+  function dMaj(n) {
+    var i = S.dossiers.findIndex(function (d) { return d.code === n.code; });
+    if (i >= 0) S.dossiers[i] = n; else S.dossiers.push(n);
+  }
+  function dSaisie(el) {
+    var code = el.dataset.dCode, d = dossier(code), f = d && dChamp(d, el.dataset.dCle); if (!f) return;
+    var v = f.type === 'case' ? el.checked : f.type === 'choix' ? (el.checked ? el.value : undefined) : el.value;
+    if (v === undefined) return;
+    var b = S.dBr[code] || (S.dBr[code] = {});
+    b[f.cle] = v;
+    if (dEgal(f, dNorm(f, v), (d.valeurs || {})[f.cle])) delete b[f.cle];
+    dGarder(code, b);
+    var lab = el.closest('.cpt-d-champ, .cpt-d-case, .cpt-d-choix'); if (lab) lab.classList.toggle('modif', aCle(b, f.cle));
+    if (f.type === 'long' && lab) { var c = $('.cpt-d-compte', lab); if (c) c.textContent = el.value.length + ' / ' + el.maxLength; }
+    var ch = dChangements(d);
+    document.querySelectorAll('[data-d-carte="' + cssId(code) + '"] .cpt-d-barre').forEach(function (z) { z.innerHTML = dBarre(d, ch); });
+  }
+  async function dUrl(chemin) {
+    var r = await api.client.storage.from('comptable').createSignedUrl(chemin, 600);
+    if (r.error) throw r.error;
+    return r.data.signedUrl;
+  }
+  function dNom(chemin) { return String(chemin).split('/').pop(); }
+  function dVoir(d) {
+    if (!d.pdf_path || !UI || !UI.visionneuse) return toast('Le PDF est en préparation.', 'erreur');
+    var chemin = d.pdf_path;
+    UI.visionneuse.ouvrir({ titre: d.titre, elements: [{
+      titre: d.titre, format: 'application/pdf', nom: dNom(chemin), url: function () { return dUrl(chemin); },
+      sous: d.a_regenerer ? 'Version précédente : la mise à jour arrive dans quelques minutes' : 'Version à jour' + (d.pdf_genere_le ? ' du ' + dateHeure(d.pdf_genere_le) : '')
+    }] });
+  }
+  function dPiece(d, i) {
+    var l = (d.echanges || []).filter(function (e) { return e.piece; });
+    if (!l.length || !UI || !UI.visionneuse) return;
+    UI.visionneuse.ouvrir({ titre: 'Échanges', index: i, elements: l.map(function (e) {
+      return { titre: e.titre, sous: dJour(e.le) + (dHeure(e.heure) ? ' à ' + dHeure(e.heure) : '') + ' · ' + (SENS[e.sens] || 'Document'),
+        format: 'application/pdf', nom: dNom(e.piece), url: function () { return dUrl(e.piece); } };
+    }) });
+  }
+  async function dEnregistrer(code, bouton) {
+    var d = dossier(code); if (!d) return;
+    var ch = dChangements(d);
+    if (!ch.n) return toast('Aucune modification à enregistrer.');
+    var faute = '';
+    dChamps(d).some(function (f) { if (aCle(ch.valeurs, f.cle)) faute = dFaute(f, ch.valeurs[f.cle]) ? f.libelle + ' : ' + dFaute(f, ch.valeurs[f.cle]) : ''; return !!faute; });
+    if (faute) return toast(faute + '.', 'erreur');
+    bouton.disabled = true;
+    try {
+      var r = ok(await api.client.rpc('compta_dossier_enregistrer', { p_code: code, p_valeurs: ch.valeurs }));
+      if (r.data && r.data.code) dMaj(r.data);
+      S.dBr[code] = {}; dGarder(code, null); S.dAttente[code] = true;
+      toast((ch.n > 1 ? ch.n + ' modifications enregistrées' : 'Modification enregistrée') + '. Le PDF se met à jour dans quelques minutes.');
+      dRedessiner(code); dSuivre();
+    } catch (e) { bouton.disabled = false; toast(erreurTexte(e), 'erreur'); }
+  }
+  async function dValider(code, bouton) {
+    var d = dossier(code); if (!d) return;
+    if (dChangements(d).n) return toast('Enregistrez d\'abord vos modifications.', 'erreur');
+    var a = adm(), nom = quiPrincipal();
+    var oui = UI && UI.confirmer ? await UI.confirmer(bouton, a
+      ? { texte: 'Noter que ' + nom + ' valide le M0 ?', consequence: 'Enregistré comme « validé en rendez-vous », noté par vous. Rien n\'est envoyé.', ok: 'Noter la validation' }
+      : { texte: 'Valider le M0 tel qu\'il est ?', consequence: 'Morgan l\'envoie ensuite au service des impôts, avec vous en copie. Si un champ change ensuite, la validation est retirée.', ok: 'Je valide' }) : true;
+    if (!oui) return;
+    var b = document.querySelector('[data-d-carte="' + cssId(code) + '"] [data-d="valider"]'); if (b) b.disabled = true;
+    try {
+      var p = { p_code: code }; if (a) p.p_pour = nom;
+      var r = ok(await api.client.rpc('compta_dossier_valider', p));
+      if (r.data && r.data.code) dMaj(r.data);
+      if (S.reunion) S.rFaits['d-' + code] = 1;
+      toast(a ? 'Validation notée.' : 'Merci, le M0 est validé.');
+      dRedessiner(code);
+    } catch (e) { if (b) b.disabled = false; toast(erreurTexte(e), 'erreur'); }
+  }
+  // PDF en cours de mise à jour : l'état se relit toutes les 20 secondes, sans redessiner la saisie
+  var dMinuterie = null;
+  function dSuivre() {
+    clearTimeout(dMinuterie);
+    if (!S.ouverte || !S.dossiers.some(function (d) { return d.a_regenerer || !d.pdf_path; })) return;
+    dMinuterie = setTimeout(async function () {
+      if (!S.ouverte) return;
+      try {
+        var r = await api.client.from('compta_dossiers').select('code,pdf_path,pdf_genere_le,a_regenerer');
+        (r.data || []).forEach(function (n) {
+          var d = dossier(n.code); if (!d) return;
+          var pret = d.a_regenerer && !n.a_regenerer;
+          d.pdf_path = n.pdf_path; d.pdf_genere_le = n.pdf_genere_le; d.a_regenerer = n.a_regenerer;
+          document.querySelectorAll('[data-d-carte="' + cssId(d.code) + '"]').forEach(function (el) {
+            var e = $('.cpt-d-etat', el); if (e) e.innerHTML = dEtat(d);
+            var v = $('[data-d="voir"]', el); if (v) { v.disabled = !d.pdf_path; v.removeAttribute('title'); }
+          });
+          if (pret && S.dAttente[d.code]) { S.dAttente[d.code] = false; toast('Le PDF est à jour : « Voir le formulaire ».'); }
+        });
+      } catch (e) { /* réessai au prochain tour */ }
+      dSuivre();
+    }, 20000);
+  }
+  async function dAction(b) {
+    var carte = b.closest('[data-d-carte]'), code = carte ? carte.dataset.dCarte : b.dataset.dCode, d = dossier(code), a = b.dataset.d;
+    if (!d) return;
+    if (a === 'aller') {
+      S.dOuvert[code] = true;
+      if (S.reunion) { S.rFaits['d-' + code] = 1; rendreReunion(); var r = $('#cpt-d-' + cssId(code) + '-r'); if (r) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      dRedessiner(code); var c = $('#cpt-d-' + cssId(code)); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); return;
+    }
+    if (a === 'basculer') { S.dOuvert[code] = !S.dOuvert[code]; dRedessiner(code); var t = $('[data-d-carte="' + cssId(code) + '"] [data-d="basculer"]', b.closest('#cpt-r') || $('#cpt-vue')); if (t) t.focus({ preventScroll: true }); return; }
+    if (a === 'onglet') { S.dOnglet[code] = b.dataset.o; dRedessiner(code); return; }
+    if (a === 'voir') return dVoir(d);
+    if (a === 'piece') return dPiece(d, Number(b.dataset.i) || 0);
+    if (a === 'enregistrer') return dEnregistrer(code, b);
+    if (a === 'valider') return dValider(code, b);
+    if (a === 'annuler') { S.dBr[code] = {}; dGarder(code, null); dRedessiner(code); return toast('Modifications annulées.'); }
+    if (a === 'copier') {
+      try { await navigator.clipboard.writeText(b.dataset.texte); toast('Adresse copiée.'); } catch (e) { toast('Copie impossible : sélectionnez l\'adresse.', 'erreur'); }
+    }
+  }
+
   // ---------------------------------------------------------------- Écran principal
   function enTete() {
     var c = compte(S.liste), pct = c.total ? Math.round(c.rep / c.total * 100) : 0, a = adm();
@@ -287,7 +594,7 @@
     var z = $('#cpt-vue'); if (!z) return;
     var q = S.cherche.trim().toLowerCase(), TH = themes();
     if (S.theme && TH.indexOf(S.theme) < 0) S.theme = null;
-    var h = enTete();
+    var h = enTete() + dossiersHtml('');
     h += '<div class="cpt-themes" role="group" aria-label="Sujets">' + tuile('', 'Tous les sujets', TH.length + ' sujets', S.liste) +
       TH.map(function (t) { return tuile(t, t, THEMES[t] || '', S.liste.filter(duTheme(t))); }).join('') + '</div>';
     h += '<div class="cpt-outils"><div class="cpt-filtres" role="group" aria-label="Filtrer par état">' + FILTRES.filter(function (f) { return V2 || !f.v2; }).map(function (f) {
@@ -337,7 +644,7 @@
     var o = $('#cpt-r'); if (!o) return;
     var corps = $('.cpt-r-corps', o), y = corps ? corps.scrollTop : 0;
     var c = compte(S.liste), pct = c.total ? Math.round(c.rep / c.total * 100) : 0, TH = themes();
-    var nVoir = S.liste.filter(function (x) { return active(x) && aVoir(x); }).length;
+    var nVoir = S.liste.filter(function (x) { return active(x) && aVoir(x); }).length + S.dossiers.filter(function (d) { return !d.valide_le || S.rFaits['d-' + d.code]; }).length;
     var h = '<header class="cpt-r-tete"><div class="cpt-r-titre"><small>MG ENTERTAINMENT · FLORE Festival</small><b>Rendez-vous comptable</b><span>' + esc(new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
       '<div class="cpt-r-score"><p><b>' + c.rep + ' sur ' + c.total + '</b> répondue' + (c.rep > 1 ? 's' : '') + '</p><div class="cpt-barre"><span style="width:' + pct + '%"></span></div></div>' +
       '<div class="cpt-r-outils"><button type="button" class="ui-btn" data-cpt-imprimer>Imprimer</button><button type="button" class="ui-btn ui-btn-marine" data-cpt-quitter>Quitter</button></div></header>';
@@ -347,8 +654,8 @@
         var k = compte(S.liste.filter(duTheme(t)));
         return '<button type="button" class="cpt-r-sujet' + (k.total && k.rep === k.total ? ' fini' : '') + '" data-cpt-rsujet="' + esc(t) + '">' + esc(t) + ' <span>' + k.rep + '/' + k.total + '</span></button>';
       }).join('') + '</div></nav>';
-    h += '<main class="cpt-r-corps"><div class="cpt-r-col">';
-    var nb = 0;
+    h += '<main class="cpt-r-corps"><div class="cpt-r-col">' + dossiersHtml('-r');
+    var nb = S.dossiers.filter(function (d) { return S.rTout || !d.valide_le || S.rFaits['d-' + d.code]; }).length;
     TH.forEach(function (t) {
       var l = trier(S.liste.filter(duTheme(t)).filter(function (x) { return S.rTout ? active(x) : active(x) && aVoir(x); })); if (!l.length) return;
       nb += l.length;
@@ -452,6 +759,7 @@
       if (th) { S.theme = th.dataset.cptTheme || null; S.ouvert = null; S.edition = null; rendre(); var s = $('#cpt-vue .cpt-sec'); if (s && S.theme) s.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       var fi = dans(ev, '[data-cpt-filtre]');
       if (fi) { S.filtre = fi.dataset.cptFiltre; S.ouvert = null; S.edition = null; return rendre(); }
+      var dd = dans(ev, '[data-d]'); if (dd) return dAction(dd);
       var b = dans(ev, '[data-cpt]'); if (!b) return;
       var a = b.dataset.cpt, porte = b.closest('[data-num]'), num = porte ? Number(porte.dataset.num) : null;
       if (a === 'aller') {
@@ -477,6 +785,10 @@
       if (!S.ouverte || !ev.target.matches) return;
       if (ev.target.matches('#cpt-vue [data-cpt-cherche]')) { S.cherche = ev.target.value; S.ouvert = null; return rendre(); }
       if (ev.target.matches('textarea[data-num-b]')) garder(ev.target.dataset.numB, ev.target.value);
+      if (ev.target.matches('[data-d-cle]')) dSaisie(ev.target);
+    });
+    document.addEventListener('change', function (ev) {
+      if (S.ouverte && ev.target.matches && ev.target.matches('input[type="checkbox"][data-d-cle], input[type="radio"][data-d-cle]')) dSaisie(ev.target);
     });
     document.addEventListener('submit', function (ev) {
       var f = S.ouverte && ev.target.closest && (ev.target.closest('#cpt-vue [data-cpt-form]') || ev.target.closest('#cpt-r [data-cpt-form]')); if (!f) return;
@@ -486,7 +798,7 @@
     });
     document.addEventListener('keydown', function (ev) {
       if (!S.ouverte) return;
-      if (ev.key === 'Escape' && S.reunion && !(ev.target.matches && ev.target.matches('textarea'))) { ev.preventDefault(); return fermerReunion(); }
+      if (ev.key === 'Escape' && S.reunion && !(ev.target.matches && ev.target.matches('textarea, input'))) { ev.preventDefault(); return fermerReunion(); }
       if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && ev.target.matches && ev.target.matches('textarea[data-num-b]')) {
         var f = ev.target.closest('form'); if (f) { ev.preventDefault(); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
       }
@@ -501,7 +813,7 @@
     var v = $('#cpt-vue'); if (UI && UI.squelette) UI.squelette(v, 5); else v.textContent = 'Chargement…';
     try { await lire(); }
     catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les questions. ' + erreurTexte(e), reessayer: function () { ouvrir(reste, ctx); } }); return; }
-    if (S.ouverte) rendre();
+    if (S.ouverte) { rendre(); dSuivre(); }
   }
   // Pastille de la barre latérale, même onglet fermé
   async function demarrer() {
@@ -511,17 +823,17 @@
       var n = S.liste.filter(nouveau).length;
       return '<a href="#/comptable"><span>Espace comptable</span><small class="cpt-sous-n">' + (n || '') + '</small></a>';
     }, { fin: true });
-    try { await lire(); majPastille(); } catch (e) { /* la pastille attendra l'ouverture */ }
+    try { await lire(true); majPastille(); } catch (e) { /* la pastille attendra l'ouverture */ }
   }
 
   window.QG_COMPTABLE = {
     ouvrir: ouvrir, demarrer: demarrer,
     quitter: function () {
-      S.ouverte = false; S.edition = null;
+      S.ouverte = false; S.edition = null; clearTimeout(dMinuterie);
       if (S.reunion) { S.reunion = false; var o = $('#cpt-r'); if (o) o.remove(); document.documentElement.classList.remove('cpt-r-ouvert'); }
       document.body.classList.remove('cpt-imprimable');
       var p = $('#cpt-impression'); if (p) p.remove();
     },
-    reinitialiser: function () { S.ouverte = false; S.liste = []; S.filtre = 'tout'; S.theme = null; S.cherche = ''; S.reunion = false; S.rFaits = {}; }
+    reinitialiser: function () { S.ouverte = false; S.liste = []; S.filtre = 'tout'; S.theme = null; S.cherche = ''; S.reunion = false; S.rFaits = {}; S.dossiers = []; S.dOuvert = {}; S.dOnglet = {}; S.dBr = {}; S.dAttente = {}; clearTimeout(dMinuterie); }
   };
 })();
