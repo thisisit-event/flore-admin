@@ -38,6 +38,9 @@
   function moi() { return (window.QG && window.QG.moi) || { admin: false, acces: [] }; }
   function apercu() { return !!(moi().apercu); }
   function lecture() { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'partenaires' && !a.cible; }); }
+  // Un chiffrage validé ou envoyé est gelé (la base le garantit) : seuls son statut et ses notes internes changent
+  function gele(ch) { return !!ch && (ch.statut === 'valide' || ch.statut === 'envoye'); }
+  function modifiable(pid) { return ecriture() && !gele(courant(etat(pid))); }
   function ecriture() { var m = moi(); if (m.apercu) return false; return m.admin || (m.acces || []).some(function (a) { return a.rubrique === 'partenaires' && !a.cible && a.niveau === 'ecriture'; }); }
   function adminComplet() { return !!moi().admin && !apercu(); }
   function num(x) { var n = Number(x); return isFinite(n) ? n : 0; }
@@ -262,7 +265,7 @@
       '<button type="button" class="ui-btn ui-btn-petit" data-chf="pdf-marque" title="Aperçu seulement : rien n\'est envoyé">Aperçu marque</button>' +
       '<button type="button" class="ui-btn ui-btn-petit" data-chf="pdf-interne">Aperçu interne</button>' +
       (w ? '<button type="button" class="ui-btn ui-btn-petit" data-chf="menu" aria-label="Autres actions">Actions</button>' +
-        '<button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-chf="ligne-nouvelle">Ajouter une ligne</button>' : '') +
+        (gele(ch) ? '' : '<button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-chf="ligne-nouvelle">Ajouter une ligne</button>') : '') +
       '</div></div>';
     // Trois montants distincts, puis la fiabilité (part du coût appuyée sur un devis, une grille ou un prix public)
     var fiab = pct(T.source, T.cout);
@@ -272,7 +275,8 @@
       '<div class="chf-k"><span>Marge</span><b>' + eur(T.marge) + '</b><small>' + pct(T.marge, T.prix) + ' % du prix proposé</small></div>' +
       '<div class="chf-k"><span>Coût sourcé</span><b>' + fiab + ' %</b><small>' + (T.estime ? eur(T.estime) + ' encore estimés' : 'tout est appuyé sur une source') + '</small><i class="chf-jauge" aria-hidden="true"><i style="width:' + fiab + '%"></i></i></div>' +
       '</div>';
-    if (ch.statut !== 'valide' && ch.statut !== 'envoye') h += '<p class="chf-garde">Projet : aucun prix ne part vers la marque sans le oui de Morgan. Les aperçus ne s\'envoient pas.</p>';
+    if (!gele(ch)) h += '<p class="chf-garde">Projet : aucun prix ne part vers la marque sans le oui de Morgan. Les aperçus ne s\'envoient pas.</p>';
+    else h += '<p class="chf-gel">' + (ch.statut === 'envoye' ? 'Envoyé' : 'Validé') + (ch.valide_le ? ' le ' + esc(dateFr(ch.valide_le)) : '') + (ch.valide_par ? ' par ' + esc(ch.valide_par) : '') + ' : chiffrage figé. Pour le changer, dupliquez-le en nouvelle version (menu Actions).</p>';
     h += '<div class="chf-duo">' + planHtml(s, ch, zone) + postesHtml(T) + '</div>';
     h += tableHtml(s, ch, false) + tableHtml(s, ch, true);
     h += textesHtml(ch, w);
@@ -287,13 +291,13 @@
   // Mini-plan de la zone : contour, objets posés, objets retenus par la ligne survolée en surbrillance
   function planHtml(s, ch, zone) {
     var E = ch.espace || {};
-    var tete = '<div class="chf-carte-t"><h3>Espace du plan</h3>' + (ecriture() ? '<button type="button" class="ui-btn ui-btn-petit" data-chf="recalculer">Recalculer depuis le plan</button>' : '') + '</div>';
+    var tete = '<div class="chf-carte-t"><h3>Espace du plan</h3>' + (ecriture() && !gele(ch) ? '<button type="button" class="ui-btn ui-btn-petit" data-chf="recalculer">Recalculer depuis le plan</button>' : '') + '</div>';
     if (!PLAN.plan) {
       var msg = PLAN.err ? 'Plan illisible : ' + esc(erreurTexte(PLAN.err)) : 'Lecture du plan maître…';
       return '<section class="chf-carte chf-plan">' + tete + '<p class="chf-pale">' + msg + '</p>' + (E.zone ? '<p>' + esc(E.zone) + (E.surface_m2 ? ' · ' + nf(E.surface_m2, 1) + ' m²' : '') + '</p>' : '') + '</section>';
     }
     if (!zone) return '<section class="chf-carte chf-plan">' + tete + '<p class="chf-pale">' + (E.zone ? 'La zone « ' + esc(E.zone) + ' » n\'est plus dans le plan.' : 'Aucune zone du plan choisie.') + '</p>' +
-      (ecriture() ? '<button type="button" class="ui-btn ui-btn-petit" data-chf="zone">Choisir la zone</button>' : '') + '</section>';
+      (ecriture() && !gele(ch) ? '<button type="button" class="ui-btn ui-btn-petit" data-chf="zone">Choisir la zone</button>' : '') + '</section>';
     var xs = zone.pts.map(function (p) { return p[0]; }), ys = zone.pts.map(function (p) { return p[1]; });
     var x0 = Math.min.apply(null, xs) - 1.5, x1 = Math.max.apply(null, xs) + 1.5, y0 = Math.min.apply(null, ys) - 1.5, y1 = Math.max.apply(null, ys) + 6;
     var hl = {};
@@ -330,7 +334,7 @@
   function tableHtml(s, ch, options) {
     var L = s.lignes.filter(function (l) { return !!l.optionnel === options; });
     if (options && !L.length) return '';
-    var w = ecriture(), zone = zoneCourante(s);
+    var w = ecriture() && !gele(ch), zone = zoneCourante(s);
     var tete = '<div class="chf-r chf-th" role="row"><span role="columnheader">Désignation</span><span role="columnheader">Quantité</span><span role="columnheader">Coût unitaire</span><span role="columnheader">Coût FLORE</span><span role="columnheader">Coef.</span><span role="columnheader">Prix proposé</span><span role="columnheader">Source</span></div>';
     var corps = '';
     POSTES.forEach(function (p) {
@@ -370,8 +374,8 @@
       '<span role="cell" class="chf-src">' + src.join(' ') + '</span></div>';
   }
   function textesHtml(ch, w) {
-    var ro = w ? '' : ' readonly';
-    return '<section class="chf-textes"><div class="ui-champ"><label for="chf-hyp">Hypothèses, montrées à la marque (une par ligne)</label><textarea id="chf-hyp" rows="5" maxlength="4000"' + ro + '>' + esc(ch.hypotheses || '') + '</textarea></div>' +
+    var ro = w ? '' : ' readonly', roH = w && !gele(ch) ? '' : ' readonly';
+    return '<section class="chf-textes"><div class="ui-champ"><label for="chf-hyp">Hypothèses, montrées à la marque (une par ligne)</label><textarea id="chf-hyp" rows="5" maxlength="4000"' + roH + '>' + esc(ch.hypotheses || '') + '</textarea></div>' +
       '<div class="ui-champ"><label for="chf-notes">Notes internes, jamais montrées</label><textarea id="chf-notes" rows="5" maxlength="4000"' + ro + '>' + esc(ch.notes || '') + '</textarea></div>' +
       (w ? '<div class="chf-textes-pied"><button type="button" class="ui-btn ui-btn-petit ui-btn-principal" data-chf="textes">Enregistrer les textes</button></div>' : '') + '</section>';
   }
@@ -421,14 +425,14 @@
     if (b) { ev.preventDefault(); agir(pidDe(b), b.getAttribute('data-chf'), b); return; }
     if (ev.target.closest('.chf a, .chf input, .chf label, .chf select, .chf textarea, .chf summary')) return;
     var l = ev.target.closest('.chf [data-chf-ligne]');
-    if (l && ecriture()) { panneauLigne(pidDe(l), l.getAttribute('data-chf-ligne')); return; }
+    if (l && modifiable(pidDe(l))) { panneauLigne(pidDe(l), l.getAttribute('data-chf-ligne')); return; }
     var x = ev.target.closest('.chf [data-chf-prix]');
     if (x && ecriture()) panneauPrix(pidDe(x), x.getAttribute('data-chf-prix'));
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     var l = ev.target.closest && ev.target.closest('.chf [data-chf-ligne], .chf [data-chf-prix]');
-    if (!l || l !== ev.target || !ecriture()) return;
+    if (!l || l !== ev.target || !ecriture() || (l.hasAttribute('data-chf-ligne') && !modifiable(pidDe(l)))) return;
     ev.preventDefault();
     if (l.hasAttribute('data-chf-ligne')) panneauLigne(pidDe(l), l.getAttribute('data-chf-ligne')); else panneauPrix(pidDe(l), l.getAttribute('data-chf-prix'));
   });
@@ -436,7 +440,7 @@
     var v = ev.target.closest && ev.target.closest('.chf [data-chf-version]');
     if (v) { var s = etat(pidDe(v)); s.cur = v.value; s.etat = 'charge'; peindre(pidDe(v)); relire(pidDe(v)); return; }
     var i = ev.target.closest && ev.target.closest('.chf [data-chf-inclus]');
-    if (i && ecriture()) {
+    if (i && modifiable(pidDe(i))) {
       var pid = pidDe(i), id = i.getAttribute('data-chf-inclus');
       var r = await api.client.from('chiffrage_lignes').update({ inclus: i.checked }).eq('id', id).select('id');
       if (r.error || !r.data.length) { toast(erreurTexte(r.error || { code: '42501' })); i.checked = !i.checked; return; }
@@ -466,6 +470,7 @@
     var s = etat(pid), ch = courant(s), c = api.client;
     if (act === 'pdf-interne' || act === 'pdf-marque') return apercuPdf(pid, act === 'pdf-marque' ? 'marque' : 'interne', b);
     if (!ecriture()) { toast('Lecture seule : modification impossible.'); return; }
+    if (gele(ch) && ['ligne-nouvelle', 'recalculer', 'zone'].indexOf(act) >= 0) { toast('Chiffrage validé : dupliquez-le en nouvelle version pour le changer.'); return; }
     if (act === 'creer') return creer(pid, b);
     if (act === 'ligne-nouvelle') return panneauLigne(pid, null);
     if (act === 'prix-nouveau') return panneauPrix(pid, null);
@@ -473,21 +478,24 @@
     if (act === 'recalculer') return recalculer(pid, b);
     if (act === 'textes') {
       var z = b.closest('.chf');
-      var r = await c.from('chiffrages').update({ hypotheses: z.querySelector('#chf-hyp').value.trim() || null, notes: z.querySelector('#chf-notes').value.trim() || null }).eq('id', ch.id).select('id');
+      var maj = { notes: z.querySelector('#chf-notes').value.trim() || null };
+      if (!gele(ch)) maj.hypotheses = z.querySelector('#chf-hyp').value.trim() || null;
+      var r = await c.from('chiffrages').update(maj).eq('id', ch.id).select('id');
       if (r.error || !r.data.length) { toast(erreurTexte(r.error || { code: '42501' })); return; }
       toast('Textes enregistrés'); ch.hypotheses = z.querySelector('#chf-hyp').value.trim(); relire(pid); return;
     }
     if (act === 'menu') {
-      var items = [
+      var items = gele(ch) ? [] : [
         { libelle: 'Actualiser les prix', sous: 'Reprend le catalogue et les Options Ainterexpo (lignes non figées)', fn: function () { actualiser(pid); } },
         { libelle: 'Recalculer depuis le plan', sous: 'Quantités des lignes reliées au plan', fn: function () { recalculer(pid); } },
         { libelle: 'Changer la zone du plan', fn: function () { panneauZone(pid); } },
         { libelle: 'Modifier l\'en-tête', sous: 'Titre et coefficient par défaut', fn: function () { panneauEntete(pid); } },
-        '-',
+        '-'];
+      items = items.concat([
         { libelle: 'Dupliquer en nouvelle version', fn: function () { dupliquer(pid); } },
         { libelle: 'Nouveau chiffrage', fn: function () { creer(pid); } },
         '-'
-      ];
+      ]);
       if (ch.statut === 'brouillon') items.push({ libelle: 'Passer à valider', sous: 'Prêt pour le oui de Morgan', fn: function () { statut(pid, 'a_valider'); } });
       if (ch.statut === 'a_valider' || ch.statut === 'brouillon') items.push({ libelle: 'Valider le chiffrage', sous: adminComplet() ? 'Le prix proposé peut partir, sur votre décision' : 'Réservé à l\'admin complet', desactive: !adminComplet(), fn: function () { statut(pid, 'valide'); } });
       if (ch.statut === 'valide') items.push({ libelle: 'Noter comme envoyé', sous: 'À faire après l\'envoi par Morgan', desactive: !adminComplet(), fn: function () { statut(pid, 'envoye'); } });

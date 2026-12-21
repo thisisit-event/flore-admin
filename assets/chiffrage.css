@@ -30,6 +30,7 @@
 .chf-jauge { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--ui-gris-bg); overflow: hidden; }
 .chf-jauge > i { display: block; height: 100%; background: var(--ui-marine); }
 .chf-garde { margin: 0; padding: var(--ui-e2) var(--ui-e3); border: 1px solid var(--ui-orange-trait); border-radius: var(--ui-r-p); background: var(--ui-orange-bg); color: var(--ui-orange-fonce); font-size: var(--ui-t3); font-weight: 500; }
+.chf-gel { margin: 0; padding: var(--ui-e2) var(--ui-e3); border: 1px solid var(--ui-vert-trait); border-radius: var(--ui-r-p); background: var(--ui-vert-bg); color: var(--ui-vert); font-size: var(--ui-t3); font-weight: 500; }
 
 /* Plan de la zone et répartition par poste */
 .chf-duo { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--ui-e4); }
