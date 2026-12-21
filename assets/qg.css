@@ -799,3 +799,13 @@ a.tbx-k:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(14, 30
 .tbx-q-liste a:hover { text-decoration: underline; }
 .tbx-q-liste span { display: block; margin-top: 3px; font-size: 13.5px; color: #4A5666; }
 @media (max-width: 640px) { .tbx-q { padding: 14px 14px 4px; } .tbx-q-liste li { font-size: 15px; } }
+/* Répondre sous une question (21/12) : la réponse s'écrit sur place, Claude la relève et applique */
+.tbx-q-ouvrir { margin-top: 8px; }
+.tbx-q-form { display: grid; gap: 8px; margin-top: 8px; }
+.tbx-q-form textarea { box-sizing: border-box; width: 100%; min-height: 80px; padding: 9px 11px; border: 1px solid #C9D2DD; border-radius: 6px; background: #fff; font: 400 16px/1.45 var(--ui-police, inherit); color: #1B2533; resize: vertical; }
+.tbx-q-form textarea:focus { outline: 2px solid var(--ui-marine); outline-offset: 1px; border-color: var(--ui-marine); }
+.tbx-q-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.tbx-q-rep { margin-top: 8px; padding: 8px 11px; border-left: 3px solid var(--ui-marine); border-radius: 4px; background: var(--ui-marine-voile); }
+.tbx-q-rep-t { margin: 0; font-size: 14.5px; line-height: 1.45; color: #1B2533; white-space: pre-wrap; }
+.tbx-q-rep-m { margin: 4px 0 0; font-size: 12.5px; color: #4A5666; }
+.tbx-q-rep-m .ui-btn-lien { margin-left: 4px; font-size: 12.5px; }

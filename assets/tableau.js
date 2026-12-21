@@ -11,7 +11,7 @@
   var api = window.FLORE_API, MD = window.FLORE_MD, UI = window.FLORE_UI;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var vue = { ouverte: false, desabonner: [], fait: false, reste: false };
+  var vue = { ouverte: false, desabonner: [], fait: false, reste: false, rep: {} };   // rep : brouillons de réponse ouverts (id → texte), gardés quand la vue se redessine
   var fmt = function (n) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(n || 0)); };
   var JOUR_J = new Date('2027-04-17T09:00:00+02:00');
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -135,13 +135,30 @@
   // Numéro fixe = ordre de la question (celui de QUESTIONS-A-TRANCHER.md) : il ne bouge pas quand une question est cochée (21/12/2026)
   function estQuestion(x) { return /^À trancher\s*:/.test(x.titre || ''); }
   function questions(D) { return (D.actions || []).filter(function (x) { return !x.fait_le && estQuestion(x); }).sort(function (a, b) { return (a.ordre || 0) - (b.ordre || 0); }); }
+  // Réponse écrite depuis le Dashboard (21/12/2026) : ajoutée à la fin du détail, « Réponse du JJ/MM à H h MM : … » ;
+  // Claude relève les questions qui en ont une, applique, puis coche. Pas de colonne en plus : la table reste celle du 20/12.
+  var MARQUE_REP = '\n\nRéponse du ';
+  function decouper(detail) {
+    var d = String(detail || ''), i = d.lastIndexOf(MARQUE_REP);
+    if (i < 0) return { avis: d, rep: null };
+    var m = /^(\d\d\/\d\d) à ([^:]+?) : ([\s\S]*)$/.exec(d.slice(i + MARQUE_REP.length));
+    return m ? { avis: d.slice(0, i), rep: { quand: m[1] + ' à ' + m[2], texte: m[3] } } : { avis: d, rep: null };
+  }
+  function formRep(x, texte) {
+    return '<form class="tbx-q-form" data-tb-rep data-id="' + x.id + '"><label class="sr-only" for="tb-rep-' + x.id + '">Votre réponse</label>' +
+      '<textarea id="tb-rep-' + x.id + '" name="texte" rows="3" maxlength="2000" placeholder="Votre réponse, en quelques mots (la dictée du téléphone marche aussi)">' + esc(texte || '') + '</textarea>' +
+      '<div class="tbx-q-btns"><button class="ui-btn ui-btn-principal">Envoyer</button><button type="button" class="ui-btn" data-tb="rep-annuler" data-id="' + x.id + '">Annuler</button></div></form>';
+  }
   function blocQuestions(D) {
     var Q = questions(D); if (!Q.length) return '';
     return '<section class="tbx-q" aria-labelledby="tb-t-q"><header class="tbx-sec-h"><h2 id="tb-t-q">À trancher <span>' + Q.length + '</span></h2>' +
-      '<p class="tbx-q-aide">Une réponse à voix haute suffit : Claude applique.</p></header><ol class="tbx-q-liste">' +
+      '<p class="tbx-q-aide">Répondez sous chaque question, à votre rythme, ou à voix haute : Claude applique puis coche.</p></header><ol class="tbx-q-liste">' +
       Q.map(function (x) {
-        var t = esc(x.titre.replace(/^À trancher\s*:\s*/, '')), av = x.detail ? esc(x.detail) : '';
-        return '<li' + (x.ordre ? ' value="' + x.ordre + '"' : '') + '>' + (x.lien ? '<a href="' + esc(x.lien) + '">' + t + '</a>' : '<b>' + t + '</b>') + (av ? '<span>' + av + '</span>' : '') + '</li>';
+        var t = esc(x.titre.replace(/^À trancher\s*:\s*/, '')), c = decouper(x.detail), av = c.avis ? esc(c.avis) : '', ouvert = Object.prototype.hasOwnProperty.call(vue.rep, x.id);
+        var pied = ouvert ? formRep(x, vue.rep[x.id])
+          : c.rep ? '<div class="tbx-q-rep"><p class="tbx-q-rep-t">' + esc(c.rep.texte) + '</p><p class="tbx-q-rep-m">Réponse envoyée le ' + esc(c.rep.quand) + ' · Claude l\'applique <button class="ui-btn-lien" data-tb="repondre" data-id="' + x.id + '">Modifier</button></p></div>'
+          : '<button class="ui-btn ui-btn-petit tbx-q-ouvrir" data-tb="repondre" data-id="' + x.id + '">Répondre</button>';
+        return '<li' + (x.ordre ? ' value="' + x.ordre + '"' : '') + (c.rep && !ouvert ? ' class="tbx-q-repondue"' : '') + '>' + (x.lien ? '<a href="' + esc(x.lien) + '">' + t + '</a>' : '<b>' + t + '</b>') + (av ? '<span>' + av + '</span>' : '') + pied + '</li>';
       }).join('') + '</ol></section>';
   }
   function lignes(D) {
@@ -329,6 +346,7 @@
 
   function rendre(D) {
     var z = $('#tb-vue'); if (!z) return;
+    var fo = document.activeElement, garde = fo && fo.matches && fo.matches('.tbx-q-form textarea') ? { id: fo.id, a: fo.selectionStart, b: fo.selectionEnd } : null;
     var j = joursAvant('2027-04-17'); // jours de calendrier, même chiffre que le menu et le village
     var p = (window.QG && QG.profil && QG.profil()) || {}, prenom = String(p.prenom || '').trim();
     var jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -339,6 +357,7 @@
       '<div class="tbx-kpis"><div><b>' + att + '</b><span>à traiter</span></div><div' + (enRetard ? ' class="tbx-k-rouge"' : '') + '><b>' + enRetard + '</b><span>en retard</span></div>' +
       '<div><b>' + ouvertes.length + '</b><span>actions ouvertes</span></div></div></section>' +
       blocQuestions(D) + blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D);
+    if (garde) { var ta = document.getElementById(garde.id); if (ta) { ta.focus(); try { ta.setSelectionRange(garde.a, garde.b); } catch (e) { /* champ sans sélection */ } } }
     chargerBP(false);
   }
 
@@ -375,6 +394,12 @@
     if (a === 'cocher') { b.classList.add('tb-case-ok'); b.innerHTML = COCHE; b.disabled = true; vue.fait = false; await ecrire(id, { fait_le: new Date().toISOString() }, 'Fait. Elle reste visible dans « Faites récemment ».'); }
     else if (a === 'decocher') { b.disabled = true; vue.fait = true; await ecrire(id, { fait_le: null }, 'Remise à faire.'); }
     else if (a === 'modifier') { var x = trouver(id); if (x) fiche(x); }
+    else if (a === 'repondre') {
+      var q = trouver(id); if (!q) return; var c = decouper(q.detail);
+      vue.rep[id] = c.rep ? c.rep.texte : ''; if (dernier) rendre(dernier);
+      var ta = document.getElementById('tb-rep-' + id); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    }
+    else if (a === 'rep-annuler') { delete vue.rep[id]; if (dernier) rendre(dernier); }
     else if (a === 'jeter') {
       var y = trouver(id); if (!y) return;
       if (!(await UI.confirmer(b, { texte: 'Mettre « ' + y.titre + ' » à la corbeille ?', consequence: 'Elle sera effacée définitivement dans 30 jours.', ok: 'Mettre à la corbeille', danger: true }))) return;
@@ -386,6 +411,22 @@
     if (ev.target.matches('.tb-faites')) vue.fait = ev.target.open;
     else if (ev.target.matches('.tbx-reste')) vue.reste = ev.target.open;
   }, true);
+  document.addEventListener('input', function (ev) {
+    var f = vue.ouverte && ev.target.closest && ev.target.closest('[data-tb-rep]'); if (f) vue.rep[f.dataset.id] = ev.target.value;
+  });
+  document.addEventListener('submit', async function (ev) {
+    if (!vue.ouverte || !ev.target.matches('[data-tb-rep]')) return;
+    ev.preventDefault();
+    var f = ev.target, id = f.dataset.id, t = f.texte.value.trim(), q = trouver(id);
+    if (!t) { toast('Écrivez votre réponse.'); f.texte.focus(); return; }
+    if (!q) return;
+    var b = f.querySelector('.ui-btn-principal'); b.disabled = true;
+    var n = new Date(), quand = String(n.getDate()).padStart(2, '0') + '/' + String(n.getMonth() + 1).padStart(2, '0') + ' à ' + n.getHours() + ' h ' + String(n.getMinutes()).padStart(2, '0');
+    var avant = vue.rep[id]; delete vue.rep[id];
+    // Une seule réponse par question : la nouvelle remplace l'ancienne ; maj_le protège d'une modification faite entre-temps
+    var ok = await ecrire(id, { detail: decouper(q.detail).avis + MARQUE_REP + quand + ' : ' + t }, 'Réponse envoyée. Claude l\'applique.', q.maj_le);
+    if (!ok) { vue.rep[id] = avant; b.disabled = false; if (dernier) rendre(dernier); }
+  });
   document.addEventListener('submit', async function (ev) {
     if (!vue.ouverte || !ev.target.matches('[data-tb-form]')) return;
     ev.preventDefault(); var f = ev.target, t = f.titre.value.trim(); if (!t) return;
