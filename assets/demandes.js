@@ -9,8 +9,44 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m, type) { if (UI && UI.toast) UI.toast(m, { type: type }); else if (window.QG) QG.toast(m); }
+  // ------------------------------------------------------------ Adresses mal tapées (21/12/2026)
+  // Seulement des domaines de messagerie certainement faux (gmail.fr, gmial.com, hotmail.con…), jamais un domaine qui peut
+  // exister (orange.fr, laposte.net, free.fr, wanadoo.fr, sfr.fr, outlook.fr, hotmail.fr, yahoo.fr, orange.com, laposte.fr…).
+  // Copie identique de FLORE_ADRESSE dans flore-exposants/assets/demande-acces.js : changer les deux ensemble.
+  var FLORE_ADRESSE = window.FLORE_ADRESSE || (function () {
+    var FAUX = {}, FOURNIS = ['gmail.com', 'hotmail.com', 'hotmail.fr', 'outlook.com', 'outlook.fr', 'live.com', 'live.fr', 'yahoo.com', 'yahoo.fr',
+      'icloud.com', 'orange.fr', 'wanadoo.fr', 'laposte.net', 'free.fr', 'sfr.fr', 'msn.com', 'aol.com'];
+    function ajouter(bon, liste) { liste.split(' ').forEach(function (d) { if (d && d !== bon && FOURNIS.indexOf(d) < 0) FAUX[d] = bon; }); }
+    ajouter('gmail.com', 'gmial.com gmal.com gmaill.com gamil.com gmai.com gmil.com gnail.com gmali.com gmaio.com gmsil.com gmaul.com gmail.fr gmail.net gmail.co gmail.c gmail.co.fr gmial.fr gmai.fr gamil.fr');
+    ajouter('hotmail.com', 'hotmial.com hotmal.com hotmai.com hotmil.com hotmaill.com hotamil.com homail.com hotnail.com hormail.com htmail.com hotmsil.com');
+    ajouter('hotmail.fr', 'hotmial.fr hotmal.fr hotmai.fr hotmil.fr hotmaill.fr hotamil.fr homail.fr hotnail.fr hormail.fr htmail.fr hotmsil.fr');
+    ajouter('outlook.com', 'outlok.com outloo.com outllok.com outook.com oulook.com otlook.com outlookk.com outlool.com');
+    ajouter('outlook.fr', 'outlok.fr outloo.fr outllok.fr outook.fr oulook.fr otlook.fr outlool.fr');
+    ajouter('yahoo.com', 'yaho.com yahooo.com yhoo.com yhaoo.com yahou.com');
+    ajouter('yahoo.fr', 'yaho.fr yahooo.fr yhoo.fr yhaoo.fr yahou.fr');
+    ajouter('icloud.com', 'icloud.fr icloud.net iclou.com icoud.com iclod.com icluod.com icould.com iclould.com icloude.com');
+    ajouter('orange.fr', 'orage.fr ornage.fr oragne.fr ornge.fr');
+    ajouter('wanadoo.fr', 'wanado.fr wanadou.fr wannadoo.fr wanaddo.fr');
+    ajouter('laposte.net', 'lapost.net lapsote.net lapostte.net');
+    // Fin d'adresse mal tapée chez un fournisseur connu : gmail.con, orange.frr, laposte.ne…
+    var FIN = { com: 'con cmo ocm vom xom cpm coom comm clm cim col cm om', fr: 'frr fe ft rf fd', net: 'ne nte met bet nett' };
+    FOURNIS.forEach(function (d) { var i = d.lastIndexOf('.'), base = d.slice(0, i); FIN[d.slice(i + 1)].split(' ').forEach(function (x) { if (!FAUX[base + '.' + x]) FAUX[base + '.' + x] = d; }); });
+    function suggestion(email) {
+      var e = String(email || '').trim().toLowerCase().replace(/\.+$/, ''), i = e.lastIndexOf('@');
+      if (i < 1) return null;
+      var dom = e.slice(i + 1), bon = FAUX[dom];
+      if (!bon && /,/.test(dom)) { var v = dom.replace(/,/g, '.'); bon = FAUX[v] || (FOURNIS.indexOf(v) >= 0 ? v : null); }
+      return bon ? { tape: dom, domaine: bon, email: e.slice(0, i + 1) + bon } : null;
+    }
+    return { suggestion: suggestion, grandPublic: function (dom) { return FOURNIS.indexOf(dom) >= 0 || !!FAUX[dom]; } };
+  })();
+  window.FLORE_ADRESSE = FLORE_ADRESSE;
+  function suggestion(email) { return FLORE_ADRESSE.suggestion(email); }
+  function gareAdresse(email) { var sg = suggestion(email); return sg ? ' Attention\u00a0: «\u00a0' + sg.tape + '\u00a0» est sans doute une faute de frappe (adresse probable\u00a0: ' + sg.email + '), le code risque de ne jamais arriver.' : ''; }
+  var LIVRAISON = 'Le mail n\'a pas pu être livré à cette adresse. Vérifiez-la (faute de frappe, par exemple gmail.fr au lieu de gmail.com).';
   function erreurTexte(e) {
     var m = (e && (e.message || e.error_description)) || '';
+    if (/error sending .*e-?mail|recipient address rejected|does not accept mail/i.test(m)) return LIVRAISON;
     if (/permission|42501/i.test(m)) return 'Action non autorisée.';
     if (/fetch|network|Failed/i.test(m)) return 'Connexion impossible. Réessayez dans un instant.';
     return m && m.length < 200 && !/violates|constraint|syntax/.test(m) ? m : 'L\'action n\'a pas abouti.';
@@ -35,6 +71,11 @@
       }
       var r = await envoyeur.auth.signInWithOtp({ email: String(email).trim().toLowerCase(), options: { shouldCreateUser: true } });
       if (r.error) {
+        // Domaine qui refuse le courrier (par exemple « gmail.fr ») : Supabase répond « Error sending confirmation email »
+        if (/error sending .*e-?mail|recipient address rejected|does not accept mail/i.test(r.error.message || '')) {
+          var sg = suggestion(email);
+          throw new Error(sg ? 'Le mail n\'a pas pu être livré\u00a0: «\u00a0' + sg.tape + '\u00a0» est sans doute une faute de frappe. Adresse probable\u00a0: ' + sg.email + '.' : LIVRAISON);
+        }
         if (/not.*reconnue|403|signup|not allowed/i.test(r.error.message || '')) throw new Error('Adresse pas encore reconnue par la base : l\'espace est peut-être fermé.');
         if (/rate|seconds/i.test(r.error.message || '')) throw new Error('Un code vient déjà de partir. Réessayez dans une minute.');
         throw r.error;
@@ -58,7 +99,7 @@
   var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
   var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Prestataire']];
 
-  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, espaceChoisi: {}, occupe: {} };
+  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, espaceChoisi: {}, occupe: {}, corrige: {}, trouvees: {} };
   function moi() { return (window.QG && QG.moi) || { admin: false, acces: [] }; }
   function peut(rub) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === rub; }); }
   function ecrit(rub) { return window.QG ? QG.contexte(rub).ecriture : false; }
@@ -75,7 +116,7 @@
       peut('club') ? sur(c.from('club_membres').select('id,prenom,nom,pseudo,statut,statut_le,cree_le').limit(2000)) : [],
       peut('club') && ecrit('club') ? sur(c.rpc('club_coordonnees')) : [],
       peut('presse') ? sur(c.from('presse_demandes').select('id,prenom,nom,email,media,sujet,statut,statut_le,cree_le').order('cree_le', { ascending: false }).limit(1000)) : [],
-      peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
+      peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,raison_sociale,slug,responsable,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
       moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : [],
       peut('partenaires') ? sur(c.from('partenaires_digital').select('*').order('cree_le', { ascending: false }).limit(500)) : [],
       moi().admin ? sur(c.from('mails_sortants').select('source,source_id,statut,cree_le,envoye_le').order('cree_le', { ascending: true }).limit(1000)) : []
@@ -89,7 +130,7 @@
     r[1].forEach(function (d) {
       // Demandes exposant : réservées à l'administrateur complet (garde-fou de la base)
       if (d.espace === 'exposant' && !moi().admin) return;
-      items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, prenom: d.prenom, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
+      items.push({ cle: 'a' + d.id, src: 'acces', espace: d.espace, id: d.id, prenom: d.prenom, nomSeul: d.nom, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.structure, email: d.email,
         message: d.message, le: d.cree_le, etat: d.statut === 'nouvelle' ? 'a_traiter' : d.statut, traite_le: d.traite_le, manuel: d.origine === 'manuel', par: d.traite_par, cible: d.cible,
         tag: d.espace === 'partenaire' && d.email && digitaux[String(d.email).toLowerCase()] ? 'digital' : null });
       // Demande réexaminée : la fiche d'avant reste proposée (pas de fiche en double)
@@ -134,13 +175,62 @@
     items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
     items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
     S.items = items; S.exposants = r[7]; S.partenaires = r[8];
-    // Exposant déjà connu par son adresse : sa fiche est proposée d'office (pas de fiche en double)
+    // Exposant déjà connu (21/12/2026) : par son adresse, mais aussi par la raison sociale, le slug, l'identifiant de l'adresse
+    // (avant @, s'il est distinctif) ou le responsable. Une seule fiche qui ressemble fortement : elle est présélectionnée
+    // (« Fiche existante trouvée »), pour ne pas créer de fiche en double.
+    S.trouvees = {};
     items.forEach(function (it) {
-      if (it.src !== 'acces' || it.espace !== 'exposant' || it.etat !== 'a_traiter' || !it.email || (it.cle in S.choix)) return;
-      var m = it.email.toLowerCase(), f = S.exposants.find(function (e) { return (e.email || '').toLowerCase() === m || (e.emails_acces || []).some(function (x) { return (x || '').toLowerCase() === m; }); });
-      if (f) S.choix[it.cle] = f.id;
+      if (it.src !== 'acces' || it.espace !== 'exposant' || it.etat !== 'a_traiter') return;
+      var c = correspondances(it), fortes = c.filter(function (x) { return x.forte; });
+      S.trouvees[it.cle] = c;
+      if (fortes.length === 1 && !(it.cle in S.choix)) S.choix[it.cle] = fortes[0].e.id;
+    });
+    // Demande mal tapée classée après correction : « Adresse corrigée » au lieu de « Refusée », sans « Écrire un mail »
+    items.forEach(function (it) {
+      if (it.src !== 'acces' || it.etat !== 'refusee') return;
+      var sg = suggestion(it.email);
+      if (sg && items.some(function (x) { return x.src === 'acces' && x.espace === it.espace && x.etat === 'validee' && (x.email || '').toLowerCase() === sg.email; })) it.corrigee = sg.email;
     });
     majPastille();
+  }
+  // ------------------------------------------------------------ Fiche exposant existante
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function serre(s) { return norm(s).replace(/ /g, ''); }
+  function nomFiche(e) { return e.nom_affiche || e.raison_sociale || e.slug || 'Fiche sans nom'; }
+  // Identifiants d'adresse qui ne disent rien de la personne (contact@, info@, hello@…) : jamais comparés
+  var GENERIQUES = /^(contact|contacts|info|infos|information|hello|bonjour|salut|commande|commandes|admin|accueil|boutique|shop|store|vente|ventes|sales|service|services|support|team|equipe|direction|secretariat|compta|comptabilite|facturation|factures|noreply|mail|email|office|bureau|gerant|gerance|pro|perso|reservation|reservations|marketing|communication|presse|rh|jobs|recrutement|newsletter|atelier|magasin|clients?|serviceclient)$/;
+  function decoupe(email) {
+    var e = String(email || '').trim().toLowerCase(), i = e.lastIndexOf('@');
+    if (i < 1) return null;
+    var id = e.slice(0, i), dom = e.slice(i + 1), sg = suggestion(e);
+    return { id: id, idSerre: serre(id), dom: sg ? sg.domaine : dom, distinctif: !GENERIQUES.test(serre(id)) && serre(id).length >= 4 };
+  }
+  function proche(a, b) { if (!a || !b) return false; if (a === b) return true; var c = a.length < b.length ? a : b, l = a.length < b.length ? b : a; return c.length >= 5 && l.indexOf(c) >= 0; }
+  function correspondances(it) {
+    var st = serre(it.structure), pre = st.slice(0, 6), ad = decoupe(it.email), qui = norm([it.prenom, it.nomSeul].filter(Boolean).join(' ')).split(' ').filter(function (x) { return x.length > 1; });
+    var res = [];
+    S.exposants.forEach(function (e) {
+      var r = [], faible = false;
+      var mails = [e.email].concat(e.emails_acces || []).filter(Boolean).map(function (x) { return String(x).toLowerCase(); });
+      if (it.email && mails.indexOf(String(it.email).toLowerCase()) >= 0) r.push('même adresse');
+      else if (ad) {
+        var parts = mails.map(decoupe).filter(Boolean);
+        if (ad.distinctif && parts.some(function (p) { return p.idSerre === ad.idSerre; })) r.push('même début d\'adresse (' + ad.id + '@)');
+        else if (!FLORE_ADRESSE.grandPublic(ad.dom) && parts.some(function (p) { return p.dom === ad.dom; })) r.push('même domaine (@' + ad.dom + ')');
+      }
+      var noms = [['nom', serre(e.nom_affiche)], ['raison sociale', serre(e.raison_sociale)], ['slug', String(e.slug || '').replace(/-/g, '')]];
+      var nm = st ? noms.filter(function (n) { return proche(st, n[1]); })[0] : null;
+      if (nm) r.push('même ' + nm[0]);
+      else if (pre.length >= 4 && noms.some(function (n) { return n[1] && n[1].indexOf(pre) >= 0; })) faible = true;
+      // Identifiant de l'adresse proche du nom de la fiche (« delicesdemarie@… » et la fiche « Les Délices de Marie »)
+      if (!nm && ad && ad.distinctif && ad.idSerre.length >= 6 && noms.some(function (n) { return n[1].length >= 6 && proche(ad.idSerre.replace(/[0-9]+$/, ''), n[1]); })) r.push('adresse proche du nom');
+      if (qui.length >= 2) {
+        var resp = norm(e.responsable).split(' ');
+        if (qui.every(function (x) { return resp.indexOf(x) >= 0; })) r.push('même responsable');
+      }
+      if (r.length || faible) res.push({ e: e, raisons: r, forte: r.length > 0 });
+    });
+    return res.sort(function (a, b) { return b.raisons.length - a.raisons.length || nomFiche(a.e).localeCompare(nomFiche(b.e), 'fr'); });
   }
   function aTraiter() { return S.items.filter(function (i) { return i.etat === 'a_traiter'; }); }
   function majPastille() { if (window.QG && QG.pastille) { var n = aTraiter().length; QG.pastille('demandes', n, n + ' demande' + (n > 1 ? 's' : '') + ' d\'accès à traiter'); } }
@@ -149,13 +239,21 @@
   function choixHtml(it) {
     var v = S.choix[it.cle];
     if (it.espace === 'exposant') {
-      var proches = S.exposants.filter(function (e) { return (v === e.id) || (it.structure && e.nom_affiche && e.nom_affiche.toLowerCase().indexOf(it.structure.toLowerCase().slice(0, 6)) >= 0); });
+      var cor = S.trouvees[it.cle] || [], fortes = cor.filter(function (x) { return x.forte; });
+      var proches = cor.map(function (x) { return x.e; });
       var fiche = v ? S.exposants.find(function (e) { return e.id === v; }) : null, ec = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || '';
+      if (fiche && proches.indexOf(fiche) < 0) proches.unshift(fiche);
       var selEsp = '<label class="dm-choix"><span>Espace</span><select data-dm-espace="' + it.cle + '"><option value="">Choisir…</option>' +
         [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique']].map(function (o) { return '<option value="' + o[0] + '"' + (ec === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+      // Fiche existante trouvée (21/12/2026) : on dit pourquoi, et comment créer quand même une nouvelle fiche
+      var choisie = v ? cor.filter(function (x) { return x.forte && x.e.id === v; })[0] : null, note = '';
+      if (choisie) note = '<p class="dm-trouvee" role="note"><b>Fiche existante trouvée : ' + esc(nomFiche(choisie.e)) + '</b><span>' + esc(choisie.raisons.join(', ')) + '. Choisissez « Nouvelle fiche » seulement si c\'est une autre structure.</span></p>';
+      else if (!v && fortes.length > 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>' + fortes.length + ' fiches existantes ressemblent à cette demande</b><span>Choisissez la bonne dans « Fiche proposée » pour éviter une fiche en double.</span></p>';
+      else if (!v && fortes.length === 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>Fiche existante possible : ' + esc(nomFiche(fortes[0].e)) + '</b><span>' + esc(fortes[0].raisons.join(', ')) + '. Vous avez choisi une nouvelle fiche.</span></p>';
       return '<label class="dm-choix"><span>Structure</span><select data-dm-choix="' + it.cle + '"><option value="">Nouvelle fiche : ' + esc(it.structure || it.nom) + '</option>' +
-        (proches.length ? '<optgroup label="Fiche proposée">' + proches.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + '</option>'; }).join('') + '</optgroup>' : '') +
-        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(e.nom_affiche) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</optgroup></select></label>' + selEsp;
+        (proches.length ? '<optgroup label="Fiche proposée">' + proches.map(function (e) { var x = cor.filter(function (y) { return y.e === e; })[0];
+          return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(nomFiche(e)) + (x && x.forte ? ' · ' + esc(x.raisons[0].replace(/ \(.*\)$/, '')) : '') + '</option>'; }).join('') + '</optgroup>' : '') +
+        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id && proches.indexOf(e) < 0 ? ' selected' : '') + '>' + esc(nomFiche(e)) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</optgroup></select></label>' + note + selEsp;
     }
     if (it.espace === 'partenaire') {
       return '<label class="dm-choix"><span>Partenaire</span><select data-dm-choix="' + it.cle + '"><option value="">Choisir le partenaire…</option>' +
@@ -166,12 +264,27 @@
     }
     return '';
   }
+  // Adresse de la carte, avec l'avertissement si le domaine est certainement mal tapé (21/12/2026)
+  function peutCorriger(it) { return it.src === 'acces' && espacesDonnables().some(function (d) { return d[0] === it.espace; }); }
+  function mailCarte(it, peutEcrire) {
+    if (!it.email) return '<p class="dm-mail"><em>Adresse visible avec l\'écriture</em></p>';
+    var sg = suggestion(it.email), corr = S.corrige[it.cle];
+    if (corr) return '<p class="dm-mail"><s>' + esc(it.email) + '</s> <b>' + esc(corr) + '</b></p>' +
+      '<div class="dm-alerte dm-alerte-ok" role="note"><p><b>Adresse corrigée.</b> Le code partira à ' + esc(corr) + '. La demande tapée avec ' + esc(it.email) + ' sera classée, sans aucun e-mail.</p>' +
+      '<button type="button" class="dm-btn dm-petit" data-dm="decorriger" data-cle="' + it.cle + '">Annuler la correction</button></div>';
+    if (!sg) return '<p class="dm-mail">' + esc(it.email) + '</p>';
+    var bouton = it.etat === 'a_traiter' && peutEcrire && peutCorriger(it) && !moi().apercu;
+    return '<p class="dm-mail">' + esc(it.email) + '</p>' +
+      '<div class="dm-alerte" role="alert"><p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(sg.tape) + '&nbsp;» est une faute de frappe courante : le code risque de ne jamais arriver. Adresse probable&nbsp;: <b>' + esc(sg.email) + '</b>.' +
+      (bouton ? '' : ' Vérifiez l\'adresse avec la personne avant de valider.') + '</p>' +
+      (bouton ? '<button type="button" class="dm-btn dm-petit dm-marine" data-dm="corriger" data-cle="' + it.cle + '">Corriger en ' + esc(sg.email) + '</button>' : '') + '</div>';
+  }
   function carte(it) {
     var k = ESP[it.espace], peutEcrire = ecrit(k.rub) && (it.espace !== 'partenaire' || moi().admin), ouvert = espaceOuvert(it), occ = S.occupe[it.cle];
     return '<article class="dm-carte" data-cle="' + it.cle + '">' +
       '<header><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><time>' + quand(it.le) + '</time></header>' +
       '<h3>' + esc(it.nom) + '</h3>' + (it.structure ? '<p class="dm-struct">' + esc(it.structure) + '</p>' : '') +
-      '<p class="dm-mail">' + (it.email ? esc(it.email) : '<em>Adresse visible avec l\'écriture</em>') + '</p>' +
+      mailCarte(it, peutEcrire) +
       (it.message ? '<blockquote>' + esc(it.message.length > 220 ? it.message.slice(0, 220) + '…' : it.message) + '</blockquote>' : '') +
       (it.src === 'digital' && it.avant ? (moi().admin && !moi().apercu
           ? '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Ouvrir l\'espace et envoyer le code</button>' +
@@ -219,11 +332,11 @@
           if (i.espace !== 'partenaire' || moi().admin) bt += '<button class="dm-btn dm-petit dm-non" data-dm="retirer" data-cle="' + i.cle + '"' + occ + '>Retirer l\'accès</button>';
         } else if (w && (i.etat === 'refusee' || i.etat === 'retiree')) {
           var ml = i.etat === 'refusee' ? mailDe(i) : null;
-          if (i.etat === 'refusee' && peutMail(i) && (!ml || ml.statut === 'echec' || ml.statut === 'annule')) bt += '<button class="dm-btn dm-petit" data-dm="mail" data-cle="' + i.cle + '"' + occ + '>' + (ml ? 'Réécrire le mail' : 'Écrire un mail') + '</button>';
+          if (i.etat === 'refusee' && !i.corrigee && peutMail(i) && (!ml || ml.statut === 'echec' || ml.statut === 'annule')) bt += '<button class="dm-btn dm-petit" data-dm="mail" data-cle="' + i.cle + '"' + occ + '>' + (ml ? 'Réécrire le mail' : 'Écrire un mail') + '</button>';
           bt += '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
         }
         return '<div class="dm-ligne"><span class="dm-tag ' + kt.cls + '">' + kt.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
-          '<span class="dm-etat dm-' + i.etat + '">' + (i.etat === 'retiree' ? 'Accès retiré' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + (i.etat === 'refusee' ? etatMail(mailDe(i)) : '') + '</span>' +
+          '<span class="dm-etat dm-' + (i.corrigee ? 'corrigee' : i.etat) + '"' + (i.corrigee ? ' title="Accès donné à ' + esc(i.corrigee) + '"' : '') + '>' + (i.etat === 'retiree' ? 'Accès retiré' : i.corrigee ? 'Adresse corrigée' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + (i.etat === 'refusee' ? etatMail(mailDe(i)) : '') + '</span>' +
           '<span class="dm-l-act">' + bt + '</span></div>';
       }).join('') + '</div>';
     }
@@ -235,7 +348,7 @@
   async function rpc(nom, p) { var r = await api.client.rpc(nom, p); if (r.error) throw r.error; return r.data; }
   async function validerDigital(it, ancre) {
     if (!(await UI.confirmer(ancre, { texte: 'Ouvrir l\'espace de ' + (it.structure || it.nom) + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email +
-        '. La marque crée sa fiche et sa facturation. Ce n\'est pas un accord : le Pack Digital reste à décider dans Partenaires > Pack Digital, aucun lien de paiement avant.', ok: 'Ouvrir et envoyer le code' }))) return;
+        '. La marque crée sa fiche et sa facturation. Ce n\'est pas un accord : le Pack Digital reste à décider dans Partenaires > Pack Digital, aucun lien de paiement avant.' + gareAdresse(it.email), ok: suggestion(it.email) ? 'Envoyer quand même' : 'Ouvrir et envoyer le code' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
       await rpc('partenaire_digital_agir', { p_id: it.id, p_action: 'espace', p_lien: null });
@@ -252,20 +365,34 @@
     var fiche = ch ? S.exposants.find(function (e) { return e.id === ch; }) : null, esp = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || null;
     if (it.espace === 'exposant' && !esp) { toast('Choisissez d\'abord l\'espace : Jardin des Saveurs ou Boutique.', 'erreur'); return; }
     var paramLisible = Object.keys(S.param || {}).length > 0;
-    var envoyer = (espaceOuvert(it) || (!paramLisible && it.src === 'acces')) && !!it.email;
+    // Adresse corrigée (21/12/2026) : l'accès est donné à l'adresse corrigée (espace_acces_donner, même circuit), puis la demande
+    // mal tapée est classée (espace_acces_refuser, sans aucun e-mail). La base ne permet pas de modifier l'adresse d'une demande.
+    var corr = it.src === 'acces' ? S.corrige[it.cle] || null : null, adr = corr || it.email, sg = corr ? null : suggestion(it.email);
+    var envoyer = (espaceOuvert(it) || (!paramLisible && it.src === 'acces')) && !!adr;
     // Équipe (20/12) : ouvrir l'accès ne vaut pas acceptation, la personne reste candidate jusqu'à l'Organigramme
     var eqAcces = it.src === 'acces' && it.espace === 'equipe';
-    if (envoyer && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + ' ?', consequence: 'Son code de connexion part maintenant à ' + it.email + '.' +
-        (eqAcces ? ' Son espace s\'ouvre sur sa fiche seulement : la personne reste candidate tant que vous ne l\'acceptez pas dans l\'Organigramme.' : ''), ok: 'Ouvrir et envoyer' }))) return;
+    var gare = sg ? gareAdresse(it.email) + (peutCorriger(it) ? ' « Corriger » sur la carte change l\'adresse.' : '') : '';
+    if ((envoyer || corr) && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + (corr ? ' avec l\'adresse corrigée' : '') + ' ?',
+        consequence: (envoyer ? 'Son code de connexion part maintenant à ' + adr + '.' : 'L\'accès sera prêt pour ' + adr + ' ; le code partira quand l\'espace sera ouvert.') +
+        (corr ? ' La demande tapée avec ' + it.email + ' est classée, sans aucun e-mail.' : '') + gare +
+        (eqAcces ? ' Son espace s\'ouvre sur sa fiche seulement : la personne reste candidate tant que vous ne l\'acceptez pas dans l\'Organigramme.' : ''),
+        ok: !envoyer ? 'Ouvrir l\'accès' : sg ? 'Envoyer quand même' : 'Ouvrir et envoyer' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
       if (it.src === 'acces') {
-        var r = await rpc('espace_acces_valider', { p_demande: it.id, p_cible: it.espace === 'equipe' ? null : ch, p_type: it.espace === 'equipe' ? (ch || 'benevole') : null });
+        var r;
+        if (corr) {
+          r = await rpc('espace_acces_donner', { p_espace: it.espace, p_email: corr, p_prenom: it.prenom || null, p_nom: it.nomSeul || null, p_structure: it.structure || null,
+            p_cible: it.espace === 'equipe' ? null : ch, p_type: it.espace === 'equipe' ? (ch || 'benevole') : null });
+          delete S.corrige[it.cle];
+          try { await rpc('espace_acces_refuser', { p_demande: it.id }); }
+          catch (e) { toast('Accès ouvert pour ' + corr + ', mais la demande tapée avec ' + it.email + ' reste à classer (Refuser, sans mail) : ' + erreurTexte(e), 'erreur'); }
+        } else r = await rpc('espace_acces_valider', { p_demande: it.id, p_cible: it.espace === 'equipe' ? null : ch, p_type: it.espace === 'equipe' ? (ch || 'benevole') : null });
         if (r && r.espace_ouvert === false) envoyer = false;
         // Comité (décision du 15/12) : un seul onglet du Dashboard, Exposants en écriture, pour vérifier les dossiers.
         // Ni chiffres, ni partenaires, ni organigramme. Seul l'admin complet le donne.
-        if (it.espace === 'equipe' && (ch || 'benevole') === 'comite' && it.email && moi().admin) {
-          var em = it.email.toLowerCase(), ex = await api.client.from('membres').select('email').eq('email', em).maybeSingle();
+        if (it.espace === 'equipe' && (ch || 'benevole') === 'comite' && adr && moi().admin) {
+          var em = adr.toLowerCase(), ex = await api.client.from('membres').select('email').eq('email', em).maybeSingle();
           if (!ex.error && !ex.data) await api.client.from('membres').insert({ email: em, nom: it.nom || em, fonction: 'Comité' });
           var ac = await api.client.from('acces').upsert({ email: em, rubrique: 'exposants', cible: null, niveau: 'ecriture' }, { onConflict: 'email,rubrique,cible' });
           if (ac.error) toast('Accès équipe ouvert, mais l\'onglet Exposants du Dashboard n\'a pas été donné : ' + erreurTexte(ac.error), 'erreur');
@@ -284,9 +411,9 @@
       // Comité : la base le met « en attente » tant que sa majorité n'est pas confirmée
       if (it.src === 'acces' && it.espace === 'equipe' && (ch || 'benevole') === 'comite') {
         toast('Comité : cochez sa majorité puis Accepter dans l\'Organigramme pour finir.', 'ok');
-        if (envoyer) { try { await window.FLORE_CODE.envoyer(it.email); } catch (e) { toast('Le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); } }
+        if (envoyer) { try { await window.FLORE_CODE.envoyer(adr); } catch (e) { toast('Le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); } }
       } else if (envoyer) {
-        try { await window.FLORE_CODE.envoyer(it.email); toast(eqAcces ? 'Accès ouvert, code envoyé à ' + it.email + '. Candidature à accepter dans l\'Organigramme.' : 'Accès ouvert. Code envoyé à ' + it.email, 'ok'); }
+        try { await window.FLORE_CODE.envoyer(adr); toast(eqAcces ? 'Accès ouvert, code envoyé à ' + adr + '. Candidature à accepter dans l\'Organigramme.' : 'Accès ouvert. Code envoyé à ' + adr, 'ok'); }
         catch (e) { toast('Accès ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
       } else toast('Accès prêt. Espace ' + k.titre.toLowerCase() + ' fermé : aucun code envoyé.', 'ok');
     } catch (e) { toast(erreurTexte(e), 'erreur'); }
@@ -301,8 +428,9 @@
   function champsDonner(esp) {
     var struct = esp === 'presse' ? 'Média' : esp === 'exposant' ? 'Structure (nouvelle fiche)' : '';
     var h = '<div class="dm-f-ligne"><label>Prénom<input name="prenom" maxlength="80" autocomplete="off"></label><label>Nom<input name="nom" maxlength="80" autocomplete="off"></label></div>' +
-      '<label>E-mail<input name="email" type="email" maxlength="200" required autocomplete="off" placeholder="prenom@structure.fr"></label>';
-    if (esp === 'exposant') h += '<label>Fiche exposant<select name="cible"><option value="">Nouvelle fiche</option>' + S.exposants.map(function (e) { return '<option value="' + e.id + '">' + esc(e.nom_affiche) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</select></label>';
+      '<label>E-mail<input name="email" type="email" maxlength="200" required autocomplete="off" placeholder="prenom@structure.fr"></label>' +
+      '<div class="dm-alerte" data-dm-sugg role="alert" hidden></div>';
+    if (esp === 'exposant') h += '<label>Fiche exposant<select name="cible"><option value="">Nouvelle fiche</option>' + S.exposants.map(function (e) { return '<option value="' + e.id + '">' + esc(nomFiche(e)) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</select></label>';
     if (esp === 'partenaire') h += '<label>Partenaire<select name="cible" required><option value="">Choisir…</option>' + S.partenaires.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom) + ' (' + (p.emails_acces || []).length + '/5)</option>'; }).join('') + '</select></label>';
     if (esp === 'equipe') h += '<label>Profil<select name="type">' + TYPES.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('') + '</select></label>';
     if (struct) h += '<label>' + struct + '<input name="structure" maxlength="160" autocomplete="off"' + (esp === 'presse' ? ' required' : '') + '></label>';
@@ -322,6 +450,23 @@
       '<form class="dm-f" novalidate></form>';
     var f = el.querySelector('form');
     function peindre() { f.innerHTML = champsDonner(esp); var i = f.querySelector('input[name=prenom]'); if (i) i.focus(); }
+    // Adresse sans doute mal tapée (21/12/2026) : avertissement sous le champ, correction d'un clic.
+    // Montré en quittant le champ (pas pendant la frappe : « gmail.co » est un passage normal vers « gmail.com »), effacé dès que c'est bon.
+    function verifierAdresse(montrer) {
+      var z = f.querySelector('[data-dm-sugg]'); if (!z || !f.email) return;
+      var sg = suggestion(f.email.value);
+      if (!sg) { z.hidden = true; z.innerHTML = ''; return; }
+      if (!montrer && z.hidden) return;
+      z.innerHTML = '<p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(sg.tape) + '&nbsp;» est une faute de frappe courante : le code risque de ne jamais arriver.</p>' +
+        '<button type="button" class="dm-btn dm-petit dm-marine" data-dm-sugg-ok="' + esc(sg.email) + '">Corriger en ' + esc(sg.email) + '</button>';
+      z.hidden = false;
+    }
+    f.addEventListener('input', function (ev) { if (ev.target.name === 'email') verifierAdresse(false); });
+    f.addEventListener('focusout', function (ev) { if (ev.target.name === 'email') verifierAdresse(true); });
+    f.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-dm-sugg-ok]'); if (!b) return;
+      f.email.value = b.getAttribute('data-dm-sugg-ok'); verifierAdresse(false); f.email.focus();
+    });
     el.querySelector('.dm-f-esp').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-esp]'); if (!b) return; esp = b.dataset.esp;
       el.querySelectorAll('[data-esp]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); }); peindre();
@@ -333,7 +478,9 @@
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Adresse e-mail invalide.', 'erreur');
       if (esp === 'partenaire' && !f.cible.value) return toast('Choisissez le partenaire.', 'erreur');
       if (esp === 'presse' && !f.structure.value.trim()) return toast('Indiquez le média.', 'erreur');
-      if (mode === 'envoyer' && !(await UI.confirmer(ev.submitter, { texte: 'Ouvrir l\'accès ?', consequence: 'Le code de connexion part maintenant à ' + email + '.', ok: 'Ouvrir et envoyer' }))) return;
+      var sgd = suggestion(email); if (sgd) verifierAdresse(true);
+      if (mode === 'envoyer' && !(await UI.confirmer(ev.submitter, { texte: 'Ouvrir l\'accès ?', consequence: 'Le code de connexion part maintenant à ' + email + '.' + gareAdresse(email), ok: sgd ? 'Envoyer quand même' : 'Ouvrir et envoyer' }))) return;
+      if (mode === 'sans' && sgd && !(await UI.confirmer(ev.submitter, { texte: 'Garder l\'adresse ' + email + ' ?', consequence: 'L\'accès sera prêt pour cette adresse.' + gareAdresse(email), ok: 'Garder cette adresse' }))) return;
       f.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
       try {
         var r = await rpc('espace_acces_donner', { p_espace: esp, p_email: email, p_prenom: f.prenom.value.trim() || null, p_nom: f.nom.value.trim() || null,
@@ -417,6 +564,7 @@
       (it.espace === 'exposant' ? '<div class="dm-f-esp dm-raisons" role="radiogroup" aria-label="Raison">' + RAISONS.map(function (x) { return '<button type="button" role="radio" data-raison="' + x[0] + '" aria-checked="' + (x[0] === raison) + '">' + x[1] + '</button>'; }).join('') + '</div>' : '') +
       '<form class="dm-f" novalidate>' +
       '<label>À<input value="' + esc(it.email) + '" readonly tabindex="-1"></label>' +
+      (suggestion(it.email) ? '<div class="dm-alerte" role="alert"><p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(suggestion(it.email).tape) + '&nbsp;» est une faute de frappe courante : ce mail ne sera sans doute pas livré.</p></div>' : '') +
       '<label>Objet<input name="objet" maxlength="200" required value="' + esc(m.objet) + '"></label>' +
       '<label>Message<textarea name="texte" rows="13" maxlength="4000" required>' + esc(m.texte) + '</textarea></label>' +
       '<div class="dm-f-act"><button class="dm-btn dm-marine" value="mail">' + (aRefuser ? 'Refuser et envoyer le mail' : 'Envoyer le mail') + '</button>' +
@@ -520,13 +668,15 @@
       }
       if (a === 'donner') return panneauDonner();
       if (!it) return;
+      if (a === 'corriger') { var sg = suggestion(it.email); if (sg && peutCorriger(it)) { S.corrige[it.cle] = sg.email; rendre(); } return; }
+      if (a === 'decorriger') { delete S.corrige[it.cle]; rendre(); return; }
       if (a === 'valider') return valider(it, b);
       if (a === 'refuser') return refuser(it, b);
       if (a === 'mail') return peutMail(it) ? panneauRefus(it, false) : null;
       if (a === 'reexaminer') return reexaminer(it, b);
       if (a === 'retirer') return retirerAcces(it, b);
       if (a === 'code') {
-        if (!(await UI.confirmer(b, { texte: 'Renvoyer un code de connexion à ' + it.email + ' ?', consequence: 'L\'e-mail part maintenant de contact@.', ok: 'Envoyer' }))) return;
+        if (!(await UI.confirmer(b, { texte: 'Renvoyer un code de connexion à ' + it.email + ' ?', consequence: 'L\'e-mail part maintenant de contact@.' + gareAdresse(it.email), ok: suggestion(it.email) ? 'Envoyer quand même' : 'Envoyer' }))) return;
         b.disabled = true;
         try { await window.FLORE_CODE.envoyer(it.email); toast('Code envoyé à ' + it.email, 'ok'); } catch (e) { toast(erreurTexte(e), 'erreur'); }
         b.disabled = false;
@@ -549,6 +699,6 @@
     ouvrir: ouvrir, demarrer: demarrer,
     aTraiter: function () { return aTraiter().slice(); },
     quitter: function () { S.ouverte = false; },
-    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; }
+    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; S.corrige = {}; S.trouvees = {}; }
   };
 })();

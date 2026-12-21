@@ -45,7 +45,7 @@ button.dm-pin:focus-visible { outline: 2px solid var(--ui-lime); outline-offset:
 .dm-t-club { background: #9B2C6B; }
 .dm-t-presse { background: #3C4A5C; }
 .dm-choix { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--ui-doux); }
-.dm-choix select { height: 36px; padding: 0 8px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14px; color: var(--ui-texte); background: #fff; }
+.dm-choix select { width: 100%; max-width: 100%; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid var(--ui-trait-champ); border-radius: 6px; font: inherit; font-size: 14px; color: var(--ui-texte); background: #fff; }
 .dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .dm-actions .ui-confirmer, .dm-f-act .ui-confirmer { flex: 1 1 100%; }
 .dm-btn { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 14px; border: 1px solid var(--ui-trait-fort); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ui-texte); cursor: pointer; }
@@ -69,6 +69,7 @@ button.dm-pin:focus-visible { outline: 2px solid var(--ui-lime); outline-offset:
 .dm-validee { color: var(--ui-vert); }
 .dm-refusee { color: var(--ui-rouge); }
 .dm-retiree { color: var(--ui-orange); }
+.dm-corrigee { color: var(--ui-doux); }
 /* Mail de refus (19/12) : état sous « Refusée », panneau avec raisons et message modifiable */
 .dm-etat-mail { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--ui-doux); }
 .dm-mail-envoye { color: var(--ui-vert); }
@@ -120,3 +121,18 @@ button.dm-pin:focus-visible { outline: 2px solid var(--ui-lime); outline-offset:
 .dm-info { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--ui-doux); }
 .dm-actions a.dm-btn { text-decoration: none; }
 .dm-actions .dm-btn { white-space: nowrap; }
+/* Adresse sans doute mal tapée et fiche existante trouvée (21/12/2026) */
+.dm-alerte { display: grid; gap: 8px; justify-items: start; margin: 2px 0; padding: 10px 12px; border: 1px solid var(--ui-orange-trait); border-left: 3px solid var(--ui-orange); border-radius: 6px; background: var(--ui-orange-bg); }
+.dm-alerte[hidden] { display: none; }
+.dm-alerte p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ui-texte); overflow-wrap: anywhere; }
+.dm-alerte b { color: var(--ui-orange-fonce); }
+.dm-alerte .dm-btn { max-width: 100%; height: auto; min-height: 32px; padding: 6px 12px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.dm-alerte-ok { border-color: var(--ui-vert-trait); border-left-color: var(--ui-vert); background: var(--ui-vert-bg); }
+.dm-alerte-ok b { color: var(--ui-vert); }
+.dm-mail s { color: var(--ui-pale); }
+.dm-mail b { color: var(--ui-texte); }
+.dm-trouvee { display: grid; gap: 2px; margin: 2px 0 0; padding: 8px 10px; border: 1px solid var(--ui-bleu-trait); border-radius: 6px; background: var(--ui-bleu-bg); font-size: 12.5px; line-height: 1.45; color: var(--ui-texte); }
+.dm-trouvee b { color: var(--ui-bleu); font-size: 13px; }
+.dm-trouvee-plus { border-color: var(--ui-orange-trait); background: var(--ui-orange-bg); }
+.dm-trouvee-plus b { color: var(--ui-orange-fonce); }
+@media (max-width: 760px) { .dm-alerte .dm-btn { min-height: 44px; width: 100%; justify-content: flex-start; } }
