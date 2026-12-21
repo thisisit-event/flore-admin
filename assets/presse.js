@@ -607,7 +607,8 @@
       return '<button class="pr-carte" data-pr="cp" data-id="' + c.id + '"><em class="pr-statut pr-cp-' + c.statut + '">' + lib(CP_STATUTS, c.statut) + '</em>' +
         '<em class="pr-statut ' + (vis ? 'pr-visible' : 'pr-masque') + '">' + (vis ? 'Visible des journalistes' : 'Pas visible des journalistes') + '</em>' +
         '<b>' + esc(c.titre) + '</b><small>' + esc([c.publie_le ? 'Publié le ' + dateHeure(c.publie_le) : '', c.envoye_le ? 'Envoyé le ' + dateFr(c.envoye_le) : '', c.cible].filter(Boolean).join(' · ')) + '</small>' +
-        (c.resume ? '<small>' + esc(c.resume.length > 140 ? c.resume.slice(0, 140) + '…' : c.resume) + '</small>' : '') + '</button>';
+        (c.resume ? '<small>' + esc(c.resume.length > 140 ? c.resume.slice(0, 140) + '…' : c.resume) + '</small>' : '') +
+        (c.note ? '<small class="pr-cp-lire">' + (c.note.length > 1500 ? 'Texte rédigé, à lire' : 'Plan et notes, à lire') + '</small>' : '') + '</button>';
     }).join('') + '</div>';
   }
 
@@ -692,7 +693,7 @@
     { n: 'cible', l: 'Envoyé à', max: 300, large: true, ph: 'Presse régionale, nationale, santé…' }, { n: 'lien', l: 'Lien du communiqué', t: 'url', max: 600, large: true, ph: 'https://', aide: 'En PDF : collez le lien du fichier .pdf, l\'espace presse affiche « Ouvrir le PDF ».' },
     { n: 'resume', l: 'Résumé pour les journalistes', t: 'area', rows: 3, max: 600, large: true, compteur: true, ph: 'Deux ou trois phrases lues dans l\'espace presse.' },
     { n: 'espace_visible', l: 'Visible dans l\'espace presse', t: 'case', large: true, aide: 'Cochez-la une fois le communiqué envoyé : il paraît dans chaque espace presse seulement à l\'état « Envoyé ». Un brouillon n\'y est jamais montré.' },
-    { n: 'note', l: 'Notes', t: 'area', rows: 4, max: 4000, large: true }];
+    { n: 'note', l: 'Texte du brouillon et notes internes', t: 'area', rows: 12, max: 4000, large: true, aide: 'Jamais montré aux journalistes : l\'espace presse ne lit que le titre, le résumé et le lien.' }];
   function chRet() {
     return [{ n: 'titre', l: 'Titre ou sujet', req: true, max: 300, large: true },
       { n: 'media_id', l: 'Média', t: 'select', vide: 'Hors liste (préciser ci-dessous)', o: (P.medias || []).map(function (m) { return [m.id, m.nom + (m.emission ? ' · ' + m.emission : '')]; }) },
@@ -777,6 +778,28 @@
   function ficheCp(c) { panneauForm(c ? c.titre : 'Nouveau communiqué', CH_CP, c || { statut: 'brouillon', espace_visible: false }, 'presse_communiques',
     (c && c.publie_le ? '<p class="pr-astuce">Publié le ' + esc(dateHeure(c.publie_le)) + (c.espace_visible === false ? ' · masqué dans l\'espace presse' : ' · visible dans l\'espace presse') + '</p>' : '') +
     (c && c.lien ? '<p><a class="ui-btn" href="' + esc(c.lien) + '" target="_blank" rel="noopener">' + (/\.pdf(\?|$)/i.test(c.lien) ? 'Ouvrir le PDF' : 'Ouvrir le communiqué') + '</a></p>' : '')); }
+  // Lecture d'un communiqué : le texte du brouillon (champ interne « note », jamais lu par l'espace presse) mis en forme, sans téléchargement
+  function texteLu(t) {
+    // Espaces insécables du français : jamais un « : » ou un « » » seul en début de ligne
+    function fin(s) { return esc(s).replace(/ ([:;!?»])/g, ' $1').replace(/« /g, '« '); }
+    return String(t || '').split(/\n\s*\n/).map(function (bloc) {
+      var x = bloc.trim(); if (!x) return '';
+      if (/^\[[\s\S]*\]$/.test(x)) return '<p class="pr-lu-interne">' + fin(x.slice(1, -1).trim()) + '</p>';
+      if (x.indexOf('\n') < 0 && x.length <= 110 && !/[.,;:!?»)…]$/.test(x)) return '<h4>' + fin(x) + '</h4>';
+      return '<p>' + x.split('\n').map(fin).join('<br>') + '</p>';
+    }).join('');
+  }
+  function lireCp(c) {
+    var vis = c.statut === 'envoye' && c.espace_visible !== false, el = document.createElement('div');
+    el.className = 'pr-lu';
+    el.innerHTML = '<p class="pr-lu-badges"><em class="pr-statut pr-cp-' + c.statut + '">' + esc(lib(CP_STATUTS, c.statut)) + '</em>' +
+      '<em class="pr-statut ' + (vis ? 'pr-visible' : 'pr-masque') + '">' + (vis ? 'Visible des journalistes' : 'Pas visible des journalistes') + '</em>' +
+      (c.maj_le ? '<small>Mis à jour le ' + esc(dateHeure(c.maj_le)) + '</small>' : '') + '</p>' +
+      '<div class="pr-lu-texte">' + texteLu(c.note) + '</div>' +
+      (ecriture() ? '<div class="pr-lu-actions"><button type="button" class="ui-btn ui-btn-principal" data-lu-modif>Modifier</button><button type="button" class="ui-btn" data-ui-p="fermer">Fermer</button></div>' : '');
+    UI.panneau.ouvrir({ titre: c.titre, contenu: el });
+    var m = el.querySelector('[data-lu-modif]'); if (m) m.addEventListener('click', function () { ficheCp(c); });
+  }
   function ficheRet(r) { panneauForm(r ? r.titre : 'Nouvelle retombée', chRet(), r || { type: 'article' }, 'presse_retombees',
     r && r.lien ? '<p><a class="ui-btn" href="' + esc(r.lien) + '" target="_blank" rel="noopener">Ouvrir la retombée</a></p>' : ''); }
 
@@ -807,7 +830,7 @@
     if (a === 'nouveau-cp') return ficheCp(null);
     if (a === 'nouvelle-ret') return ficheRet(null);
     if (a === 'media') return ficheMedia(media(b.dataset.id));
-    if (a === 'cp') return ficheCp(P.cps.filter(function (c) { return c.id === b.dataset.id; })[0]);
+    if (a === 'cp') { var cp0 = P.cps.filter(function (c) { return c.id === b.dataset.id; })[0]; return cp0 && cp0.note ? lireCp(cp0) : ficheCp(cp0); }
     if (a === 'ret') return ficheRet(P.ret.filter(function (r) { return r.id === b.dataset.id; })[0]);
   }
   var minuteur = null;

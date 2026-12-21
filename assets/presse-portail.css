@@ -191,3 +191,15 @@
 .pr-carte .pr-visible { background: var(--ui-vert-bg); color: var(--ui-vert); }
 @media (max-width: 1180px) { .prj-vis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .prj-vis { grid-template-columns: 1fr; } }
+
+/* Lecture d'un communiqué dans le panneau (brouillon interne, sans téléchargement) */
+.pr-lu-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
+.pr-lu-badges small { color: var(--ui-doux); font-size: 12px; }
+.pr-lu .pr-masque { background: #EEEEEA; color: #44443F; }
+.pr-lu .pr-visible { background: var(--ui-vert-bg); color: var(--ui-vert); }
+.pr-lu-texte { max-width: 68ch; font-size: 14.5px; line-height: 1.6; color: var(--ui-texte); overflow-wrap: anywhere; }
+.pr-lu-texte p { margin: 0 0 12px; }
+.pr-lu-texte h4 { margin: 20px 0 8px; font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--ui-marine); }
+.pr-lu-texte .pr-lu-interne { padding: 8px 10px; border: 1px solid var(--ui-trait); border-radius: 4px; background: var(--ui-marine-voile); color: var(--ui-marine-doux); font-size: 12.5px; line-height: 1.45; }
+.pr-lu-actions { display: flex; gap: 8px; margin-top: 18px; }
+.pr-carte .pr-cp-lire { color: var(--ui-ciel); font-weight: 500; }
