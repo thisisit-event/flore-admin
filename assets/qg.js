@@ -68,6 +68,8 @@
     { id: 'invitations', titre: 'Invitations', rubrique: 'invitations', outils: true, groupe: 'organisation' },
     // Espace Ainterexpo (gestionnaire du site) : options et leurs prix, questions, plan de masse (rubrique « ainterexpo »)
     // « Options » et jamais « Boutique » (Morgan, 11/12) : on veut les prix de tout ce qu'Ainterexpo propose.
+    // 22/12/2026 (Morgan) : un accueil à 4 grosses tuiles, premier écran du site
+    { id: 'bienvenue', titre: 'Accueil', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_ACCUEIL', groupe: 'ainterexpo' },
     { id: 'options', titre: 'Options', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_OPTIONS', groupe: 'ainterexpo' },
     { id: 'questions', titre: 'Questions', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_QUESTIONS', groupe: 'ainterexpo' },
     { id: 'exploitation', titre: 'Plan de masse', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_PLAN', groupe: 'ainterexpo' },
@@ -112,7 +114,7 @@
   }
   function lignes(rubrique) { return moi.acces.filter(function (a) { return a.rubrique === rubrique; }); }
   // Écriture sur toute la rubrique (l'admin complet a tout ; un aperçu « Voir comme » est toujours en lecture seule)
-  function ecriture(rubrique) { if (moi.apercu) return false; return moi.admin || lignes(rubrique).some(function (a) { return a.niveau === 'ecriture' && !a.cible; }); }
+  function ecriture(rubrique) { if (moi.apercu && !moi.apercu.exact) return false; return moi.admin || lignes(rubrique).some(function (a) { return a.niveau === 'ecriture' && !a.cible; }); }
   function nbOutils(o) { return o.outils && window.QG_OUTILS ? window.QG_OUTILS.pour(o.id).length : 0; }
   function visible(o) {
     if (moi.demo) return o.id === (moi.demoOnglet || 'exposants');
@@ -190,7 +192,7 @@
   window.QG = {
     moi: moi, toast: toast, libelles: LIBELLES, pastille: pastille, complementSous: complementSous,
     rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'ainterexpo', 'presse', 'comptable', 'club'],
-    contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique), apercu: !!moi.apercu }; },
+    contexte: function (rubrique) { return { email: moi.email, admin: moi.admin, ecriture: ecriture(rubrique), apercu: !!moi.apercu && !moi.apercu.exact }; },
     // Profil de la personne connectée (ou de la personne vue en aperçu) : { nom, fonction, prenom }
     profil: function () { return { nom: profil.nom, fonction: profil.fonction, prenom: profil.prenom }; },
     tutoiement: function () { return ainterexpoSeul(); },
@@ -617,7 +619,7 @@
     var init = ident.split(' ').filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?';
     var tu = ainterexpoSeul();
     var nom = tu && profil.prenom ? 'Salut ' + profil.prenom : ident;
-    var role = moi.apercu ? 'Lecture seule' : tu ? 'Espace Ainterexpo' : comptableSeul() ? 'Expert-comptable' : profil.fonction || (moi.admin ? 'Admin complet' : 'Membre');
+    var role = moi.apercu && !moi.apercu.exact ? 'Lecture seule' : tu ? 'Espace Ainterexpo' : comptableSeul() ? 'Expert-comptable' : profil.fonction || (moi.admin ? 'Admin complet' : 'Membre');
     document.body.classList.toggle('qg-espace-compta', comptableSeul());
     var cab = $('#qg-cabinet'); if (cab) cab.hidden = !comptableSeul();
     var b = $('#moi');
@@ -631,7 +633,8 @@
     var z = $('#qg-bienvenue');
     if (!z) return;
     var a = accueil();
-    var montrer = !!(moi.email && ainterexpoSeul() && courant && a && courant.id === a.id);
+    // 22/12/2026 : l'accueil « bienvenue » de l'espace Ainterexpo remplace ce bandeau
+    var montrer = !!(moi.email && ainterexpoSeul() && courant && a && courant.id === a.id && a.id !== 'bienvenue');
     z.hidden = !montrer;
     // 22/12/2026 (Morgan) : accueil avec le logo d'Ainterexpo
     z.innerHTML = montrer ? '<p class="qg-bv"><span class="qg-bv-logo"><img src="outils-assets/raccourcis/ainterexpo.png" alt="Ainterexpo" width="24" height="24"></span>' +
@@ -671,6 +674,40 @@
     paletteDeBase();
     router();
     demarrerVeilles();
+    var vx = demandeExact(); if (admReel() && vx) { try { sessionStorage.removeItem('qg-voir-exact'); } catch (e) { /* rien */ } voirExact(vx).catch(erreurApercu); }
+  }
+  // 22/12/2026 (Morgan : « je veux exactement ce qu'il va voir ») : ?voir=ainterexpo&prenom=… montre l'espace Ainterexpo
+  // tel que le site le verra, boutons d'écriture compris, sans qu'aucun clic n'écrive en base (garde sur le client)
+  // La demande survit à l'écran de connexion (le lien peut être ouvert avant de se connecter)
+  function demandeExact() {
+    var q = new URLSearchParams(location.search);
+    if (/^ainterexpo$/.test(q.get('voir') || '')) return q.get('prenom') || 'le site';
+    try { return sessionStorage.getItem('qg-voir-exact'); } catch (e) { return null; }
+  }
+  try { var q0 = new URLSearchParams(location.search); if (q0.get('voir') === 'ainterexpo') sessionStorage.setItem('qg-voir-exact', q0.get('prenom') || 'le site'); } catch (e) { /* rien */ }
+  var ECRIT_RPC = /^ainterexpo_(article_ajouter|article_maj|article_retirer|article_texte|question_piece|question_repondre|reserve_maj|valider)$/, garde = null;
+  function exact() { return !!(moi.apercu && moi.apercu.exact); }
+  function bloque() { return Promise.reject(new Error('Aperçu : rien n\'est enregistré.')); }
+  function chaine() { var p = { then: function (ok, ko) { return bloque().then(ok, ko); } }; ['eq', 'neq', 'in', 'is', 'match', 'select', 'single', 'maybeSingle', 'order', 'limit'].forEach(function (m) { p[m] = function () { return p; }; }); return p; }
+  function poserGarde() {
+    var c = api.client; if (garde || !c) return;
+    garde = { rpc: c.rpc, from: c.from };
+    c.rpc = function (nom, args) { if (exact() && ECRIT_RPC.test(nom) && !(args && args.p_code === '')) return bloque(); return garde.rpc.apply(c, arguments); };
+    c.from = function () { var b = garde.from.apply(c, arguments); if (exact()) ['insert', 'update', 'upsert', 'delete'].forEach(function (m) { b[m] = chaine; }); return b; };
+    function stockage(st) { var f = st.from; st.from = function () { var b = f.apply(st, arguments); if (exact()) { b.upload = bloque; b.remove = bloque; } return b; }; return st; }
+    var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c), 'storage');
+    if (d && d.get) Object.defineProperty(c, 'storage', { configurable: true, get: function () { return stockage(d.get.call(c)); } }); else if (c.storage) stockage(c.storage);
+  }
+  async function voirExact(prenom) {
+    poserGarde();
+    if (!reel) reel = { admin: moi.admin, acces: moi.acces, profil: profil, retour: FLORE_ROUTE.hash() || lienAccueil() };
+    prenom = String(prenom).slice(0, 40);
+    moi.admin = false; moi.acces = [{ rubrique: 'ainterexpo', cible: null, niveau: 'ecriture' }];
+    moi.apercu = { email: '', nom: prenom, fonction: '', actif: true, exact: true };
+    profil = { nom: prenom, fonction: '', prenom: prenom };
+    await rebatir();
+    var dest = lienAccueil();
+    if (FLORE_ROUTE.hash() === dest) router(); else location.hash = dest;
   }
   // Onglets qui veillent en arrière-plan (pastille), même fermés
   function demarrerVeilles() {
@@ -752,6 +789,7 @@
     var a = moi.apercu;
     document.body.classList.toggle('qg-en-apercu', !!a);
     z.hidden = !a;
+    if (a && a.exact) { z.innerHTML = '<span>Aperçu exact de l\'écran de <b>' + esc(a.nom) + '</b> (espace Ainterexpo). <small>Les boutons sont ceux qu\'il aura ; tes clics ne sont pas enregistrés.</small></span><button type="button" data-quitter-apercu>Quitter l\'aperçu</button>'; return; }
     z.innerHTML = a ? '<span>Aperçu comme <b>' + esc(a.nom) + '</b> (lecture seule)' + (a.actif ? '' : ', compte désactivé') + '. <small>Les données restent celles de l\'admin.</small></span><button type="button" data-quitter-apercu>Quitter l\'aperçu</button>' : '';
   }
 

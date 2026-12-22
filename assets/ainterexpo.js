@@ -79,6 +79,22 @@
   function site() { return !admin(); }
   function aVoir(a, email) { var moi = email || (O.ctx && O.ctx.email); return !!(a.maj_par && a.maj_par.indexOf('@') > 0 && a.maj_par !== moi && (!a.vu_par_morgan_le || a.vu_par_morgan_le < a.maj_le)); }
   function pl(n) { return n > 1 ? 's' : ''; }
+  // 22/12/2026 (Morgan : « une forme de récompense d'avoir fini, un peu ludique ») : barre d'avancement et écran « bravo »
+  function prenomSite() { try { return (window.QG && QG.profil && QG.profil().prenom) || ''; } catch (e) { return ''; } }
+  function barrePas(faits, total, lib) {
+    var pct = total ? Math.round(faits * 100 / total) : 100;
+    return '<section class="ax-pas-barre" aria-label="Avancement"><p><b>' + faits + '</b> sur ' + total + ' ' + esc(lib) + '<span>' + pct + ' %</span></p>' +
+      '<div class="ax-pas-jauge" aria-hidden="true"><i style="width:' + pct + '%"></i></div></section>';
+  }
+  var FETES = {};
+  var CONFETTIS = ['#D9ED4D', '#16a34a', '#14213D', '#F4A6C6', '#7CC4F2', '#F2B33D'];
+  function recompense(cle, titre, texte, actions) {
+    var premiere = !FETES[cle]; FETES[cle] = true;
+    var conf = premiere ? '<div class="ax-confettis" aria-hidden="true">' + CONFETTIS.concat(CONFETTIS, CONFETTIS).map(function (c, i) {
+      return '<i style="--c:' + c + ';--x:' + Math.round(Math.cos(i * 0.35) * (90 + (i % 4) * 40)) + 'px;--y:' + Math.round(-60 - (i % 5) * 28) + 'px;--r:' + (i * 47 % 360) + 'deg;--d:' + (i % 6) * 40 + 'ms"></i>'; }).join('') + '</div>' : '';
+    return '<section class="ax-bravo' + (premiere ? ' anime' : '') + '" role="status">' + conf + '<div class="ax-bravo-rond" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l7.5 7.5L38 19"/></svg></div>' +
+      '<h2>' + esc(titre) + '</h2><p>' + esc(texte) + '</p>' + (actions ? '<div class="ax-bravo-acts">' + actions + '</div>' : '') + '</section>';
+  }
   var SVG_LOUPE = '<svg class="ax-loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
   var ICO_VUE = { grille: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg>',
                   liste: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h3v3H2zM7 4.5h7M2 10h3v3H2zM7 11.5h7"/></svg>' };
@@ -168,8 +184,50 @@
     return L;
   }
 
+  // 22/12/2026 (Morgan : « dès qu'il va dans Options, ça tombe sur ce qu'il doit remplir, aide-le ») : une option à la fois
+  function aCompleter(a) { return aFaire(a) || (!!STOCK[a.categorie] && a.statut !== 'pas_propose' && a.stock == null); }
+  function rangCat(c) { for (var i = 0; i < CATS.length; i++) if (CATS[i][0] === c) return i; return 99; }
+  // D'abord l'essentiel (les options que FLORE propose aux exposants ou garde pour elle), puis le reste du catalogue, rayon par rayon
+  function essentielle(a) { return !!(a.option_code || (Number(a.reserve_flore) || 0) > 0 || (O.qte && O.qte[a.code] && Number(O.qte[a.code].reserve_flore) > 0)); }
+  function duLot(a) { return (O.lot === 'reste') !== essentielle(a); }
+  function filePas() { return O.articles.filter(function (a) { return aCompleter(a) && duLot(a) && !O.passes[a.code]; }).sort(function (x, y) { return rangCat(x.categorie) - rangCat(y.categorie) || parOrdre(x, y); }); }
+  function modePas() { return site() && ecriture() && O.pas !== false; }
+  function rendrePas() {
+    var z = $('#ax-vue'); if (!z) return;
+    if (!O.lot) O.lot = O.articles.some(function (x) { return essentielle(x) && aCompleter(x); }) ? 'essentiel' : 'reste';
+    var lot = O.articles.filter(duLot), total = lot.length, restants = lot.filter(aCompleter).length, file = filePas(), ess = O.lot === 'essentiel';
+    var a = O.pasCourant && article(O.pasCourant);
+    if (!a || O.passes[a.code] || (!aCompleter(a) && O.stockTouche !== a.code)) { a = file[0] || null; O.pasCourant = a ? a.code : null; O.stockTouche = null; }
+    var h = '<header class="ax-o-tete"><div class="ax-o-titre"><h1>Options</h1><p>' + (ess ? 'D\'abord l\'essentiel : les ' + total + ' options dont FLORE a besoin. Ton prix hors taxes, puis combien tu en as.' : 'Ton catalogue complet, rayon par rayon. Tu peux t\'arrêter et revenir quand tu veux.') + '</p></div>' +
+      '<div class="ax-o-actions"><button type="button" class="ui-btn" data-ax="tout">Voir tout le catalogue</button><button type="button" class="ui-btn ui-btn-principal" data-ax="ajouter">Ajouter une option</button></div></header>';
+    h += barrePas(total - restants, total, ess ? 'options essentielles réglées' : 'options du catalogue réglées');
+    if (!a) {
+      var passees = Object.keys(O.passes).filter(function (c) { var x = article(c); return x && aCompleter(x); }).length;
+      h += passees ? '<section class="ax-pas-fin"><h2>Plus que ' + passees + ' option' + pl(passees) + ' passée' + pl(passees) + '</h2><p>On y revient maintenant ou plus tard, rien ne presse.</p><button type="button" class="ui-btn ui-btn-principal" data-ax="reprendre">Les reprendre</button></section>'
+        : ess ? recompense('essentiel', 'L\'essentiel est fait', 'Merci ' + prenomSite() + ' ! Ce sont les options dont FLORE a besoin. Reste ton catalogue complet, à ton rythme, rayon par rayon.',
+            '<button type="button" class="ui-btn" data-ax="lot-reste">Continuer avec le catalogue</button><a class="ui-btn ui-btn-principal" href="#/questions">Passer aux questions</a>')
+        : recompense('options', 'Tout ton catalogue est réglé', 'Merci ' + prenomSite() + ' ! Tes prix et tes quantités nous arrivent en direct. Si tu proposes autre chose, ajoute-le quand tu veux.',
+          '<button type="button" class="ui-btn" data-ax="ajouter">Ajouter une option</button><a class="ui-btn ui-btn-principal" href="#/questions">Passer aux questions</a>');
+      z.innerHTML = h; return;
+    }
+    var e = etat(a), url = a.photo_path && O.urls[a.photo_path], qte = !!STOCK[a.categorie] && a.statut !== 'pas_propose', n = 1;
+    h += '<article class="ax-pas" data-code="' + esc(a.code) + '"><div class="ax-pas-visuel">' + (url ? '<img src="' + esc(url) + '" alt="">' : picto(a.categorie)) + '</div><div class="ax-pas-corps">' +
+      '<p class="ax-pas-rayon">' + esc(CAT[a.categorie] || '') + (essentielle(a) ? ' · <span class="ax-pas-ess">Essentielle pour FLORE</span>' : '') + '</p><h2>' + tx(a.libelle) + '</h2>' + (desc(a) ? '<p class="ax-pas-desc">' + tx(desc(a)) + '</p>' : '');
+    h += '<div class="ax-pas-etape"><h3><span>' + (n++) + '</span>Ton prix</h3>';
+    if (e.cle === 'orange' && !O.ouvert[a.code]) h += '<p>On a noté <b>' + eur(a.cout_ht) + ' HT par ' + esc(UNITES[a.unite] || a.unite) + '</b>. C\'est juste ?</p><div class="ax-pas-btns"><button type="button" class="ui-btn ui-btn-principal" data-ax="confirmer">Oui, c\'est ça</button><button type="button" class="ui-btn" data-ax="ouvrir">Non, je corrige</button></div>';
+    else if (e.cle === 'orange' || e.cle === 'rouge') h += '<p>Hors taxes, et l\'unité qui va avec.</p>' + formPrix(a, { cle: 'rouge' });
+    else h += '<p class="ax-pas-ok">' + (a.statut === 'pas_propose' ? 'Pas proposé' : eur(a.cout_ht) + ' HT par ' + esc(UNITES[a.unite] || a.unite)) + ' <span aria-hidden="true">✓</span></p>';
+    h += '</div>';
+    if (qte) h += '<div class="ax-pas-etape"><h3><span>' + (n++) + '</span>Combien en as-tu ?</h3><p>Le nombre que tu peux louer pour le festival.</p>' + compteur('qte', a.stock, 'Quantité disponible chez Ainterexpo : ' + a.libelle, 'qte') + '</div>';
+    var pret = !aCompleter(a);
+    h += '<div class="ax-pas-bas">' + (e.cle === 'rouge' || e.cle === 'orange' ? '<button type="button" class="ax-act" data-ax="pas-propose">Je ne l\'ai pas</button>' : '') +
+      '<button type="button" class="ax-act" data-ax="passer">Passer pour l\'instant</button>' + (pret ? '<button type="button" class="ui-btn ui-btn-principal" data-ax="suivant">Suivante</button>' : '') + '</div></div></article>';
+    h += '<p class="ax-pas-reste">Encore ' + Math.max(0, file.length - (aCompleter(a) ? 1 : 0)) + ' après celle-ci.</p>';
+    z.innerHTML = h;
+  }
   function rendreOptions() {
     var z = $('#ax-vue'); if (!z) return;
+    if (modePas()) return rendrePas();
     var tous = O.articles, n = { rouge: 0, orange: 0, vert: 0, gris: 0 }, w = ecriture();
     tous.forEach(function (a) { n[etat(a).cle]++; });
     var regles = n.vert + n.gris, total = tous.length;
@@ -178,7 +236,7 @@
         ? 'Ton catalogue pour FLORE : un prix hors taxes par option, et une photo quand tu peux.'
         : 'Ce qu\'Ainterexpo facture à FLORE, hors taxes. Rien ne change pour les exposants sans votre clic « Je valide ».') + '</p></div>' +
       '<div class="ax-o-actions">' + (admin() ? '<button type="button" class="ui-btn" data-ax="selection">Sélection FLORE <b class="ax-nb-sel">' + selection().length + '</b></button>' : '') +
-      (w ? '<button type="button" class="ui-btn ui-btn-principal" data-ax="ajouter">Ajouter une option</button>' : '') + '</div></header>';
+      (site() && w ? '<button type="button" class="ui-btn" data-ax="pas">Une par une</button>' : '') + (w ? '<button type="button" class="ui-btn ui-btn-principal" data-ax="ajouter">Ajouter une option</button>' : '') + '</div></header>';
     h += '<section class="ax-avance" aria-label="Avancement"><p class="ax-avance-chiffre"><b>' + regles + '</b> sur <b>' + total + '</b> options réglées</p>' +
       '<div class="ax-seg" aria-hidden="true">' + ['vert', 'gris', 'orange', 'rouge'].map(function (k) { return n[k] ? '<i class="ax-seg-' + k + '" style="flex:' + n[k] + '"></i>' : ''; }).join('') + '</div>' +
       '<p class="ax-avance-detail">' + n.rouge + ' à chiffrer · ' + n.orange + ' estimation' + pl(n.orange) + ' à confirmer · ' + n.vert + ' confirmée' + pl(n.vert) + ' · ' + n.gris + ' pas proposée' + pl(n.gris) +
@@ -359,7 +417,7 @@
   var qteMinuteurs = {};
   function changerStock(a, n, champ) {
     if (n != null && (isNaN(n) || n < 0 || n > 100000 || Math.round(n) !== n)) { toast('Quantité : un nombre entier entre 0 et 100 000.', 'erreur'); if (champ) champ.value = a.stock == null ? '' : a.stock; return; }
-    a.stock = n; if (champ) champ.value = n == null ? '' : n;
+    a.stock = n; if (champ) champ.value = n == null ? '' : n; O.stockTouche = a.code;
     clearTimeout(qteMinuteurs[a.code]);
     qteMinuteurs[a.code] = setTimeout(async function () {
       try {
@@ -459,7 +517,13 @@
       if (act === 'ajouter') return ouvrirAjout(b.dataset.rayon != null ? b.dataset.rayon : O.cat);
       if (act === 'selection') return ouvrirSelection();
       if (act === 'marge') return reglerMarge(b);
+      if (act === 'tout') { O.pas = false; rendreOptions(); return remonter(); }
+      if (act === 'pas') { O.pas = true; rendreOptions(); return remonter(); }
+      if (act === 'reprendre') { O.passes = {}; return rendreOptions(); }
+      if (act === 'lot-reste') { O.lot = 'reste'; O.passes = {}; rendreOptions(); return remonter(); }
       if (!a) return;
+      if (act === 'passer') { O.passes[a.code] = true; O.pasCourant = null; O.stockTouche = null; delete O.ouvert[a.code]; rendreOptions(); return remonter(); }
+      if (act === 'suivant') { O.pasCourant = null; O.stockTouche = null; rendreOptions(); return remonter(); }
       if (act === 'fiche') return ouvrirFiche(a);
       if (act === 'prix') return ouvrirFiche(a, { focus: 'prix' });
       if (act === 'confirmer') {
@@ -901,6 +965,7 @@
   async function ouvrirOptions(reste, ctx) {
     O.ctx = ctx || {}; O.ouverte = true; window.scrollTo(0, 0);
     if (O.filtre == null) O.filtre = site() ? 'a_faire' : 'tous';
+    if (!O.passes) O.passes = {};
     $('#vue').innerHTML = '<div id="ax-vue" class="ax-vue ax-vue-o"></div>';
     var v = $('#ax-vue');
     lierOptions();
@@ -917,7 +982,7 @@
   // Une carte par question, les plus urgentes en haut, sujets en filtres. Répondre : Oui / Non, quelques mots, une photo, Envoyer.
   // Urgence lue dans « ordre » : 1xx urgent, 2xx avant le 15 mars (options figées des exposants), 3xx et plus avant le festival.
   // Les questions déjà réglées par nos échanges (repondu_par = ARCHIVE) gardent leur réponse et sa source pour l'admin ; le site ne les voit jamais.
-  var Q = { ouverte: false, ctx: null, liste: [], theme: null, tri: lireReglage('ax-q-tri', 'urgence'), modif: {}, v2: false, urls: {},
+  var Q = { ouverte: false, ctx: null, liste: [], theme: null, passees: {}, etape: null, tri: lireReglage('ax-q-tri', 'urgence'), modif: {}, v2: false, urls: {},
             voirRepondues: false, voirArchives: false, voirEcartees: false, brouillons: {} };
   var ARCHIVE = 'archives FLORE';
   // Sujets dans l'ordre d'une visite du site : contrat d'abord, la technique ensuite, le jour J à la fin
@@ -1032,12 +1097,43 @@
     });
     return h + '</section>';
   }
+  // 22/12/2026 (Morgan : « je les fais une par une, hop, je réponds… et une récompense à la fin ») : le site répond une question à la fois
+  function rendrePasQ() {
+    var z = $('#ax-vue'); if (!z) return;
+    var act = activesQ(), conf = confirmQ(), ouv = function (x) { return !x.reponse || Q.modif[x.num]; };
+    var ouvertes = act.filter(ouv).sort(parUrgence), suivantes = ouvertes.filter(function (x) { return !Q.passees[x.num]; });
+    var nRep = act.length - ouvertes.length, cOk = conf.filter(function (x) { return !ouv(x); }).length, cReste = conf.length - cOk, pn = prenomSite();
+    if (!Q.etape) Q.etape = ouvertes.length ? 'questions' : 'confirmer';
+    var h = '<header class="ax-o-tete"><div class="ax-o-titre"><h1>Questions</h1><p>' + (Q.etape === 'questions' ? 'Une à la fois : Oui, Non ou quelques mots, et la suivante arrive.' : 'Ce qu\'on a compris de nos échanges : un OK suffit, ou tu corriges.') + '</p></div>' +
+      '<div class="ax-o-actions"><button type="button" class="ui-btn" data-q-mode="liste">Voir toute la liste</button></div></header>';
+    h += '<nav class="ax-etapes" aria-label="Étapes">' + [['questions', 'Nos questions', nRep, act.length], ['confirmer', 'Ce qu\'on a déjà noté', cOk, conf.length]].map(function (t, i) {
+      return '<button type="button" data-q-etape="' + t[0] + '" aria-pressed="' + (Q.etape === t[0]) + '" class="' + (Q.etape === t[0] ? 'actif' : '') + (t[2] === t[3] ? ' fini' : '') + '"><span class="ax-etape-n">' + (t[2] === t[3] ? '✓' : i + 1) + '</span>' + t[1] + '<b>' + t[2] + ' / ' + t[3] + '</b></button>'; }).join('') + '</nav>';
+    if (Q.etape === 'questions') {
+      h += barrePas(nRep, act.length, 'questions répondues');
+      var x = suivantes[0];
+      if (x) h += '<div class="ax-pas-q">' + carteQ(x, { sujet: true }) + '<div class="ax-pas-bas"><button type="button" class="ax-act" data-q-passer="' + x.num + '">Passer pour l\'instant</button></div>' +
+        '<p class="ax-pas-reste">Encore ' + (suivantes.length - 1) + ' après celle-ci.</p></div>';
+      else if (ouvertes.length) h += '<section class="ax-pas-fin"><h2>Plus que ' + ouvertes.length + ' question' + pl(ouvertes.length) + ' passée' + pl(ouvertes.length) + '</h2><p>On y revient maintenant ou plus tard, rien ne presse.</p><button type="button" class="ui-btn ui-btn-principal" data-q-reprendre>Les reprendre</button></section>';
+      else h += recompense('questions', 'Les ' + act.length + ' questions sont faites', 'Merci ' + pn + ' ! Tes réponses nous arrivent en direct.' + (cReste ? ' Dernière étape : ' + cReste + ' points déjà notés, un OK suffit.' : ''),
+        cReste ? '<button type="button" class="ui-btn ui-btn-principal" data-q-etape="confirmer">Dernière étape</button>' : '<a class="ui-btn ui-btn-principal" href="#/bienvenue">Retour à l\'accueil</a>');
+    } else {
+      h += barrePas(cOk, conf.length, 'points validés');
+      if (!cReste) h += ouvertes.length ? recompense('confirmer', 'Tous les points sont validés', 'Merci ' + pn + ' ! Il reste ' + ouvertes.length + ' question' + pl(ouvertes.length) + ' à répondre.', '<button type="button" class="ui-btn ui-btn-principal" data-q-etape="questions">Y aller</button>')
+        : recompense('tout', 'Tout est fait, bravo', 'Merci ' + pn + ', tu as tout répondu et tout validé. On revient vers toi si on a besoin d\'une précision.', '<a class="ui-btn ui-btn-principal" href="#/bienvenue">Retour à l\'accueil</a>');
+      h += sectionConfirmer();
+    }
+    var actif = document.activeElement, idActif = actif && actif.id && actif.id.indexOf('ax-qr-') === 0 ? actif.id : null, pos = idActif ? actif.selectionStart : null;
+    z.innerHTML = h;
+    if (idActif) { var re = document.getElementById(idActif); if (re) { re.focus(); try { re.setSelectionRange(pos, pos); } catch (e) { /* champ sans curseur */ } } }
+    $$('#ax-vue .ax-qform textarea').forEach(grandir);
+  }
   function rendreQuestions() {
     var z = $('#ax-vue'); if (!z) return;
     rangs();
+    if (!adQ() && Q.pas !== false) return rendrePasQ();
     var adm = adQ(), l = activesQ(), tot = l.length, faites = l.filter(function (x) { return x.reponse; }).length, reste = tot - faites;
     var nouv = l.filter(nouvelleRep).length, arch = Q.liste.filter(archivee);
-    var h = '<div class="titre-vue"><h1>Questions</h1>' + (adm && reste ? '<button type="button" class="ui-btn" data-q-glob="imprimer">Imprimer pour le rendez-vous</button>' : '') + '</div>';
+    var h = '<div class="titre-vue"><h1>Questions</h1>' + (!adm ? '<button type="button" class="ui-btn" data-q-mode="pas">Une par une</button>' : '') + (adm && reste ? '<button type="button" class="ui-btn" data-q-glob="imprimer">Imprimer pour le rendez-vous</button>' : '') + '</div>';
     h += '<section class="ax-qbilan" aria-label="Avancement"><p class="ax-bilan-chiffre"><b>' + reste + '</b> question' + (reste > 1 ? 's' : '') + ' à répondre' +
       '<span class="ax-qbilan-sous">' + faites + ' répondue' + (faites > 1 ? 's' : '') + ' sur ' + tot + '</span>' +
       (nouv ? '<span class="ax-a-voir">' + nouv + ' nouvelle' + (nouv > 1 ? 's' : '') + ' réponse' + (nouv > 1 ? 's' : '') + ' du site</span>' : '') + '</p>' +
@@ -1153,6 +1249,13 @@
           var o = $('.ax-vue-q .ax-qoutils'); if (o && o.getBoundingClientRect().top < 0) o.scrollIntoView({ block: 'start' });
           return;
         }
+        var md = ev.target.closest('.ax-vue-q [data-q-mode]');
+        if (md) { Q.pas = md.dataset.qMode === 'pas'; rendreQuestions(); window.scrollTo(0, 0); return; }
+        var et = ev.target.closest('.ax-vue-q [data-q-etape]');
+        if (et) { Q.etape = et.dataset.qEtape; rendreQuestions(); window.scrollTo(0, 0); return; }
+        var ps = ev.target.closest('.ax-vue-q [data-q-passer]');
+        if (ps) { Q.passees[Number(ps.dataset.qPasser)] = true; rendreQuestions(); return; }
+        if (ev.target.closest('.ax-vue-q [data-q-reprendre]')) { Q.passees = {}; rendreQuestions(); return; }
         var gr = ev.target.closest('.ax-vue-q [data-q-groupe]');
         if (gr) {
           var lg = confirmQ().filter(function (x) { return x.theme === gr.dataset.qGroupe && !x.reponse; }); gr.disabled = true;
@@ -1471,8 +1574,8 @@
     var S = 10;
     return '<svg class="pm-svg" xmlns="http://www.w3.org/2000/svg" viewBox="' + r2(B.x) + ' ' + r2(B.y) + ' ' + r2(B.w) + ' ' + r2(B.h) + '" width="' + Math.round(B.w * S) + '" height="' + Math.round(B.h * S) + '" role="img" aria-label="Plan de masse du festival">' +
       '<defs><pattern id="pm-hach" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.6" stroke="#dc2626" stroke-width="0.16"/></pattern>' +
-      '<marker id="pm-fl-e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker>' +
-      '<marker id="pm-fl-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker></defs>' +
+      '<marker id="pm-fl-e" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="1.5" markerHeight="1.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16a34a"/></marker>' +
+      '<marker id="pm-fl-s" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="1.5" markerHeight="1.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#dc2626"/></marker></defs>' +
       '<rect x="' + r2(B.x) + '" y="' + r2(B.y) + '" width="' + r2(B.w) + '" height="' + r2(B.h) + '" fill="#fff"/>' +
       '<g class="pm-fond">' + g.fond + '</g><g class="pm-salle">' + g.salle + '</g><g class="pm-zones">' + g.zonesSec + g.zonesMob + '</g>' +
       '<g class="pm-c pm-c-evac">' + g.evac + '</g><g class="pm-c pm-c-mob">' + g.mob + '</g><g class="pm-stands">' + g.stands + '</g>' +
@@ -1771,6 +1874,40 @@
     rendreDocuments();
   }
 
+  // ================================================================== Accueil de l'espace (22/12/2026, Morgan : « un bel écran d'accueil, 4 gros boutons, de l'aération »)
+  var AC = { ouverte: false };
+  async function ouvrirAccueil(reste, ctx) {
+    AC.ctx = ctx || {}; AC.ouverte = true; window.scrollTo(0, 0);
+    $('#vue').innerHTML = '<div id="ax-vue" class="ax-vue ax-vue-accueil"></div>';
+    rendreAccueil(null);
+    var c = api.client, r = null;
+    try { r = await Promise.all([c.from('questions_site').select('num,reponse,ordre,repondu_par'), c.from('ainterexpo_articles').select('code,statut,cout_ht,categorie,stock,option_code,reserve_flore')]); } catch (e) { r = null; }
+    if (!AC.ouverte) return;
+    rendreAccueil(r && !r[0].error && !r[1].error ? { q: r[0].data || [], a: r[1].data || [] } : null);
+  }
+  function rendreAccueil(d) {
+    var z = $('#ax-vue'); if (!z) return;
+    var q = d ? d.q.filter(function (x) { return !archivee(x) && !aConfirmer(x); }) : [], c = d ? d.q.filter(aConfirmer) : [], a = d ? d.a : [];
+    var qR = q.filter(function (x) { return !x.reponse; }).length, cR = c.filter(function (x) { return !x.reponse; }).length, aR = a.filter(aCompleter).length;
+    var faitsQ = q.length + c.length - qR - cR, totQ = q.length + c.length, pn = prenomSite();
+    function tuile(href, n, titre, texte, faits, total, cta) {
+      var fini = d && total && faits === total, pct = total ? Math.round(faits * 100 / total) : 0;
+      return '<a class="ax-acc-tuile' + (fini ? ' fini' : '') + '" href="' + href + '"><span class="ax-acc-n" aria-hidden="true">' + (fini ? '✓' : n) + '</span><h2>' + titre + '</h2><p>' + texte + '</p>' +
+        (total ? '<div class="ax-pas-jauge" aria-hidden="true"><i style="width:' + pct + '%"></i></div><small>' + faits + ' sur ' + total + '</small>' : '') +
+        '<span class="ax-acc-cta">' + (fini ? 'Revoir' : cta) + ' <span aria-hidden="true">→</span></span></a>';
+    }
+    var aE = a.filter(function (x) { return essentielle(x); }), aER = aE.filter(aCompleter).length;
+    z.innerHTML = '<section class="ax-acc-hero"><span class="ax-acc-logo"><img src="outils-assets/raccourcis/ainterexpo.png" alt="Ainterexpo" width="34" height="34"></span><div>' +
+      '<p class="ax-acc-sur">FLORE × Ainterexpo · samedi 17 avril 2027</p><h1>Salut' + (pn ? ' ' + esc(pn) : '') + ',</h1>' +
+      '<p>Bienvenue dans ton espace. Tout ce que tu remplis ici nous arrive en direct, et tu peux t\'arrêter et revenir quand tu veux.</p>' +
+      '<p class="ax-acc-total">Trois étapes, à ton rythme : nos questions, tes options, le plan. On commence ?</p></div></section>' +
+      '<div class="ax-acc-tuiles">' +
+      tuile('#/questions', 1, 'Nos questions', d ? qR + ' question' + pl(qR) + ' à répondre, puis ' + cR + ' point' + pl(cR) + ' déjà noté' + pl(cR) + ' à valider d\'un OK.' : 'Nos questions sur l\'organisation du 16 et du 17 avril.', faitsQ, totQ, faitsQ ? 'Continuer' : 'Commencer') +
+      tuile('#/options', 2, 'Tes options et tes prix', d ? (aER ? 'D\'abord l\'essentiel : ' + aER + ' option' + pl(aER) + ' dont FLORE a besoin. Le reste du catalogue ensuite, à ton rythme.' : 'L\'essentiel est fait. Reste ton catalogue, à ton rythme : ' + aR + ' option' + pl(aR) + '.') : 'Ton prix et ta quantité pour chaque option.', aE.length - aER, aE.length, 'Compléter') +
+      tuile('#/exploitation', 3, 'Le plan de masse', 'Le plan du festival, à jour. Tu peux valider ou signaler chaque emplacement.', 0, 0, 'Voir le plan') +
+      tuile('#/contrat', 4, 'Les documents', 'Contrat, devis et factures, au même endroit.', 0, 0, 'Ouvrir') + '</div>';
+  }
+  window.QG_AINTEREXPO_ACCUEIL = { ouvrir: ouvrirAccueil, quitter: function () { AC.ouverte = false; }, reinitialiser: function () { AC.ouverte = false; } };
   window.QG_AINTEREXPO_OPTIONS = { ouvrir: ouvrirOptions, quitter: quitterOptions, demarrer: demarrer, reinitialiser: function () { quitterOptions(); O.charge = false; O.articles = []; O.urls = {}; O.galerie = {}; O.filtre = null; O.texte = null; } };
   window.QG_AINTEREXPO_QUESTIONS = { ouvrir: ouvrirQuestions, quitter: quitterQuestions, reinitialiser: function () { quitterQuestions(); Q.liste = []; Q.theme = null; Q.brouillons = {}; Q.voirRepondues = false; Q.voirArchives = false; Q.voirEcartees = false; } };
   window.QG_AINTEREXPO_PLAN = { ouvrir: ouvrirPlan, quitter: function () { P.ouverte = false; P.signaler = null; clearInterval(P.minuterie); if (P.canal) { api.client.removeChannel(P.canal); P.canal = null; } },
