@@ -649,3 +649,16 @@ div.ax-visuel-in { cursor: default; }
 @keyframes ax-confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 140px)) rotate(var(--r)); } }
 @keyframes ax-entree { from { transform: translateY(6px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ax-bravo.anime .ax-bravo-rond, .ax-bravo.anime .ax-bravo-rond path, .ax-confettis i, .ax-pas, .ax-pas-q { animation: none; } .ax-bravo.anime .ax-bravo-rond path { stroke-dashoffset: 0; } .ax-confettis { display: none; } }
+
+/* 22/12/2026 : lecture continue d'un document (contrat, devis, factures) */
+.ax-lecteur { max-width: 900px; }
+.ax-lecteur-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 0 18px; }
+.ax-lecteur-titre h1 { margin: 0; font-size: 1.5rem; }
+.ax-lecteur-titre p { margin: 2px 0 0; color: var(--ui-t2, #4b5563); }
+.ax-lecteur-autres { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.ax-lecteur-pages { display: flex; flex-direction: column; gap: 22px; }
+.ax-lecteur-page { margin: 0; }
+.ax-lecteur-page a { display: block; border-radius: 6px; overflow: hidden; background: #fff; box-shadow: 0 2px 14px rgba(20,33,61,.12); cursor: zoom-in; }
+.ax-lecteur-page img { display: block; width: 100%; height: auto; }
+.ax-lecteur-page figcaption { margin-top: 6px; text-align: center; font-size: .8125rem; color: var(--ui-t2, #4b5563); }
+.ax-lecteur-bas { margin: 22px 0 0; }

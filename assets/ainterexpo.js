@@ -1842,11 +1842,24 @@
     D.liste = docs;
   }
   function sousDoc(d) { return (d.ref ? 'n° ' + d.ref + ' · ' : '') + (d.type === 'contrat' ? 'signé par FLORE le ' : '') + dateLongue(d.date); }
+  // 22/12/2026 (Morgan : « qu'il puisse rebalayer le devis en entier ») : un document s'ouvre en lecture continue, toutes ses pages à la suite
+  function lecteurDocument(i) {
+    var d = D.liste[i], t = TYPES_DOC[d.type] || TYPES_DOC.autre, n = d.pages.length;
+    var h = '<div class="ax-lecteur"><div class="ax-lecteur-tete"><button type="button" class="ui-btn" data-doc-retour>← Tous les documents</button>' +
+      '<div class="ax-lecteur-titre"><h1>' + esc(t) + '</h1><p>' + esc(sousDoc(d)) + ' · ' + n + ' page' + (n > 1 ? 's' : '') + '</p></div>' +
+      '<nav class="ax-lecteur-autres" aria-label="Autres documents">' + D.liste.map(function (x, k) {
+        return k === i ? '' : '<button type="button" class="ax-act" data-doc="' + k + '">' + esc(TYPES_DOC[x.type] || TYPES_DOC.autre) + (x.ref ? ' ' + esc(x.ref) : '') + '</button>'; }).join('') + '</nav></div>';
+    h += '<div class="ax-lecteur-pages">' + d.urls.map(function (u, k) {
+      return '<figure class="ax-lecteur-page"><a href="' + esc(u) + '" target="_blank" rel="noopener" title="Ouvrir la page ' + (k + 1) + ' en grand"><img src="' + esc(u) + '" alt="' + esc(t) + ', page ' + (k + 1) + ' sur ' + n + '" loading="' + (k < 2 ? 'eager' : 'lazy') + '"></a>' +
+        '<figcaption>Page ' + (k + 1) + ' sur ' + n + '</figcaption></figure>'; }).join('') + '</div>';
+    return h + '<p class="ax-lecteur-bas"><button type="button" class="ui-btn" data-doc-retour>← Tous les documents</button></p></div>';
+  }
   function rendreDocuments() {
     var z = $('#ax-vue'); if (!z) return;
+    if (D.ouvert != null && D.liste[D.ouvert]) { z.innerHTML = lecteurDocument(D.ouvert); return; }
     var h = '<div class="titre-vue"><h1>Documents</h1></div>';
     h += '<p class="ax-mode">' + (dSite() ? 'Le contrat, le devis et les factures entre Ainterexpo et FLORE, pour les avoir sous la main. Clique sur un document pour le lire.'
-      : 'Ce que voit le site : les pages du contrat, du devis et des factures d\'Ainterexpo, en lecture seule. Les PDF d\'origine sont rangés dans Association.') + '</p>';
+      : 'Ce que voit le site : les pages du contrat, du devis et des factures d\'Ainterexpo, en lecture seule. Les PDF d\'origine sont rangés dans Association.') + ' Le document s\'ouvre en entier, page après page.</p>';
     if (!D.liste.length) { z.innerHTML = h + '<div class="ax-vide">Aucun document pour l\'instant.</div>'; return; }
     h += '<div class="ax-docs">' + D.liste.map(function (d, i) {
       var n = d.pages.length;
@@ -1863,10 +1876,11 @@
     }) });
   }
   async function ouvrirDocuments(reste, ctx) {
-    D.ctx = ctx || {}; D.ouverte = true; window.scrollTo(0, 0);
+    D.ctx = ctx || {}; D.ouverte = true; D.ouvert = null; window.scrollTo(0, 0);
     $('#vue').innerHTML = '<div id="ax-vue" class="ax-vue ax-vue-d"></div>';
     var v = $('#ax-vue');
-    if (!lieDocs) { lieDocs = true; document.addEventListener('click', function (ev) { if (!D.ouverte) return; var b = ev.target.closest('.ax-vue-d [data-doc]'); if (b) voirDocument(D.liste[Number(b.dataset.doc)]); }); }
+    if (!lieDocs) { lieDocs = true; document.addEventListener('click', function (ev) { if (!D.ouverte) return; var b = ev.target.closest('.ax-vue-d [data-doc]'); if (b) { D.ouvert = Number(b.dataset.doc); rendreDocuments(); window.scrollTo(0, 0); return; }
+      if (ev.target.closest('.ax-vue-d [data-doc-retour]')) { D.ouvert = null; rendreDocuments(); window.scrollTo(0, 0); } }); }
     if (UI && UI.squelette) UI.squelette(v, 3); else v.textContent = 'Chargement…';
     try { await lireDocuments(); }
     catch (e) { if (UI && UI.erreurBloc) UI.erreurBloc(v, { texte: 'Impossible de lire les documents. ' + erreurTexte(e), reessayer: function () { ouvrirDocuments(reste, ctx); } }); return; }
