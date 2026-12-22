@@ -809,3 +809,7 @@ a.tbx-k:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(14, 30
 .tbx-q-rep-t { margin: 0; font-size: 14.5px; line-height: 1.45; color: #1B2533; white-space: pre-wrap; }
 .tbx-q-rep-m { margin: 4px 0 0; font-size: 12.5px; color: #4A5666; }
 .tbx-q-rep-m .ui-btn-lien { margin-left: 4px; font-size: 12.5px; }
+/* 22/12/2026 : accueil de l'espace Ainterexpo avec son logo */
+.qg-bienvenue p.qg-bv { display: flex; align-items: center; gap: 14px; }
+.qg-bv-logo { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-marine); display: grid; place-items: center; }
+.qg-bv-logo img { width: 24px; height: 24px; display: block; }

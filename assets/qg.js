@@ -633,7 +633,9 @@
     var a = accueil();
     var montrer = !!(moi.email && ainterexpoSeul() && courant && a && courant.id === a.id);
     z.hidden = !montrer;
-    z.innerHTML = montrer ? '<p><b>Salut ' + esc(profil.prenom || '') + '.</b> Ici tu vois nos options et leurs prix, nos questions et le plan. Tu confirmes ou tu corriges, on reçoit en direct.</p>' : '';
+    // 22/12/2026 (Morgan) : accueil avec le logo d'Ainterexpo
+    z.innerHTML = montrer ? '<p class="qg-bv"><span class="qg-bv-logo"><img src="outils-assets/raccourcis/ainterexpo.png" alt="Ainterexpo" width="24" height="24"></span>' +
+      '<span><b>Salut ' + esc(profil.prenom || '') + ', bienvenue dans ton espace FLORE × Ainterexpo.</b> Ici tu retrouves nos questions, ce qu\'on a déjà noté de nos échanges (un OK suffit), nos options et leurs prix, et le plan à jour. Tout ce que tu remplis nous arrive en direct.</span></p>' : '';
   }
 
   var moiPret = false;

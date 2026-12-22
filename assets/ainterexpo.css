@@ -570,3 +570,11 @@ div.ax-visuel-in { cursor: default; }
   .ax-doc-texte { padding: 10px; }
   .ax-doc-texte b { font-size: 14px; }
 }
+
+/* 22/12/2026 : « Ce qu'on a déjà noté » groupé par sujet, OK par point ou par sujet */
+.ax-qconfirmer { margin-top: 28px; }
+.ax-qgroupe { margin-top: 18px; }
+.ax-qgroupe-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; }
+.ax-qgroupe-tete h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.ax-qgroupe-tete h3 span { font-weight: 400; opacity: .65; font-size: .875rem; margin-left: 6px; }
+.ax-qconf .ax-gestes { margin-top: 10px; }
