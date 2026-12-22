@@ -115,7 +115,7 @@
       return VENDUS_BASE + billetsNecessaires(o);
     }
     function paliers(st) {
-      var L = [{ n: seuil(st, 0, false, false), k: 'base', titre: 'Le festival est payé', txt: 'Dépenses du festival, socle de Morgan jusqu\'au 30/06 et impôt couverts : on ne perd pas d\'argent.' },
+      var L = [{ n: seuil(st, 0, false, false), k: 'base', titre: 'Le festival est payé', txt: 'Dépenses du festival, socle de Morgan jusqu\'au 31/05 et impôt couverts : on ne perd pas d\'argent.' },
                { n: seuil(st, 0, true, false), k: 'secours', titre: 'Provision pour aléas', txt: 'Les imprévus (' + eur.format(g('L44', 'q_objectif') * g('L44', 'pu_ht')) + ') sont couverts.' }];
       for (var m = 1; m <= QB; m++) L.push({ n: seuil(st, m, true, false), k: 'sal', titre: 'Bonus de ' + MOIS_SAL[m - 1], txt: 'Le bonus de Morgan est payé jusqu\'en ' + MOIS_SAL[m - 1] + '.' });
       L.push({ n: seuil(st, QB, true, true), k: 'env', titre: 'Réserve de trésorerie', txt: 'Scénario cible : tout est payé et ' + eur.format(g('R2', 'q_objectif') * g('R2', 'pu_ht')) + ' restent pour lancer 2028.' });
