@@ -1327,7 +1327,8 @@
     { id: 'flux', titre: 'Entrées et sorties', def: true, coul: '#16a34a' },
     { id: 'evac', titre: 'Évacuation et secours', def: false, coul: '#dc2626' },
     { id: 'eau', titre: 'Eau', def: false, coul: '#0891b2' },
-    { id: 'elec', titre: 'Électricité', def: false, coul: '#b45309' },
+    // 22/12/2026 (Morgan) : le plan électrique n'est plus à jour, le site ne le voit pas tant qu'il n'est pas refait
+    { id: 'elec', titre: 'Électricité', def: false, coul: '#b45309', adminSeul: true },
     { id: 'struct', titre: 'Scène, ponts et accroches', def: true, coul: '#a21caf' },
     { id: 'mob', titre: 'Mobilier', def: false, coul: '#0f8a5f' },
     { id: 'notes', titre: 'Annotations', def: false, coul: '#7c3aed' },
@@ -1579,7 +1580,7 @@
       '<rect x="' + r2(B.x) + '" y="' + r2(B.y) + '" width="' + r2(B.w) + '" height="' + r2(B.h) + '" fill="#fff"/>' +
       '<g class="pm-fond">' + g.fond + '</g><g class="pm-salle">' + g.salle + '</g><g class="pm-zones">' + g.zonesSec + g.zonesMob + '</g>' +
       '<g class="pm-c pm-c-evac">' + g.evac + '</g><g class="pm-c pm-c-mob">' + g.mob + '</g><g class="pm-stands">' + g.stands + '</g>' +
-      '<g class="pm-c pm-c-struct">' + g.struct + '</g><g class="pm-c pm-c-eau">' + g.eau + '</g><g class="pm-c pm-c-elec">' + g.elec + '</g>' +
+      '<g class="pm-c pm-c-struct">' + g.struct + '</g><g class="pm-c pm-c-eau">' + g.eau + '</g><g class="pm-c pm-c-elec">' + (adP() ? g.elec : '') + '</g>' +
       '<g class="pm-c pm-c-flux">' + g.flux + '</g><g class="pm-c pm-c-notes">' + g.notes + '</g><g class="pm-labels">' + g.labels + '</g></svg>';
   }
 
@@ -1680,7 +1681,8 @@
     el.innerHTML = aJour ? 'Copie pour Ainterexpo à jour' : c ? 'Copie pour Ainterexpo en cours de mise à jour' : 'Copie pour Ainterexpo pas encore publiée';
     el.className = 'ax-copie' + (aJour ? ' ok' : '');
   }
-  function classesCalques() { return CALQUES.filter(function (k) { return !k.fixe; }).map(function (k) { return CQ[k.id] ? ' on-' + k.id : ''; }).join(''); }
+  function calqueVisible(k) { return !k.fixe && !(k.adminSeul && !adP()); }
+  function classesCalques() { return CALQUES.filter(calqueVisible).map(function (k) { return CQ[k.id] ? ' on-' + k.id : ''; }).join(''); }
   function listeHtml() {
     if (!P.plan.length) return '';
     var adm = adP(), w = wP(), halls = []; P.plan.forEach(function (e) { if (halls.indexOf(e.hall) < 0) halls.push(e.hall); });
@@ -1704,7 +1706,7 @@
       var rev = P.cad.rev ? 'révision ' + esc(P.cad.rev) : '', maj = P.cad.source_maj ? 'mis à jour le ' + date(P.cad.source_maj) + ' à ' + new Date(P.cad.source_maj).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ') : '';
       h += '<p class="ax-masse-intro">Le plan du festival tel qu\'il est dessiné aujourd\'hui, sur le plan officiel d\'Ainterexpo : ' + [rev, maj].filter(Boolean).join(', ') + '. Il suit chaque changement du plan maître.' +
         (adm ? ' <span class="ax-copie"></span>' : '') + '</p>';
-      h += '<div class="ax-calques" role="group" aria-label="Afficher sur le plan">' + CALQUES.filter(function (k) { return !k.fixe; }).map(function (k) {
+      h += '<div class="ax-calques" role="group" aria-label="Afficher sur le plan">' + CALQUES.filter(calqueVisible).map(function (k) {
         return '<button type="button" class="ax-calque' + (CQ[k.id] ? ' actif' : '') + '" data-calque="' + k.id + '" aria-pressed="' + !!CQ[k.id] + '" style="--c:' + k.coul + '"><span class="ax-calque-pt"></span>' + k.titre + '</button>'; }).join('') + '</div>';
       h += '<div class="ax-plan-cadre"><div class="ax-masse' + classesCalques() + '" tabindex="0" aria-label="Plan de masse, zoomable"><div class="ax-masse-plan">' + dessiner(P.cad) + '</div>' +
         '<div class="ax-masse-outils"><button type="button" class="ui-btn ui-btn-petit" data-m="moins" aria-label="Dézoomer">−</button><button type="button" class="ui-btn ui-btn-petit" data-m="plus" aria-label="Zoomer">+</button><button type="button" class="ui-btn ui-btn-petit" data-m="tout">Tout voir</button>' +
