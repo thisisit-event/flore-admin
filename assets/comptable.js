@@ -60,7 +60,8 @@
   function ouverte(x) { var e = etat(x); return e === 'repondre' || e === 'verif' || e === 'confirmer' || e === 'decision'; }
   function pourComptable(x) { var e = etat(x); return e === 'repondre' || e === 'verif' || e === 'confirmer'; }
   var FILTRES = [
-    { id: 'tout', titre: 'Toutes', f: active },
+    // 22/12/2026 (Morgan) : « En cours » ne montre plus ce qui est déjà répondu ; les réponses restent dans « Répondues ».
+    { id: 'tout', titre: 'En cours', f: function (x) { return active(x) && etat(x) !== 'repondue'; } },
     { id: 'repondre', titre: 'À répondre', f: function (x) { var e = etat(x); return e === 'repondre' || e === 'verif'; } },
     { id: 'confirmer', titre: 'À confirmer', f: function (x) { return etat(x) === 'confirmer'; }, v2: true },
     { id: 'decision', titre: 'Décision de Morgan', f: function (x) { return etat(x) === 'decision'; }, v2: true },
@@ -114,7 +115,7 @@
   }
 
   // ---------------------------------------------------------------- Données
-  var S = { ouverte: false, ctx: null, liste: [], filtre: 'tout', theme: null, ouvert: null, edition: null, cherche: '', reunion: false, rTout: false, rFaits: {},
+  var S = { ouverte: false, ctx: null, liste: [], gardees: {}, filtre: 'tout', theme: null, ouvert: null, edition: null, cherche: '', reunion: false, rTout: false, rFaits: {},
     dossiers: [], dOuvert: {}, dOnglet: {}, dBr: {}, dAttente: {} };
   // Dossiers à valider (table compta_dossiers, migration 20261221140000) : sans la table, l'écran reste celui des questions
   async function lireDossiers() {
@@ -130,6 +131,9 @@
     if (r.error) throw r.error;
     S.liste = r.data || [];
     if (S.liste.length) V2 = Object.prototype.hasOwnProperty.call(S.liste[0], 'qui');
+    // 22/12/2026 (Morgan) : ce qui est déjà répondu ou regroupé sort de l'espace de la comptable (Morgan le garde dans « Répondues »).
+    // Une réponse donnée pendant la visite reste affichée jusqu'à la prochaine ouverture.
+    if (!adm()) S.liste = S.liste.filter(function (x) { return S.gardees[x.num] || (!x.regroupee_avec && etat(x) !== 'repondue'); });
   }
   function adm() { return !!(S.ctx && S.ctx.admin); }
   function peutEcrire() { return !!(S.ctx && S.ctx.ecriture) && !S.ctx.apercu; }
@@ -625,7 +629,7 @@
     var x = num == null ? null : S.liste.find(function (y) { return y.num === num; });
     S.ouvert = x ? num : null; S.edition = null;
     if (x && S.theme && (x.theme || 'Autres') !== S.theme) S.theme = null;
-    if (x && S.filtre !== 'tout' && !filtre(S.filtre)(x)) S.filtre = 'tout';
+    if (x && !filtre(S.filtre)(x)) S.filtre = filtre('tout')(x) ? 'tout' : 'repondue';
     rendre();
     var l = x && $('#cpt-vue [data-num="' + num + '"]');
     if (l && defiler !== false) { l.scrollIntoView({ block: 'start', behavior: 'smooth' }); var ta = $('textarea', l); if (ta) ta.focus({ preventScroll: true }); }
@@ -736,6 +740,7 @@
         toast({ en_verification: adm() ? 'Noté : elle vérifie.' : 'C\'est noté : vous vérifiez.', decision: 'Noté : à décider par Morgan.', confirme: 'Confirmé.' }[statut] || (adm() ? 'Réponse enregistrée.' : 'Réponse envoyée, merci.'));
       }
       garder(num, '');
+      if (!adm()) S.gardees[num] = 1;
       S.edition = null;
       if (S.reunion) S.rFaits[num] = 1; else S.ouvert = null;
       await lire(); rafraichir();
@@ -806,7 +811,7 @@
   }
 
   async function ouvrir(reste, ctx) {
-    S.ctx = ctx || {}; S.ouverte = true; S.edition = null; S.ouvert = null; window.scrollTo(0, 0);
+    S.ctx = ctx || {}; S.ouverte = true; S.edition = null; S.ouvert = null; S.gardees = {}; window.scrollTo(0, 0);
     document.body.classList.add('cpt-imprimable');
     $('#vue').innerHTML = '<div id="cpt-vue" class="cpt-vue"></div>';
     lier();
