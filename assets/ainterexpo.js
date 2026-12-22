@@ -1093,10 +1093,10 @@
   function archivesQ(arch) {
     if (!adQ() || !arch.length) return '';
     var reglees = arch.filter(function (x) { return !ecarteeQ(x); }), ecartees = arch.filter(ecarteeQ);
-    return (reglees.length ? '<details class="ax-repondues ax-qarchives" data-q-plier="archives"' + (Q.voirArchives ? ' open' : '') + '><summary>Déjà réglées par nos échanges <b>' + reglees.length + '</b></summary>' +
-      '<p class="ax-qaide">Retirées de la liste du site : la réponse est écrite dans le contrat, le devis, le règlement intérieur ou les mails d\'Ainterexpo.</p>' + listeArch(reglees) + '</details>' : '') +
+    return (reglees.length ? '<details class="ax-repondues ax-qarchives" data-q-plier="archives"' + (Q.voirArchives ? ' open' : '') + '><summary>Doublons fusionnés <b>' + reglees.length + '</b></summary>' +
+      '<p class="ax-qaide">Le site ne les voit pas : chacune est déjà posée dans une autre question, indiquée à côté.</p>' + listeArch(reglees) + '</details>' : '') +
       (ecartees.length ? '<details class="ax-repondues ax-qarchives" data-q-plier="ecartees"' + (Q.voirEcartees ? ' open' : '') + '><summary>Écartées par vous <b>' + ecartees.length + '</b></summary>' +
-      '<p class="ax-qaide">Retirées de la liste du site sur votre décision ; on pourra les reposer plus tard.</p>' + listeArch(ecartees) + '</details>' : '');
+      '<p class="ax-qaide">Le site ne les voit pas, sur votre décision ; on pourra les reposer plus tard.</p>' + listeArch(ecartees) + '</details>' : '');
   }
   function grandir(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 240) + 'px'; }
   // Version papier : les questions sans réponse, les plus urgentes d'abord, avec des lignes pour noter
