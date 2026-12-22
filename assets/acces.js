@@ -57,9 +57,24 @@ window.QG_ACCES = (function () {
     var r = await Promise.all([
       q(db.from('membres').select('*').order('nom', { nullsFirst: false }).order('email')),
       q(db.from('acces').select('*').order('rubrique')),
-      q(db.from('admins').select('email,nom,role').eq('role', 'admin').order('email'))
+      q(db.from('admins').select('email,nom,role').eq('role', 'admin').order('email')),
+      // 22/12/2026 : dernière connexion (fonction membres_connexions, admin complet) ; sans elle, la colonne reste vide
+      api.rpc('membres_connexions', {}).catch(function () { return null; })
     ]);
-    D = { membres: r[0], acces: r[1], admins: r[2] };
+    var cx = null;
+    if (Array.isArray(r[3])) { cx = {}; r[3].forEach(function (x) { cx[String(x.email || '').toLowerCase()] = x.derniere_connexion; }); }
+    D = { membres: r[0], acces: r[1], admins: r[2], connexions: cx };
+  }
+  // « Aujourd'hui à 17 h 30 », « Hier à 9 h 05 », « 3 janv. à 14 h », « Jamais »
+  function derniere(email) {
+    if (!D.connexions) return '<span class="histo">…</span>';
+    var v = D.connexions[String(email || '').toLowerCase()];
+    if (!v) return '<span class="histo">Jamais</span>';
+    var d = new Date(v), j = new Date(); j.setHours(0, 0, 0, 0);
+    var h = d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0');
+    var jour = d >= j ? 'Aujourd\'hui' : d >= new Date(j.getTime() - 864e5) ? 'Hier'
+      : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === j.getFullYear() ? undefined : 'numeric' });
+    return '<span title="' + esc(d.toLocaleString('fr-FR')) + '">' + esc(jour + ' à ' + h) + '</span>';
   }
   function accesDe(email) { return D.acces.filter(function (a) { return a.email === email; }); }
 
@@ -97,12 +112,13 @@ window.QG_ACCES = (function () {
   }
   // Une personne qui quitte l'équipe est désactivée, jamais effacée : ses accès sont coupés, son nom reste dans l'historique
   function tableMembres(L) {
-    return '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Fonction</th><th>Actif</th><th>Accès</th></tr></thead><tbody>' +
+    return '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Fonction</th><th>Actif</th><th>Accès</th><th>Dernière connexion</th></tr></thead><tbody>' +
           L.map(function (m) {
             var r = resume(m.email);
             return '<tr class="cl' + (m.actif ? '' : ' qg-inactif') + '" data-membre="' + esc(m.email) + '"><td><b>' + esc(m.nom || '') + '</b></td><td>' + esc(m.email) + '</td><td>' + esc(m.fonction || '') + '</td>' +
               '<td>' + (m.actif ? '<span class="tag vert">Actif</span>' : '<span class="tag">Désactivé</span>') + '</td>' +
-              '<td class="qg-resume">' + (m.actif ? (r ? esc(r) : '<span class="histo">Aucun accès</span>') : '<span class="histo">Aucun accès (désactivé)</span>') + '</td></tr>';
+              '<td class="qg-resume">' + (m.actif ? (r ? esc(r) : '<span class="histo">Aucun accès</span>') : '<span class="histo">Aucun accès (désactivé)</span>') + '</td>' +
+              '<td class="qg-cx">' + derniere(m.email) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
   }
 
@@ -111,10 +127,10 @@ window.QG_ACCES = (function () {
     var seul = D.admins.length <= 1;
     return '<div class="section" style="margin-top:22px"><h2>Admins complets</h2><span class="n">' + D.admins.length + '</span></div>' +
       '<p class="histo" style="margin:0 0 10px">Un admin complet voit et modifie tout, y compris cet onglet et les réglages. Il reste toujours au moins un admin complet : la base refuse de retirer le dernier.</p>' +
-      '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th></th></tr></thead><tbody>' +
+      '<div class="tb"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Dernière connexion</th><th></th></tr></thead><tbody>' +
         D.admins.map(function (a) {
           var c = a.email === moi;
-          return '<tr><td><b>' + esc(a.nom || '') + '</b>' + (c ? ' <span class="tag">vous</span>' : '') + '</td><td>' + esc(a.email) + '</td>' +
+          return '<tr><td><b>' + esc(a.nom || '') + '</b>' + (c ? ' <span class="tag">vous</span>' : '') + '</td><td>' + esc(a.email) + '</td><td class="qg-cx">' + derniere(a.email) + '</td>' +
             '<td style="text-align:right"><span data-zone-admin="' + esc(a.email) + '">' + (seul ? '<span class="histo">dernier admin</span>'
               : '<button type="button" class="btn sec petit" data-a-action="admin-retirer" data-admin="' + esc(a.email) + '">Retirer</button>') + '</span></td></tr>';
         }).join('') + '</tbody></table></div>' +
