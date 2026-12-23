@@ -571,8 +571,7 @@
       : 'Les questions sont rangées par sujet. Ouvrez-en une : la zone de réponse est prête.' + (V2 ? ' « À confirmer » : nous pensons connaître la réponse, un mot suffit.' : '') + ' Votre réponse nous arrive directement, sans e-mail.';
     return '<section class="cpt-tete">' +
       '<div class="cpt-tete-g"><p class="cpt-dossier">MG ENTERTAINMENT · FLORE Festival<span class="cpt-direct"><span></span>En direct</span></p><h1>' + titre + '</h1>' + (phrase ? '<p class="cpt-phrase">' + phrase + '</p>' : '') + '<p class="cpt-expl">' + expl + '</p></div>' +
-      '<div class="cpt-tete-d"><p class="cpt-score"><b>' + c.rep + '</b> sur ' + c.total + '</p><p class="cpt-score-l">répondue' + (c.rep > 1 ? 's' : '') + (c.grp ? ' · ' + c.grp + ' regroupée' + (c.grp > 1 ? 's' : '') + ' avec une autre' : '') + '</p>' +
-      '<div class="cpt-barre" role="img" aria-label="' + pct + ' % répondues"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="cpt-tete-d"><p class="cpt-score"><b>' + (c.total - c.rep) + '</b></p><p class="cpt-score-l">' + (c.total - c.rep > 1 ? 'questions en attente' : 'question en attente') + '</p>' +
       '<div class="cpt-tete-actions"><button type="button" class="ui-btn ui-btn-principal" data-cpt-reunion>Mode réunion</button><button type="button" class="ui-btn" data-cpt-imprimer>Imprimer</button></div></div>' +
       '</section>';
   }
@@ -582,7 +581,7 @@
     if (c.pourC) reste.push(c.pourC + ' pour ' + (adm() ? esc(quiPrincipal()) : 'vous'));
     if (c.dec) reste.push(c.dec + ' décision' + (c.dec > 1 ? 's' : ''));
     return '<button type="button" class="cpt-theme' + (sel ? ' sel' : '') + (fini ? ' fini' : '') + '" aria-pressed="' + sel + '" data-cpt-theme="' + esc(id) + '">' +
-      '<span class="cpt-theme-h"><b>' + esc(nom) + '</b><span class="cpt-theme-n">' + c.rep + '/' + c.total + '</span></span>' +
+      '<span class="cpt-theme-h"><b>' + esc(nom) + '</b><span class="cpt-theme-n">' + (c.total - c.rep) + '</span></span>' +
       (sous ? '<span class="cpt-theme-s">' + esc(sous) + '</span>' : '') +
       '<span class="cpt-theme-c">' + (fini ? '<svg viewBox="0 0 12 10" width="12" height="10" aria-hidden="true"><path d="M1 5l3.5 3.5L11 1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Tout est traité' : reste.join(' · ')) + '</span>' +
       '<span class="cpt-barre cpt-barre-p"><span style="width:' + pct + '%"></span></span></button>';
@@ -617,7 +616,7 @@
       var l = trier(vis.filter(duTheme(t))); if (!l.length) return;
       var c = compte(S.liste.filter(duTheme(t))); nb += l.length;
       h += '<section class="cpt-sec" id="cpt-sec-' + esc(t) + '"><div class="cpt-sec-t"><h2>' + esc(t) + '</h2>' + (THEMES[t] ? '<span>' + esc(THEMES[t]) + '</span>' : '') +
-        '<em class="' + (c.total && c.rep === c.total ? 'fini' : '') + '">' + c.rep + ' sur ' + c.total + ' répondue' + (c.rep > 1 ? 's' : '') + '</em></div><div class="cpt-table">' + l.map(ligne).join('') + '</div>' + regroupees(t) + '</section>';
+        '<em class="' + (c.total && c.rep === c.total ? 'fini' : '') + '">' + (c.total - c.rep) + ' en attente</em></div><div class="cpt-table">' + l.map(ligne).join('') + '</div>' + regroupees(t) + '</section>';
     });
     if (!nb) h += '<div class="cpt-table"><div class="cpt-vide">' + (q ? 'Aucune question ne correspond à « ' + esc(S.cherche) + ' ».' : 'Aucune question ici.') + '</div></div>';
     var focus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-cpt-cherche]');
@@ -650,7 +649,7 @@
     var c = compte(S.liste), pct = c.total ? Math.round(c.rep / c.total * 100) : 0, TH = themes();
     var nVoir = S.liste.filter(function (x) { return active(x) && aVoir(x); }).length + S.dossiers.filter(function (d) { return !d.valide_le || S.rFaits['d-' + d.code]; }).length;
     var h = '<header class="cpt-r-tete"><div class="cpt-r-titre"><small>MG ENTERTAINMENT · FLORE Festival</small><b>Rendez-vous comptable</b><span>' + esc(new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</span></div>' +
-      '<div class="cpt-r-score"><p><b>' + c.rep + ' sur ' + c.total + '</b> répondue' + (c.rep > 1 ? 's' : '') + '</p><div class="cpt-barre"><span style="width:' + pct + '%"></span></div></div>' +
+      '<div class="cpt-r-score"><p><b>' + (c.total - c.rep) + '</b> en attente</p></div>' +
       '<div class="cpt-r-outils"><button type="button" class="ui-btn" data-cpt-imprimer>Imprimer</button><button type="button" class="ui-btn ui-btn-marine" data-cpt-quitter>Quitter</button></div></header>';
     h += '<nav class="cpt-r-nav" aria-label="Sujets"><div class="cpt-filtres"><button type="button" class="cpt-filtre' + (!S.rTout ? ' sel' : '') + '" aria-pressed="' + !S.rTout + '" data-cpt-rvue="ensemble">À voir ensemble <span>' + nVoir + '</span></button>' +
       '<button type="button" class="cpt-filtre' + (S.rTout ? ' sel' : '') + '" aria-pressed="' + S.rTout + '" data-cpt-rvue="tout">Toutes <span>' + c.total + '</span></button></div><div class="cpt-r-sujets">' +
@@ -700,9 +699,9 @@
     if (!p) { p = document.createElement('div'); p.id = 'cpt-impression'; p.setAttribute('aria-hidden', 'true'); document.body.appendChild(p); }
     var c = compte(S.liste), TH = themes();
     var h = '<header><p class="cpt-i-sur">MG Entertainment · questions à l\'expert-comptable · ' + esc(new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) + '</p>' +
-      '<h1>' + c.rep + ' sur ' + c.total + ' répondues</h1><p>' +
+      '<h1>' + (c.total - c.rep) + ' question' + (c.total - c.rep > 1 ? 's' : '') + ' en attente</h1><p>' +
       (c.pourC ? c.pourC + ' pour ' + esc(quiPrincipal()) + (c.conf ? ', dont ' + c.conf + ' à confirmer d\'un mot' : '') + '. ' : '') + (c.dec ? c.dec + ' à décider par Morgan.' : '') + '</p>' +
-      '<table><tbody>' + TH.map(function (t) { var k = compte(S.liste.filter(duTheme(t))); return '<tr><th>' + esc(t) + '</th><td>' + k.rep + ' sur ' + k.total + '</td></tr>'; }).join('') + '</tbody></table></header>';
+      '<table><tbody>' + TH.map(function (t) { var k = compte(S.liste.filter(duTheme(t))); return '<tr><th>' + esc(t) + '</th><td>' + (k.total - k.rep) + ' en attente</td></tr>'; }).join('') + '</tbody></table></header>';
     TH.forEach(function (t) {
       var l = trier(S.liste.filter(duTheme(t))); if (!l.length) return;
       h += '<section><h2>' + esc(t) + '</h2>' + l.map(function (x) {
