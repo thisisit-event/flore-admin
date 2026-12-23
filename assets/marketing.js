@@ -1,4 +1,4 @@
-// FLORE QG · Marketing (admin complet) : bande « Pub Meta du mois », posée au-dessus du plan Meta du BP
+// FLORE QG · Marketing (admin complet) : bande « Pub Meta du mois » et calendrier Facebook, posés au-dessus du plan Meta du BP
 // (assets/outils.js, règle bp2027@marketing, bande: 'marketing').
 // Aucun chiffre dans ce dépôt (public) : tout est lu dans la base, outils_docs (outil bp2027, chemin meta-suivi,
 // un document par mois AAAA-MM, droits de l'outil BP donc rubrique compta). Le document est écrit chaque matin par la
@@ -68,6 +68,25 @@
     '.mkm-camp{display:flex;justify-content:space-between;gap:10px}',
     '.mkm-alerte{padding:2px 8px;border-radius:3px;background:var(--ui-orange-bg,#FFEFE4);color:var(--ui-orange-fonce,#8F3E10);font-size:12px;font-weight:500}',
     '.mkm-vide{padding:10px 14px;color:var(--ui-doux,#4A525C);font-size:13px}',
+    '.mkf{border-top:1px solid var(--ui-trait,#E3E3DE);padding:9px 14px 10px}',
+    '.mkf-haut{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}',
+    '.mkf-sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:8px}',
+    '.mkf-j{padding:5px 7px;border:1px solid var(--ui-trait,#E3E3DE);border-top:3px solid var(--c,#C9CCD1);border-radius:4px;background:var(--ui-fond,#F4F4F1);min-width:0;font-size:12px;line-height:1.3}',
+    '.mkf-j b{display:block;font-size:11.5px;color:var(--ui-doux,#4A525C);font-weight:600}',
+    '.mkf-j span{display:block;overflow:hidden;text-overflow:ellipsis}',
+    '.mkf-j.auj{box-shadow:0 0 0 2px var(--ui-marine,#163657)}',
+    '.mkf-leg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:11.5px;color:var(--ui-doux,#4A525C)}',
+    '.mkf-leg span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px;vertical-align:-1px;background:var(--c)}',
+    '.mkf-tout{margin-top:10px;max-height:52vh;overflow:auto;border-top:1px solid var(--ui-trait,#E3E3DE);padding-top:8px}',
+    '.mkf-tout[hidden]{display:none}',
+    '.mkf-tout h3{margin:12px 0 4px;font-size:12.5px;font-weight:600;color:var(--ui-marine,#163657)}',
+    '.mkf-tout h3:first-child{margin-top:0}',
+    '.mkf-tout ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}',
+    '.mkf-tout li{font-size:12.5px;line-height:1.4;padding-left:10px;border-left:3px solid var(--c,#C9CCD1)}',
+    '.mkf-tout details{margin-top:2px}.mkf-tout summary{cursor:pointer;color:var(--ui-marine,#163657);font-size:12px}',
+    '.mkf-tout pre{white-space:pre-wrap;font:400 12.5px/1.45 var(--ui-police,Inter,sans-serif);margin:4px 0 0;padding:6px 8px;background:var(--ui-fond,#F4F4F1);border-radius:4px}',
+    '.mkf-tf{font-size:12px;color:var(--ui-doux,#4A525C);margin:0 0 4px}',
+    '@media (max-width:899px){.mkf{padding:8px 10px}.mkf-sem{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media (max-width:899px){',
     ' .mkm{grid-template-columns:1fr;gap:8px;padding:8px 10px}',
     ' .mkm-proj{grid-row:auto;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:baseline;gap:0 10px;padding:7px 12px;min-width:0}',
@@ -132,10 +151,8 @@
   }
 
   var ouvert = false;
-  async function bande(el) {
+  async function bandeMeta(el) {
     if (!el) return;
-    style();
-    el.classList.add('mkm-hote');
     el.innerHTML = '<div class="mkm-vide">Pub Meta du mois…</div>';
     var mois = moisParis();
     var r = await api.client.from('outils_docs').select('doc_id,donnees').eq('outil', 'bp2027').eq('chemin', 'meta-suivi')
@@ -173,6 +190,66 @@
       b.setAttribute('aria-expanded', String(ouvert));
       b.textContent = ouvert ? 'Masquer le détail' : 'Détail';
     });
+  }
+
+  // Calendrier Facebook (outils_docs : outil bp2027, chemin facebook-calendrier, doc courant), écrit par
+  // fb_calendrier.py (hors dépôt). Aucun texte ni chiffre dans ce dépôt : tout vient de la base.
+  var PIL = { A: ['Actu sourcée', '#2F7D5B'], B: ['Info FLORE', '#163657'], C: ['Parler au public', '#C2547E'], '-': ['Repos', '#C9CCD1'] };
+  function isoParis(d) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(d || new Date()); }
+  function jm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
+  var JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  function nomJour(iso) { return JOURS[new Date(iso + 'T12:00:00').getDay()]; }
+  var fbOuvert = false;
+  async function bandeFacebook(el) {
+    if (!el) return;
+    el.innerHTML = '<div class="mkm-vide">Calendrier Facebook…</div>';
+    var r = await api.client.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'facebook-calendrier').eq('doc_id', 'courant').limit(1);
+    if (!el.isConnected) return;
+    var d = !r.error && r.data && r.data[0] && r.data[0].donnees;
+    if (!d) { el.innerHTML = '<div class="mkm-vide">Le calendrier Facebook n\'est pas encore en base.</div>'; return; }
+    var auj = isoParis(), tous = [];
+    (d.semaines || []).forEach(function (s) { (s.jours || []).forEach(function (j) { tous.push(j); }); });
+    var proch = tous.filter(function (j) { return j.date >= auj; });
+    var vus = {}, sept = [];
+    proch.forEach(function (j) { if (sept.length < 7 && !vus[j.date]) { vus[j.date] = []; sept.push(j.date); } if (vus[j.date]) vus[j.date].push(j); });
+    var cases = sept.map(function (dt) {
+      var js = vus[dt], c = PIL[js[0].pilier] || PIL['-'];
+      return '<div class="mkf-j' + (dt === auj ? ' auj' : '') + '" style="--c:' + c[1] + '"><b>' + esc(nomJour(dt) + ' ' + jm(dt)) + '</b>' +
+        js.map(function (j) { return '<span title="' + esc((PIL[j.pilier] || PIL['-'])[0] + ' · ' + (j.sujet || '')) + '">' + esc((j.heure ? j.heure.replace(':', ' h ') + ' · ' : '') + (j.sujet || '')) + '</span>'; }).join('') + '</div>';
+    }).join('');
+    var tout = (d.semaines || []).filter(function (s) { return s.au >= auj; }).map(function (s) {
+      var tf = (s.temps_forts || []).length ? '<p class="mkf-tf">' + s.temps_forts.map(esc).join(' · ') + '</p>' : '';
+      var li = (s.jours || []).filter(function (j) { return j.pilier !== '-'; }).map(function (j) {
+        var c = PIL[j.pilier] || PIL['-'];
+        var txt = j.texte ? '<details><summary>Voir le texte</summary><pre>' + esc(j.texte) + (j.premier_commentaire ? '\n\nPremier commentaire : ' + esc(j.premier_commentaire) : '') + '</pre></details>' : '';
+        return '<li style="--c:' + c[1] + '"><b>' + esc(nomJour(j.date) + ' ' + jm(j.date)) + (j.heure ? ' · ' + esc(j.heure.replace(':', ' h ')) : '') + '</b> · ' + esc(c[0]) + ' · ' + esc(j.sujet || '') +
+          (j.format ? ' <span class="doux">(' + esc(j.format) + ')</span>' : '') + (j.statut ? ' <span class="doux">· ' + esc(j.statut) + '</span>' : '') + txt + '</li>';
+      }).join('');
+      return '<h3>Du ' + esc(jm(s.du)) + ' au ' + esc(jm(s.au)) + ' · ' + esc(s.theme || '') + '</h3>' + tf + '<ul>' + li + '</ul>';
+    }).join('');
+    el.innerHTML = '<section class="mkf" aria-label="Calendrier Facebook">' +
+      '<div class="mkf-haut"><span class="mkm-titre">Facebook · ' + esc(d.periode || '') + '</span>' +
+      '<span class="mkf-leg"><span style="--c:#2F7D5B">Actu sourcée</span><span style="--c:#163657">Info FLORE</span><span style="--c:#C2547E">Parler au public</span></span>' +
+      '<span class="mkm-maj">Mis à jour le ' + esc(quand(d.maj_le)) + '</span>' +
+      '<button type="button" class="mkm-b" aria-expanded="' + fbOuvert + '" aria-controls="mkf-tout">' + (fbOuvert ? 'Masquer le calendrier' : 'Tout le calendrier') + '</button></div>' +
+      '<div class="mkf-sem">' + (cases || '<div class="mkm-vide">Rien de prévu dans les 7 jours.</div>') + '</div>' +
+      '<div class="mkf-tout" id="mkf-tout"' + (fbOuvert ? '' : ' hidden') + '>' + (d.dosage ? '<p class="mkf-tf">' + esc(d.dosage) + '</p>' : '') + tout + '</div>' +
+      '</section>';
+    var b = el.querySelector('.mkm-b'), det = el.querySelector('#mkf-tout');
+    b.addEventListener('click', function () {
+      fbOuvert = det.hidden; det.hidden = !fbOuvert;
+      b.setAttribute('aria-expanded', String(fbOuvert));
+      b.textContent = fbOuvert ? 'Masquer le calendrier' : 'Tout le calendrier';
+    });
+  }
+
+  function bande(el) {
+    if (!el) return;
+    style();
+    el.classList.add('mkm-hote');
+    el.innerHTML = '<div class="mk-meta"></div><div class="mk-fb"></div>';
+    bandeMeta(el.querySelector('.mk-meta'));
+    bandeFacebook(el.querySelector('.mk-fb'));
   }
   window.QG_MARKETING = { bande: bande };
 })();
