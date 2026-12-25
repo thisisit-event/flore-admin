@@ -98,7 +98,7 @@
 .vl-au-hameau .vl-tete, .vl-au-hameau .vl-bulles, .vl-a-pied .vl-liste { display: none; }
 .vl-fondu { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
 .vl-affiche { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 3; pointer-events: none; transition: opacity .6s ease; }
-.vl-image .vl-balade p, .vl-image .vl-lieux, .vl-image .vl-cmd { display: none; }
+.vl-vue.vl-image .vl-balade p, .vl-vue.vl-image .vl-lieux, .vl-vue.vl-image .vl-cmd { display: none; }
 .vl-balade { position: absolute; top: 16px; left: 16px; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: min(420px, calc(100% - 32px)); padding: 8px 14px 8px 8px; border-radius: 14px;
   background: rgba(255, 253, 248, .88); -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 8px 28px rgba(30, 40, 30, .16), inset 0 0 0 1px rgba(255, 255, 255, .6); }
 .vl-balade a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; }
