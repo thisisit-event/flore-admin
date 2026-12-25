@@ -6,7 +6,8 @@
 
 .vl-vue { position: relative; height: calc(100vh - var(--qg-apercu-h, 0px)); height: calc(100dvh - var(--qg-apercu-h, 0px)); min-height: 480px; overflow: hidden;
   background: #DCE6E3; color: #10233F; font-family: Inter, system-ui, sans-serif; isolation: isolate; }
-.vl-vue.vl-soir { background: #F1CDA8; }
+.vl-vue.vl-matin { background: #F0E2CC; }
+.vl-vue.vl-coucher { background: #F1CDA8; }
 .vl-vue.vl-nuit { background: #24355A; }
 .vl-scene { position: absolute; inset: 0; overflow: hidden; }
 .vl-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; touch-action: none; }
@@ -24,9 +25,9 @@
 .vl-tete .vl-aide { margin-top: 8px; color: #4D5E52; font-size: 12px; line-height: 1.4; }
 .vl-tete .vl-legende { margin-top: 4px; color: #4D5E52; font-size: 12px; line-height: 1.4; }
 .vl-legende:empty { display: none; }
-.vl-soir .vl-tete { background: rgba(255, 245, 236, .86); }
-.vl-nuit .vl-tete { background: rgba(16, 28, 56, .82); box-shadow: 0 8px 28px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .08); }
-.vl-nuit .vl-tete h1 { color: #F2F5FA; }
+.vl-coucher .vl-tete, .vl-coucher .vl-balade { background: rgba(255, 245, 236, .86); }
+.vl-nuit .vl-tete, .vl-nuit .vl-balade { background: rgba(16, 28, 56, .82); box-shadow: 0 8px 28px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.vl-nuit .vl-tete h1, .vl-nuit .vl-balade strong { color: #F2F5FA; }
 .vl-nuit .vl-tete .vl-aide, .vl-nuit .vl-tete .vl-legende { color: #B9C6DD; }
 .vl-nuit .vl-tete .vl-j { background: #D9ED4D; color: #10233F; }
 .vl-nuit .vl-j b { color: #10233F; }
@@ -42,6 +43,7 @@
 .vl-bulle .vl-u { font-size: 11px; font-weight: 500; color: #51627A; }
 .vl-tige { position: absolute; left: var(--tige-x, 50%); top: 100%; width: 2px; height: var(--tige, 12px); margin-left: -1px; background: var(--acc); pointer-events: none; }
 .vl-tige::after { content: ''; position: absolute; left: 50%; bottom: -3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 1.5px #fff; }
+.vl-bulle.vl-bord .vl-tige { display: none; }
 .vl-bulle:hover { background: #F7FAFD; box-shadow: 0 8px 22px rgba(16, 35, 63, .28); }
 .vl-bulle.actif { box-shadow: 0 0 0 4px var(--acc), 0 8px 22px rgba(16, 35, 63, .28); }
 .vl-bulle:focus-visible { outline: 3px solid #0F6395; outline-offset: 2px; }
@@ -88,14 +90,51 @@
 .vl-p-vide { color: #51627A; font-size: 14px; }
 .vl-entrer { width: 100%; justify-content: center; }
 
+/* La carte de la maison : deux gestes, entrer ou se promener */
+.vl-p-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Le hameau de près : la barre de retour prend la place du titre, les lieux celle des établissements */
+.vl-balade[hidden], .vl-lieux[hidden], .vl-arrive[hidden] { display: none !important; }
+.vl-au-hameau .vl-tete, .vl-au-hameau .vl-bulles, .vl-a-pied .vl-liste { display: none; }
+.vl-fondu { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.vl-affiche { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 3; pointer-events: none; transition: opacity .6s ease; }
+.vl-image .vl-balade p, .vl-image .vl-lieux, .vl-image .vl-cmd { display: none; }
+.vl-balade { position: absolute; top: 16px; left: 16px; z-index: 6; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: min(420px, calc(100% - 32px)); padding: 8px 14px 8px 8px; border-radius: 14px;
+  background: rgba(255, 253, 248, .88); -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 8px 28px rgba(30, 40, 30, .16), inset 0 0 0 1px rgba(255, 255, 255, .6); }
+.vl-balade a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.vl-balade-retour { background: #163657; color: #fff; }
+.vl-balade-retour:hover { background: #0E1E3D; }
+.vl-balade-pied { background: #fff; color: #10233F; box-shadow: inset 0 0 0 1px rgba(16, 35, 63, .14); }
+.vl-balade-pied:hover { background: #F2F6FB; }
+.vl-balade strong { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; color: #10233F; }
+.vl-balade p { display: none; margin: 0; flex-basis: 100%; padding-left: 6px; color: #4D5E52; font-size: 12px; line-height: 1.4; overflow: hidden; max-height: 40px; transition: opacity .4s; }
+.vl-a-pied .vl-balade p { display: block; }
+.vl-a-pied .vl-balade.vl-discret p { display: none; }
+.vl-a-pied .vl-balade-pied { display: none; }
+.vl-nuit .vl-balade p { color: #B9C6DD; }
+.vl-nuit .vl-balade-retour { background: #D9ED4D; color: #10233F; }
+.vl-balade a:focus-visible, .vl-lieux button:focus-visible { outline: 3px solid #0F6395; outline-offset: 2px; }
+.vl-lieux { position: absolute; left: 16px; bottom: 16px; right: 440px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.vl-lieux button { pointer-events: auto; min-height: 34px; border: 0; border-radius: 17px; padding: 0 14px; background: rgba(255, 253, 248, .9); color: #10233F; font: 600 12.5px Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(30, 40, 30, .14); }
+.vl-lieux button:hover { background: #fff; }
+.vl-lieux button.actif { background: #163657; color: #fff; }
+.vl-nuit .vl-lieux button { background: rgba(16, 28, 56, .8); color: #E8EEF8; }
+.vl-nuit .vl-lieux button.actif { background: #D9ED4D; color: #10233F; }
+.vl-arrive { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 14px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #33465F; font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 6px 18px rgba(16, 35, 63, .16); pointer-events: none; }
+.vl-arrive i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(16, 35, 63, .18); border-top-color: #163657; animation: vl-tour .9s linear infinite; }
+@keyframes vl-tour { to { transform: rotate(360deg); } }
+.vl-manette { position: absolute; z-index: 5; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; background: rgba(255, 255, 255, .18); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); pointer-events: none; }
+.vl-manette i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255, 255, 255, .8); box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+
 /* Sans WebGL : les mêmes établissements en cartes, sur un fond de prairie */
 .vl-vue.vl-plat { display: flex; flex-direction: column; align-items: flex-start; height: auto; min-height: calc(100dvh - var(--qg-apercu-h, 0px)); background: linear-gradient(180deg, #CFE3EE 0%, #E4EFDF 45%, #CFE0B8 100%); }
-.vl-vue.vl-plat.vl-soir { background: linear-gradient(180deg, #F0C6A6 0%, #F6DFC8 50%, #E2D3AE 100%); }
+.vl-vue.vl-plat.vl-coucher { background: linear-gradient(180deg, #F0C6A6 0%, #F6DFC8 50%, #E2D3AE 100%); }
 .vl-vue.vl-plat.vl-nuit { background: linear-gradient(180deg, #0E1E3D 0%, #1A2C52 60%, #22385F 100%); }
 .vl-vue.vl-plat .vl-tete { order: -1; position: relative; top: auto; left: auto; right: auto; margin: 16px 16px 0; }
 .vl-vue.vl-plat .vl-scene { align-self: stretch; }
 .vl-vue.vl-plat .vl-scene { position: relative; inset: auto; }
-.vl-vue.vl-plat .vl-cmd, .vl-vue.vl-plat .vl-liste, .vl-vue.vl-plat .vl-aide { display: none; }
+.vl-vue.vl-plat .vl-cmd, .vl-vue.vl-plat .vl-liste, .vl-vue.vl-plat .vl-aide, .vl-vue.vl-plat .vl-balade, .vl-vue.vl-plat .vl-lieux { display: none; }
 .vl-sans-3d { padding: 16px 16px 64px; }
 .vl-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .vl-carte { display: flex; flex-direction: column; gap: 2px; background: #fff; border-radius: 14px; border-top: 5px solid var(--acc); padding: 12px 14px; text-decoration: none; color: #10233F; box-shadow: 0 4px 12px rgba(16, 35, 63, .1); }
@@ -105,7 +144,7 @@
 .vl-carte em { margin-top: 4px; font-style: normal; font-size: 11.5px; color: #6B7A6E; }
 
 @media (max-width: 1180px) {
-  .vl-liste { right: 16px; bottom: 70px; }
+  .vl-liste, .vl-lieux { right: 16px; bottom: 70px; }
 }
 @media (max-width: 899px) {
   .vl-vue { height: calc(100vh - 52px - var(--qg-apercu-h, 0px)); height: calc(100dvh - 52px - var(--qg-apercu-h, 0px)); min-height: 420px; }
@@ -126,15 +165,22 @@
   .vl-liste { left: 0; right: 0; bottom: 60px; flex-wrap: nowrap; overflow-x: auto; padding: 4px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; pointer-events: auto; }
   .vl-liste::-webkit-scrollbar { display: none; }
   .vl-liste button { flex: none; padding: 7px 12px 7px 9px; }
+  .vl-balade { top: 10px; left: 10px; right: 10px; max-width: none; }
+  .vl-balade a { min-height: 40px; }
+  .vl-balade-pied { margin-left: auto; }
+  .vl-lieux { left: 0; right: 0; bottom: 60px; flex-wrap: nowrap; overflow-x: auto; padding: 4px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; pointer-events: auto; }
+  .vl-lieux::-webkit-scrollbar { display: none; }
+  .vl-lieux button { flex: none; min-height: 38px; }
+  .vl-arrive { top: 76px; }
   .vl-cmd { right: 10px; left: 10px; bottom: 10px; justify-content: space-between; }
   .vl-cmd button { flex: 1 1 auto; min-width: 0; }
   .vl-panneau { top: auto; left: 10px; right: 10px; bottom: 60px; width: auto; max-height: 52%; border-radius: 16px 16px 14px 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .vl-panneau { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vl-panneau, .vl-arrive i { animation: none; } }
 
 /* Objets : la maquette d'un bâtiment, ouverte à la place du village (20/12) */
 .vl-vue.vl-a-objet { height: auto; min-height: 0; overflow: visible; background: none; isolation: auto; }
-.vl-vue.vl-a-objet > .vl-tete, .vl-vue.vl-a-objet > .vl-scene, .vl-vue.vl-a-objet > .vl-liste, .vl-vue.vl-a-objet > .vl-cmd { display: none; }
+.vl-vue.vl-a-objet > .vl-tete, .vl-vue.vl-a-objet > .vl-scene, .vl-vue.vl-a-objet > .vl-liste, .vl-vue.vl-a-objet > .vl-cmd, .vl-vue.vl-a-objet > .vl-balade, .vl-vue.vl-a-objet > .vl-lieux, .vl-vue.vl-a-objet > .vl-arrive { display: none; }
 .vl-objet { display: flex; flex-direction: column; gap: 12px; animation: vl-objet-entre .45s cubic-bezier(.2, .9, .25, 1); }
 @keyframes vl-objet-entre { from { opacity: 0; transform: translateY(14px) scale(.985); } }
 .vl-objet-barre { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
