@@ -57,7 +57,7 @@
     });
   }
   function script(src) {
-    return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { ko(new Error('Script indisponible')); }; document.head.appendChild(s); });
+    return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = src; if (src === JSPDF) { s.integrity = 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'; s.crossOrigin = 'anonymous'; } s.onload = ok; s.onerror = function () { ko(new Error('Script indisponible')); }; document.head.appendChild(s); });
   }
   var A = null;
   function elements() {

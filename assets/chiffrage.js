@@ -768,10 +768,12 @@
   }
 
   // ================================================================== PDF (aperçu dans la visionneuse, jamais envoyé)
+  // Empreintes : si le fichier extérieur change d'un seul octet, le navigateur le refuse
+  var EMPREINTES = { 'jspdf.umd.min.js': 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk', 'jspdf.plugin.autotable.min.js': 'sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3' };
   function chargerScript(src) {
     chargerScript.cache = chargerScript.cache || {};
     if (!chargerScript.cache[src]) chargerScript.cache[src] = new Promise(function (ok, ko) {
-      var s = document.createElement('script'); s.src = src; s.onload = ok;
+      var s = document.createElement('script'); s.src = src; s.integrity = EMPREINTES[src.split('/').pop()] || ''; s.crossOrigin = 'anonymous'; s.onload = ok;
       s.onerror = function () { delete chargerScript.cache[src]; ko(new Error('Bibliothèque PDF indisponible. Vérifiez votre connexion.')); };
       document.head.appendChild(s);
     });

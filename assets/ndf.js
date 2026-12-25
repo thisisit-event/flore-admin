@@ -99,10 +99,12 @@
     return String(x == null ? '' : x).replace(SP, ' ').replace(/→/g, '->').replace(/•/g, '*')
       .replace(/[^\x20-\x7e\xa0-\xffŒœ‘’“”…€]/g, '');
   }
+  // Empreintes : si le fichier extérieur change d'un seul octet, le navigateur le refuse
+  var EMPREINTES = { 'jspdf.umd.min.js': 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk', 'jspdf.plugin.autotable.min.js': 'sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3', 'pdf-lib.min.js': 'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI' };
   function chargerScript(src) {
     chargerScript.cache = chargerScript.cache || {};
     if (!chargerScript.cache[src]) chargerScript.cache[src] = new Promise(function (ok, ko) {
-      var s = document.createElement('script'); s.src = src; s.onload = ok;
+      var s = document.createElement('script'); s.src = src; s.integrity = EMPREINTES[src.split('/').pop()] || ''; s.crossOrigin = 'anonymous'; s.onload = ok;
       s.onerror = function () { delete chargerScript.cache[src]; ko(new Error('Bibliothèque PDF indisponible. Vérifiez votre connexion.')); };
       document.head.appendChild(s);
     });

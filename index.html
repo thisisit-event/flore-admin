@@ -11,6 +11,8 @@
 <base href="/">
 <!-- Suivi des erreurs (Sentry, UE) : réglages puis Loader Script, en premier -->
 <!-- three.js pour le village (assets/village.js), chargé seulement à l'ouverture du village -->
+<script>/* Page affichée dans le cadre d'un autre site : on ne montre rien (faux écran par-dessus nos boutons) */
+if (top !== self) { try { if (top.location.origin !== location.origin) throw 0; } catch (e) { document.documentElement.style.display = 'none'; window.stop(); } }</script>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/" } }</script>
 <script src="/assets/sentry-init.js?v=20261215b"></script>
 <script src="https://js-de.sentry-cdn.com/c86bdc306f4a65f83664d04c0131c885.min.js" crossorigin="anonymous"></script>
@@ -49,38 +51,38 @@
      La coque (qg.js) passe avant les onglets : l'écran de connexion s'affiche sans attendre leur code ;
      après connexion, qg.js attend la fin du chargement de la page avant d'ouvrir un onglet. -->
 <script defer src="assets/config.js?v=20261210"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script defer src="assets/api.js?v=20261219bx"></script>
 <script defer src="assets/markdown.js?v=20261210a"></script>
 <script defer src="assets/ui.js?v=20261220vn2"></script>
 <script defer src="assets/qg.js?v=20261222bv5"></script>
-<script defer src="assets/fichiers.js?v=20261210a"></script>
+<script defer src="assets/fichiers.js?v=20261225ee"></script>
 <script defer src="assets/bilan-dossier.js?v=20261219cocon"></script>
-<script defer src="assets/signature-pdf.js?v=20261213sig"></script>
+<script defer src="assets/signature-pdf.js?v=20261225ee"></script>
 <script defer src="assets/signatures.js?v=20261216d"></script>
 <script defer src="assets/qr.js?v=20261219a"></script>
-<script defer src="assets/cartes-stand.js?v=20261221c1"></script>
+<script defer src="assets/cartes-stand.js?v=20261225ee"></script>
 <script defer src="assets/exposants.js?v=20261225nn"></script>
 <script defer src="assets/acces.js?v=20261222cx"></script>
 <script defer src="assets/emplacements.js?v=20261214p"></script>
 <script defer src="assets/plan.js?v=20261214s"></script>
-<script defer src="assets/chiffrage.js?v=20261221ch2"></script>
+<script defer src="assets/chiffrage.js?v=20261225ee"></script>
 <script defer src="assets/partenaires.js?v=20261221ch1"></script>
 <script defer src="assets/budget-calcul.js?v=20261222a"></script>
 <script defer src="assets/budget.js?v=20261225mm"></script>
 <script defer src="assets/tableau.js?v=20261225mm"></script>
 <script defer src="assets/invitations.js?v=20261221i2"></script>
 <script defer src="assets/accueil.js?v=20261221i2"></script>
-<script defer src="assets/ndf.js?v=20261220vn2"></script>
+<script defer src="assets/ndf.js?v=20261225ee"></script>
 <script defer src="assets/artistes-logistique.js?v=20261221rd3"></script>
-<script defer src="assets/artistes-pdf.js?v=20261221rd3"></script>
+<script defer src="assets/artistes-pdf.js?v=20261225ee"></script>
 <script defer src="assets/artistes.js?v=20261221rd3"></script>
 <script defer src="assets/artistes-rider.js?v=20261221rd3"></script>
 <script defer src="assets/marketing.js?v=20261225mm"></script>
 <script defer src="assets/espaces-fil.js?v=20261222ux"></script>
 <script defer src="assets/presse.js?v=20261225mm"></script>
 <script defer src="assets/mediatheque.js?v=20261220vn2"></script>
-<script defer src="assets/affiche.js?v=20261220af8"></script>
+<script defer src="assets/affiche.js?v=20261225ee"></script>
 <script defer src="assets/village.js?v=20261221pa3"></script>
 <script defer src="assets/operations.js?v=20261215pr1"></script>
 <script defer src="assets/organigramme.js?v=20261221og3"></script>

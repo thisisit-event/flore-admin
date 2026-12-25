@@ -78,7 +78,7 @@
   function chargerJsPdf() {
     if (window.jspdf) return Promise.resolve();
     return new Promise(function (ok, ko) {
-      var s = document.createElement('script'); s.src = JSPDF; s.onload = ok;
+      var s = document.createElement('script'); s.src = JSPDF; s.integrity = 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'; s.crossOrigin = 'anonymous'; s.onload = ok;
       s.onerror = function () { ko(new Error('Bibliothèque PDF indisponible. Vérifiez votre connexion.')); };
       document.head.appendChild(s);
     });
