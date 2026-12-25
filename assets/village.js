@@ -3060,7 +3060,7 @@
   }
   function webgl() { try { var c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } }
   // ------------------------------------------------------------ Les objets : chaque bâtiment s'ouvre sur sa maquette (/village/hall…)
-  var VOBJ = '20261221v4e', VHAM = '20261225h1';   // VHAM : version des modules du hameau (assets/village/hameau/)
+  var VOBJ = '20261221v4e', VHAM = '20261225h2';   // VHAM : version des modules du hameau (assets/village/hameau/)
   var OBJETS = { hall: 'hall', billetterie: 'billets', benevoles: 'pass', calendrier: 'calendrier', usine: 'usine' };
   var chargesObj = {};
   function chargerObjet(nom) {
