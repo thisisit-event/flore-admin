@@ -300,3 +300,7 @@ button.acc-cat:hover { border-color: currentColor; }
   .acc-choix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .acc *, .acc *::before { animation: none !important; } }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+.acc-detail { flex-wrap: wrap; }
+.acc-struct { white-space: normal; }

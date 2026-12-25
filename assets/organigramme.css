@@ -53,7 +53,7 @@
 .org-pl-resp { background: color-mix(in srgb, var(--c, #7D8B99) 7%, #F6F8FA); box-shadow: inset 3px 0 0 var(--c, #7D8B99); }
 .org-pl-resp .org-p { padding-left: 11px; }
 .org-pl-resp .org-p-t b { font-weight: 700; }
-.org-resp { flex: none; margin-left: auto; font-style: normal; font-size: 11px; font-weight: 600; color: #163657; background: #E3EAF2; border-radius: 3px; padding: 1px 6px; }
+.org-resp { flex: none; margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: #163657; background: #E3EAF2; border-radius: 3px; padding: 1px 6px; }
 .org-p mark, .org-l mark { background: #E8F7A8; color: inherit; border-radius: 2px; }
 .org-pale { opacity: .35; }
 .org-grip { all: unset; box-sizing: border-box; flex: none; width: 28px; height: 34px; display: grid; place-items: center; border-radius: 4px; color: #5E6670; cursor: grab; touch-action: none; opacity: 0; }
@@ -85,7 +85,7 @@ span.org-carte-nom { cursor: default; }
 button.org-carte-nom:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .org-carte-nom:focus-visible { outline: 2px solid var(--ui-marine, #163657); outline-offset: 2px; border-radius: 2px; }
 .org-pastille { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c, #7D8B99); box-shadow: 0 0 0 2px #fff; }
-.org-canal { flex: none; font-size: 11px; font-weight: 600; color: #3F4A57; background: #fff; border: 1px solid rgba(20, 24, 29, .12); border-radius: 3px; padding: 0 6px; font-variant-numeric: tabular-nums; line-height: 18px; }
+.org-canal { flex: none; font-size: 12px; font-weight: 600; color: #3F4A57; background: #fff; border: 1px solid rgba(20, 24, 29, .12); border-radius: 3px; padding: 0 6px; font-variant-numeric: tabular-nums; line-height: 18px; }
 .org-compte { flex: none; min-width: 20px; text-align: center; font-size: 12px; font-weight: 700; color: #fff; background: #163657; border-radius: 10px; padding: 0 6px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .org-carte-corps { display: flex; flex-direction: column; gap: 1px; padding: 6px 6px 4px; }
 .org-vide-resp { margin: 2px; padding: 8px 10px; font-size: 13px; font-weight: 500; color: #8F3E10; background: #FFF4EA; border: 1px dashed #E3A576; border-radius: 4px; }
@@ -261,7 +261,7 @@ body.org-verre-ouvert .ui-voile { background: rgba(14, 30, 61, .16); }
 .org-f-barre i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 .org-f-dispo { background: #DAEF52; }
 .org-f-barre .org-f-mission { top: 5px; bottom: 5px; background: #163657; }
-.org-f-heures { display: flex; justify-content: space-between; margin: 3px 0 0 78px; font-size: 11px; color: var(--ui-pale, #5E6670); }
+.org-f-heures { display: flex; justify-content: space-between; margin: 3px 0 0 78px; font-size: 12px; color: var(--ui-pale, #5E6670); }
 .org-infos-f { display: grid; gap: 12px; }
 .org-infos-f label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
 .org-infos-f label small { font-weight: 400; color: var(--ui-doux, #4A525C); }
@@ -282,7 +282,7 @@ body.org-verre-ouvert .ui-voile { background: rgba(14, 30, 61, .16); }
 .eq-cand-t b { font-size: 15px; }
 .eq-cand-t small { color: var(--ui-doux); }
 .eq-faits { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 18px; margin: 10px 0 0; }
-.eq-faits dt { font-size: 11.5px; color: var(--ui-doux); text-transform: uppercase; letter-spacing: .04em; }
+.eq-faits dt { font-size: 12px; color: var(--ui-doux); text-transform: uppercase; letter-spacing: .04em; }
 .eq-faits dd { margin: 2px 0 0; font-size: 13.5px; }
 .eq-mot { margin: 10px 0 0; font-size: 13.5px; font-style: italic; color: var(--ui-marine-doux, #3B4A5C); }
 .eq-cand-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
@@ -297,7 +297,7 @@ body.org-verre-ouvert .ui-voile { background: rgba(14, 30, 61, .16); }
 .eq-cat small { color: var(--ui-doux); font-weight: 500; margin-left: 4px; }
 .eq-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .eq-table th, .eq-table td { position: static; text-align: left; padding: 8px 10px; border-top: 1px solid var(--ui-trait, #E3E7EC); vertical-align: top; }
-.eq-table thead th { font-size: 11.5px; font-weight: 500; color: var(--ui-doux); text-transform: uppercase; letter-spacing: .04em; border-top: 0; }
+.eq-table thead th { font-size: 12px; font-weight: 500; color: var(--ui-doux); text-transform: uppercase; letter-spacing: .04em; border-top: 0; }
 .eq-table tbody tr { cursor: pointer; }
 .eq-table tbody tr:hover { background: var(--ui-gris-bg); }
 .eq-table th[scope="row"] { font-weight: 600; width: 28%; background: none; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ui-marine); }
@@ -385,7 +385,7 @@ body.org-verre-ouvert .ui-voile { background: rgba(14, 30, 61, .16); }
 }
 
 /* Talkies et casques */
-.eq-radio-pastille { margin-left: 8px; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; background: #15395B; color: #fff; }
+.eq-radio-pastille { margin-left: 8px; font-size: 12px; font-weight: 700; letter-spacing: .02em; padding: 1px 6px; border-radius: 4px; background: #15395B; color: #fff; }
 .eq-aide { margin: 0 0 12px; font-size: 13px; color: var(--ui-t2, #555); max-width: 860px; line-height: 1.5; }
 .eq-radios { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .eq-radio { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 8px 10px; border: 1px dashed var(--ui-trait-champ, #C9C9C2); border-radius: 6px; background: transparent; min-height: 52px; }
@@ -396,3 +396,9 @@ body.org-verre-ouvert .ui-voile { background: rgba(14, 30, 61, .16); }
 .eq-radio-nom:hover { text-decoration: underline; }
 .org-lien-liste { font-size: 13px; font-weight: 600; color: var(--ui-marine, #15395B); white-space: nowrap; align-self: center; }
 
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+.org-p-t b, .org-p-t small { white-space: normal; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+.org-carte, .org-dir-gens, .org-pl { min-width: 0; }
+@media (max-width: 760px) { .org-dir-gens { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .eq-chips button, .org-puces button, .org-seg button, .org-tri-s { min-height: 44px; } .org-carte-nom { min-height: 44px; } .esp-tete .esp-btn { min-height: 44px; } }
+.eq-cat small { font-size: 12px; }

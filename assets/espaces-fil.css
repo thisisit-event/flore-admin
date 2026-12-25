@@ -20,7 +20,7 @@
 .esp-msgs { display: grid; gap: 8px; padding: 6px 18px 12px; background: #F7F8FA; }
 .esp-m { max-width: 75%; }
 .esp-m p { margin: 0; padding: 10px 12px; border-radius: 6px; background: #fff; border: 1px solid #0E1E3D1A; font-size: 14px; }
-.esp-m small { font-size: 11px; color: #6B7280; }
+.esp-m small { font-size: 12px; color: #6B7280; }
 .esp-flore { justify-self: end; text-align: right; }
 .esp-flore p { background: #0E1E3D; color: #fff; border-color: #0E1E3D; text-align: left; }
 .esp-rep { display: flex; gap: 10px; padding: 12px 18px 16px; background: #F7F8FA; }

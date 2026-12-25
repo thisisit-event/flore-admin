@@ -120,7 +120,7 @@
   var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
   var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Prestataire']];
 
-  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, espaceChoisi: {}, occupe: {}, corrige: {}, trouvees: {} };
+  var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, espaceChoisi: {}, occupe: {}, corrige: {}, trouvees: {}, lus: {}, traitees: null };   // lus : messages dépliés ; traitees : « Traitées » ouvert ou replié à la main
   function moi() { return (window.QG && QG.moi) || { admin: false, acces: [] }; }
   function peut(rub) { var m = moi(); return m.admin || (m.acces || []).some(function (a) { return a.rubrique === rub; }); }
   function ecrit(rub) { return window.QG ? QG.contexte(rub).ecriture : false; }
@@ -257,6 +257,33 @@
   function majPastille() { if (window.QG && QG.pastille) { var n = aTraiter().length; QG.pastille('demandes', n, n + ' demande' + (n > 1 ? 's' : '') + ' d\'accès à traiter'); } }
 
   // ------------------------------------------------------------ Affichage
+  // Liaisons (24/12/2026) : de la demande à l'endroit où la personne vit dans le Dashboard, avec ce qui est déjà lu ici.
+  // Exposant : sa fiche (celle de la demande, sinon celle qui porte son adresse) ; les autres : l'écran de leur rubrique.
+  function lienFiche(id) { return '#/exposants/structure/' + id; }
+  function suiteDe(it) {
+    if (it.espace === 'exposant') {
+      var m = String(it.email || '').toLowerCase();
+      var f = S.exposants.find(function (e) { return it.cible && e.id === it.cible; }) || (m && S.exposants.find(function (e) { return (e.emails_acces || []).some(function (x) { return String(x).toLowerCase() === m; }); }));
+      return f ? { lien: lienFiche(f.id), t: 'Ouvrir sa fiche', aide: 'Fiche exposant : ' + nomFiche(f) } : null;
+    }
+    if (it.etat !== 'validee') return null;
+    if (it.espace === 'equipe' || it.espace === 'benevole') return peut('equipes') ? { lien: '#/organigramme', t: 'Voir l\'équipe', aide: 'Organigramme : lui donner une équipe et ses créneaux' } : null;
+    if (it.espace === 'presse') return peut('presse') ? { lien: '#/presse', t: 'Voir la presse', aide: 'Relations presse' } : null;
+    if (it.espace === 'club') return peut('club') ? { lien: '#/club', t: 'Voir le Club', aide: 'Club Influence' } : null;
+    return null;
+  }
+  // Accès ouvert : le message propose la suite (sa fiche, l'équipe, la presse), cherchée au moment du clic, une fois l'écran relu
+  function dire(m, it, email, cible) {
+    var suite = function () { return suiteDe(Object.assign({}, it, { etat: 'validee', email: email, cible: cible || it.cible })) || (it.espace === 'exposant' ? { lien: '#/exposants/suivi' } : it.espace === 'partenaire' ? { lien: '#/partenaires/fiches' } : null); };
+    var t = { exposant: 'Ouvrir sa fiche', partenaire: 'Voir les partenaires', equipe: 'Voir l\'équipe', benevole: 'Voir l\'équipe', presse: 'Voir la presse', club: 'Voir le Club' }[it.espace];
+    if (!UI || !UI.toast || !window.FLORE_ROUTE || !t || !suite()) return toast(m, 'ok');
+    UI.toast(m, { type: 'ok', duree: 9000, libelleAnnuler: t, annuler: function () { var s = suite(); if (s) window.FLORE_ROUTE.aller(s.lien); } });
+  }
+  // Liste déroulante : le choix s'affiche en entier, sur deux lignes s'il le faut (le menu du navigateur coupait les noms longs sous sa flèche)
+  function liste(attr, options, texte) { return '<span class="dm-sel"><span class="dm-sel-t" aria-hidden="true">' + esc(texte) + '</span><select ' + attr + '>' + options + '</select></span>'; }
+  function texteChoisi(s) { var o = s.selectedOptions[0]; return o ? o.getAttribute('data-t') || o.text : ''; }
+  function acces(e, max) { var n = (e.emails_acces || []).length; return n ? ' · ' + n + ' accès sur ' + max : ''; }
+  function phrase(L) { var t = L.join(', '); return t.charAt(0).toUpperCase() + t.slice(1); }
   function choixHtml(it) {
     var v = S.choix[it.cle];
     if (it.espace === 'exposant') {
@@ -264,24 +291,27 @@
       var proches = cor.map(function (x) { return x.e; });
       var fiche = v ? S.exposants.find(function (e) { return e.id === v; }) : null, ec = S.espaceChoisi[it.cle] || (fiche && fiche.espace) || '';
       if (fiche && proches.indexOf(fiche) < 0) proches.unshift(fiche);
-      var selEsp = '<label class="dm-choix"><span>Espace</span><select data-dm-espace="' + it.cle + '"><option value="">Choisir…</option>' +
-        [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique']].map(function (o) { return '<option value="' + o[0] + '"' + (ec === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+      var selEsp = '<div class="dm-choix"><span id="dm-esp-' + it.cle + '">Espace</span><div class="dm-deux" role="radiogroup" aria-labelledby="dm-esp-' + it.cle + '">' +
+        [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique']].map(function (o) { return '<button type="button" role="radio" aria-checked="' + (ec === o[0]) + '" data-dm-esp="' + o[0] + '" data-cle="' + it.cle + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
       // Fiche existante trouvée (21/12/2026) : on dit pourquoi, et comment créer quand même une nouvelle fiche
       var choisie = v ? cor.filter(function (x) { return x.forte && x.e.id === v; })[0] : null, note = '';
-      if (choisie) note = '<p class="dm-trouvee" role="note"><b>Fiche existante trouvée : ' + esc(nomFiche(choisie.e)) + '</b><span>' + esc(choisie.raisons.join(', ')) + '. Choisissez « Nouvelle fiche » seulement si c\'est une autre structure.</span></p>';
+      if (choisie) note = '<p class="dm-trouvee" role="note"><b>Fiche existante trouvée : ' + esc(nomFiche(choisie.e)) + '</b><span>' + esc(phrase(choisie.raisons)) + '. Choisissez « Nouvelle fiche » seulement si c\'est une autre structure. <a href="' + lienFiche(choisie.e.id) + '">Ouvrir sa fiche</a></span></p>';
       else if (!v && fortes.length > 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>' + fortes.length + ' fiches existantes ressemblent à cette demande</b><span>Choisissez la bonne dans « Fiche proposée » pour éviter une fiche en double.</span></p>';
-      else if (!v && fortes.length === 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>Fiche existante possible : ' + esc(nomFiche(fortes[0].e)) + '</b><span>' + esc(fortes[0].raisons.join(', ')) + '. Vous avez choisi une nouvelle fiche.</span></p>';
-      return '<label class="dm-choix"><span>Structure</span><select data-dm-choix="' + it.cle + '"><option value="">Nouvelle fiche : ' + esc(it.structure || it.nom) + '</option>' +
+      else if (!v && fortes.length === 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>Fiche existante possible : ' + esc(nomFiche(fortes[0].e)) + '</b><span>' + esc(phrase(fortes[0].raisons)) + '. Vous avez choisi une nouvelle fiche. <a href="' + lienFiche(fortes[0].e.id) + '">Ouvrir la fiche existante</a></span></p>';
+      var opt = '<option value="" data-t="Nouvelle fiche">Nouvelle fiche : ' + esc(it.structure || it.nom) + '</option>' +
         (proches.length ? '<optgroup label="Fiche proposée">' + proches.map(function (e) { var x = cor.filter(function (y) { return y.e === e; })[0];
-          return '<option value="' + e.id + '"' + (v === e.id ? ' selected' : '') + '>' + esc(nomFiche(e)) + (x && x.forte ? ' · ' + esc(x.raisons[0].replace(/ \(.*\)$/, '')) : '') + '</option>'; }).join('') + '</optgroup>' : '') +
-        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '"' + (v === e.id && proches.indexOf(e) < 0 ? ' selected' : '') + '>' + esc(nomFiche(e)) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</optgroup></select></label>' + note + selEsp;
+          return '<option value="' + e.id + '" data-t="' + esc(nomFiche(e)) + '"' + (v === e.id ? ' selected' : '') + '>' + esc(nomFiche(e)) + (x && x.forte ? ' · ' + esc(x.raisons[0].replace(/ \(.*\)$/, '')) : '') + '</option>'; }).join('') + '</optgroup>' : '') +
+        '<optgroup label="Ajouter à une fiche existante">' + S.exposants.map(function (e) { return '<option value="' + e.id + '" data-t="' + esc(nomFiche(e)) + '"' + (v === e.id && proches.indexOf(e) < 0 ? ' selected' : '') + '>' + esc(nomFiche(e)) + acces(e, 3) + '</option>'; }).join('') + '</optgroup>';
+      return '<label class="dm-choix"><span>Structure</span>' + liste('data-dm-choix="' + it.cle + '"', opt, fiche ? nomFiche(fiche) : 'Nouvelle fiche') + '</label>' + note + selEsp;
     }
     if (it.espace === 'partenaire') {
-      return '<label class="dm-choix"><span>Partenaire</span><select data-dm-choix="' + it.cle + '"><option value="">Choisir le partenaire…</option>' +
-        S.partenaires.map(function (p) { return '<option value="' + p.id + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.nom) + '</option>'; }).join('') + '</select></label>';
+      var part = S.partenaires.find(function (p) { return p.id === v; });
+      return '<label class="dm-choix"><span>Partenaire</span>' + liste('data-dm-choix="' + it.cle + '"', '<option value="">Choisir le partenaire…</option>' +
+        S.partenaires.map(function (p) { return '<option value="' + p.id + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.nom) + '</option>'; }).join(''), part ? part.nom : 'Choisir le partenaire…') + '</label>';
     }
     if (it.espace === 'equipe') {
-      return '<label class="dm-choix"><span>Profil</span><select data-dm-choix="' + it.cle + '">' + TYPES.map(function (t) { return '<option value="' + t[0] + '"' + ((v || 'benevole') === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>';
+      var ty = TYPES.filter(function (t) { return t[0] === (v || 'benevole'); })[0] || TYPES[0];
+      return '<label class="dm-choix"><span>Profil</span>' + liste('data-dm-choix="' + it.cle + '"', TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (ty === t ? ' selected' : '') + '>' + t[1] + '</option>'; }).join(''), ty[1]) + '</label>';
     }
     return '';
   }
@@ -293,12 +323,12 @@
     if (corr) return '<p class="dm-mail"><s>' + esc(it.email) + '</s> <b>' + esc(corr) + '</b></p>' +
       '<div class="dm-alerte dm-alerte-ok" role="note"><p><b>Adresse corrigée.</b> Le code partira à ' + esc(corr) + '. La demande tapée avec ' + esc(it.email) + ' sera classée, sans aucun e-mail.</p>' +
       '<button type="button" class="dm-btn dm-petit" data-dm="decorriger" data-cle="' + it.cle + '">Annuler la correction</button></div>';
-    if (!sg) return '<p class="dm-mail">' + esc(it.email) + '</p>';
+    if (!sg) return it.nom === it.email ? '' : '<p class="dm-mail">' + esc(it.email) + '</p>';
     var bouton = it.etat === 'a_traiter' && peutEcrire && peutCorriger(it) && !moi().apercu;
     return '<p class="dm-mail">' + esc(it.email) + '</p>' +
       '<div class="dm-alerte" role="alert"><p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(sg.tape) + '&nbsp;» est une faute de frappe courante : le code risque de ne jamais arriver. Adresse probable&nbsp;: <b>' + esc(sg.email) + '</b>.' +
       (bouton ? '' : ' Vérifiez l\'adresse avec la personne avant de valider.') + '</p>' +
-      (bouton ? '<button type="button" class="dm-btn dm-petit dm-marine" data-dm="corriger" data-cle="' + it.cle + '">Corriger en ' + esc(sg.email) + '</button>' : '') + '</div>';
+      (bouton ? '<button type="button" class="dm-btn dm-petit dm-marine" data-dm="corriger" data-cle="' + it.cle + '" aria-label="Corriger en ' + esc(sg.email) + '">Corriger l\'adresse</button>' : '') + '</div>';
   }
   function carte(it) {
     var k = ESP[it.espace], peutEcrire = ecrit(k.rub) && (it.espace !== 'partenaire' || moi().admin), ouvert = espaceOuvert(it), occ = S.occupe[it.cle];
@@ -306,18 +336,18 @@
       '<header><span class="dm-tag ' + k.cls + '">' + k.titre + '</span><time>' + quand(it.le) + '</time></header>' +
       '<h3>' + esc(it.nom) + '</h3>' + (it.structure ? '<p class="dm-struct">' + esc(it.structure) + '</p>' : '') +
       mailCarte(it, peutEcrire) +
-      (it.message ? '<blockquote>' + esc(it.message.length > 220 ? it.message.slice(0, 220) + '…' : it.message) + '</blockquote>' : '') +
-      (it.src === 'digital' && it.avant ? (moi().admin && !moi().apercu
-          ? '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Ouvrir l\'espace et envoyer le code</button>' +
+      (it.message ? '<blockquote>' + (it.message.length > 220 ? '<p>' + esc(S.lus[it.cle] ? it.message : it.message.slice(0, 200).replace(/\s+\S*$/, '') + '…') + '</p><button type="button" class="dm-lire" data-dm="lire" data-cle="' + it.cle + '" aria-expanded="' + !!S.lus[it.cle] + '">' + (S.lus[it.cle] ? 'Replier' : 'Lire la suite') + '</button>' : esc(it.message)) + '</blockquote>' : '') +
+      (it.src === 'digital' && it.avant ? '<p class="dm-info">Ouvrir l\'espace n\'accepte pas le pack : la marque crée sa fiche et sa facturation. Accepter, règle Schär et lien de paiement restent dans Pack Digital.</p>' +
+        (moi().admin && !moi().apercu
+          ? '<div class="dm-actions dm-actions-col"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Ouvrir l\'espace et envoyer le code</button>' +
             '<a class="dm-btn" href="/partenaires/fiches/pack-digital">Décider dans Pack Digital</a></div>'
-          : '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Voir dans Pack Digital</a></div><p class="dm-ferme">Seul l\'administrateur ouvre un espace partenaire.</p>') +
-        '<p class="dm-info">Ouvrir l\'espace n\'accepte pas le pack : la marque crée sa fiche et sa facturation. Accepter, règle Schär et lien de paiement restent dans Pack Digital.</p>'
-      : it.src === 'digital' ? '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Traiter dans Pack Digital</a></div>' +
-        '<p class="dm-ferme">Accepter, règle Schär et lien de paiement se font dans Partenaires &gt; Pack Digital. L\'espace s\'ouvre à l\'acceptation.</p>'
+          : '<p class="dm-ferme">Seul l\'administrateur ouvre un espace partenaire.</p><div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Voir dans Pack Digital</a></div>')
+      : it.src === 'digital' ? '<p class="dm-ferme">Accepter, règle Schär et lien de paiement se font dans Partenaires &gt; Pack Digital. L\'espace s\'ouvre à l\'acceptation.</p>' +
+        '<div class="dm-actions"><a class="dm-btn dm-oui" href="/partenaires/fiches/pack-digital">Traiter dans Pack Digital</a></div>'
       : peutEcrire ? choixHtml(it) +
+        (ouvert ? '' : '<p class="dm-ferme">Espace ' + k.titre.toLowerCase() + ' fermé : le code partira quand vous l\'ouvrirez.</p>') +
         '<div class="dm-actions"><button class="dm-btn dm-oui" data-dm="valider" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>' + (ouvert ? 'Valider et envoyer le code' : 'Valider') + '</button>' +
-        '<button class="dm-btn dm-non" data-dm="refuser" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Refuser</button></div>' +
-        (ouvert ? '' : '<p class="dm-ferme">Espace ' + k.titre.toLowerCase() + ' fermé : le code partira quand vous l\'ouvrirez.</p>')
+        '<button class="dm-btn dm-non" data-dm="refuser" data-cle="' + it.cle + '"' + (occ ? ' disabled' : '') + '>Refuser</button></div>'
         : '<p class="dm-ferme">Lecture seule.</p>') +
       '</article>';
   }
@@ -345,8 +375,10 @@
     h += liste.length ? '<div class="dm-liste">' + liste.map(carte).join('') + '</div>' : '<div class="dm-vide"><b>Rien à traiter.</b><span>Les nouvelles demandes arrivent ici, avec une pastille dans le menu.</span></div>';
     var faits = fait.filter(f);
     if (faits.length) {
-      h += '<h2 class="dm-h2">Traitées ces 30 derniers jours</h2><div class="dm-table">' + faits.map(function (i) {
-        var k = ESP[i.espace], kt = ESP[i.tag || i.espace], w = ecrit(k.rub) && !moi().apercu, occ = S.occupe[i.cle] ? ' disabled' : '', bt = '';
+      var ouvertes30 = S.traitees === null ? !(window.matchMedia && window.matchMedia('(max-width: 760px)').matches) || !liste.length : S.traitees;
+      h += '<details class="dm-traitees"' + (ouvertes30 ? ' open' : '') + '><summary><h2 class="dm-h2">Traitées ces 30 derniers jours <span>' + faits.length + '</span></h2></summary><div class="dm-table">' + faits.map(function (i) {
+        var k = ESP[i.espace], kt = ESP[i.tag || i.espace], w = ecrit(k.rub) && !moi().apercu, occ = S.occupe[i.cle] ? ' disabled' : '', bt = '', su = suiteDe(i);
+        if (su) bt += '<a class="dm-btn dm-petit" href="' + su.lien + '" title="' + esc(su.aide) + '">' + su.t + '</a>';
         if (i.src === 'digital') bt = '<a class="dm-btn dm-petit" href="/partenaires/fiches/pack-digital">Voir dans Pack Digital</a>';
         else if (w && i.etat === 'validee') {
           if (i.email) bt += '<button class="dm-btn dm-petit" data-dm="code" data-cle="' + i.cle + '"' + (espaceOuvert(i) ? '' : ' disabled title="Espace fermé"') + '>Renvoyer le code</button>';
@@ -356,10 +388,10 @@
           if (i.etat === 'refusee' && !i.corrigee && peutMail(i) && (!ml || ml.statut === 'echec' || ml.statut === 'annule')) bt += '<button class="dm-btn dm-petit" data-dm="mail" data-cle="' + i.cle + '"' + occ + '>' + (ml ? 'Réécrire le mail' : 'Écrire un mail') + '</button>';
           bt += '<button class="dm-btn dm-petit" data-dm="reexaminer" data-cle="' + i.cle + '"' + occ + '>Réexaminer</button>';
         }
-        return '<div class="dm-ligne"><span class="dm-tag ' + kt.cls + '">' + kt.titre + '</span><b>' + esc(i.nom) + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
+        return '<div class="dm-ligne"><span class="dm-tag ' + kt.cls + '">' + kt.titre + '</span><b>' + esc(i.nom) + (i.structure ? '<small>' + esc(i.structure) + '</small>' : '') + '</b><span class="dm-mail">' + esc(i.email || '') + '</span>' +
           '<span class="dm-etat dm-' + (i.corrigee ? 'corrigee' : i.etat) + '"' + (i.corrigee ? ' title="Accès donné à ' + esc(i.corrigee) + '"' : '') + '>' + (i.etat === 'retiree' ? 'Accès retiré' : i.corrigee ? 'Adresse corrigée' : i.manuel ? 'Ajouté' + (i.par ? ' par ' + esc(String(i.par).split('@')[0]) : '') : i.etat === 'validee' ? 'Validée' : 'Refusée') + ' · ' + quand(i.traite_le) + (i.etat === 'refusee' ? etatMail(mailDe(i)) : '') + '</span>' +
           '<span class="dm-l-act">' + bt + '</span></div>';
-      }).join('') + '</div>';
+      }).join('') + '</div></details>';
     }
     v.innerHTML = h;
   }
@@ -434,7 +466,7 @@
         toast('Comité : cochez sa majorité puis Accepter dans l\'Organigramme pour finir.', 'ok');
         if (envoyer) { try { await window.FLORE_CODE.envoyer(adr); } catch (e) { toast('Le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); } }
       } else if (envoyer) {
-        try { await window.FLORE_CODE.envoyer(adr); toast(eqAcces ? 'Accès ouvert, code envoyé à ' + adr + '. Candidature à accepter dans l\'Organigramme.' : 'Accès ouvert. Code envoyé à ' + adr, 'ok'); }
+        try { await window.FLORE_CODE.envoyer(adr); dire(eqAcces ? 'Accès ouvert, code envoyé à ' + adr + '. Candidature à accepter dans l\'Organigramme.' : 'Accès ouvert. Code envoyé à ' + adr, it, adr, r && r.cible); }
         catch (e) { toast('Accès ouvert, mais le code n\'est pas parti : ' + erreurTexte(e), 'erreur'); }
       } else toast('Accès prêt. Espace ' + k.titre.toLowerCase() + ' fermé : aucun code envoyé.', 'ok');
     } catch (e) { toast(erreurTexte(e), 'erreur'); }
@@ -451,9 +483,9 @@
     var h = '<div class="dm-f-ligne"><label>Prénom<input name="prenom" maxlength="80" autocomplete="off"></label><label>Nom<input name="nom" maxlength="80" autocomplete="off"></label></div>' +
       '<label>E-mail<input name="email" type="email" maxlength="200" required autocomplete="off" placeholder="prenom@structure.fr"></label>' +
       '<div class="dm-alerte" data-dm-sugg role="alert" hidden></div>';
-    if (esp === 'exposant') h += '<label>Fiche exposant<select name="cible"><option value="">Nouvelle fiche</option>' + S.exposants.map(function (e) { return '<option value="' + e.id + '">' + esc(nomFiche(e)) + ' (' + (e.emails_acces || []).length + '/3)</option>'; }).join('') + '</select></label>';
-    if (esp === 'partenaire') h += '<label>Partenaire<select name="cible" required><option value="">Choisir…</option>' + S.partenaires.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom) + ' (' + (p.emails_acces || []).length + '/5)</option>'; }).join('') + '</select></label>';
-    if (esp === 'equipe') h += '<label>Profil<select name="type">' + TYPES.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('') + '</select></label>';
+    if (esp === 'exposant') h += '<label>Fiche exposant' + liste('name="cible"', '<option value="">Nouvelle fiche</option>' + S.exposants.map(function (e) { return '<option value="' + e.id + '" data-t="' + esc(nomFiche(e)) + '">' + esc(nomFiche(e)) + acces(e, 3) + '</option>'; }).join(''), 'Nouvelle fiche') + '</label>';
+    if (esp === 'partenaire') h += '<label>Partenaire' + liste('name="cible" required', '<option value="">Choisir…</option>' + S.partenaires.map(function (p) { return '<option value="' + p.id + '" data-t="' + esc(p.nom) + '">' + esc(p.nom) + acces(p, 5) + '</option>'; }).join(''), 'Choisir…') + '</label>';
+    if (esp === 'equipe') h += '<label>Profil' + liste('name="type"', TYPES.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join(''), TYPES[0][1]) + '</label>';
     if (struct) h += '<label>' + struct + '<input name="structure" maxlength="160" autocomplete="off"' + (esp === 'presse' ? ' required' : '') + '></label>';
     var col = ESP[esp].col, ferme = col && !S.param[col];
     h += ferme ? '<p class="dm-ferme">Espace ' + ESP[esp].titre.toLowerCase() + ' fermé : l\'accès sera prêt, le code partira quand vous l\'ouvrirez.</p>' : '';
@@ -478,8 +510,8 @@
       var sg = suggestion(f.email.value);
       if (!sg) { z.hidden = true; z.innerHTML = ''; return; }
       if (!montrer && z.hidden) return;
-      z.innerHTML = '<p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(sg.tape) + '&nbsp;» est une faute de frappe courante : le code risque de ne jamais arriver.</p>' +
-        '<button type="button" class="dm-btn dm-petit dm-marine" data-dm-sugg-ok="' + esc(sg.email) + '">Corriger en ' + esc(sg.email) + '</button>';
+      z.innerHTML = '<p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(sg.tape) + '&nbsp;» est une faute de frappe courante : le code risque de ne jamais arriver. Adresse probable&nbsp;: <b>' + esc(sg.email) + '</b>.</p>' +
+        '<button type="button" class="dm-btn dm-petit dm-marine" data-dm-sugg-ok="' + esc(sg.email) + '">Corriger l\'adresse</button>';
       z.hidden = false;
     }
     f.addEventListener('input', function (ev) { if (ev.target.name === 'email') verifierAdresse(false); });
@@ -584,7 +616,7 @@
     el.innerHTML = '<p class="dm-f-aide">' + (aRefuser ? 'La demande est refusée, puis le' : 'Le') + ' mail part de contact@ dans les 2 minutes, avec la signature FLORE. Une copie est rangée dans « Envoyés ».</p>' +
       (it.espace === 'exposant' ? '<div class="dm-f-esp dm-raisons" role="radiogroup" aria-label="Raison">' + RAISONS.map(function (x) { return '<button type="button" role="radio" data-raison="' + x[0] + '" aria-checked="' + (x[0] === raison) + '">' + x[1] + '</button>'; }).join('') + '</div>' : '') +
       '<form class="dm-f" novalidate>' +
-      '<label>À<input value="' + esc(it.email) + '" readonly tabindex="-1"></label>' +
+      '<p class="dm-f-a"><span>À</span><b>' + esc(it.email) + '</b></p>' +
       (suggestion(it.email) ? '<div class="dm-alerte" role="alert"><p><b>Adresse sans doute mal tapée.</b> «&nbsp;' + esc(suggestion(it.email).tape) + '&nbsp;» est une faute de frappe courante : ce mail ne sera sans doute pas livré.</p></div>' : '') +
       '<label>Objet<input name="objet" maxlength="200" required value="' + esc(m.objet) + '"></label>' +
       '<label>Message<textarea name="texte" rows="13" maxlength="4000" required>' + esc(m.texte) + '</textarea></label>' +
@@ -593,10 +625,10 @@
     var f = el.querySelector('form'), touche = false;
     f.texte.addEventListener('input', function () { touche = true; });
     var rs = el.querySelector('.dm-raisons');
-    if (rs) rs.addEventListener('click', function (ev) {
+    if (rs) rs.addEventListener('click', async function (ev) {
       var b = ev.target.closest('[data-raison]'); if (!b) return;
       var nouv = modeleRefus(it, b.dataset.raison);
-      if (touche && f.texte.value !== modeleRefus(it, raison).texte && !window.confirm('Remplacer le message que vous avez modifié ?')) return;
+      if (touche && f.texte.value !== modeleRefus(it, raison).texte && !(await UI.confirmer(null, { texte: 'Remplacer le message que vous avez modifié ?', consequence: 'Le texte prévu pour cette raison prend sa place.', ok: 'Remplacer' }))) return;
       raison = b.dataset.raison; touche = false; f.texte.value = nouv.texte;
       rs.querySelectorAll('[data-raison]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); });
     });
@@ -661,8 +693,13 @@
   var lie = false;
   function lier() {
     if (lie) return; lie = true;
-    document.addEventListener('change', function (ev) { var s = ev.target.closest('[data-dm-choix]'); if (s) { S.choix[s.getAttribute('data-dm-choix')] = s.value || null; rendre(); } var e = ev.target.closest('[data-dm-espace]'); if (e) S.espaceChoisi[e.getAttribute('data-dm-espace')] = e.value || null; });
+    document.addEventListener('change', function (ev) { var l = ev.target.closest('.dm-sel select'); if (l) l.previousElementSibling.textContent = texteChoisi(l); var s = ev.target.closest('[data-dm-choix]'); if (s) { S.choix[s.getAttribute('data-dm-choix')] = s.value || null; rendre(); } });
+    document.addEventListener('toggle', function (ev) {
+      if (!S.ouverte || !ev.target.matches) return;
+      if (ev.target.matches('.dm-traitees')) S.traitees = ev.target.open;
+    }, true);
     document.addEventListener('click', async function (ev) {
+      var es = ev.target.closest('[data-dm-esp]'); if (es) { S.espaceChoisi[es.getAttribute('data-cle')] = es.getAttribute('data-dm-esp'); rendre(); return; }
       var fl = ev.target.closest('[data-dm-filtre]'); if (fl) { S.filtre = fl.getAttribute('data-dm-filtre'); rendre(); return; }
       var b = ev.target.closest('[data-dm]'); if (!b || !$('#dm-vue') || !$('#dm-vue').contains(b)) return;
       var a = b.getAttribute('data-dm'), it = trouver(b.getAttribute('data-cle'));
@@ -691,6 +728,7 @@
       if (!it) return;
       if (a === 'corriger') { var sg = suggestion(it.email); if (sg && peutCorriger(it)) { S.corrige[it.cle] = sg.email; rendre(); } return; }
       if (a === 'decorriger') { delete S.corrige[it.cle]; rendre(); return; }
+      if (a === 'lire') { S.lus[it.cle] = !S.lus[it.cle]; rendre(); var lu = document.querySelector('[data-dm="lire"][data-cle="' + it.cle + '"]'); if (lu) lu.focus({ preventScroll: true }); return; }
       if (a === 'valider') return valider(it, b);
       if (a === 'refuser') return refuser(it, b);
       if (a === 'mail') return peutMail(it) ? panneauRefus(it, false) : null;
@@ -720,6 +758,6 @@
     ouvrir: ouvrir, demarrer: demarrer,
     aTraiter: function () { return aTraiter().slice(); },
     quitter: function () { S.ouverte = false; },
-    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; S.corrige = {}; S.trouvees = {}; }
+    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; S.corrige = {}; S.trouvees = {}; S.lus = {}; S.traitees = null; }
   };
 })();

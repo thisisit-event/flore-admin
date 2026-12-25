@@ -36,7 +36,7 @@
 .bp-p-ici .bp-p-pt { background: var(--ui-marine); color: var(--ui-lime); }
 
 .bp-courbe { display: block; width: 100%; height: auto; }
-.bp-courbe text { font: 500 11px var(--ui-police); fill: var(--ui-doux); }
+.bp-courbe text { font: 500 12px var(--ui-police); fill: var(--ui-doux); }
 .bp-grille { stroke: var(--ui-trait); stroke-width: 1; }
 .bp-c-obj, .bp-c-min { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
 .bp-c-obj { stroke: var(--ui-marine); }
@@ -76,10 +76,10 @@
 .bp-cat:hover, .bp-ligne:hover { background: var(--ui-lime-voile); }
 .bp-cat > span:first-child::before { content: '▸'; display: inline-block; width: 16px; color: var(--ui-marine-doux); transition: transform .15s; }
 .bp-cat[aria-expanded="true"] > span:first-child::before { transform: rotate(90deg); }
-.bp-cat small { margin-left: 4px; padding: 1px 7px; border-radius: 9px; background: var(--ui-gris-bg); color: var(--ui-doux); font-size: 11px; font-weight: 600; }
+.bp-cat small { margin-left: 4px; padding: 1px 7px; border-radius: 9px; background: var(--ui-gris-bg); color: var(--ui-doux); font-size: 12px; font-weight: 600; }
 .bp-ligne { cursor: pointer; padding-left: 32px; }
 .bp-ligne b { display: block; font-weight: 550; }
-.bp-ligne small { display: block; font-size: 11px; color: var(--ui-pale); }
+.bp-ligne small { display: block; font-size: 12px; color: var(--ui-pale); }
 .bp-reste { color: var(--ui-orange-fonce); font-weight: 700; }
 .bp-prog { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--ui-gris-bg); overflow: hidden; }
 .bp-prog i { display: block; height: 100%; background: var(--ui-vert); }
@@ -92,7 +92,7 @@
 .bp-f-poste { margin: 0; font-size: 14px; color: var(--ui-doux); }
 .bp-f-chiffres { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
 .bp-f-chiffres div { padding: 10px 12px; border-radius: 8px; background: var(--ui-marine-voile); }
-.bp-f-chiffres dt { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-marine-doux); }
+.bp-f-chiffres dt { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-marine-doux); }
 .bp-f-chiffres dd { margin: 2px 0 0; font-size: 18px; font-weight: 750; color: var(--ui-marine); }
 .bp-f-info { margin: 0; padding: 10px 12px; border-left: 3px solid var(--ui-ciel); border-radius: 4px; background: var(--ui-ciel-voile); font-size: 13px; color: var(--ui-texte); }
 .bp-f-form { display: flex; flex-direction: column; gap: 10px; }
@@ -129,7 +129,7 @@
 .bp-op > span:nth-child(2) b { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bp-op-d { font-weight: 600; color: var(--ui-marine); }
 .bp-op-d small { font-weight: 400; }
-.bp-op-p { justify-self: start; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #fff; background: var(--ui-gris); }
+.bp-op-p { justify-self: start; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fff; background: var(--ui-gris); }
 .bp-op-FLORE { background: var(--ui-marine); }
 .bp-op-Association { background: var(--ui-ciel); }
 .bp-op-Interne { background: var(--ui-marine-doux); }
@@ -207,3 +207,8 @@
 .bp-verrou p { margin: 0; font-size: 14px; color: #2A3442; max-width: 62ch; }
 .bp-verrou-ouvert { border-left-color: #C77700; background: #FFF6E8; }
 .bp-btn-fort { background: var(--ui-marine, #163657); color: #fff; border-color: var(--ui-marine, #163657); }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+@media (max-width: 760px) { .bp-plans-g, .bp-totaux, .bp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 430px) { .tbx-argent.bp-kpis { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .bp-onglets button { min-height: 44px; } }

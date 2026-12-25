@@ -479,7 +479,7 @@ window.QG_EXPOSANTS = (function () {
     var aConf = P.filter(function (p) { return p.a_confirmer; });
     var renf = (D.renforts || []).filter(function (r) { return r.exposant_id === x.id && r.statut === 'en_attente'; }).length;
     var nb = function (n, mot, motP) { return pluriel(n, mot, motP); };
-    var court = function (L) { var n = L.map(function (m) { return String(m.texte || '').split(' :')[0].replace(/^./, function (c) { return c.toLowerCase(); }); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
+    var court = function (L) { var n = L.map(function (m) { return String(m.texte || '').split(' :')[0].replace(/^.(?![A-Z])/, function (c) { return c.toLowerCase(); }); }); return n.length > 2 ? n.slice(0, 2).join(', ') + ' et ' + (n.length - 2) + ' autre' + (n.length > 3 ? 's' : '') : n.join(', '); };
     // Les 4 cases
     var C = {};
     C.dossier = { ok: !!x.acces_ouvert && !manque.length, t: !x.acces_ouvert ? 'Son espace n\'est pas encore ouvert' : manque.length ? nb(manque.length, 'info', 'infos') + ' à remplir : ' + court(manque) : 'Rien ne manque de son côté' };
@@ -771,6 +771,14 @@ window.QG_EXPOSANTS = (function () {
   // Cinq entrées ; « structure » et « nouvelle » s'ouvrent depuis Suivi, Qui vend quoi ou Argent (lien retour)
   var VUES = [['suivi', 'Suivi'], ['offre', 'Qui vend quoi'], ['argent', 'Argent'], ['cartes', 'Cartes de stand'], ['exports', 'Exports'], ['reglages', 'Réglages']];
   var RETOURS = { afaire: 'Les dossiers', comite: 'Ma file', suivi: 'Les dossiers', offre: 'Qui vend quoi', argent: 'Argent' };
+  // Fiche ouverte depuis un autre onglet (25/12/2026) : « ← » ramène là d'où l'on vient (Demandes d'accès, Plan, Tableau de bord…), pas à la liste
+  var AILLEURS = { demandes: 'Demandes d\'accès', plan: 'Plan', tableau: 'Tableau de bord', invitations: 'Invitations', compta: 'Compta' };
+  window.addEventListener('hashchange', function (ev) {
+    var h = function (u) { return String(u || '').split('#/')[1] || ''; }, de = h(ev.oldURL), vers = h(ev.newURL), k = de.split('/')[0];
+    if (!/^exposants\/structure\//.test(vers)) etat.ailleurs = null;
+    else if (k !== 'exposants') etat.ailleurs = AILLEURS[k] ? { lien: '#/' + de, titre: AILLEURS[k] } : null;
+  }, true);
+  function retourFiche() { return etat.ailleurs || { lien: lien(etat.retour || 'suivi'), titre: RETOURS[etat.retour] || 'Exposants' }; }
   var FILTRES = { 'a-verifier': 'À vérifier', nouveautes: 'Nouveautés', 'a-relancer': 'À relancer', messages: 'Messages à traiter', 'sans-promo': 'Sans code promo', prospects: 'Prospects', 'a-signer': 'Documents à signer' };
   var vuesVisibles = function () {
     if (DEMO_ADMIN) return [['afaire', 'Le hall'], ['comite', 'Vue comité']];
@@ -1516,7 +1524,7 @@ window.QG_EXPOSANTS = (function () {
   function teteFiche(e, mode) {
     var x = e.x;
     return '<div class="st-tete esp-' + e.esp + '">' +
-      '<a class="lien st-retour" href="' + lien(etat.retour || 'suivi') + '">← ' + esc(RETOURS[etat.retour] || 'Exposants') + '</a>' +
+      '<a class="lien st-retour" href="' + esc(retourFiche().lien) + '">← ' + esc(retourFiche().titre) + '</a>' +
       '<div class="st-ligne"><h1>' + esc(e.nom) + '</h1>' +
         '<div class="st-actions">' +
           (peutEcrire() && mode !== 'exposant' ? '<button type="button" class="btn lime" id="btn-ecrire" data-action="ecrire">Écrire</button>' : '') +
@@ -1531,7 +1539,16 @@ window.QG_EXPOSANTS = (function () {
       '<div class="coord">' +
         (e.tel ? '<button type="button" class="cbtn" data-copier="' + esc(e.tel) + '" title="Copier le téléphone"><small>Tél.</small>' + esc(e.tel) + '</button>' : '<span class="cbtn manque"><small>Tél.</small>à récupérer</span>') +
         (e.mail ? '<button type="button" class="cbtn" data-copier="' + esc(e.mail) + '" title="Copier l\'e-mail"><small>E-mail</small>' + esc(e.mail) + '</button>' : '<span class="cbtn manque"><small>E-mail</small>à récupérer</span>') +
-      '</div>' + MODES(e.id, mode) + '</div>';
+      '</div>' + (mode === 'exposant' ? '' : sautsFiche(e)) + MODES(e.id, mode) + '</div>';
+  }
+  // Aller droit à la bonne partie de la fiche, ou à son stand sur le plan (25/12/2026). Les nombres ne s'affichent que s'il y a quelque chose à traiter.
+  function sautsFiche(e) {
+    if (!e.exposant || !e.engage) return '';
+    var x = e.x, msg = filDe(e).filter(function (it) { return it.ouvert; }).length, pcs = e.d ? e.d.aTrancher.length : 0;
+    var S = [['echanges', 'Messages', msg], ['bloc-stand', 'Stand', 0], ['bloc-produits', 'Produits', 0], ['bloc-documents', 'Pièces', pcs], ['bloc-paiements', 'Paiements', 0]];
+    return '<nav class="st-sauts" aria-label="Aller à une partie de la fiche">' + S.map(function (s) {
+      return '<a href="#' + s[0] + '" data-ancre="' + s[0] + '">' + s[1] + (s[2] ? '<i>' + s[2] + '</i>' : '') + '</a>';
+    }).join('') + (x.numero_emplacement ? '<a href="#/plan/plan-flore" data-plan-aller="plan-flore" data-plan-num="' + esc(x.numero_emplacement) + '">Voir sur le plan</a>' : '') + '</nav>';
   }
 
   // Fiche en sommaire : chaque partie est une barre (icône, titre, état) qui s'ouvre au clic, comme dans l'espace exposant
@@ -1611,7 +1628,7 @@ window.QG_EXPOSANTS = (function () {
   function blocManque(e, lecture) {
     var x = e.x;
     if (!e.exposant) return '<section class="bloc manque-bloc"><h3>Ce qui manque <small>suivi d\'un contact (' + esc(TYPES[x.type_contact].toLowerCase()) + ')</small></h3><p class="histo" style="margin:0">Pas de dossier exposant pour ce type de structure.</p></section>';
-    if (!e.engage) return '<section class="bloc manque-bloc"><h3>Ce qui manque <small>' + esc(ETAPES[x.etape]) + '</small></h3><p class="histo" style="margin:0">' + (e.prospect ? 'Candidature : pas encore de dossier. Acceptez-la ou refusez-la dans « Décision », à droite.' : 'Structure ' + esc(ETAPES[x.etape].toLowerCase()) + ' : plus rien à suivre.') + '</p></section>';
+    if (!e.engage) return '<section class="bloc manque-bloc"><h3>Ce qui manque <small>' + esc(ETAPES[x.etape]) + '</small></h3><p class="histo" style="margin:0">' + (e.prospect ? 'Candidature : pas encore de dossier. Acceptez-la ou refusez-la dans « Décision ».' : 'Structure ' + esc(ETAPES[x.etape].toLowerCase()) + ' : plus rien à suivre.') + '</p></section>';
     var nE = e.manqExp.length, nF = e.manqFlore.length;
     var exp;
     if (!x.acces_ouvert) exp = '<p class="manque-rien">Son accès est fermé : il ne peut pas encore remplir son dossier.</p>';
@@ -1635,7 +1652,7 @@ window.QG_EXPOSANTS = (function () {
         '<div class="manque-jauge" aria-hidden="true"><span style="width:' + pc + '%"></span></div>' +
         '<ul class="manque-puces">' + groupe + L.map(function (m) {
           var i = e.manqExp.indexOf(m), qo = questionOuverte(e, m.champ);
-          return '<li class="manque-li' + (qo ? ' questionne' : '') + '" id="manque-' + i + '"><span class="manque-t">' + esc(m.texte) + '</span>' +
+          return '<li class="manque-li' + (qo ? ' questionne' : '') + '" id="manque-' + i + '"><span class="manque-t">' + esc(m.texte).replace(/ ([?!:;])/g, '\u00a0$1') + '</span>' +
             (qo ? '<span class="manque-posee" title="' + esc(qo.message) + '">question du ' + esc(dateC(qo.le)) + '</span>'
               : lecture ? '' : '<button type="button" class="manque-q" data-question="' + i + '" title="Poser une question" aria-label="Poser une question sur ' + esc(m.texte) + '">?</button>') + '</li>';
         }).join('') + '</ul></div>';
@@ -2683,7 +2700,7 @@ window.QG_EXPOSANTS = (function () {
     }
     if (ev.key === '/' && !dansChamp && !ev.metaKey && !ev.ctrlKey) { var c = document.getElementById('expo-cherche'); if (c) { ev.preventDefault(); if (window.innerWidth < 900) document.body.classList.add('menu-ouvert'); c.focus(); } return; }
     if (ev.key === 'Enter' && ev.target.matches && ev.target.matches('tr.cl[data-fiche]')) { ev.target.click(); return; }
-    if (ev.key === 'Escape' && etat.vue === 'structure' && !dansChamp) location.hash = lien(etat.retour || 'suivi');
+    if (ev.key === 'Escape' && etat.vue === 'structure' && !dansChamp) location.hash = retourFiche().lien;
   });
 
   // Confirmation dans la page (jamais confirm())

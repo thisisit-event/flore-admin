@@ -20,7 +20,7 @@
 .bv-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .bv-col { border-radius: 10px; background: #EEF1F4; overflow: hidden; }
 .bv-col h2 { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 12px 14px; font-size: 15px; font-weight: 750; color: #fff; background: var(--ui-marine, #163657); }
-.bv-col h2 span { min-width: 26px; padding: 2px 8px; border-radius: 12px; background: rgba(255, 255, 255, .2); text-align: center; font-size: 13px; }
+.bv-col h2 span { min-width: 26px; padding: 2px 8px; border-radius: 12px; background: rgba(0, 0, 0, .28); text-align: center; font-size: 13px; }
 .bv-c-neuf h2 { background: #4F5A0C; } .bv-c-neuf h2 span { background: var(--ui-lime, #D9ED4D); color: #2C3306; }
 .bv-c-att h2 { background: #A34A17; }
 .bv-c-ok h2 { background: #23793F; }
@@ -31,9 +31,9 @@
 .bv-av { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-marine, #163657); color: var(--ui-lime, #D9ED4D); font-weight: 750; }
 .bv-carte-t b { display: block; font-size: 15px; }
 .bv-carte-t small { color: var(--ui-doux, #4A525C); }
-.bv-alerte { margin-left: auto; padding: 2px 8px; border-radius: 4px; background: #FCE8E5; color: #A12F25; font-size: 11px; font-weight: 700; }
+.bv-alerte { margin-left: auto; padding: 2px 8px; border-radius: 4px; background: #FCE8E5; color: #A12F25; font-size: 12px; font-weight: 700; }
 .bv-l { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; }
-.bv-l em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-marine-doux, #3F5A73); padding-top: 3px; }
+.bv-l em { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-marine-doux, #3F5A73); padding-top: 3px; }
 .bv-puces { display: flex; flex-wrap: wrap; gap: 4px; }
 .bv-puces span { padding: 2px 8px; border-radius: 10px; background: #EEF3F8; color: var(--ui-marine, #163657); font-size: 12px; font-weight: 600; }
 .bv-p-dispo span { background: var(--ui-lime-voile, #F6FAD9); color: #4F5A0C; }
@@ -55,3 +55,19 @@
 .bv-onglet span { font-size: var(--t3); font-weight: 600; padding: 1px 7px; border-radius: 9px; background: var(--lime); color: var(--nuit); }
 .bv-pass { position: relative; min-height: 560px; }
 .bv-charge { color: var(--doux); padding: 40px 0; text-align: center; }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+/* « Refuser », « En attente », « Accepter » : trois colonnes seulement si le texte tient, sinon deux lignes */
+.bv-act { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.bv-col { overflow-wrap: anywhere; }
+.bv-col li, .bv-l > * { min-width: 0; }
+.bv-l { grid-template-columns: minmax(78px, max-content) minmax(0, 1fr); }
+.bv-l em { font-size: 12px; letter-spacing: 0; }
+@media (pointer: coarse), (max-width: 760px) { .bv-b, .bv-q { min-height: 44px; } }
+@media (max-width: 760px) { .bv-contact a { display: inline-block; padding: 10px 0; } .bv-barre .bv-lien, .bv-onglets .bv-onglet { min-height: 44px; } }
+.bv-carte-t small { font-size: 12px; }
+/* Téléphone jamais coupé ; « Accepter » en pleine largeur au-dessus ; libellés sur la ligne de leur valeur */
+.bv-contact a[href^="tel:"] { white-space: nowrap; }
+@media (max-width: 760px) { .bv-contact a { display: block; width: fit-content; max-width: 100%; padding: 14px 0; } .bv-sep { display: none; } }
+.bv-act { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bv-act .bv-b-oui { grid-column: 1 / -1; order: -1; } .bv-act .bv-b:only-child { grid-column: 1 / -1; }
+.bv-l { align-items: baseline; } .bv-l em { padding-top: 0; }

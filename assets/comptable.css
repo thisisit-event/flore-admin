@@ -11,11 +11,11 @@ body.qg-espace-compta {
 /* Cabinet de la comptable, sous le compte à rebours (compte comptable seul) */
 .qg-cabinet { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; align-self: stretch; padding: 10px 12px 12px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; background: rgba(255, 255, 255, .05); }
 .qg-cabinet[hidden] { display: none; }
-.qg-cabinet span { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-nuit-doux); }
+.qg-cabinet span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-nuit-doux); }
 .qg-cabinet img { display: block; width: 104px; height: auto; }
 body.lat-etroite .qg-cabinet { display: none; }
 .cpt-sous-n:empty { display: none; }
-.cpt-sous-n { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font-size: 11px; font-weight: 700; text-align: center; }
+.cpt-sous-n { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font-size: 12px; font-weight: 700; text-align: center; }
 
 .cpt-vue, .cpt-r {
   --cpt-sapin: #0D4A42; --cpt-sapin-f: #083630; --cpt-vert: #138A6E; --cpt-menthe: #DDF6F1; --cpt-voile: #F4FAF8;
@@ -42,7 +42,7 @@ body.lat-etroite .qg-cabinet { display: none; }
 .cpt-tete::after { content: ''; position: absolute; right: -70px; top: -70px; width: 280px; height: 280px; border-radius: 50%; background: radial-gradient(circle, rgba(19, 138, 110, .16), rgba(19, 138, 110, 0) 70%); pointer-events: none; }
 .cpt-tete-g, .cpt-tete-d { position: relative; z-index: 1; }
 .cpt-dossier { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--cpt-sapin); }
-.cpt-direct { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #fff; color: var(--cpt-sapin); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.cpt-direct { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: #fff; color: var(--cpt-sapin); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .cpt-direct span { width: 7px; height: 7px; border-radius: 50%; background: var(--cpt-vert); box-shadow: 0 0 0 3px rgba(19, 138, 110, .22); }
 .cpt-tete h1 { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; color: var(--cpt-texte); }
 .cpt-tete h1 em { font-style: normal; color: var(--cpt-vert); }
@@ -57,7 +57,7 @@ body.lat-etroite .qg-cabinet { display: none; }
 .cpt-barre span { display: block; height: 100%; background: var(--cpt-vert); transition: width .3s; }
 .cpt-tete-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .cpt-tete-actions .ui-btn-principal { box-shadow: 0 2px 6px rgba(13, 74, 66, .25); }
-.cpt-urg { display: inline-block; padding: 1px 7px; border-radius: 4px; background: #FAD9D6; color: #A3180E; font-size: 11px; font-weight: 700; letter-spacing: .04em; line-height: 18px; text-transform: uppercase; vertical-align: 1px; }
+.cpt-urg { display: inline-block; padding: 1px 7px; border-radius: 4px; background: #FAD9D6; color: #A3180E; font-size: 12px; font-weight: 700; letter-spacing: .04em; line-height: 18px; text-transform: uppercase; vertical-align: 1px; }
 
 /* Sujets : tuiles cliquables, la tuile choisie en vert sapin */
 .cpt-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; margin-bottom: 20px; }
@@ -237,7 +237,7 @@ body.lat-etroite .qg-cabinet { display: none; }
 .cpt-d-e-date small { display: block; font-size: 12px; font-weight: 400; color: var(--cpt-t3); }
 .cpt-d-e-txt b { display: block; font-size: 15px; line-height: 1.4; }
 .cpt-d-e-txt p { margin: 4px 0 0; max-width: 75ch; font-size: 14px; line-height: 1.5; color: var(--cpt-t2); }
-.cpt-d-e-sens { display: inline-block; margin-bottom: 4px; padding: 2px 7px; border-radius: 4px; background: #E6E9EC; color: #46525C; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.cpt-d-e-sens { display: inline-block; margin-bottom: 4px; padding: 2px 7px; border-radius: 4px; background: #E6E9EC; color: #46525C; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .cpt-d-e-recu .cpt-d-e-sens { background: #DCE3FF; color: #26309E; }
 .cpt-d-e-envoye .cpt-d-e-sens { background: var(--cpt-menthe); color: var(--cpt-sapin); }
 .cpt-d-e-appel .cpt-d-e-sens { background: #EEE5FF; color: #5326A8; }
@@ -263,7 +263,7 @@ html.cpt-r-ouvert, html.cpt-r-ouvert body { overflow: hidden; }
 .cpt-r-tete::after { content: ''; position: absolute; right: 18%; top: -90px; width: 240px; height: 240px; border-radius: 50%; background: radial-gradient(circle, rgba(19, 138, 110, .14), rgba(19, 138, 110, 0) 70%); pointer-events: none; }
 .cpt-r-tete > * { position: relative; z-index: 1; }
 .cpt-r-titre { display: flex; flex-direction: column; gap: 2px; }
-.cpt-r-titre small { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--cpt-sapin); }
+.cpt-r-titre small { font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--cpt-sapin); }
 .cpt-r-titre b { font-size: 22px; letter-spacing: -.01em; color: var(--cpt-texte); }
 .cpt-r-titre span { font-size: 13px; color: var(--cpt-t2); }
 .cpt-r-score { flex: 0 1 260px; margin-left: auto; }
@@ -375,3 +375,10 @@ html.cpt-r-ouvert, html.cpt-r-ouvert body { overflow: hidden; }
   .cpt-d-e-date { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
   .cpt-d-e-date small { display: inline; }
 }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+@media (max-width: 400px) { .cpt-filtres { flex-wrap: wrap; } .cpt-filtre { padding: 11px 8px; gap: 5px; } }
+@media (max-width: 760px) { .cpt-cherche input { min-height: 44px; } }
+@media (max-width: 760px) { .cpt-cherche { height: 46px; } }
+.cpt-theme.fini .cpt-theme-c, .cpt-qui { color: #0E6E57; }
+.cpt-theme.fini.sel .cpt-theme-c { color: rgba(255, 255, 255, .84); }

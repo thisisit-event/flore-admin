@@ -134,7 +134,7 @@
   // ---------- Cockpit (refonte du 13/12/2026, « personne ne voudra travailler dessus ») ----------
   // « Aujourd'hui » dit quoi faire, dans l'ordre ; le sprint fait trouver les contacts un média à la fois ;
   // le tableau en colonnes se travaille au glisser-déposer ; « Écrire » prépare l'e-mail de la vague (Morgan l'envoie lui-même).
-  var COUL = { a_contacter: '#8FA6BE', contacte: '#4C8BD0', relance: '#E3A008', en_discussion: '#7B61C9', interesse: '#2F8F5B', publie: '#1B6332', sans_suite: '#B9C0C8' };
+  var COUL = { a_contacter: '#566F88', contacte: '#2F67A3', relance: '#9A6A00', en_discussion: '#7B61C9', interesse: '#23793F', publie: '#1B6332', sans_suite: '#6B7580' };
   var JOUR_J = '2027-04-17';
   function aContact(m) { return !!(m.email || m.telephone || m.contact_nom); }
   function vagueDe(m) { return P.vagues.filter(function (v) { return v.numero === m.vague; })[0]; }

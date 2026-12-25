@@ -47,7 +47,7 @@
 .iv-kpi::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--marine); }
 .iv-kpi.jour::before, .iv-kpi.ok::before { background: var(--vert); }
 .iv-kpi.manque::before { background: var(--ui-orange); }
-.iv-kpi-lib { font-size: 11px; font-weight: 600; color: var(--doux); text-transform: uppercase; letter-spacing: .07em; }
+.iv-kpi-lib { font-size: 12px; font-weight: 600; color: var(--doux); text-transform: uppercase; letter-spacing: .07em; }
 .iv-kpi b { font: 700 30px/1.1 var(--police-chiffres); color: var(--marine); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 4px; }
 .iv-kpi.jour b { color: var(--vert); }
 .iv-kpi.zero b { color: var(--pale); }
@@ -186,7 +186,7 @@ button.iv-coche[aria-pressed="true"]:hover { color: #FFFFFF; }
 .ac-table .ac-c-nom small { display: block; font-size: var(--t3); color: var(--doux); white-space: normal; }
 .ac-table .ac-c-nom { white-space: normal; }
 .ac-table .ac-c-zones { white-space: normal; min-width: 220px; }
-.ac-main { display: block; margin-top: 3px; font-size: 11px; color: var(--ui-orange); }
+.ac-main { display: block; margin-top: 3px; font-size: 12px; color: var(--ui-orange); }
 .ac-table tr.ac-retiree td, .ac-table tr.ac-retiree th { opacity: .6; }
 .ac-regles { margin-top: 14px; }
 .ac-regles summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -338,7 +338,7 @@ button.iv-coche[aria-pressed="true"]:hover { color: #FFFFFF; }
   .ac-mat-t { border-spacing: 3px; table-layout: fixed; }
   .ac-mat-t thead th:first-child { width: 84px; }
   .ac-mat-z { font-size: 11px; padding: 4px 2px; }
-  .ac-mat-z span { overflow-wrap: anywhere; }
+  .ac-mat-z span { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
   .ac-mat-type .tag { font-size: 11px; padding: 0 4px; }
   .ac-mat-type { min-height: 40px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0; }
   .ac-mat-type b { font-size: 14px; }
@@ -370,3 +370,7 @@ button.iv-coche[aria-pressed="true"]:hover { color: #FFFFFF; }
   .acc-choix.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .acc-choix.trois .acc-choix-cat { padding-left: 8px; padding-right: 8px; font-size: 15px; }
 }
+
+/* Au millimètre (25/12/2026) : zones de toucher au téléphone */
+@media (max-width: 760px) { .iv-coche { position: relative; } .iv-coche::after { content: ''; position: absolute; inset: -8px; } .iv-q-edit input { min-height: 44px; } .iv-carte.ac-mat > .ac-plan { min-height: 44px; display: inline-flex; align-items: center; } .ac-mat-type, .ac-mat-z { min-height: 44px; } }
+@media (pointer: coarse) { .ac-c-src > a, .iv-c-struct > a { display: inline-flex; align-items: center; min-height: 44px; } }

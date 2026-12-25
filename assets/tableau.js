@@ -11,7 +11,10 @@
   var api = window.FLORE_API, MD = window.FLORE_MD, UI = window.FLORE_UI;
   var esc = MD.echapper;
   var $ = function (s) { return document.querySelector(s); };
-  var vue = { ouverte: false, desabonner: [], fait: false, reste: false, rep: {} };   // rep : brouillons de réponse ouverts (id → texte), gardés quand la vue se redessine
+  var vue = { ouverte: false, desabonner: [], fait: false, reste: false, rep: {}, plis: {} };   // rep : brouillons de réponse ouverts (id → texte), gardés quand la vue se redessine ; plis : blocs ouverts ou repliés à la main (clé → vrai/faux)
+  // Téléphone (24/12/2026) : d'abord ce qui attend Morgan (décisions, cases à traiter, actions), l'argent et les chiffres ensuite
+  var TEL = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
+  function pli(cle, defaut) { return (Object.prototype.hasOwnProperty.call(vue.plis, cle) ? vue.plis[cle] : defaut) ? ' open' : ''; }
   var fmt = function (n) { return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(n || 0)); };
   var JOUR_J = new Date('2027-04-17T09:00:00+02:00');
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -124,7 +127,7 @@
     // Seulement ce qui attend vraiment : une case à zéro (« Rien de nouveau », « Aucune due ») n'apporte rien (Morgan, 20/12/2026)
     T = T.filter(function (t) { return t.n > 0; });
     if (!T.length) return '';
-    return '<section class="tbx-tuiles" aria-label="À traiter">' + T.map(function (t) {
+    return '<section class="tbx-tuiles" id="tb-s-tuiles" aria-label="À traiter">' + T.map(function (t) {
       return '<a class="tbx-tuile tbx-' + t.ton + '" href="' + t.lien + '"><span class="tbx-tuile-h"><span>' + esc(t.titre) + '</span>' + FLECHE + '</span>' +
         (t.n ? '<b>' + fmt(t.n) + '</b>' : '<b class="tbx-ok-ic">' + COCHE_OK + '</b>') + '<small>' + esc(t.sous) + '</small></a>';
     }).join('') + '</section>';
@@ -144,22 +147,50 @@
     var m = /^(\d\d\/\d\d) à ([^:]+?) : ([\s\S]*)$/.exec(d.slice(i + MARQUE_REP.length));
     return m ? { avis: d.slice(0, i), rep: { quand: m[1] + ' à ' + m[2], texte: m[3] } } : { avis: d, rep: null };
   }
+  function maintenant() { var n = new Date(); return String(n.getDate()).padStart(2, '0') + '/' + String(n.getMonth() + 1).padStart(2, '0') + ' à ' + n.getHours() + ' h ' + String(n.getMinutes()).padStart(2, '0'); }
   function formRep(x, texte) {
     return '<form class="tbx-q-form" data-tb-rep data-id="' + x.id + '"><label class="sr-only" for="tb-rep-' + x.id + '">Votre réponse</label>' +
       '<textarea id="tb-rep-' + x.id + '" name="texte" rows="3" maxlength="2000" placeholder="Votre réponse, en quelques mots (la dictée du téléphone marche aussi)">' + esc(texte || '') + '</textarea>' +
       '<div class="tbx-q-btns"><button class="ui-btn ui-btn-principal">Envoyer</button><button type="button" class="ui-btn" data-tb="rep-annuler" data-id="' + x.id + '">Annuler</button></div></form>';
   }
+  // L'avis de Claude sort du paragraphe : il s'affiche en premier, avec un bouton « D'accord ». Le reste du détail devient « les faits ».
+  // Reconnu : « Avis : … », « Mon avis : … », « Recommandation : … » (la dernière du texte, jusqu'à la fin de la phrase). Sans avis lisible : « Répondre », comme avant.
+  function lireAvis(texte) {
+    var d = String(texte || ''), re = /(^|[\s.;!?(])((?:mon |l['’]?)?avis(?: de claude)?|(?:ma )?recommandation|je recommande|je conseille)\s*:\s*/ig, m, der = null;
+    while ((m = re.exec(d))) der = { debut: m.index + m[1].length, suite: re.lastIndex };
+    if (!der) return { avis: '', faits: d.trim() };
+    var apres = d.slice(der.suite), n = apres.length, bout = /\n|[.!?](?=\s|$)/g, f;
+    while ((f = bout.exec(apres))) if (f.index && !/(^|\s)(M|MM|St|env|ex)$/.test(apres.slice(0, f.index))) { n = f.index + 1; break; }   // « M. Dupont » n'est pas une fin de phrase
+    var avis = apres.slice(0, n).trim(), faits = (d.slice(0, der.debut).trim().replace(/\s*[;,:(]$/, '.') + ' ' + apres.slice(n).trim()).trim();
+    return avis ? { avis: avis, faits: faits } : { avis: '', faits: d.trim() };
+  }
+  function majuscule(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function carteQuestion(x) {
+    var t = esc(majuscule(x.titre.replace(/^À trancher\s*:\s*/, ''))), c = decouper(x.detail), v = lireAvis(c.avis), ouvert = Object.prototype.hasOwnProperty.call(vue.rep, x.id);
+    var lien = x.lien ? '<a class="tb-ouvrir" href="' + esc(x.lien) + '"' + (/^https:/.test(x.lien) ? ' target="_blank" rel="noopener"' : '') + '>Ouvrir' + FLECHE + '</a>' : '';
+    // Un avis qui finit par une question n'est pas une décision : pas de réponse en un geste
+    var net = v.avis && !/\?\s*$/.test(v.avis);
+    var pied = ouvert ? formRep(x, vue.rep[x.id])
+      : c.rep ? '<div class="tbx-q-rep"><p class="tbx-q-rep-t">' + esc(c.rep.texte) + '</p><p class="tbx-q-rep-m">Réponse envoyée le ' + esc(c.rep.quand) + ' · Claude l\'applique <button class="ui-btn-lien" data-tb="repondre" data-id="' + x.id + '">Modifier</button></p></div>'
+      : '<div class="tbx-q-btns tbx-q-geste">' + (net ? '<button class="ui-btn ui-btn-principal" data-tb="daccord" data-id="' + x.id + '" aria-label="D\'accord avec l\'avis : ' + esc(v.avis) + '">D\'accord</button>' : '') +
+        '<button class="ui-btn" data-tb="repondre" data-id="' + x.id + '">' + (net ? 'Autre réponse' : 'Répondre') + '</button>' + lien + '</div>';
+    var date = x.echeance && !c.rep ? '<em class="tb-q tb-q-' + groupe(x) + '">' + esc(quand(x.echeance)) + '</em>' : '';
+    return '<li' + (x.ordre ? ' value="' + x.ordre + '"' : '') + (c.rep && !ouvert ? ' class="tbx-q-repondue"' : '') + '><b>' + t + '</b>' + date +
+      (v.avis ? '<p class="tbx-q-avis"><small>Avis de Claude</small>' + esc(majuscule(v.avis)) + '</p>' : '') +
+      (v.faits ? (v.avis ? '<details class="tbx-q-faits" data-tb-pli="faits-' + x.id + '"' + pli('faits-' + x.id, !TEL.matches) + '><summary>Pourquoi</summary><span>' + esc(v.faits) + '</span></details>' : '<span>' + esc(v.faits) + '</span>') : '') + pied + '</li>';
+  }
   function blocQuestions(D) {
     var Q = questions(D); if (!Q.length) return '';
-    return '<section class="tbx-q" aria-labelledby="tb-t-q"><header class="tbx-sec-h"><h2 id="tb-t-q">À trancher <span>' + Q.length + '</span></h2>' +
-      '<p class="tbx-q-aide">Répondez sous chaque question, à votre rythme, ou à voix haute : Claude applique puis coche.</p></header><ol class="tbx-q-liste">' +
-      Q.map(function (x) {
-        var t = esc(x.titre.replace(/^À trancher\s*:\s*/, '')), c = decouper(x.detail), av = c.avis ? esc(c.avis) : '', ouvert = Object.prototype.hasOwnProperty.call(vue.rep, x.id);
-        var pied = ouvert ? formRep(x, vue.rep[x.id])
-          : c.rep ? '<div class="tbx-q-rep"><p class="tbx-q-rep-t">' + esc(c.rep.texte) + '</p><p class="tbx-q-rep-m">Réponse envoyée le ' + esc(c.rep.quand) + ' · Claude l\'applique <button class="ui-btn-lien" data-tb="repondre" data-id="' + x.id + '">Modifier</button></p></div>'
-          : '<button class="ui-btn ui-btn-petit tbx-q-ouvrir" data-tb="repondre" data-id="' + x.id + '">Répondre</button>';
-        return '<li' + (x.ordre ? ' value="' + x.ordre + '"' : '') + (c.rep && !ouvert ? ' class="tbx-q-repondue"' : '') + '>' + (x.lien ? '<a href="' + esc(x.lien) + '">' + t + '</a>' : '<b>' + t + '</b>') + (av ? '<span>' + av + '</span>' : '') + pied + '</li>';
-      }).join('') + '</ol></section>';
+    // Une question répondue n'attend plus Morgan : elle passe dans « Déjà répondu ». Le numéro de chaque question ne change jamais.
+    var faite = function (x) { return decouper(x.detail).rep && !Object.prototype.hasOwnProperty.call(vue.rep, x.id); };
+    var A = Q.filter(function (x) { return !faite(x); }).sort(function (a, b) { var i = a.echeance || '9999', k = b.echeance || '9999'; return i < k ? -1 : i > k ? 1 : (a.ordre || 0) - (b.ordre || 0); });
+    var R = Q.filter(faite), nb = TEL.matches ? 3 : 6, vus = A.length > nb + 1 ? A.slice(0, nb) : A, reste = A.slice(vus.length);
+    var liste = function (L) { return '<ol class="tbx-q-liste">' + L.map(carteQuestion).join('') + '</ol>'; };
+    return '<section class="tbx-q" id="tb-s-q" aria-labelledby="tb-t-q"><header class="tbx-sec-h"><h2 id="tb-t-q">À trancher' + (A.length ? ' <span>' + A.length + '</span>' : '') + '</h2>' +
+      '<p class="tbx-q-aide">' + (A.length ? '« D\'accord » suit l\'avis de Claude. Sinon répondez en un mot, ou à voix haute.' : 'Tout est répondu, Claude applique.') + '</p></header>' +
+      (A.length ? liste(vus) : '') +
+      (reste.length ? '<details class="tbx-reste" data-tb-pli="q-reste"' + pli('q-reste', false) + '><summary><span class="tbx-r-o">Voir les ' + reste.length + ' autres questions</span><span class="tbx-r-f">Replier</span></summary>' + liste(reste) + '</details>' : '') +
+      (R.length ? '<details class="tbx-q-dites" data-tb-pli="q-dites"' + pli('q-dites', false) + '><summary>Déjà répondu <span>' + R.length + '</span></summary>' + liste(R) + '</details>' : '') + '</section>';
   }
   function lignes(D) {
     var L = (D.actions || []).filter(function (x) { return !x.fait_le && !estQuestion(x); }).concat(reperees(D));
@@ -170,9 +201,9 @@
   function blocActions(D) {
     var faites = (D.actions || []).filter(function (x) { return x.fait_le; }).sort(function (a, b) { return a.fait_le < b.fait_le ? 1 : -1; });
     var L = lignes(D);
-    var h = '<section class="tbx-actions" aria-labelledby="tb-t-actions"><header class="tbx-sec-h"><h2 id="tb-t-actions">Actions <span>' + L.length + '</span></h2>' +
-      (D.actions ? '<form class="tb-ajout" data-tb-form><label class="sr-only" for="tb-n-t">Nouvelle action</label><input id="tb-n-t" name="titre" maxlength="200" placeholder="Ajouter une action…" autocomplete="off" required>' +
-        '<label class="sr-only" for="tb-n-d">Échéance</label><input id="tb-n-d" name="echeance" type="date" title="Échéance (facultative)"><button class="ui-btn ui-btn-marine">Ajouter</button></form>' : '') + '</header>';
+    var tel = TEL.matches, ajout = D.actions ? '<form class="tb-ajout" data-tb-form><label class="sr-only" for="tb-n-t">Nouvelle action</label><input id="tb-n-t" name="titre" maxlength="200" placeholder="Ajouter une action…" autocomplete="off" required>' +
+        '<label class="sr-only" for="tb-n-d">Échéance</label><input id="tb-n-d" name="echeance" type="date" title="Échéance (facultative)"><button class="ui-btn ui-btn-marine">Ajouter</button></form>' : '';
+    var h = '<section class="tbx-actions" id="tb-s-actions" aria-labelledby="tb-t-actions"><header class="tbx-sec-h"><h2 id="tb-t-actions">Actions <span>' + L.length + '</span></h2>' + (tel ? '' : ajout) + '</header>';
     // Rien en retard : la 1re colonne montre aujourd'hui et demain, au lieu de rester vide (20/12)
     var calme = !L.some(function (x) { return groupe(x) === 'retard'; });
     var cols = calme ? [['proche', 'Aujourd\'hui et demain', ['proche']], COLONNES[1], COLONNES[2]] : COLONNES;
@@ -180,11 +211,13 @@
     h += '<div class="tbx-cols">' + cols.map(function (C) {
       var X = L.filter(function (x) { return C[2].indexOf(g2(x)) >= 0; });
       var vus = C[0] === 'plus' && X.length > PLUS_TARD_VUS + 2 ? X.slice(0, PLUS_TARD_VUS) : X, reste = X.slice(vus.length);
-      return '<div class="tbx-col tbx-col-' + C[0] + '"><h3>' + C[1] + ' <span>' + X.length + '</span></h3>' +
+      var plie = tel && C[0] === 'plus' && X.length > 0;
+      return (plie ? '<details class="tbx-col tbx-col-plus tbx-col-pli" data-tb-pli="a-plus"' + pli('a-plus', false) + '><summary><h3>' + C[1] + ' <span>' + X.length + '</span></h3></summary>'
+        : '<div class="tbx-col tbx-col-' + C[0] + '"><h3>' + C[1] + ' <span>' + X.length + '</span></h3>') +
         (X.length ? '<ul class="tb-liste">' + vus.map(ligne).join('') + '</ul>' : '<p class="tbx-col-vide">' + (C[0] === 'retard' ? 'Rien en retard. Bravo.' : C[0] === 'proche' ? 'Rien en retard, rien pour aujourd\'hui ni demain.' : 'Rien de prévu.') + '</p>') +
         (reste.length ? '<details class="tbx-reste"' + (vue.reste ? ' open' : '') + '><summary><span class="tbx-r-o">Voir les ' + reste.length + ' autres</span><span class="tbx-r-f">Replier</span></summary>' +
-          '<ul class="tb-liste">' + reste.map(ligne).join('') + '</ul></details>' : '') + '</div>';
-    }).join('') + '</div>';
+          '<ul class="tb-liste">' + reste.map(ligne).join('') + '</ul></details>' : '') + (plie ? '</details>' : '</div>');
+    }).join('') + '</div>' + (tel ? ajout : '');
     if (faites.length) h += '<details class="tb-faites"' + (vue.fait ? ' open' : '') + '><summary>Faites récemment <span>' + faites.length + '</span></summary><ul class="tb-liste">' +
       faites.slice(0, 15).map(function (x) { return '<li class="tb-a tb-fait"><button class="tb-case tb-case-ok" data-tb="decocher" data-id="' + x.id + '" aria-label="Remettre à faire : ' + esc(x.titre) + '">' + COCHE + '</button>' +
         '<div class="tb-a-c"><b>' + esc(x.titre) + '</b><span class="tb-a-pied"><span class="tb-src">Fait le ' + esc(new Date(x.fait_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })) + '</span></span></div></li>'; }).join('') + '</ul></details>';
@@ -351,12 +384,13 @@
     var p = (window.QG && QG.profil && QG.profil()) || {}, prenom = String(p.prenom || '').trim();
     var jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     var T = tuiles(D), att = T.reduce(function (s, t) { return s + (t.ton !== 'ok' ? t.n : 0); }, 0);
-    var ouvertes = lignes(D), enRetard = ouvertes.filter(function (x) { return groupe(x) === 'retard'; }).length, nq = questions(D).length;
+    var ouvertes = lignes(D), enRetard = ouvertes.filter(function (x) { return groupe(x) === 'retard'; }).length, nq = questions(D).filter(function (x) { return !decouper(x.detail).rep; }).length;
+    var K = [[nq, 'à trancher', 'tb-s-q'], [att, 'à traiter', 'tb-s-tuiles'], [enRetard, 'en retard', 'tb-s-actions', true]].filter(function (k) { return k[0] > 0; });
     z.innerHTML = '<section class="tbx-hero"><div><p class="tbx-sur">' + esc(jour.charAt(0).toUpperCase() + jour.slice(1)) + '</p><h1>' + (prenom ? 'Bonjour ' + esc(prenom) : 'Aujourd\'hui') + '</h1>' +
-      '<p>' + (att ? '<b>' + att + '</b> chose' + (att > 1 ? 's attendent' : ' attend') + ' votre réponse' : 'Tout ce qui attend une réponse est traité') + (nq ? ' · <b>' + nq + '</b> question' + (nq > 1 ? 's' : '') + ' à trancher' : '') + (enRetard ? ' · <b class="tbx-alerte">' + enRetard + ' action' + (enRetard > 1 ? 's' : '') + ' en retard</b>' : '') + '.</p></div>' +
-      '<div class="tbx-kpis"><div><b>' + att + '</b><span>à traiter</span></div><div' + (enRetard ? ' class="tbx-k-rouge"' : '') + '><b>' + enRetard + '</b><span>en retard</span></div>' +
-      '<div><b>' + ouvertes.length + '</b><span>actions ouvertes</span></div></div></section>' +
-      blocQuestions(D) + blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D);
+      '<p' + (K.length ? ' class="tbx-hero-p"' : '') + '>' + (att ? '<b>' + att + '</b> chose' + (att > 1 ? 's attendent' : ' attend') + ' votre réponse' : 'Tout ce qui attend une réponse est traité') + (nq ? ' · <b>' + nq + '</b> question' + (nq > 1 ? 's' : '') + ' à trancher' : '') + (enRetard ? ' · <b class="tbx-alerte">' + enRetard + ' action' + (enRetard > 1 ? 's' : '') + ' en retard</b>' : '') + '.</p></div>' +
+      (K.length ? '<div class="tbx-kpis">' + K.map(function (k) { return '<button type="button" data-tb="aller" data-cible="' + k[2] + '"' + (k[3] ? ' class="tbx-k-rouge"' : '') + '><b>' + k[0] + '</b><span>' + k[1] + '</span></button>'; }).join('') + '</div>' : '') + '</section>' +
+      (TEL.matches ? blocQuestions(D) + blocTuiles(T) + blocActions(D) + blocArgent(D) + blocFil(D, T, j) + blocChiffres(D)
+        : blocQuestions(D) + blocFil(D, T, j) + blocArgent(D) + blocTuiles(T) + blocChiffres(D) + blocActions(D));
     if (garde) { var ta = document.getElementById(garde.id); if (ta) { ta.focus(); try { ta.setSelectionRange(garde.a, garde.b); } catch (e) { /* champ sans sélection */ } } }
     chargerBP(false);
   }
@@ -389,11 +423,21 @@
 
   document.addEventListener('click', async function (ev) {
     if (!vue.ouverte) return;
+    var det = ev.target.closest('#tb-vue .tb-a-c p'); if (det && !ev.target.closest('a')) { det.classList.toggle('tb-lu'); return; }
     var b = ev.target.closest('[data-tb]'); if (!b || !b.closest('#tb-vue')) return;
     var a = b.dataset.tb, id = b.dataset.id;
     if (a === 'cocher') { b.classList.add('tb-case-ok'); b.innerHTML = COCHE; b.disabled = true; vue.fait = false; await ecrire(id, { fait_le: new Date().toISOString() }, 'Fait. Elle reste visible dans « Faites récemment ».'); }
     else if (a === 'decocher') { b.disabled = true; vue.fait = true; await ecrire(id, { fait_le: null }, 'Remise à faire.'); }
     else if (a === 'modifier') { var x = trouver(id); if (x) fiche(x); }
+    else if (a === 'aller') { var cb = document.getElementById(b.dataset.cible); if (cb) cb.scrollIntoView({ behavior: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
+    else if (a === 'daccord') {
+      // Même écriture que « Envoyer » : la réponse reprend l'avis mot pour mot, Claude sait donc à quoi Morgan a dit oui
+      var qd = trouver(id); if (!qd) return; var cd = decouper(qd.detail), ad = lireAvis(cd.avis).avis; if (!ad) return;
+      b.disabled = true;
+      var fait = await ecrire(id, { detail: cd.avis + MARQUE_REP + maintenant() + ' : D\'accord avec l\'avis : ' + ad }, '', qd.maj_le);
+      if (!fait) { if (dernier) rendre(dernier); return; }
+      UI.toast('C\'est noté, Claude l\'applique.', { type: 'ok', annuler: async function () { var q2 = trouver(id); if (q2) await ecrire(id, { detail: qd.detail }, 'Réponse retirée.', q2.maj_le); } });
+    }
     else if (a === 'repondre') {
       var q = trouver(id); if (!q) return; var c = decouper(q.detail);
       vue.rep[id] = c.rep ? c.rep.texte : ''; if (dernier) rendre(dernier);
@@ -409,8 +453,10 @@
   document.addEventListener('toggle', function (ev) {
     if (!vue.ouverte || !ev.target.matches) return;
     if (ev.target.matches('.tb-faites')) vue.fait = ev.target.open;
+    else if (ev.target.matches('[data-tb-pli]')) vue.plis[ev.target.getAttribute('data-tb-pli')] = ev.target.open;
     else if (ev.target.matches('.tbx-reste')) vue.reste = ev.target.open;
   }, true);
+  if (TEL.addEventListener) TEL.addEventListener('change', function () { if (vue.ouverte && dernier) rendre(dernier); });   // téléphone tourné, fenêtre redimensionnée
   document.addEventListener('input', function (ev) {
     var f = vue.ouverte && ev.target.closest && ev.target.closest('[data-tb-rep]'); if (f) vue.rep[f.dataset.id] = ev.target.value;
   });
@@ -421,10 +467,9 @@
     if (!t) { toast('Écrivez votre réponse.'); f.texte.focus(); return; }
     if (!q) return;
     var b = f.querySelector('.ui-btn-principal'); b.disabled = true;
-    var n = new Date(), quand = String(n.getDate()).padStart(2, '0') + '/' + String(n.getMonth() + 1).padStart(2, '0') + ' à ' + n.getHours() + ' h ' + String(n.getMinutes()).padStart(2, '0');
     var avant = vue.rep[id]; delete vue.rep[id];
     // Une seule réponse par question : la nouvelle remplace l'ancienne ; maj_le protège d'une modification faite entre-temps
-    var ok = await ecrire(id, { detail: decouper(q.detail).avis + MARQUE_REP + quand + ' : ' + t }, 'Réponse envoyée. Claude l\'applique.', q.maj_le);
+    var ok = await ecrire(id, { detail: decouper(q.detail).avis + MARQUE_REP + maintenant() + ' : ' + t }, 'Réponse envoyée. Claude l\'applique.', q.maj_le);
     if (!ok) { vue.rep[id] = avant; b.disabled = false; if (dernier) rendre(dernier); }
   });
   document.addEventListener('submit', async function (ev) {

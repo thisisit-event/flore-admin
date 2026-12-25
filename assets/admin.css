@@ -38,7 +38,7 @@ a { color: var(--marine); text-underline-offset: 2px; }
 .chiffre, td.num, span.num, .mono { font-family: var(--police-chiffres); font-size: 1em; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 
 /* ---------- Coque (barre latérale, en-tête téléphone, connexion) : assets/qg.css ---------- */
-.nb { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 3px; background: var(--lime); color: var(--texte); font: 400 11px/18px var(--police-chiffres); text-align: center; }
+.nb { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 3px; background: var(--lime); color: var(--texte); font: 400 12px/18px var(--police-chiffres); text-align: center; }
 
 /* ---------- Page d'une structure ---------- */
 .structure { display: flex; flex-direction: column; gap: 12px; }

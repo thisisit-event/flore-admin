@@ -142,7 +142,7 @@
   .as-val { font-size: 19px; }
   .as-prochaine .as-val { font-size: 17px; }
   .as-sous { white-space: normal; }
-  .as-cpt .as-lib { font-size: 10.5px; }
+  .as-cpt .as-lib { font-size: 12px; }
   .as-carte-tete { padding: 11px 12px 10px; }
   .as-id-tete { padding: 12px; gap: 12px; flex-wrap: wrap; }
   .as-logo { width: 60px; height: 60px; }
@@ -184,3 +184,17 @@
 .as-rib-lib { font-size: var(--t3); font-weight: 600; color: var(--doux); letter-spacing: .04em; }
 .as-rib-val { font-size: 15px; color: var(--texte); user-select: all; overflow-wrap: anywhere; }
 .as-rib-tout { align-self: flex-start; margin-top: 2px; }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+.as-carte-tete { flex-wrap: wrap; }
+.as-carte-tete > div { flex: 1 1 200px; min-width: 0; }
+.as-ap-actions .as-pastille { min-height: 28px; }
+.as-sous { white-space: normal; }
+@media (max-width: 760px) { .as-ap-actions .as-pastille { min-height: 44px; } }
+@media (max-width: 400px) { .as-st { flex: 1 1 100%; } }
+@media (max-width: 760px) { .as-st > select.as-pastille { min-height: 44px; } .as-objet > summary, .as-sep > button.lien { min-height: 44px; } .as-objet > summary { line-height: 44px; } }
+.as-cat h3 small { font-size: 12px; }
+.as-ech, .as-st { min-width: 0; }
+@media (max-width: 760px) { .as-cpt .as-lib { letter-spacing: 0; overflow-wrap: anywhere; } }
+@media (max-width: 760px) { .as-cpt .as-lib { overflow-wrap: normal; text-transform: none; } }
+.as-vg-vide { font-size: 10.5px; line-height: 1.15; letter-spacing: -.03em; }

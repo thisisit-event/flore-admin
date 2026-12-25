@@ -102,7 +102,7 @@
 .ui-badge-neutre::before { display: none; }
 .ui-badge-neutre { padding-left: var(--ui-e2); }
 /* Pastille de nombre à traiter (lime : une alerte) */
-.ui-pastille { display: inline-block; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font: 600 11px/18px var(--ui-police); font-variant-numeric: tabular-nums; text-align: center; }
+.ui-pastille { display: inline-block; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font: 600 12px/18px var(--ui-police); font-variant-numeric: tabular-nums; text-align: center; }
 
 /* ================================================================== 4. Champs */
 .ui-champ { display: flex; flex-direction: column; gap: var(--ui-e1); min-width: 0; }
@@ -186,8 +186,10 @@ a.ui-cle:hover { background: var(--ui-zone); }
 .ui-panneau-tete h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--ui-t1); overflow-wrap: anywhere; }
 .ui-panneau-tete h2:focus { outline: none; }
 .ui-panneau-nav { display: flex; gap: var(--ui-e1); }
+.ui-panneau-nav:not(:has(button:not(:disabled))) { display: none; }   /* ni précédent ni suivant : la place revient au titre */
 .ui-panneau-corps { flex: 1; min-height: 0; overflow-y: auto; padding: var(--ui-e4); display: flex; flex-direction: column; gap: var(--ui-e3); padding-bottom: calc(var(--ui-e8) + env(safe-area-inset-bottom)); }
 .ui-panneau-pied { display: flex; flex-wrap: wrap; gap: var(--ui-e2); justify-content: flex-end; padding: var(--ui-e3) var(--ui-e4); background: var(--ui-carte); border-top: 1px solid var(--ui-trait); }
+.ui-panneau-pied[hidden] { display: none; }   /* sinon une bande blanche vide restait en bas du panneau */
 body.ui-panneau-ouvert { overflow: hidden; }
 
 /* ================================================================== 11. Toasts : empilés en bas, au-dessus de tout (outil en plein écran compris) */
@@ -210,7 +212,7 @@ body.ui-panneau-ouvert { overflow: hidden; }
 
 /* ================================================================== 12. Confirmation dans la page (FLORE_UI.confirmer) : remplace le bouton, dit la conséquence */
 .ui-confirmer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-e2) var(--ui-e3); padding: var(--ui-e2) var(--ui-e3); border: 1px solid var(--ui-marine); border-radius: var(--ui-r-p); background: var(--ui-marine-voile); color: var(--ui-texte); }
-.ui-confirmer-texte { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; }
+.ui-confirmer-texte { display: flex; flex-direction: column; gap: 2px; flex: 1 1 min(220px, 100%); min-width: 0; overflow-wrap: anywhere; }   /* une adresse e-mail est un seul mot : sans césure elle sortait du cadre */
 .ui-confirmer-texte b { font-weight: 600; }
 .ui-confirmer-texte span { font-size: var(--ui-t3); color: var(--ui-doux); }
 .ui-confirmer-danger { border-color: var(--ui-rouge-trait); background: var(--ui-rouge-bg); box-shadow: inset 3px 0 0 var(--ui-rouge); }
@@ -287,6 +289,9 @@ body.ui-panneau-ouvert { overflow: hidden; }
   .ui-dialogue-voile { padding: 0; align-items: stretch; }
   .ui-dialogue-voile > .ui-palette, .ui-dialogue-voile > .ui-dialogue { width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; }
   .ui-toasts { bottom: calc(var(--ui-e3) + env(safe-area-inset-bottom)); }
+  .ui-toast-btn { min-height: 44px; min-width: 44px; padding: 0 12px; }
+  .ui-toast-fermer { padding: 0; }
+  .ui-evitement { padding: 13px 14px; }
 }
 
 /* ================================================================== 18. Page interne « Composants » (assets/composants.js) */

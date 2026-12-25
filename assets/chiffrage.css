@@ -126,7 +126,7 @@
   .chf-r.chf-ligne { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px var(--ui-e3); }
   .chf-r.chf-ligne > .chf-des, .chf-r.chf-ligne > .chf-src { grid-column: 1 / -1; }
   .chf-r.chf-ligne > span[data-lib] { text-align: left; align-items: flex-start; }
-  .chf-r.chf-ligne > span[data-lib]::before { content: attr(data-lib); display: block; font-size: 11px; color: var(--ui-pale); font-weight: 500; }
+  .chf-r.chf-ligne > span[data-lib]::before { content: attr(data-lib); display: block; font-size: 12px; color: var(--ui-pale); font-weight: 500; }
   .chf-r.chf-tot { grid-template-columns: 1fr auto auto; }
   .chf-r.chf-tot > span:empty { display: none; }
   .chf-r.chf-tot > span:nth-child(4)::before { content: 'coût '; font-weight: 400; color: var(--ui-pale); font-size: var(--ui-t3); }

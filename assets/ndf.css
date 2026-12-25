@@ -12,7 +12,7 @@
 .ndf-barre > * { min-width: 0; max-width: 100%; }
 .ndf-barre { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
 .ndf-barre .puces { margin: 0; }
-.ndf-barre .puce .mono { color: inherit; opacity: .75; font-size: 11px; }
+.ndf-barre .puce .mono { color: inherit; opacity: .75; font-size: 12px; }
 .ndf-filtres { margin: 0; justify-content: flex-end; }
 
 /* Pastille d'étape */
@@ -135,7 +135,7 @@
   .ndf-lignes tr { display: grid; grid-template-columns: 40px repeat(6, minmax(0, 1fr)); gap: 6px 8px; padding: 10px 10px 10px 6px; border-bottom: 1px solid var(--trait); }
   .ndf-lignes tr:last-child { border-bottom: 0; }
   .ndf-lignes td { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; white-space: normal; min-width: 0 !important; }
-  .ndf-lignes td::before { content: attr(data-lib); font-family: var(--police); letter-spacing: 0; font-size: 11px; font-weight: 500; color: var(--doux); text-align: left; }
+  .ndf-lignes td::before { content: attr(data-lib); font-family: var(--police); letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--doux); text-align: left; }
   .ndf-lignes td.ndf-j { grid-column: 1; grid-row: 1 / span 3; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 18px; gap: 4px; }
   .ndf-lignes td.ndf-j::before { display: none; }
   .ndf-lignes td.ndf-j .ndf-pt { margin: 0; }
@@ -262,3 +262,7 @@
 
 /* Lecture seule et note figée : champs grisés */
 .ndf .champ input:disabled, .ndf .champ select:disabled, .ndf .champ textarea:disabled { background: var(--zone); color: var(--texte); border-color: var(--trait); opacity: 1; }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+@media (min-width: 761px) and (max-width: 1100px) { .ndf-registre th, .ndf-registre td { padding-left: 8px; padding-right: 8px; } }
+@media (max-width: 760px) { .ndf-filtres .btn { min-height: 44px; } }

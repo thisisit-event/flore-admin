@@ -647,3 +647,18 @@ a.rd-p-src { color: var(--marine); font-weight: 600; }
 .rd-mutualise table { min-width: 720px; }
 .rd-etat-fiches table { min-width: 640px; }
 .rd-table.rd-backline td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; width: 44px; }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+.jj-etat { min-width: 0; }
+.jj-etat .tag { white-space: normal; }
+.jj-ev { grid-template-columns: 78px 110px minmax(120px, 1fr) minmax(0, max-content); }
+.jj-repere { grid-template-columns: 78px minmax(0, 1fr); }
+@media (max-width: 640px) { .jj-ev, .jj-repere { grid-template-columns: 64px minmax(0, 1fr); } }
+.ar-af-nom b { white-space: normal; }
+.ar-af summary { grid-template-columns: minmax(78px, max-content) 72px minmax(0, 1fr) auto 28px; }
+@media (max-width: 760px) { .ar-af summary { grid-template-columns: max-content 56px minmax(0, 1fr) 20px; } }
+.ar-sans-photo { color: #5B6673 !important; }
+.ca-etat.e-parti { color: #5B6673; }
+@media (max-width: 760px) { .ar-fil > a, .rd-c-liens > a { min-height: 44px; display: inline-flex; align-items: center; } }
+.ar-doc { flex-wrap: wrap; } .ar-doc-titre { flex: 1 1 180px; }
+@media (max-width: 760px) { .ar-af-nom b { overflow: visible; overflow-wrap: normal; hyphens: auto; font-size: 17px; } }

@@ -101,7 +101,7 @@
       ((p.missions || []).length ? '<div class="bv-l"><em>Envie</em><div class="bv-puces">' + puces(p.missions, MISSIONS) + '</div></div>' : '') +
       '<div class="bv-l"><em>Expérience</em><span>' + (p.experience === true ? 'Déjà bénévole' : p.experience === false ? 'Première fois' : 'Non précisé') + '</span></div>' +
       (k.message ? '<p class="bv-mot">« ' + esc(k.message) + ' »</p>' : '') +
-      (k.email || k.telephone ? '<p class="bv-contact">' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join(' · ') + '</p>' : '') +
+      (k.email || k.telephone ? '<p class="bv-contact">' + [k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '', k.telephone ? '<a href="tel:' + esc(k.telephone) + '">' + esc(k.telephone) + '</a>' : ''].filter(Boolean).join('<span class="bv-sep"> · </span>') + '</p>' : '') +
       (ec && p.statut === 'retire' ? '<div class="bv-act"><button type="button" class="bv-b bv-b-oui" data-bv="remettre">Remettre dans l\'équipe</button></div>' : '') +
       (ec && p.statut !== 'accepte' && p.statut !== 'retire' ? '<div class="bv-act">' +
         (p.statut !== 'refuse' ? '<button type="button" class="bv-b bv-b-non" data-bv="statut" data-v="refuse">Refuser</button>' : '') +

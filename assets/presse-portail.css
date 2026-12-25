@@ -1,5 +1,5 @@
 /* FLORE QG · Relations presse : demandes du portail presse (page /presse/ du site) */
-.prd-n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font-size: 11px; font-weight: 800; text-align: center; }
+.prd-n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: var(--ui-lime); color: var(--ui-nuit); font-size: 12px; font-weight: 800; text-align: center; }
 .prd-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
 .prd-kpis div { padding: 14px 16px; border-radius: 10px; background: linear-gradient(135deg, var(--ui-nuit), var(--ui-marine)); color: #fff; box-shadow: 0 6px 18px rgba(14, 30, 61, .16); }
 .prd-kpis b { display: block; font-size: 26px; line-height: 1.1; color: var(--ui-lime); font-variant-numeric: tabular-nums; }
@@ -143,7 +143,7 @@
 .prb-n { all: unset; cursor: pointer; font-weight: 700; font-size: 14px; color: var(--ui-texte); }
 .prb-n:focus-visible { outline: 2px solid var(--ui-marine); }
 .prb-c > small { font-size: 12px; color: var(--ui-doux); }
-.prb-p { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; font-size: 11.5px; }
+.prb-p { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; font-size: 12px; }
 .prb-ok { padding: 1px 6px; border-radius: 4px; background: var(--ui-vert-bg); color: var(--ui-vert); font-weight: 600; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prb-sans { padding: 1px 6px; border-radius: 4px; background: var(--ui-orange-bg); color: var(--ui-orange-fonce); font-weight: 600; }
 .prb-a { margin-top: 4px; }
@@ -203,3 +203,15 @@
 .pr-lu-texte .pr-lu-interne { padding: 8px 10px; border: 1px solid var(--ui-trait); border-radius: 4px; background: var(--ui-marine-voile); color: var(--ui-marine-doux); font-size: 12.5px; line-height: 1.45; }
 .pr-lu-actions { display: flex; gap: 8px; margin-top: 18px; }
 .pr-carte .pr-cp-lire { color: var(--ui-ciel); font-weight: 500; }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+.prd-carte { overflow-wrap: anywhere; }
+.prd-carte > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.prd-carte > header { max-width: none; }
+.prj-etape span { white-space: normal; overflow: visible; line-height: 1.2; }
+.prj-m-lime { --ton: #5F6E0C; }
+.prj-m-orange { --ton: #9A6A00; }
+.prj-m-rouge { --ton: #C0392E; }
+@media (pointer: coarse), (max-width: 760px) { .prd-btn { min-height: 44px; } .prd-dec { align-items: stretch; } }
+@media (max-width: 760px) { .prj-etape { padding: 10px 8px; } .prj-etape span { overflow-wrap: anywhere; } .pr-onglets button { min-height: 44px; } .prj-vc-lien { min-height: 44px; } }
+@media (max-width: 400px) { .prj-parcours { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

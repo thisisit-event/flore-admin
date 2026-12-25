@@ -71,9 +71,13 @@
       '<p class="bp-leg"><span><i class="bp-l-obj"></i>Scénario cible</span><span><i class="bp-l-min"></i>Point mort</span><span><i class="bp-l-reel"></i>Encaissé au ' + esc(dCourte(E.ventes_le)) + '</span></p></section></div>';
     return h;
   }
-  function courbe(S) {
+  // La courbe est dessinée à la largeur réelle de sa carte : les lettres font toujours 12 px
+  function ajusterCourbe() { var c = $('.bp-courbe'); if (!c) return; var w = Math.max(260, Math.round(c.getBoundingClientRect().width)); if (Math.abs(w - c.viewBox.baseVal.width) > 2) c.outerHTML = courbe(S0, w); }
+  var S0 = null;
+  function courbe(S, largeur) {
+    S0 = S;
     var P = [{ d: '2026-12-05', cmin: S.plan[0].cmin - S.plan[0].min, cobj: S.plan[0].cobj - S.plan[0].obj }].concat(S.plan);
-    var W = 640, H = 300, g = 46, t0 = +new Date('2026-12-05'), t1 = +new Date('2027-04-17'), max = Math.max(S.cible.ca, S.encaisse) * 1.05;
+    var W = largeur || 640, H = Math.max(210, Math.min(300, Math.round(W * .47))), g = 46, t0 = +new Date('2026-12-05'), t1 = +new Date('2027-04-17'), max = Math.max(S.cible.ca, S.encaisse) * 1.05;
     var x = function (d) { return g + (W - g - 10) * (new Date(d) - t0) / (t1 - t0); }, y = function (v) { return H - 26 - (H - 40) * v / max; };
     var ligne = function (k) { return P.map(function (p, i) { return (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p[k]).toFixed(1); }).join(' '); };
     var grad = [0, 0.25, 0.5, 0.75, 1].map(function (f) { var v = max * f; return '<line x1="' + g + '" x2="' + (W - 10) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="bp-grille"/><text x="' + (g - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + ent.format(Math.round(v / 1000)) + ' k</text>'; }).join('');
@@ -314,7 +318,7 @@
     var h = '<header class="bp-tete"><div><h1>BP 2027</h1><p>Banque au ' + esc(dCourte(E.banque_le) || '?') + ' · ventes au ' + esc(dCourte(E.ventes_le) || '?') + ' · montants HT sauf mention</p></div>' +
       '<nav class="bp-onglets" role="tablist">' + ONGLETS.map(function (o) { return '<button role="tab" data-bp="vue" data-v="' + o[0] + '" aria-selected="' + (V.vue === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</nav></header>';
     h += V.vue === 'budget' ? vueBudget() : V.vue === 'tresorerie' ? vueTresorerie() : V.vue === 'simulateur' ? vueSimulateur() : vueSynthese();
-    z.innerHTML = h;
+    z.innerHTML = h; ajusterCourbe();
     window.scrollTo(0, y);
   }
   async function recharger() { try { await lire(); rendre(); } catch (e) { toast('Lecture impossible.', 'erreur'); } }
@@ -369,7 +373,7 @@
   async function ouvrir(conteneur) {
     V.ouverte = true;
     if (!lie) { lie = true; document.addEventListener('click', clic); document.addEventListener('input', saisie); document.addEventListener('change', saisie); }
-    conteneur.innerHTML = '<div id="bp-vue" class="bp-vue"></div>';
+    conteneur.innerHTML = '<div id="bp-vue" class="bp-vue"></div>'; window.removeEventListener('resize', ajusterCourbe); window.addEventListener('resize', ajusterCourbe);
     var z = $('#bp-vue');
     if (D) rendre(); else if (UI && UI.squelette) UI.squelette(z, 5);
     try { await lire(); if (V.ouverte) rendre(); }

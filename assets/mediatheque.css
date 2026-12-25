@@ -87,3 +87,8 @@
 .mt-vig-b { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: zoom-in; }
 .mt-vig-b:hover .mt-vig { filter: brightness(.96); }
 .mt-vig-b:focus-visible { outline: none; box-shadow: inset var(--ui-focus); }
+
+/* Au millimètre (25/12/2026) : débordements, textes coupés et zones de toucher relevés de 360 à 1728 px, texte à 100 et 120 % */
+.mt-act { flex-wrap: wrap; }
+.mt-act [data-mt="modifier"] { flex: 1 1 90px; }
+.titre-vue.mt-titre p { font-weight: 400; }
