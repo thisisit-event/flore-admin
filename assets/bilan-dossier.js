@@ -15,7 +15,7 @@ window.FLORE_BILAN = (function () {
     assurance: { titre: 'Assurance responsabilité civile', court: 'votre assurance', aide: 'Attestation de responsabilité civile professionnelle, valable le samedi 17 avril 2027.' },
     kbis: { titre: 'Justificatif d\'existence (Kbis)', court: 'votre justificatif d\'existence', aide: 'Extrait Kbis de moins de 6 mois.' },
     hygiene: { titre: 'Attestation d\'hygiène', court: 'votre attestation d\'hygiène', aide: 'Attestation de formation à l\'hygiène alimentaire, pour la cuisine sur place.' },
-    certification: { titre: 'Analyse ou certification', court: 'votre certification', aide: 'Analyse ou certification sans gluten de vos produits, si vous en avez une.' },
+    certification: { titre: 'Analyse ou certification', court: 'votre certification', aide: 'Atelier qui travaille aussi du blé : une analyse (20 mg/kg au plus) ou une certification. Atelier entièrement sans gluten : une attestation sur l\'honneur, ou votre licence AFDIAG.' },
     autre: { titre: 'Autre document', court: 'le document', aide: 'Tout autre document utile.' },
     logo: { titre: 'Logo', court: 'votre logo' },
     photo: { titre: 'Photos', court: 'vos photos' },
