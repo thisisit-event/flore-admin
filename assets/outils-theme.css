@@ -300,7 +300,7 @@ html[data-flore-outil="livrables"], [data-flore-outil="livrables"] body { backgr
 [data-flore-outil="scene"] .view { background: #0A1630; }
 [data-flore-outil="scene"] :is(.ntab td, .inv td) { border-bottom-color: #22395E; }
 
-/* ================================================================== Maquettes 3D des activations (Liberlo, Matin Léger)
+/* ================================================================== Maquettes 3D des activations
    La scène 3D (couleurs et lettrages du partenaire) ne change pas ; seule l'interface flottante passe au système FLORE. */
 :root:is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]):not(#_) { --display: var(--fl-titre); --ui: var(--fl-police); }
 :is([data-flore-outil="liberlo"], [data-flore-outil="matin-leger"]) .head { background: rgba(255, 255, 255, .94); border: 1px solid var(--fl-trait); border-radius: 6px; color: var(--fl-texte); box-shadow: var(--fl-ombre); }

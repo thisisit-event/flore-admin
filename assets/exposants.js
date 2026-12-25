@@ -1464,7 +1464,7 @@ window.QG_EXPOSANTS = (function () {
       [1, 'La Fournée des Sans', 'boutique', moiE], [2, 'Saveurs d\'Antan', 'jardin', moiE], [3, 'Pizzeria Bianca', 'jardin', ''],
       [4, 'Biscuiterie Lune', 'boutique', ''], [5, 'Thé et Racines', 'boutique', 'lea.demo@exemple.fr'], [6, 'Glaces Mira', 'jardin', moiE],
       [7, 'Épicerie Douce', 'boutique', moiE], [8, 'Crêperie Iris', 'jardin', '']
-    ].concat(DEMO_ADMIN ? [[9, 'Wibon Démo', 'boutique', '', 'ferme'], [10, 'Vieille Graine Démo', 'boutique', '', 'ferme'], [11, 'Listo Démo', 'jardin', '', 'ouvert'], [12, 'Croquis Démo', 'boutique', '', 'sansmail'], [13, 'Cocon Démo', 'cocon', '', 'ouvert']] : []).map(function (a) {
+    ].concat(DEMO_ADMIN ? [[9, 'Moulin Démo', 'boutique', '', 'ferme'], [10, 'Épis Démo', 'boutique', '', 'ferme'], [11, 'Panier Démo', 'jardin', '', 'ouvert'], [12, 'Croquis Démo', 'boutique', '', 'sansmail'], [13, 'Cocon Démo', 'cocon', '', 'ouvert']] : []).map(function (a) {
       if (a[4]) return { id: id(a[0]), slug: 'demo-' + a[0], nom_affiche: a[1], raison_sociale: a[1], type_contact: 'exposant', etape: 'fiche_recue', espace: a[2], acces_ouvert: a[4] === 'ouvert',
         facture_ticket: null, membre_comite: null, cree_le: il(5), maj_le: il(5), emails_acces: a[4] === 'sansmail' ? [] : ['demo' + a[0] + '@exemple.fr'], telephone: a[4] === 'sansmail' ? '06 00 00 00 00' : '', responsable: 'Démo' };
       return { id: id(a[0]), slug: 'demo-' + a[0], nom_affiche: a[1], raison_sociale: a[1], type_contact: 'exposant', etape: 'paye', espace: a[2], acces_ouvert: true,
