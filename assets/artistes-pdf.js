@@ -773,10 +773,7 @@
     });
     // Énergie : plan d'implantation, document technique, puis besoins de chaque plateau
     G.energie = [];
-    if (M.plan && M.plan.R && M.plan.R.energie) {
-      M.plan.R.energie.notes.forEach(function (n) { G.energie.push(['Scène (plan)', n, '', 'Plan d\'implantation']); });
-      M.plan.R.energie.items.forEach(function (x) { G.energie.push(['Scène (plan)', x[0] + ' × ' + x[1], '', 'Plan d\'implantation']); });
-    }
+    // 25/12/2026 (Morgan) : le plan électrique est retiré, on ne reprend plus rien de lui ici
     (R.TECH_INFO || []).filter(function (r) { return /lectricit/i.test(r[0]); }).forEach(function (r) { G.energie.push(['Arrivées', r[2] ? [r[1], 1] : r[1], '', 'Document technique']); });
     P.forEach(function (p) {
       lignes((p.r || {}).energie, 3).forEach(function (x) { var r = [valeur(x[0]), valeur(x[1]), valeur(x[2]), p.nom]; G.energie.push(x.aConfirmer ? r.map(function (v) { return [v, 1]; }) : r); });

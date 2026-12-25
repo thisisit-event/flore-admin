@@ -1327,8 +1327,7 @@
     { id: 'flux', titre: 'Entrées et sorties', def: true, coul: '#16a34a' },
     { id: 'evac', titre: 'Évacuation et secours', def: false, coul: '#dc2626' },
     { id: 'eau', titre: 'Eau', def: false, coul: '#0891b2' },
-    // 22/12/2026 (Morgan) : le plan électrique n'est plus à jour, le site ne le voit pas tant qu'il n'est pas refait
-    { id: 'elec', titre: 'Électricité', def: false, coul: '#b45309', adminSeul: true },
+    // 25/12/2026 (Morgan) : plus de plan électrique dans le Dashboard, il sera fait par le site et la technique
     { id: 'struct', titre: 'Scène, ponts et accroches', def: true, coul: '#a21caf' },
     { id: 'mob', titre: 'Mobilier', def: false, coul: '#0f8a5f' },
     { id: 'notes', titre: 'Annotations', def: false, coul: '#7c3aed' },
@@ -1408,7 +1407,7 @@
     var m = masqueur(noms || []), objets = [];
     (cad.objets || []).forEach(function (o) {
       var L = o.layer;
-      if (['salle', 'stands', 'mobilier', 'structure', 'securite', 'eauax', 'fluides', 'elecB', 'notes'].indexOf(L) < 0 && !(L === 'technique' && /^(bloc|armoire|prise16)$/.test(o.sym || ''))) return;
+      if (['salle', 'stands', 'mobilier', 'structure', 'securite', 'eauax', 'fluides', 'notes'].indexOf(L) < 0) return;
       if (L === 'notes' && o.type !== 'text') return;
       if (o.type === 'dim' || o.type === 'legend' || o.type === 'mark') return;
       var n = {}; GARDE.forEach(function (k) { if (o[k] != null && o[k] !== '') n[k] = o[k]; });
@@ -1580,7 +1579,7 @@
       '<rect x="' + r2(B.x) + '" y="' + r2(B.y) + '" width="' + r2(B.w) + '" height="' + r2(B.h) + '" fill="#fff"/>' +
       '<g class="pm-fond">' + g.fond + '</g><g class="pm-salle">' + g.salle + '</g><g class="pm-zones">' + g.zonesSec + g.zonesMob + '</g>' +
       '<g class="pm-c pm-c-evac">' + g.evac + '</g><g class="pm-c pm-c-mob">' + g.mob + '</g><g class="pm-stands">' + g.stands + '</g>' +
-      '<g class="pm-c pm-c-struct">' + g.struct + '</g><g class="pm-c pm-c-eau">' + g.eau + '</g><g class="pm-c pm-c-elec">' + (adP() ? g.elec : '') + '</g>' +
+      '<g class="pm-c pm-c-struct">' + g.struct + '</g><g class="pm-c pm-c-eau">' + g.eau + '</g>' +
       '<g class="pm-c pm-c-flux">' + g.flux + '</g><g class="pm-c pm-c-notes">' + g.notes + '</g><g class="pm-labels">' + g.labels + '</g></svg>';
   }
 
