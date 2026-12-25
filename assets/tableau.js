@@ -276,6 +276,8 @@
   // ---------------------------------------------------------------- L'argent : synthèse du BP 2027 (calculée par le BP lui-même) et échéances des contrats
   var bp = { v: null, t: 0, enCours: false };
   try { var bs = JSON.parse(sessionStorage.getItem('qg-bp-synthese') || 'null'); if (bs && bs.v) bp = { v: bs.v, t: bs.t, enCours: false }; } catch (e) { /* rien */ }
+  // Les chiffres du BP ne se lisent qu'avec le droit Compta, même s'ils sont gardés dans l'onglet
+  function budget() { return peut('compta') ? bp.v : null; }
   function chargerBP(force) {
     if (!peut('compta') || !window.QG_BUDGET || bp.enCours) return;
     if (!force && bp.v && Date.now() - bp.t < 5 * 60e3) return;
@@ -303,9 +305,10 @@
   }
   // Rentrées d'argent à venir : versement Weezevent annoncé (BP) et paiements prévus aux contrats
   function rentrees(D) {
+    if (!peut('compta')) return [];   // une rentrée d'argent est un montant : réservée à la Compta
     var L = echeancesPart(D).filter(function (e) { return e.sens === 'encaissement' && e.m > 0; })
       .map(function (e) { return { d: e.d, qui: e.nom, m: e.m, ht: true, lien: '#/partenaires/fiches/' + e.slug }; });
-    var w = bp.v && bp.v.weez;
+    var B = budget(), w = B && B.weez;
     if (w && w.d && joursAvant(w.d) >= 0) L.push({ d: w.d, qui: 'Weezevent', quoi: 'versement de la billetterie', m: Number(w.montant) || 0, lien: '#/compta/budget' });
     return L.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
   }
@@ -346,7 +349,7 @@
 
   // ---------------------------------------------------------------- Fil d'actualité : ce qui bouge, en continu
   function blocFil(D, T, j) {
-    var F = [], B = bp.v;
+    var F = [], B = budget();
     var dm = window.QG_DEMANDES ? window.QG_DEMANDES.aTraiter() : [];
     var NOMS = { exposant: 'exposant', partenaire: 'partenaire', equipe: 'équipe', presse: 'presse', benevole: 'bénévole', club: 'Club Influence' };
     dm.slice(0, 4).forEach(function (x) { F.push({ t: 'Nouveau', c: 'lime', txt: 'Demande d\'accès ' + (NOMS[x.espace] || x.espace) + ' : ' + (x.structure ? x.structure + ' (' + x.nom + ')' : x.nom), lien: '#/demandes' }); });
@@ -505,5 +508,7 @@
     });
   }
   function fermerVue() { vue.ouverte = false; vue.desabonner.forEach(function (d) { d(); }); vue.desabonner = []; }
-  window.QG_TABLEAU = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible, reinitialiser: function () { fermerVue(); dernier = null; } };
+  window.QG_TABLEAU = { ouvrir: ouvrirVue, quitter: fermerVue, visible: visible, reinitialiser: function () {   // déconnexion ou changement de compte : aucun chiffre du BP ne reste dans l'onglet
+    fermerVue(); dernier = null; bp = { v: null, t: 0, enCours: false }; try { sessionStorage.removeItem('qg-bp-synthese'); } catch (e) { /* rien */ }
+  } };
 })();
