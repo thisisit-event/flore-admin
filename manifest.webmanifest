@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "FLORE Dashboard",
+  "short_name": "FLORE",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F4F4F1",
+  "theme_color": "#0E1E3D",
+  "icons": [{ "src": "/assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

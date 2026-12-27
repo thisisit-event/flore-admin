@@ -19,6 +19,12 @@ if (top !== self) { try { if (top.location.origin !== location.origin) throw 0; 
 <script src="assets/routes.js?v=20261215b"></script>
 <link rel="icon" type="image/png" href="assets/favicon-32x32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<!-- Sur téléphone, « Sur l'écran d'accueil » : le Dashboard s'ouvre comme une app, sans Safari (27/12/2026) -->
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FLORE">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- Une seule police dans le Dashboard : Inter (Telegraf reste au site public) -->
 <link rel="preload" href="assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://pgynroiarvigymgteoch.supabase.co" crossorigin>
