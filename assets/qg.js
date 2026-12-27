@@ -39,6 +39,8 @@
     // Espace comptable (assets/comptable.js) : nos questions à l'expert-comptable, ses réponses en direct (rubrique « comptable »)
     // Rangé dans Compta (lien du sous-menu) ; seul onglet du menu pour un compte qui n'a que l'espace comptable
     { id: 'comptable', titre: 'Espace comptable', rubrique: 'comptable', module: 'QG_COMPTABLE' },
+    // Communication (assets/com.js) : le calendrier vivant de la com, publications, accords et livrables des partenaires (26/12/2026)
+    { id: 'com', titre: 'Communication', admin: true, module: 'QG_COM' },
     { id: 'marketing', titre: 'Marketing', admin: true, outils: true },
     { id: 'exposants', titre: 'Exposants', rubrique: 'exposants', module: 'QG_EXPOSANTS', groupe: 'festival' },
     { id: 'plan', titre: 'Plan', rubrique: 'plan', outils: true, groupe: 'festival' },
@@ -209,6 +211,7 @@
     village: '<path d="M2.5 21h19"/><path d="M4 21v-8.5L9 8.5l5 4V21"/><path d="M14 21v-6.5l3.5-3 3.5 3V21"/><path d="M7.8 21v-4h2.4v4"/><path d="M9 8.5V3.5h3.5l-1 1.2 1 1.2H9"/>',
     demandes: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/><path d="M15.5 17.5l1.8 1.8 3.2-3.4"/>',
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    com: '<rect x="3.5" y="5" width="17" height="15.5" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 18s-3-1.9-3-4a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2.1-3 4-3 4z"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
     club: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
     presse: '<path d="M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M16 8h3a1 1 0 0 1 1 1v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
