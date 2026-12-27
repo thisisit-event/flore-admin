@@ -138,9 +138,8 @@
 
   function rendre() {
     var z = E.zone || document.getElementById('eq-vue'); if (!z || !E.ouverte) return;
-    if (E.zone) {   // dans l'Organigramme (13/12) : candidatures, espace équipe, talkies ; la liste, c'est l'Organigramme
-      var cand = E.pers.filter(function (p) { return p.statut === 'candidat' || p.statut === 'en_attente'; }).length;
-      z.innerHTML = '<div class="eq eq-integre">' + (cand || E.ouvertes ? blocCandidatures() : '') + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocRadios() + blocRetires() + '</div>';
+    if (E.zone) {   // dans l'Organigramme (13/12) : espace équipe, talkies ; les candidatures sont dans Bénévoles (26/12)
+      z.innerHTML = '<div class="eq eq-integre">' + (window.ESPACES ? window.ESPACES.html('benevole') : '') + blocRadios() + blocRetires() + '</div>';
       if (window.ESPACES) window.ESPACES.monter('benevole', E.ctx);
       return;
     }

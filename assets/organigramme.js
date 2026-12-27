@@ -26,7 +26,7 @@
   var MEMBRES_VISIBLES = 6;   // au-delà, « + N autres » déplie la carte (utile quand les bénévoles arriveront)
   var GRIP = '<svg viewBox="0 0 12 18" width="10" height="16" aria-hidden="true" focusable="false"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></g></svg>';
 
-  var O = { ouverte: false, ctx: null, vue: 'equipes', q: '', profil: '', tri: 'ordre', triListe: 'nom', sens: 1, ouvertes: {},
+  var O = { ouverte: false, ctx: null, vue: 'postes', suite: '', q: '', profil: '', tri: 'ordre', triListe: 'nom', sens: 1, ouvertes: {},
             pers: null, eq: [], postes: [], aff: [], prof: {}, dispos: {}, convV: 1, cand: 0, notes: {}, infos: null,
             ordre: [], arrive: null, canal: null, tRelire: null, aRelire: false, sansClic: 0, ficheId: null };
   function ecriture() { return !!(O.ctx && O.ctx.ecriture); }
@@ -74,7 +74,8 @@
   function morceaux(p) { return String(p.competences || '').split('·').map(function (s) { return s.trim(); }).filter(Boolean); }
   function fonction(p) { var m = morceaux(p)[0]; return m && m.length <= 42 ? m : lib(PROFILS, p.type); }
   function competences(p) { var m = morceaux(p); return m[0] && m[0].length <= 42 ? m.slice(1) : m; }
-  function couleur(e) { return (e && COULEURS[e.couleur]) || '#7D8B99'; }
+  // La couleur d'une équipe est la même partout : organigramme, pass, plan, régie (assets/pass-dessin.js)
+  function couleur(e) { var c = e && window.FLORE_PASS && window.FLORE_PASS.equipe(e.code); return (c && c.code && c.couleur) || (e && COULEURS[e.couleur]) || '#7D8B99'; }
   function hm(t) { var s = t ? String(t).slice(0, 5) : ''; return s === '00:00' ? 'minuit' : s.replace(':', ' h '); }
   function membres(e) { return O.pers.filter(function (p) { return p.equipe_id === e.id; }); }
   function postesEq(e) { return O.postes.filter(function (p) { return p.equipe_id === e.id; }); }
@@ -108,7 +109,18 @@
   }
 
   // ---------- Vue ----------
+  // Trois lectures, une adresse chacune : les postes (assets/placer.js, le travail de tous les jours), les équipes, les zones
+  var VUES = [['postes', 'Postes', ''], ['equipes', 'Équipes', '/equipes'], ['zones', 'Zones', '/zones']];
+  function onglets() {
+    return '<nav class="eq-onglets" aria-label="Lecture">' + VUES.map(function (v) { return '<a href="#/organigramme' + v[2] + '"' + (O.vue === v[0] ? ' aria-current="page"' : '') + '>' + v[1] + '</a>'; }).join('') + '</nav>';
+  }
+  function rendrePostes() {
+    var z = document.getElementById('org-vue'); if (!z || z.querySelector('#org-postes')) return;   // la vue se met à jour toute seule
+    z.innerHTML = '<header class="eq-tete"><h1>Organigramme</h1>' + onglets() + '</header><div id="org-postes"></div>';
+    window.FLORE_PLACER.monter(document.getElementById('org-postes'), O.ctx, O.suite);
+  }
   function rendre() {
+    if (O.vue === 'postes') return rendrePostes();
     var z = document.getElementById('org-vue'); if (!z) return;
     // Garder le focus (recherche, poignée, personne) quand la vue se redessine (temps réel, déplacement)
     var a = document.activeElement, garde = null;
@@ -119,19 +131,16 @@
     O.ordre = [];
     var sansEq = O.pers.filter(function (p) { return !p.equipe_id || !equipe(p.equipe_id); });
     var compte = {}; O.pers.forEach(function (p) { compte[p.type] = (compte[p.type] || 0) + 1; });
-    var aide = peutGlisser() ? 'Cliquez sur une personne pour ouvrir sa fiche. Glissez-la sur une autre équipe pour la déplacer.' : 'Cliquez sur une personne pour ouvrir sa fiche, sur une équipe pour voir ses missions.';
-    var h = '<div class="titre-vue org-titre"><h1>Organigramme</h1><p>' + aide + '</p>' +
+    var h = '<header class="eq-tete org-titre"><h1>Organigramme</h1>' + onglets() +
         (ecriture() ? '<span class="org-titre-act">' + (O.infos ? '<button type="button" class="ui-btn ui-btn-petit" data-org="infos">Infos de l\'espace équipe</button>' : '') +
-          '<button type="button" class="ui-btn ui-btn-marine ui-btn-petit" data-org="ajouter">Ajouter une personne</button></span>' : '') + '</div>' +
+          '<button type="button" class="ui-btn ui-btn-petit" data-org="ajouter">Ajouter une personne</button></span>' : '') + '</header>' +
       '<div class="org-barre">' +
-        '<div class="org-seg" role="tablist" aria-label="Lecture">' + [['equipes', 'Par équipe'], ['zones', 'Par zone'], ['envies', 'Par envie']].map(function (o) {
-          return '<button role="tab" aria-selected="' + (O.vue === o[0]) + '" data-org="vue" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
         '<input type="search" class="org-q" placeholder="Chercher un nom, une fonction" aria-label="Rechercher une personne" value="' + esc(O.q) + '">' +
         '<div class="org-puces" role="group" aria-label="Profil"><button data-org="profil" data-v="" aria-pressed="' + !O.profil + '">Tous <span>' + O.pers.length + '</span></button>' +
           PROFILS.filter(function (x) { return compte[x[0]]; }).map(function (x) {
             return '<button data-org="profil" data-v="' + x[0] + '" aria-pressed="' + (O.profil === x[0]) + '"><i class="org-pt org-av-' + x[0] + '"></i>' + x[1] + ' <span>' + compte[x[0]] + '</span></button>'; }).join('') + '</div>' +
       '</div>';
-    if (!O.pers.length && !O.eq.length) h += '<p class="pr-vide">Personne pour l\'instant : ajoutez une personne ou acceptez une candidature.</p>';
+    if (!O.pers.length && !O.eq.length) h += '<p class="pr-vide">Personne pour l\'instant : ajoute une personne ou accepte une candidature.</p>';
     else {
       h += '<div class="org-scene' + (peutGlisser() ? ' org-scene-dnd' : '') + '">' +
         (O.vue === 'equipes' ? '<div class="org-scene-barre"><p class="org-legende"><span><i class="org-leg-resp" aria-hidden="true"></i>Responsable de l\'équipe</span>' +
@@ -207,30 +216,36 @@
     var h = arbre(tete, reste.map(carteEquipe));
     if (sansEq.length || peutGlisser()) h += '<section class="org-banc' + (sansEq.length ? '' : ' org-banc-vide') + '" data-cible="" aria-label="Sans équipe">' +
       '<h2>Sans équipe pour l\'instant <span>' + sansEq.length + '</span></h2>' +
-      '<p>' + (peutGlisser() ? 'Glissez chaque personne sur son équipe. Déposez ici quelqu\'un pour le retirer de son équipe.' : 'Rattachez chaque personne à une équipe depuis sa fiche.') + '</p>' +
+      '<p>' + (peutGlisser() ? 'Glisse chaque personne sur son équipe. Dépose ici quelqu\'un pour le retirer de son équipe.' : 'Rattache chaque personne à une équipe depuis sa fiche.') + '</p>' +
       '<div class="org-banc-l">' + sansEq.map(function (p) { return ligneP(p); }).join('') + '</div>' +
       '<div class="org-depot" aria-hidden="true">Retirer de son équipe</div></section>';
     return h;
+  }
+
+  // La même fiche partout : son pass et ses postes d'abord, « Fiche complète » pour le reste
+  function fichePartout(p) {
+    var Q = window.FLORE_EQUIPE; if (!Q) return profil(p);
+    Promise.resolve(Q.modele() || Q.lire()).then(function () { if (Q.personne(p.id)) Q.fiche(p.id); else profil(p); }).catch(function () { profil(p); });
   }
 
   function vueZones() {
     var Z = ESPACES.concat([['', 'Zone à préciser']]).map(function (s) {
       return { id: s[0], nom: s[1], postes: O.postes.filter(function (p) { return (p.espace || '') === s[0]; }) };
     }).filter(function (z) { return z.postes.length; });
-    if (!Z.length) return '<p class="pr-vide">Aucune mission rangée par zone pour l\'instant (onglet Opérations jour J).</p>';
+    if (!Z.length) return '<p class="pr-vide">Aucun poste rangé par zone pour l\'instant.</p>';
     var regie = direction(), chef = regie && personne(regie.responsable_id);
     var tete = '<section class="org-carte org-carte-dir" style="--c:' + couleur(regie) + '"><header class="org-carte-t"><span class="org-carte-nom"><i class="org-pastille" aria-hidden="true"></i><b>PC organisation</b></span>' + (regie && regie.canal ? '<span class="org-canal">' + esc(canalCourt(regie)) + '</span>' : '') + '</header>' +
       '<div class="org-dir-gens">' + (chef ? ligneP(chef, true) : '<p class="org-vide-resp">Régie à désigner</p>') + '</div></section>';
-    return '<p class="org-note">Chaque zone regroupe les missions qui s\'y tiennent (onglet Opérations jour J) : les équipes présentes, leur responsable et les personnes placées.</p>' +
+    return '<p class="org-note">Qui se trouve où : les équipes de chaque zone, leur responsable et les places encore vides.</p>' +
       arbre(tete, Z.map(function (z) {
         var eqIds = []; z.postes.forEach(function (p) { if (p.equipe_id && eqIds.indexOf(p.equipe_id) < 0) eqIds.push(p.equipe_id); });
         var gens = {}; z.postes.forEach(function (p) { affPoste(p.id).forEach(function (a) { gens[a.personne_id] = 1; }); });
         var pl = places(z.postes), G2 = Object.keys(gens).map(personne).filter(Boolean);
-        return '<section class="org-carte org-zone" style="--c:#163657"><header class="org-carte-t"><span class="org-carte-nom"><i class="org-pastille" aria-hidden="true"></i><b>' + esc(z.nom) + '</b></span><span class="org-canal">' + pl.n + ' / ' + pl.b + '</span></header>' +
+        return '<section class="org-carte org-zone" style="--c:#163657"><header class="org-carte-t"><span class="org-carte-nom"><i class="org-pastille" aria-hidden="true"></i><b>' + esc(z.nom) + '</b></span><span class="org-canal">' + (pl.b > pl.n ? 'Il manque ' + pluriel(pl.b - pl.n, 'personne') : 'Complet') + '</span></header>' +
           '<div class="org-carte-corps"><div class="org-zone-eq">' + eqIds.map(function (id) { var e = equipe(id), r = e && personne(e.responsable_id);
             return e ? '<button type="button" class="org-zone-l" data-org="equipe" data-id="' + e.id + '"><i style="background:' + couleur(e) + '"></i><span><b>' + esc(e.nom) + '</b><small>' + (r ? esc(nomP(r)) : 'Responsable à désigner') + '</small></span></button>' : ''; }).join('') + '</div>' +
           (G2.length ? G2.map(function (p) { return ligneP(p); }).join('') : '<p class="org-zone-vide">Aucune personne placée pour l\'instant</p>') + '</div>' +
-          '<footer>' + pluriel(z.postes.length, 'mission') + ' sur le festival</footer></section>';
+          '<footer>' + pluriel(z.postes.length, 'poste') + ' sur le festival</footer></section>';
       }));
   }
 
@@ -254,7 +269,7 @@
   // Infos de l'espace équipe (accueil, repas, contreparties) : écrites ici, lues par chaque membre dans son espace
   function ficheInfos() {
     var I = O.infos || {}, el = document.createElement('div'); el.className = 'pr-fiche org-profil';
-    el.innerHTML = '<p class="org-note">Visible par chaque membre dans son espace équipe (Infos pratiques et accueil). Laissez vide : l\'espace affiche « À venir ». Aucun e-mail n\'est envoyé.</p>' +
+    el.innerHTML = '<p class="org-note">Visible par chaque membre dans son espace équipe (Infos pratiques et accueil). Laisse vide : l\'espace affiche « À venir ». Aucun e-mail n\'est envoyé.</p>' +
       '<form class="org-infos-f"><label>Accueil des bénévoles <small>(lieu et heure du rendez-vous, 600 caractères)</small><textarea name="accueil" rows="3" maxlength="600">' + esc(I.accueil || '') + '</textarea></label>' +
       '<label>Repas <small>(400 caractères)</small><textarea name="repas" rows="3" maxlength="400">' + esc(I.repas || '') + '</textarea></label>' +
       '<label>Ce que les bénévoles reçoivent <small>(une contrepartie par ligne, 8 au plus)</small><textarea name="contreparties" rows="5">' + esc((I.contreparties || []).join('\n')) + '</textarea></label>' +
@@ -507,7 +522,7 @@
           '<div><dt>E-mail</dt><dd>' + (k.email ? '<a href="mailto:' + esc(k.email) + '">' + esc(k.email) + '</a>' : '<span class="org-nr">Non indiqué</span>') + '</dd></div>' +
           '<div><dt>À prévenir</dt><dd>' + (f.urgence_nom ? esc(f.urgence_nom) + (f.urgence_tel ? ' · <a href="tel:' + esc(String(f.urgence_tel).replace(/\s/g, '')) + '">' + esc(f.urgence_tel) + '</a>' : '') : '<span class="org-nr">Non indiqué</span>') + '</dd></div>' +
           '<div><dt>Âge</dt><dd>' + (age != null ? age + ' ans le 17 avril' + (age < 18 ? ' <span class="org-non">Mineur</span>' : '') : (p.majeur === false ? '<span class="org-non">Mineur</span>' : '<span class="org-nr">Non indiqué</span>')) + '</dd></div>' +
-          '<div><dt>Repas</dt><dd>' + (esc([f.regime, f.allergies ? 'allergies : ' + f.allergies : ''].filter(Boolean).join(' · ')) || 'Rien de particulier') + '</dd></div>' +
+          (f.regime || f.allergies ? '<div><dt>Repas</dt><dd><button type="button" class="eq-lien" data-f="repas">Afficher, si personne ne regarde l\'écran</button></dd></div>' : '') +
           (p.taille ? '<div><dt>T-shirt</dt><dd>' + esc(p.taille) + '</dd></div>' : '') +
           ([f.metier, f.structure].filter(Boolean).length ? '<div><dt>Métier</dt><dd>' + esc([f.metier, f.structure].filter(Boolean).join(' · ')) + '</dd></div>' : '') +
           (f.instagram ? '<div><dt>Instagram</dt><dd>' + esc(f.instagram) + '</dd></div>' : '') : '') +
@@ -526,13 +541,17 @@
         (autres.length ? '<h5 class="org-jour">Avant le festival</h5><ul class="op-liste">' + autres.map(function (d) { return '<li><span><b>' + esc(jourLong(d.jour)) + '</b><small>' + hm(d.debut) + ' à ' + (String(d.fin).slice(0, 5) === '00:00' ? 'minuit' : hm(d.fin)) + (d.note ? ' · ' + esc(d.note) : '') + '</small></span></li>'; }).join('') + '</ul>' : '') + '</section>' +
       '<section class="org-bloc"><h4>Missions sur le festival</h4>' + (M.length ? '<ul class="op-liste">' + M.map(function (x) {
         return '<li><span><b>' + esc(x.po.nom) + '</b><small>' + (JOURS[x.po.jour] || '') + ' · ' + hm(x.po.debut) + ' à ' + hm(x.po.fin) + ' · ' + esc(lib(ESPACES, x.po.espace) || 'zone à préciser') + '</small></span></li>'; }).join('') + '</ul>'
-        : '<p class="org-nr">Aucune mission pour l\'instant.</p>') + '<p class="org-lien"><a href="#/operations">Placer sur une mission</a></p></section>' +
-      (ecriture() ? '<section class="org-bloc"><h4>Onglets du Dashboard</h4><p class="org-nr">' + (k.email ? 'Donnez-lui des onglets du Dashboard (vérifier des fiches, suivre un outil) : il les ouvre avec ' + esc(k.email) + '. Aucun e-mail n\'est envoyé.' : 'Ajoutez d\'abord son e-mail à sa fiche.') + '</p>' +
+        : '<p class="org-nr">Aucune mission pour l\'instant.</p>') + '<p class="org-lien"><a href="#/organigramme/postes/' + p.id + '" data-f="fermer">Choisir un poste</a></p></section>' +
+      (ecriture() ? '<section class="org-bloc"><h4>Onglets du Dashboard</h4><p class="org-nr">' + (k.email ? 'Donne-lui des onglets du Dashboard (vérifier des fiches, suivre un outil) : il les ouvre avec ' + esc(k.email) + '. Aucun e-mail n\'est envoyé.' : 'Ajoute d\'abord son e-mail à sa fiche.') + '</p>' +
           (k.email && O.ctx.admin ? '<p class="org-sous"><button type="button" class="ui-btn ui-btn-marine ui-btn-petit" data-f="acces">Gérer ses onglets</button></p>' : '') + '</section>' : '');
     ouvrirVerre('Fiche', el, voisins(p.id));
     O.ficheId = p.id;
     var d = el.querySelector('[data-f="deplacer"]');
     if (d) d.addEventListener('click', function () { menuDeplacer(d, p.id); });
+    var rp = el.querySelector('[data-f="repas"]');
+    if (rp) rp.addEventListener('click', function () { rp.parentNode.textContent = [f.regime, f.allergies ? 'allergies : ' + f.allergies : ''].filter(Boolean).join(' · '); });
+    var fe = el.querySelector('[data-f="fermer"]');
+    if (fe) fe.addEventListener('click', function () { if (UI.panneau.fermer) UI.panneau.fermer(); });
     var m = el.querySelector('[data-f="modifier"]');
     if (m) m.addEventListener('click', function () { window.QG_EQUIPES.modifier(p.id); });
     var a = el.querySelector('[data-f="acces"]');
@@ -587,12 +606,12 @@
     else if (a === 'profil') { O.profil = v; rendre(); }
     else if (a === 'deplier') { O.ouvertes[b.dataset.id] = !O.ouvertes[b.dataset.id]; rendre(); }
     else if (a === 'trier') { if (O.triListe === v) O.sens = -O.sens; else { O.triListe = v; O.sens = 1; } rendre(); }
-    else if (a === 'personne') { var p = personne(b.dataset.id); if (p) profil(p); }
+    else if (a === 'personne') { var p = personne(b.dataset.id); if (p) fichePartout(p); }
     else if (a === 'deplacer') menuDeplacer(b, b.dataset.id);
     else if (a === 'equipe') { var e = equipe(b.dataset.id); if (e) ficheEquipe(e); }
     else if (a === 'infos') ficheInfos();
     else if (a === 'ajouter') { if (window.QG_EQUIPES) window.QG_EQUIPES.modifier(''); }
-    else if (a === 'candidatures') { var z = document.getElementById('org-equipes'); if (z) z.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (a === 'candidatures') window.FLORE_ROUTE.aller('#/benevoles');
   }
   var minuteur = null;
   function saisie(ev) {
@@ -622,7 +641,11 @@
     } catch (e) { O.canal = null; }
   }
 
+  // /organigramme (postes), /organigramme/postes/<moment ou personne>, /organigramme/equipes[/<personne>], /organigramme/zones, /organigramme/envies
   async function ouvrir(reste, ctx) {
+    var R = String(reste || '').split('?')[0].split('/').filter(Boolean), vues = ['postes', 'equipes', 'zones', 'envies'];
+    O.vue = vues.indexOf(R[0]) >= 0 ? R[0] : 'postes'; O.suite = (vues.indexOf(R[0]) >= 0 ? R[1] : R[0]) || '';
+    if (window.FLORE_PLACER) window.FLORE_PLACER.demonter();
     O.ouverte = true; O.ctx = ctx || {}; window.scrollTo(0, 0);
     if (!lie) {
       lie = true; document.addEventListener('click', clic); document.addEventListener('input', saisie); document.addEventListener('change', saisie);
@@ -630,25 +653,26 @@
     }
     document.getElementById('vue').innerHTML = '<div id="org-vue" class="pr-vue org-vue"></div><div id="org-annonce" class="ui-sr" aria-live="polite"></div><div id="org-equipes" class="pr-vue org-equipes"></div>';
     // Candidatures, espace équipe et talkies (ancien onglet Équipes, fusionné le 13/12) sous l'organigramme
-    if (window.QG_EQUIPES && window.QG_EQUIPES.monter) window.QG_EQUIPES.monter(document.getElementById('org-equipes'), ctx).then(function () { if (O.ouverte && O.pers) rendre(); });
+    if (O.vue === 'postes') { rendrePostes(); return; }
+    if (O.vue === 'equipes' && window.QG_EQUIPES && window.QG_EQUIPES.monter) window.QG_EQUIPES.monter(document.getElementById('org-equipes'), ctx).then(function () { if (O.ouverte && O.pers) rendre(); });
     var z = document.getElementById('org-vue');
     if (O.pers) rendre(); else if (UI && UI.squelette) UI.squelette(z, 5);
     try { await lire(); } catch (e) {
       if (UI && UI.erreurBloc) UI.erreurBloc(z, { texte: 'Impossible de lire l\'organigramme.', reessayer: function () { ouvrir(reste, ctx); } }); return;
     }
     largeur = colonnes();
-    if (O.ouverte) { rendre(); ecouter(); }
+    if (O.ouverte) { rendre(); ecouter(); if (O.vue === 'equipes' && O.suite && personne(O.suite)) profil(personne(O.suite)); }
   }
   async function rafraichir(id) {
     if (!O.ouverte) return; await recharger();
     if (id) { var p = personne(id); if (p) profil(p); }
   }
   function quitter() {
-    O.ouverte = false; abandon(); verre(false);
+    O.ouverte = false; abandon(); verre(false); if (window.FLORE_PLACER) window.FLORE_PLACER.demonter();
     if (O.canal) { try { api.client.removeChannel(O.canal); } catch (e) { /* déjà fermé */ } O.canal = null; }
     if (window.QG_EQUIPES && window.QG_EQUIPES.quitter) window.QG_EQUIPES.quitter();
   }
   window.QG_ORGANIGRAMME = { ouvrir: ouvrir, rafraichir: rafraichir, quitter: quitter,
     profilId: function (id) { var p = personne(id); if (p) profil(p); },
-    reinitialiser: function () { quitter(); O.pers = null; O.eq = []; O.postes = []; O.aff = []; O.q = ''; O.profil = ''; O.vue = 'equipes'; O.ouvertes = {}; } };
+    reinitialiser: function () { quitter(); O.pers = null; O.eq = []; O.postes = []; O.aff = []; O.q = ''; O.profil = ''; O.vue = 'postes'; O.suite = ''; O.ouvertes = {}; } };
 })();

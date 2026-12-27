@@ -20,7 +20,8 @@
   function jourLib(j, i) { for (var k = 0; k < JOURS.length; k++) if (JOURS[k][0] === j) return JOURS[k][i == null ? 1 : i]; return j; }
   function pris(p) { return R.aff.filter(function (a) { return a.poste_id === p.id; }).length; }
   function manque(p) { return Math.max(0, (p.besoin || 0) - pris(p)); }
-  function benevole(p) { return !PAS_BENEVOLE.test(p.nom); }
+  // Même règle que Bénévoles et l'Organigramme (postes.pour) : un seul chiffre partout
+  function benevole(p) { return window.FLORE_EQUIPE ? window.FLORE_EQUIPE.benevole(p) : !PAS_BENEVOLE.test(p.nom); }
   // Le démontage se fait le samedi soir, jamais le dimanche : aucun visuel ne propose un créneau du dimanche
   function aPublier(p) { return benevole(p) && p.jour !== 'dimanche' && manque(p) > 0; }
   function nomEq(id) { var e = R.eq.filter(function (x) { return x.id === id; })[0]; return e ? e.nom : ''; }
@@ -28,14 +29,14 @@
   async function lire() {
     var c = api.client;
     var r = await Promise.all([
-      c.from('postes').select('id,nom,equipe_id,espace,jour,debut,fin,besoin').order('jour').order('debut').limit(2000),
+      c.from('postes').select('*').order('jour').order('debut').limit(2000),
       c.from('affectations').select('poste_id').limit(10000),
       c.from('equipes').select('id,nom').limit(200),
-      c.from('parametres').select('benevoles_candidatures_ouvertes').maybeSingle()
+      c.from('parametres').select('demandes_acces_ouvertes').maybeSingle()
     ]);
     if (r[0].error) throw r[0].error;
     R.postes = r[0].data || []; R.aff = r[1].data || []; R.eq = r[2].data || [];
-    R.ouvertes = r[3].error ? null : !!(r[3].data && r[3].data.benevoles_candidatures_ouvertes);
+    R.ouvertes = r[3].error ? null : !!(r[3].data && r[3].data.demandes_acces_ouvertes);
   }
 
   // ---------- Écran ----------
@@ -61,13 +62,13 @@
     var BS = B.filter(function (p) { return p.jour !== 'dimanche'; }), dim = B.filter(function (p) { return p.jour === 'dimanche'; }).reduce(function (s, p) { return s + manque(p); }, 0);
     var tot = BS.reduce(function (s, p) { return s + (p.besoin || 0); }, 0), ok = BS.reduce(function (s, p) { return s + Math.min(p.besoin || 0, pris(p)); }, 0);
     var statut = R.ouvertes === null ? '' : R.ouvertes
-      ? '<span class="rc-statut rc-statut-ok">Candidatures ouvertes sur ' + LIEN + '</span>'
-      : '<span class="rc-statut rc-statut-non">Candidatures fermées sur le site : ouvrez-les (onglet Bénévoles) avant de publier</span>';
+      ? '<span class="rc-statut rc-statut-ok">Le formulaire est ouvert : ' + LIEN + '</span>'
+      : '<a class="rc-statut rc-statut-non" href="/demandes">Le formulaire est fermé. Ouvre-le dans Demandes d’accès avant de publier.</a>';
     var h = '<div class="titre-vue"><h1>Recrutement</h1><p>Les stories pour trouver les bénévoles, et les postes encore à pourvoir.</p></div>' +
       '<section class="eq-bloc rc-serie"><div class="eq-bloc-t"><h2>Stories de recrutement</h2><span class="tag">1080 × 1920</span>' +
       '<button type="button" class="btn" data-rc="tout"' + (R.serie && R.serie.every(function (v) { return v.url; }) ? '' : ' disabled') + '>Tout télécharger</button></div>' +
       serieHtml() +
-      '<p class="eq-note">Rien n\'est publié d\'ici : téléchargez, vérifiez, puis publiez depuis Instagram en posant le sticker lien sur le cadre prévu en bas. Les chiffres suivent les postes ci-dessous.</p></section>' +
+      '<p class="eq-note">Rien n\'est publié d\'ici. Télécharge, vérifie, puis publie depuis Instagram en posant le lien sur le cadre prévu en bas. Les chiffres suivent les postes ci-dessous.</p></section>' +
       '<div class="rc-tete"><div class="rc-chiffre"><b>' + (tot - ok) + '</b><span>places à pourvoir</span></div><div class="rc-chiffre"><b>' + ok + '</b><span>pourvues sur ' + tot + '</span></div>' +
       (dim ? '<div class="rc-chiffre rc-chiffre-dim"><b>' + dim + '</b><span>le dimanche, à revoir</span></div>' : '') + statut + '</div>' +
       '<div class="rc-filtres"><div class="eq-chips"><button type="button" data-rc="jour" data-v=""' + (R.jour ? '' : ' aria-pressed="true"') + '>Tous les jours</button>' +
@@ -229,7 +230,7 @@
       appel(x, Math.max(1500, ry + F.length * rh + 44), 'Demande ton accès');
     } },
     { cle: 'ce-que-tu-y-gagnes', titre: 'Ton festival, à ta façon', bas: true, dessin: function (x) {
-      surtitre(x, 'Ce que tu y gagnes', 470);
+      surtitre(x, 'Comment ça se passe', 470);
       var y = titre(x, [['Ton festival,'], ['à ta façon.', LIME]], 512, 150) + 34;
       [['01', 'Tes envies de missions', 'Tu nous dis ce qui te plaît, on construit l\'équipe avec ça.'],
        ['02', 'Tes moments', 'Tu choisis quand tu es là : avant le festival, le jour J, ou les deux.'],
@@ -330,9 +331,10 @@
     else if (a === 'moins') changerBesoin(id, -1);
   }
   function change(ev) { var i = ev.target.closest && ev.target.closest('[data-rc="tous"]'); if (i && R.ouverte) { R.tous = i.checked; rendre(); } }
-  async function ouvrir(reste, ctx) {
+  // conteneur : Bénévoles monte cet écran chez lui (/benevoles/recruter) ; sans conteneur, il prend toute la page
+  async function ouvrir(reste, ctx, conteneur) {
     R.ouverte = true; R.ctx = ctx || {};
-    var v = document.getElementById('vue'); if (v) v.innerHTML = '<div id="rc-vue" class="pr-vue"><div class="vide">Chargement…</div></div>';
+    var v = conteneur || document.getElementById('vue'); if (v) v.innerHTML = '<div id="rc-vue" class="pr-vue"><div class="vide">Chargement…</div></div>';
     document.addEventListener('click', clic); document.addEventListener('change', change);
     try { await lire(); rendre(); preparerSerie(); } catch (e) { toast('Lecture impossible : ' + (e.message || e), 'erreur'); }
   }

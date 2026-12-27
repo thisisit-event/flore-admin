@@ -117,7 +117,7 @@
     // accepter, règle Schär et lien de paiement restent dans Partenaires > Pack Digital (migration 20261220230000 appliquée)
     digital:    { titre: 'Annonceur · Pack Digital', groupe: 'partenaires', rub: 'partenaires', url: BASE + 'partenaire/', cls: 'dm-t-part' }
   };
-  var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['equipe', 'Équipe'], ['club', 'Club'], ['presse', 'Presse']];
+  var FILTRES = [['tout', 'Tout'], ['exposants', 'Exposants'], ['partenaires', 'Partenaires'], ['club', 'Club'], ['presse', 'Presse']];
   var TYPES = [['benevole', 'Bénévole'], ['comite', 'Comité'], ['bureau', 'Bureau'], ['pro', 'Prestataire']];
 
   var S = { ouverte: false, items: [], param: {}, exposants: [], partenaires: [], filtre: 'tout', choix: {}, espaceChoisi: {}, occupe: {}, corrige: {}, trouvees: {}, lus: {}, traitees: null };   // lus : messages dépliés ; traitees : « Traitées » ouvert ou replié à la main
@@ -193,6 +193,10 @@
       items.push({ cle: 'd' + d.id, src: 'digital', espace: 'digital', id: d.id, prenom: d.prenom, nom: [d.prenom, d.nom].filter(Boolean).join(' ') || d.email, structure: d.marque, email: d.email,
         message: d.message, le: d.cree_le, etat: a ? 'a_traiter' : d.statut === 'refusee' ? 'refusee' : 'validee', traite_le: d.statut_le, avant: avant });
     });
+    // L'équipe se décide dans Bénévoles (26/12/2026) : une seule liste, une seule décision. Ici, un renvoi avec le nombre.
+    S.equipe = window.FLORE_EQUIPE && FLORE_EQUIPE.modele() ? FLORE_EQUIPE.candidatures().filter(function (c) { return c.statut === 'candidat'; }).length : items.filter(function (it) { return ESP[it.espace].groupe === 'equipe' && it.etat === 'a_traiter'; }).length;
+    S.pourEquipe = items.filter(function (it) { return ESP[it.espace].groupe === 'equipe' && it.etat === 'a_traiter'; });   // l'accueil les compte toujours
+    items = items.filter(function (it) { return ESP[it.espace].groupe !== 'equipe'; });
     items = items.filter(function (it) { return it.etat === 'a_traiter' || recent(it.traite_le); });
     items.sort(function (x, y) { return (x.le || '') < (y.le || '') ? 1 : -1; });
     S.items = items; S.exposants = r[7]; S.partenaires = r[8];
@@ -377,7 +381,7 @@
       pin('expo', 'Espaces exposants', 'Exposants', expoOuv, expoOuv ? 'Une demande d\'exposant validée ouvre son espace et lui envoie son code.' : 'En attente : aucun nouvel espace exposant ne s\'ouvre (ceux déjà ouverts le restent).') +
       '</div>' + (espacesDonnables().length ? '<button class="dm-btn dm-donner" data-dm="donner">+ Donner un accès</button>' : '') + '</div></section>';
     h += '<nav class="dm-filtres">' + FILTRES.map(function (x) { var n = x[0] === 'tout' ? aT.length : (nb[x[0]] || 0);
-      return '<button data-dm-filtre="' + x[0] + '" aria-selected="' + (S.filtre === x[0]) + '">' + x[1] + (n ? ' <span>' + n + '</span>' : '') + '</button>'; }).join('') + '</nav>';
+      return '<button data-dm-filtre="' + x[0] + '" aria-selected="' + (S.filtre === x[0]) + '">' + x[1] + (n ? ' <span>' + n + '</span>' : '') + '</button>'; }).join('') + (S.equipe ? '<a class="dm-btn dm-petit" href="/benevoles">' + S.equipe + (S.equipe > 1 ? ' candidatures' : ' candidature') + ' dans Bénévoles</a>' : '') + '</nav>';
     var liste = aT.filter(f);
     h += liste.length ? '<div class="dm-liste">' + liste.map(carte).join('') + '</div>' : '<div class="dm-vide"><b>Rien à traiter.</b><span>Les nouvelles demandes arrivent ici, avec une pastille dans le menu.</span></div>';
     var faits = fait.filter(f);
@@ -768,7 +772,7 @@
 
   window.QG_DEMANDES = {
     ouvrir: ouvrir, demarrer: demarrer,
-    aTraiter: function () { return aTraiter().slice(); },
+    aTraiter: function () { return aTraiter().concat(S.pourEquipe || []); },
     quitter: function () { S.ouverte = false; },
     reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; S.corrige = {}; S.trouvees = {}; S.lus = {}; S.traitees = null; }
   };

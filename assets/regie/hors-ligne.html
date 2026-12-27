@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B1730">
+<title>Régie · FLORE</title>
+<!-- La régie sans la coque du Dashboard : sw-regie.js sert cette page quand on recharge /regie sans internet.
+     Elle montre le dernier état gardé sur l'appareil, l'heure continue, les gestes partent au retour du réseau.
+     sw-regie.js garde exactement les fichiers écrits ici (href et src) : c'est la seule liste à tenir à jour. -->
+<script>if (top !== self) { document.documentElement.style.display = 'none'; window.stop(); }</script>
+<link rel="icon" type="image/png" href="/assets/favicon-32x32.png">
+<link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/regie/plan.svg" as="fetch" crossorigin>
+<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/pass-dessin.css">
+<link rel="stylesheet" href="/assets/equipe.css">
+<link rel="stylesheet" href="/assets/regie.css">
+<script defer src="/assets/config.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
+<script defer src="/assets/api.js"></script>
+<script defer src="/assets/ui.js"></script>
+<script defer src="/assets/pass-dessin.js"></script>
+<script defer src="/assets/equipe-commun.js"></script>
+<script defer src="/assets/regie/moteur.js"></script>
+<script defer src="/assets/regie/textes.js"></script>
+<script defer src="/assets/regie/scenario.js"></script>
+<script defer src="/assets/regie.js"></script>
+</head>
+<body>
+<main id="vue" tabindex="-1"></main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  window.QG_REGIE.ouvrir(location.pathname.replace(/^\/regie\/?/, '') + location.search, { ecriture: true, horsLigne: true });
+});
+</script>
+</body>
+</html>

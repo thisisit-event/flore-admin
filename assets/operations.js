@@ -176,7 +176,7 @@
     el.innerHTML = '<form class="pr-form">' + C.map(function (c) { var v = p ? p[c.n] : { jour: O.jour, besoin: 1, cle: false, debut: '09:00', fin: '12:00' }[c.n];
         return champ(c, c.t === 'time' ? hm(v) : c.n === 'cle' ? String(!!v) : v); }).join('') +
       (ecriture() ? '<div class="pr-actions pr-large"><button class="ui-btn ui-btn-principal">Enregistrer</button>' + (p ? '<button type="button" class="ui-btn ui-btn-danger ui-btn-petit" data-suppr>Supprimer la mission</button>' : '') + '</div>' : '') + '</form>' + gens;
-    UI.panneau.ouvrir({ titre: p ? p.nom : 'Nouvelle mission', contenu: el });
+    UI.panneau.ouvrir({ titre: p ? p.nom : 'Nouveau poste', contenu: el });
     var form = el.querySelector('form');
     form.addEventListener('submit', async function (ev) {
       ev.preventDefault(); var b = form.querySelector('.ui-btn-principal'); b.disabled = true;
@@ -289,6 +289,8 @@
     }
     if (O.ouverte) rendre();
   }
-  window.QG_OPERATIONS = { ouvrir: ouvrir, quitter: function () { O.ouverte = false; },
+  // Le formulaire d'un poste, ouvert depuis l'Organigramme (26/12/2026) : créer, changer l'heure, le lieu ou le nombre, supprimer
+  async function modifier(id, ctx) { O.ctx = ctx || O.ctx || {}; try { await lire(); } catch (e) { return toast(erreurTexte(e), 'erreur'); } fichePoste(id ? poste(id) : null); }
+  window.QG_OPERATIONS = { ouvrir: ouvrir, modifier: modifier, quitter: function () { O.ouverte = false; },
     reinitialiser: function () { O.ouverte = false; O.postes = null; O.aff = []; O.pers = []; O.eq = []; O.tel = {}; O.q = ''; O.equipe = ''; O.heure = ''; O.vue = 'espaces'; } };
 })();
