@@ -944,9 +944,9 @@
         : d.statut === 'refusee'
           ? 'Merci pour l\'intérêt que vous portez à FLORE. Nous ne pouvons pas donner suite à votre demande de Pack Partenaire Digital pour cette première édition, et nous gardons précieusement votre contact pour la suite.'
           : d.statut === 'acceptee'
-            ? 'Bonne nouvelle : votre demande de Pack Partenaire Digital pour ' + d.marque + ' est acceptée, et votre espace partenaire est ouvert.\n\nConnectez-vous sur https://espace.flore-festival.fr/partenaire/ avec cette adresse (' + d.email + ') : vous recevez un code à 6 chiffres, sans mot de passe. Complétez-y votre facturation, le lien de paiement en ligne apparaîtra ensuite au même endroit.'
+            ? 'Bonne nouvelle : votre demande de Pack Partenaire Digital pour ' + d.marque + ' est acceptée, et votre espace partenaire est ouvert.\n\nConnectez-vous sur https://espace.flore-festival.fr/partenaire/ avec cette adresse (' + d.email + ') : vous recevez un code de connexion, sans mot de passe. Complétez-y votre facturation, le lien de paiement en ligne apparaîtra ensuite au même endroit.'
             : d.statut === 'nouvelle' && espaceOuvert(d)
-              ? 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '.\n\nNous vous avons ouvert un espace partenaire FLORE : https://espace.flore-festival.fr/partenaire/\nConnectez-vous avec cette adresse (' + d.email + ') : vous recevez un code à 6 chiffres, sans mot de passe.\n\nVous pouvez y présenter votre marque et compléter votre facturation. Nous étudions votre demande et revenons vers vous très vite, directement dans cet espace.'
+              ? 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '.\n\nNous vous avons ouvert un espace partenaire FLORE : https://espace.flore-festival.fr/partenaire/\nConnectez-vous avec cette adresse (' + d.email + ') : vous recevez un code de connexion, sans mot de passe.\n\nVous pouvez y présenter votre marque et compléter votre facturation. Nous étudions votre demande et revenons vers vous très vite, directement dans cet espace.'
               : 'Merci pour votre demande de Pack Partenaire Digital pour ' + d.marque + '. Nous revenons vers vous très vite.';
     return { objet: objet, texte: bj + corps + sig };
   }

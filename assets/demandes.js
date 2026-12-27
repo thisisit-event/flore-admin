@@ -218,6 +218,12 @@
   function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function serre(s) { return norm(s).replace(/ /g, ''); }
   function nomFiche(e) { return e.nom_affiche || e.raison_sociale || e.slug || 'Fiche sans nom'; }
+  // Adresse absente de la fiche choisie (26/12/2026) : le formulaire est public, n'importe qui peut écrire le nom d'une marque.
+  // Vrai seulement si la fiche a déjà une adresse et que celle de la demande n'y est pas : la personne qui valide est prévenue.
+  function adresseInconnue(e, email) {
+    var L = e ? [e.email].concat(e.emails_acces || []).filter(Boolean).map(function (x) { return String(x).trim().toLowerCase(); }) : [];
+    return L.length > 0 && L.indexOf(String(email || '').trim().toLowerCase()) < 0;
+  }
   // Identifiants d'adresse qui ne disent rien de la personne (contact@, info@, hello@…) : jamais comparés
   var GENERIQUES = /^(contact|contacts|info|infos|information|hello|bonjour|salut|commande|commandes|admin|accueil|boutique|shop|store|vente|ventes|sales|service|services|support|team|equipe|direction|secretariat|compta|comptabilite|facturation|factures|noreply|mail|email|office|bureau|gerant|gerance|pro|perso|reservation|reservations|marketing|communication|presse|rh|jobs|recrutement|newsletter|atelier|magasin|clients?|serviceclient)$/;
   function decoupe(email) {
@@ -295,7 +301,8 @@
         [['jardin', 'Jardin des Saveurs'], ['boutique', 'Boutique']].map(function (o) { return '<button type="button" role="radio" aria-checked="' + (ec === o[0]) + '" data-dm-esp="' + o[0] + '" data-cle="' + it.cle + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
       // Fiche existante trouvée (21/12/2026) : on dit pourquoi, et comment créer quand même une nouvelle fiche
       var choisie = v ? cor.filter(function (x) { return x.forte && x.e.id === v; })[0] : null, note = '';
-      if (choisie) note = '<p class="dm-trouvee" role="note"><b>Fiche existante trouvée : ' + esc(nomFiche(choisie.e)) + '</b><span>' + esc(phrase(choisie.raisons)) + '. Choisissez « Nouvelle fiche » seulement si c\'est une autre structure. <a href="' + lienFiche(choisie.e.id) + '">Ouvrir sa fiche</a></span></p>';
+      if (fiche && adresseInconnue(fiche, S.corrige[it.cle] || it.email)) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>Adresse inconnue de la fiche ' + esc(nomFiche(fiche)) + '</b><span>' + (choisie ? esc(phrase(choisie.raisons)) + ', mais cette adresse n\'y est pas. ' : '') + 'Si vous validez, cette personne lira et modifiera tout le dossier : vérifiez d\'abord auprès du contact déjà connu. Autre structure : « Nouvelle fiche ». <a href="' + lienFiche(fiche.id) + '">Ouvrir sa fiche</a></span></p>';
+      else if (choisie) note = '<p class="dm-trouvee" role="note"><b>Fiche existante trouvée : ' + esc(nomFiche(choisie.e)) + '</b><span>' + esc(phrase(choisie.raisons)) + '. Choisissez « Nouvelle fiche » seulement si c\'est une autre structure. <a href="' + lienFiche(choisie.e.id) + '">Ouvrir sa fiche</a></span></p>';
       else if (!v && fortes.length > 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>' + fortes.length + ' fiches existantes ressemblent à cette demande</b><span>Choisissez la bonne dans « Fiche proposée » pour éviter une fiche en double.</span></p>';
       else if (!v && fortes.length === 1) note = '<p class="dm-trouvee dm-trouvee-plus" role="note"><b>Fiche existante possible : ' + esc(nomFiche(fortes[0].e)) + '</b><span>' + esc(phrase(fortes[0].raisons)) + '. Vous avez choisi une nouvelle fiche. <a href="' + lienFiche(fortes[0].e.id) + '">Ouvrir la fiche existante</a></span></p>';
       var opt = '<option value="" data-t="Nouvelle fiche">Nouvelle fiche : ' + esc(it.structure || it.nom) + '</option>' +
@@ -425,11 +432,16 @@
     // Équipe (20/12) : ouvrir l'accès ne vaut pas acceptation, la personne reste candidate jusqu'à l'Organigramme
     var eqAcces = it.src === 'acces' && it.espace === 'equipe';
     var gare = sg ? gareAdresse(it.email) + (peutCorriger(it) ? ' « Corriger » sur la carte change l\'adresse.' : '') : '';
-    if ((envoyer || corr) && !(await UI.confirmer(ancre, { texte: 'Ouvrir l\'accès de ' + it.nom + (corr ? ' avec l\'adresse corrigée' : '') + ' ?',
+    // Ce qui s'ouvre vraiment (26/12/2026) : la fiche choisie si l'adresse n'y est pas, ou tous les dossiers exposants pour le comité
+    var cibleFiche = fiche || (it.espace === 'partenaire' && ch ? S.partenaires.find(function (p) { return p.id === ch; }) : null), inconnue = !!cibleFiche && adresseInconnue(cibleFiche, adr);
+    var comite = eqAcces && ch === 'comite' && moi().admin;
+    var attention = inconnue ? ' Attention : ' + adr + ' n\'est pas une adresse connue de la fiche « ' + (cibleFiche.nom || nomFiche(cibleFiche)) + ' ». Cette personne pourra lire et modifier tout son dossier. Vérifiez d\'abord auprès du contact déjà connu.'
+      : comite ? ' Attention, comité : cette personne pourra aussi lire et modifier TOUS les dossiers exposants dans le Dashboard, dès maintenant.' : '';
+    if ((envoyer || corr || attention) && !(await UI.confirmer(ancre, { danger: !!attention, texte: 'Ouvrir l\'accès de ' + it.nom + (corr ? ' avec l\'adresse corrigée' : '') + ' ?',
         consequence: (envoyer ? 'Son code de connexion part maintenant à ' + adr + '.' : 'L\'accès sera prêt pour ' + adr + ' ; le code partira quand l\'espace sera ouvert.') +
         (corr ? ' La demande tapée avec ' + it.email + ' est classée, sans aucun e-mail.' : '') + gare +
-        (eqAcces ? ' Son espace s\'ouvre sur sa fiche seulement : la personne reste candidate tant que vous ne l\'acceptez pas dans l\'Organigramme.' : ''),
-        ok: !envoyer ? 'Ouvrir l\'accès' : sg ? 'Envoyer quand même' : 'Ouvrir et envoyer' }))) return;
+        (eqAcces ? (comite ? '' : ' Son espace s\'ouvre sur sa fiche seulement.') + ' La personne reste candidate tant que vous ne l\'acceptez pas dans l\'Organigramme.' : '') + attention,
+        ok: attention ? 'J\'ai vérifié, ouvrir' : !envoyer ? 'Ouvrir l\'accès' : sg ? 'Envoyer quand même' : 'Ouvrir et envoyer' }))) return;
     S.occupe[it.cle] = true; rendre();
     try {
       if (it.src === 'acces') {
