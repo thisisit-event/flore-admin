@@ -476,6 +476,7 @@
     peindreSousParent();
     majComplement();
     majTitre();
+    var rt = $('#qg-retour'); if (rt) rt.hidden = !retourPossible();
   }
   // Sous-onglets du parent d'un écran rangé hors menu (les outils de Compta autour de l'Espace comptable)
   function peindreSousParent() {
@@ -484,6 +485,34 @@
     if (P && P.outils) QG_OUTILS.peindreSous(P.id);
   }
   window.addEventListener('hashchange', router);
+
+  // ================================================================== Téléphone : retour à l'accueil (flèche sous le menu, ou glisser le doigt vers la droite)
+  function retourPossible() { var a = accueil(); return !!(moi.admin && !moi.apercu && a && a.id === 'accueil' && courant && courant !== a); }
+  (function () {
+    var d = null;
+    // Le doigt sert déjà à autre chose : tableau ou onglets qui défilent, plan, signature, champ, fenêtre ouverte
+    function pris(n) {
+      for (; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+        if (/^(canvas|input|textarea|select|video|audio|iframe|dialog)$/i.test(n.tagName) || n.isContentEditable || n.draggable && n.tagName !== 'A' && n.tagName !== 'IMG' || n.getAttribute('role') === 'dialog' || n.id === 'laterale') return true;
+        var s = getComputedStyle(n);
+        if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(s.overflowX)) return true;
+        if (/none|pan-y|pinch/.test(s.touchAction)) return true;
+      }
+      return false;
+    }
+    document.addEventListener('touchstart', function (ev) {
+      var t = ev.touches[0]; d = null;
+      // Les 28 premiers points à gauche restent au retour d'iOS, pour ne pas reculer deux fois
+      if (ev.touches.length !== 1 || t.clientX < 28 || innerWidth > 899 || document.body.classList.contains('menu-ouvert') || !retourPossible() || pris(ev.target)) return;
+      d = { x: t.clientX, y: t.clientY, le: Date.now() };
+    }, { passive: true });
+    document.addEventListener('touchmove', function (ev) { if (d && (ev.touches.length !== 1 || Math.abs(ev.touches[0].clientY - d.y) > 45)) d = null; }, { passive: true });
+    document.addEventListener('touchcancel', function () { d = null; }, { passive: true });
+    document.addEventListener('touchend', function (ev) {
+      var g = d, t = ev.changedTouches[0]; d = null;
+      if (g && t.clientX - g.x > 90 && Date.now() - g.le < 700 && String(getSelection()) === '' && retourPossible()) FLORE_ROUTE.aller('#/accueil');
+    }, { passive: true });
+  })();
 
   // ================================================================== Téléphone : tiroir de menu
   function ouvrirTiroir() {

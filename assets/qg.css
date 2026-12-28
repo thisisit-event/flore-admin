@@ -9,7 +9,7 @@
 #vue { max-width: 1480px; margin: 0 auto; padding: 18px max(20px, env(safe-area-inset-left)) 64px max(20px, env(safe-area-inset-right)); }
 #vue:focus { outline: none; }
 body:not(.connecte) .laterale, body:not(.connecte) .mobile-tete { display: none !important; }
-.mobile-tete, .voile-menu { display: none; }
+.mobile-tete, .voile-menu, .qg-retour { display: none; }
 body { --qg-apercu-h: 0px; }
 body.qg-en-apercu { --qg-apercu-h: 40px; }
 
@@ -93,6 +93,9 @@ body.qg-en-apercu { --qg-apercu-h: 40px; }
   .mobile-tete { position: sticky; top: var(--qg-apercu-h); z-index: 20; display: grid; grid-template-columns: 96px minmax(0, 1fr) 96px; align-items: center; height: 52px; padding: 0 4px; background: var(--ui-nuit); color: var(--ui-nuit-texte); }
   .mt-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--ui-r-p); background: transparent; color: var(--ui-nuit-texte); font: 600 var(--ui-t2)/1 var(--ui-police); }
   .mt-btn:hover { background: var(--ui-nuit-survol); }
+  /* Retour à l'accueil, sous le bouton Menu (Morgan, 28/12/2026) ; le glissement du doigt vers la droite fait pareil (qg.js) */
+  .qg-retour { display: flex; width: max-content; align-items: center; gap: 4px; min-height: 44px; padding: 0 16px 0 10px; color: var(--ui-marine); font: 700 16px/1 var(--ui-police); text-decoration: none; }
+  .qg-retour[hidden], body.qg-seul .qg-retour, body.rg-plein .qg-retour, body.qg-accueil .qg-retour, body.qg-charge-artistes .qg-retour, body:not(.connecte) .qg-retour { display: none; }
   /* Point « à traiter » posé sur l'icône du menu (la règle d'origine est dans exposants.css) */
   body.qg-a-pastille .mobile-tete #menu::after { top: 10px; right: auto; left: 24px; }
   .mt-chercher { justify-self: end; justify-content: center; }
