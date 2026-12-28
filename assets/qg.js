@@ -21,6 +21,9 @@
   // (assets/outils.js) ; un onglet d'outils encore vide garde « bientôt » et n'est visible que par l'admin.
   // Onglet à module : tant que son module (window[module]) n'est pas livré, l'admin voit « En construction » et un membre ne le voit pas.
   var ONGLETS = [
+    // Accueil de l'administrateur (assets/accueil-admin.js) : un seul écran à regarder, téléphone d'abord (Morgan, 28/12/2026).
+    // La liste des actions reste dans le Tableau de bord, à son adresse.
+    { id: 'accueil', titre: 'Accueil', admin: true, module: 'QG_ACCUEIL_ADMIN' },
     // Le village (assets/village.js) : le Dashboard en petit monde 3D, un bâtiment par rubrique avec ses vrais chiffres (20/12/2026).
     // Admin complet seulement (il montre la banque et les billets).
     // sous : les établissements qui ont leur propre vue (/village/<id>, OBJETS de village.js) et aucun onglet du menu (Morgan, 21/12/2026).
@@ -140,12 +143,12 @@
   // Membre qui n'a que l'espace comptable (l'expert-comptable) : vouvoiement, barre latérale aux couleurs de l'espace
   function comptableSeul() { return !moi.admin && moi.acces.length > 0 && moi.acces.every(function (a) { return a.rubrique === 'comptable'; }); }
 
-  // Point d'entrée par rôle : l'admin sur le Tableau de bord, le plus utile au quotidien (Morgan, 20/12/2026 ; le village reste à un clic) ; la technique pour qui a la technique ; les exposants pour le comité ;
+  // Point d'entrée par rôle : l'admin sur l'Accueil (Morgan, 28/12/2026 ; le Tableau de bord et le village restent à un clic) ; la technique pour qui a la technique ; les exposants pour le comité ;
   // les options pour l'espace Ainterexpo ; sinon la première rubrique visible.
   function accueil() {
     var vis = ONGLETS.filter(visible).filter(function (o) { return !o.horsMenu; });
     var par = function (id) { return vis.find(function (o) { return o.id === id; }); };
-    if (moi.admin) return par('tableau') || par('village') || vis[0];
+    if (moi.admin) return (window.QG_ACCUEIL_ADMIN && par('accueil')) || par('tableau') || par('village') || vis[0];
     if (lignes('technique').length && par('technique')) return par('technique');
     if (lignes('exposants').length && par('exposants')) return par('exposants');
     if (ainterexpoSeul()) return vis.find(function (o) { return o.groupe === 'ainterexpo'; }) || vis[0];
@@ -209,6 +212,7 @@
   // ================================================================== Menu et onglets
   // Icônes de la barre latérale : trait fin de 1,5 px, 18 px, même famille pour toutes les rubriques
   var IC = {
+    accueil: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h4.5v-6h4v6h4.5V9.5"/>',
     village: '<path d="M2.5 21h19"/><path d="M4 21v-8.5L9 8.5l5 4V21"/><path d="M14 21v-6.5l3.5-3 3.5 3V21"/><path d="M7.8 21v-4h2.4v4"/><path d="M9 8.5V3.5h3.5l-1 1.2 1 1.2H9"/>',
     demandes: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/><path d="M15.5 17.5l1.8 1.8 3.2-3.4"/>',
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -924,11 +928,14 @@
   var DEMO_AFFICHE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-affiche(?:[=&]|$)/.test(location.search);
   // Démo locale du village (assets/village.js) : même garde (127.0.0.1 ou localhost ET ?demo-village), chiffres fictifs, aucune lecture en base.
   var DEMO_VILLAGE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-village(?:[=&]|$)/.test(location.search);
+  // Démo locale de l'Accueil (assets/accueil-admin.js) : même garde (127.0.0.1 ou localhost ET ?demo-accueil, =vieux, =absent ou =alerte),
+  // chiffres inventés et signalés à l'écran, aucune lecture en base.
+  var DEMO_ACCUEIL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-accueil(?:[=&]|$)/.test(location.search);
   async function demarrerDemoMediatheque(onglet) {
     onglet = onglet || 'mediatheque';
     await pret;
     UI = window.FLORE_UI || UI;
-    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
+    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE', accueil: 'QG_ACCUEIL_ADMIN' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
     moi.email = 'morgan.demo@exemple.invalid'; moi.admin = false; moi.demo = true; moi.demoOnglet = onglet;
     moi.acces = [];
     profil = { nom: 'Admin Démo', fonction: 'Démonstration', prenom: 'Admin' };
@@ -955,7 +962,9 @@
     router();
   }
 
-  if (DEMO_VILLAGE && api) {
+  if (DEMO_ACCUEIL && api) {
+    demarrerDemoMediatheque('accueil');
+  } else if (DEMO_VILLAGE && api) {
     demarrerDemoMediatheque('village');
   } else if (DEMO_AFFICHE && api) {
     demarrerDemoMediatheque('affiche');

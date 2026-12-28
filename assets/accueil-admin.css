@@ -1,0 +1,74 @@
+/* FLORE QG · Accueil (assets/accueil-admin.js). Tout est limité à body.qg-controle : aucun autre onglet ne change.
+   Titres : police « FLORE Titre ». Elle n'est PAS dans ce dépôt public avant l'ouverture du site (30/12/2026) ; en attendant,
+   les titres sont en Inter très gras. Après le 30/12 : ajouter assets/fonts/flore-titre.woff2, puis en tête de ce fichier
+   @font-face { font-family: 'FLORE Titre'; src: url('fonts/flore-titre.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+   et changer le ?v= de cette feuille dans index.html. Rien d'autre à toucher. */
+body.qg-controle { background: #F8F8F3; }
+body.qg-controle #vue { max-width: none; padding: 0; }
+body.qg-controle .qg-raccourcis { display: none; }
+#aa-vue { --aa-bleu: #0C5D8E; --aa-marine: #15395B; --aa-lime: #DAEF52; --aa-doux: #43566A; --aa-trait: #D5D9D6; --aa-titre: 'FLORE Titre', 'Inter', system-ui, sans-serif;
+  --aa-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)' opacity='.35'/%3E%3C/svg%3E");
+  color: var(--aa-marine); font: 500 15px/1.35 var(--ui-police); font-variant-numeric: tabular-nums; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+#aa-vue ul, #aa-vue p, #aa-vue h1, #aa-vue h2 { margin: 0; padding: 0; list-style: none; }
+#aa-vue a { color: inherit; text-decoration: none; }
+#aa-vue a:focus-visible { outline: 2px solid var(--aa-bleu); outline-offset: 2px; }
+#aa-vue h1, #aa-vue h2, .aa-v b, .aa-quand { font-family: var(--aa-titre); font-weight: 850; font-variant-numeric: normal; letter-spacing: -.02em; }
+#aa-vue h2 { margin-bottom: 8px; color: var(--aa-marine); font-size: 23px; line-height: 1; text-transform: uppercase; }
+
+.aa-tete { background: var(--aa-grain) 0 0 / 240px, var(--aa-bleu); color: #fff; padding: 4px 0 16px; }
+.aa-tete > div, .aa-corps { box-sizing: border-box; max-width: 560px; margin: 0 auto; padding: 0 16px; }
+.aa-titre { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 2px 0 16px; }
+#aa-vue h1 { flex: none; color: var(--aa-lime); font-size: 44px; line-height: .95; }
+.aa-titre p { color: #E3EFF7; font-size: 14px; line-height: 1.3; text-align: right; }
+.aa-titre p b { display: block; color: #fff; font-weight: 650; }
+.aa-jauges { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 20px; }
+.aa-v { font-size: 15px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.aa-v b { font-size: 25px; line-height: 1; }
+.aa-barre { height: 9px; margin: 6px 0 4px; border-radius: 2px; background: #083F63; overflow: hidden; }
+.aa-barre i { display: block; height: 100%; background: var(--aa-lime); }
+.aa-o { color: #E3EFF7; font-size: 14px; line-height: 1.25; }
+#aa-vue .aa-note { margin-top: 12px; }
+
+#aa-vue .aa-alerte { display: flex; align-items: center; gap: 12px; box-sizing: border-box; min-height: 52px; padding: 8px 16px; background: #B5281C; color: #fff; font-size: 16px; font-weight: 650; line-height: 1.25; }
+#aa-vue .aa-alerte .aa-fl { margin-left: auto; color: #fff; }
+#aa-vue .aa-bandeau { padding: 10px 16px; border-bottom: 1px solid var(--aa-trait); background: #EBECE6; color: #38444F; font-size: 14px; line-height: 1.4; text-align: center; }
+.aa-relire { display: block; min-height: 44px; margin: 0 auto -8px; padding: 0 8px; border: 0; background: none; color: var(--aa-marine); font: 600 14px/1 var(--ui-police); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.aa-corps section { margin-top: 22px; }
+.aa-l > li { border-top: 1px solid var(--aa-trait); }
+.aa-l > li:last-child { border-bottom: 1px solid var(--aa-trait); }
+.aa-l a { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 56px; padding: 7px 0; }
+.aa-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.aa-t b { display: block; font-size: 16.5px; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; }
+.aa-t span { display: block; color: var(--aa-doux); font-size: 14px; line-height: 1.35; letter-spacing: -.01em; }
+.aa-t .aa-ret { color: #B5281C; font-weight: 650; }
+.aa-le { display: none; flex: none; color: var(--aa-doux); font-size: 14px; }
+.aa-p { flex: none; width: 92px; padding: 5px 0; border-radius: 5px 3px 6px 3px; font-size: 14px; font-weight: 700; line-height: 1.3; text-align: center; }
+.aa-rouge { background: #B5281C; color: #fff; } .aa-orange { background: #F6A44C; color: #33210A; } .aa-vert { background: #23793F; color: #fff; } .aa-gris { background: #DCDFDD; color: #38444F; }
+.aa-fl { flex: none; color: #5D7083; }
+.aa-quand { flex: none; width: 58px; font-size: 21px; line-height: 1; }
+.aa-quand small { display: block; color: var(--aa-doux); font: 600 14px/1.2 var(--ui-police); letter-spacing: 0; }
+#aa-vue .aa-vide { padding: 14px 0; border-top: 1px solid var(--aa-trait); border-bottom: 1px solid var(--aa-trait); color: var(--aa-doux); font-size: 15px; }
+#aa-vue .aa-tout { display: inline-flex; align-items: center; min-height: 44px; margin: 12px 0 0; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.aa-actions:empty { display: none; }
+.aa-actions { padding: 14px 12px 32px; }
+
+/* Téléphone et tablette : la barre du haut prend le bleu de l'en-tête, sans répéter le titre */
+body.qg-controle .mobile-tete { background: #0C5D8E; }
+body.qg-controle .mt-titre { visibility: hidden; }
+
+/* Ordinateur : quatre objectifs sur une ligne, les sujets à gauche, les décisions et les dates à droite */
+@media (min-width: 900px) {
+  .aa-tete { padding: 26px 0 24px; }
+  .aa-tete > div, .aa-corps { max-width: 1240px; padding: 0 32px; }
+  #aa-vue h1 { font-size: 60px; }
+  .aa-titre { margin-bottom: 22px; }
+  .aa-titre p { font-size: 15px; }
+  .aa-jauges { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+  .aa-v b { font-size: 30px; }
+  .aa-corps { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 56px; align-items: start; padding-top: 8px; }
+  .aa-le { display: block; }
+  .aa-l a { transition: background .12s; }
+  .aa-l a:hover { background: #EFF0E9; }
+  .aa-actions { padding: 18px 20px 64px; }
+}
