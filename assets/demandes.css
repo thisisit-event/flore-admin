@@ -193,3 +193,9 @@ button.dm-pin:focus-visible { outline: 2px solid var(--ui-lime); outline-offset:
   .dm-lire { min-height: 44px; margin-bottom: -10px; }
   .dm-trouvee a { min-height: 44px; margin-bottom: -8px; }
 }
+
+/* Déjà prises en charge (29/12/2026) : repliées, hors du compte « à traiter » */
+.dm-suivie { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content; }
+.dm-suivie-n { min-width: 0; font-size: 14px; line-height: 1.4; color: var(--ui-doux); overflow-wrap: anywhere; }
+@media (max-width: 760px) { .dm-suivie { grid-template-columns: minmax(0, 1fr); } .dm-suivie > b, .dm-suivie > .dm-suivie-n, .dm-suivie > .dm-btn { grid-column: 1; grid-row: auto; } .dm-suivie > .dm-btn { justify-self: start; min-height: 44px; } }
+@media (min-width: 761px) { .dm-suivie > b { grid-column: 1; grid-row: 1; align-self: center; } }

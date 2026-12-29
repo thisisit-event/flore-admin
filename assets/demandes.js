@@ -140,7 +140,9 @@
       peut('exposants') ? sur(c.from('exposants').select('id,nom_affiche,raison_sociale,slug,responsable,emails_acces,email,espace,etape').order('nom_affiche').limit(2000)) : [],
       moi().admin ? sur(c.from('partenaires').select('id,nom,emails_acces').order('nom').limit(500)) : [],
       peut('partenaires') ? sur(c.from('partenaires_digital').select('*').order('cree_le', { ascending: false }).limit(500)) : [],
-      moi().admin ? sur(c.from('mails_sortants').select('source,source_id,statut,cree_le,envoye_le').order('cree_le', { ascending: true }).limit(1000)) : []
+      moi().admin ? sur(c.from('mails_sortants').select('source,source_id,statut,cree_le,envoye_le').order('cree_le', { ascending: true }).limit(1000)) : [],
+      // Demandes déjà prises en charge (29/12/2026, Morgan : « je veux pas voir des fiches de demande s'il y a pas de demande »)
+      moi().admin ? sur(c.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'demandes-suivi').eq('doc_id', 'courant').maybeSingle()) : null
     ]);
     // Mail de refus (19/12/2026) : le dernier mail écrit pour chaque demande
     S.mails = {}; (r[10] || []).forEach(function (m) { S.mails[m.source + ':' + m.source_id] = m; });
@@ -215,6 +217,12 @@
       if (it.src !== 'acces' || it.etat !== 'refusee') return;
       var sg = suggestion(it.email);
       if (sg && items.some(function (x) { return x.src === 'acces' && x.espace === it.espace && x.etat === 'validee' && (x.email || '').toLowerCase() === sg.email; })) it.corrigee = sg.email;
+    });
+    // Prise en charge : hors de la liste et de la pastille jusqu'à la date prévue, puis la demande revient d'elle-même
+    var suivi = (r[11] && r[11].donnees && r[11].donnees.suivi) || {}, ajd = new Date().toISOString().slice(0, 10);
+    items.forEach(function (it) {
+      var s = it.etat === 'a_traiter' && Object.prototype.hasOwnProperty.call(suivi, it.id) ? suivi[it.id] : null;
+      if (s && s.jusqu_au >= ajd && !(S.repris || {})[it.cle]) { it.etat = 'en_cours'; it.suivi = s; }
     });
     majPastille();
   }
@@ -364,7 +372,7 @@
   }
   function rendre() {
     var v = $('#dm-vue'); if (!v || !S.ouverte) return;
-    var aT = aTraiter(), fait = S.items.filter(function (i) { return i.etat !== 'a_traiter'; });
+    var aT = aTraiter(), enCours = S.items.filter(function (i) { return i.etat === 'en_cours'; }), fait = S.items.filter(function (i) { return i.etat !== 'a_traiter' && i.etat !== 'en_cours'; });
     function f(i) { return S.filtre === 'tout' || ESP[i.espace].groupe === S.filtre; }
     var nb = {}; aT.forEach(function (i) { var g = ESP[i.espace].groupe; nb[g] = (nb[g] || 0) + 1; });
     // En-tête compact (20/12, Morgan : « les fenêtres ça prend trop de place ») : deux pastilles Actif / Désactivé, onglets juste dessous
@@ -384,6 +392,11 @@
       return '<button data-dm-filtre="' + x[0] + '" aria-selected="' + (S.filtre === x[0]) + '">' + x[1] + (n ? ' <span>' + n + '</span>' : '') + '</button>'; }).join('') + (S.equipe ? '<a class="dm-btn dm-petit" href="/benevoles">' + S.equipe + (S.equipe > 1 ? ' candidatures' : ' candidature') + ' dans Bénévoles</a>' : '') + '</nav>';
     var liste = aT.filter(f);
     h += liste.length ? '<div class="dm-liste">' + liste.map(carte).join('') + '</div>' : '<div class="dm-vide"><b>Rien à traiter.</b><span>Les nouvelles demandes arrivent ici, avec une pastille dans le menu.</span></div>';
+    var suivies = enCours.filter(f);
+    if (suivies.length) h += '<details class="dm-traitees dm-suivies"' + (S.suiviOuvert ? ' open' : '') + '><summary><h2 class="dm-h2">Claude s\'en occupe <span>' + suivies.length + '</span></h2></summary><div class="dm-table">' + suivies.map(function (i) {
+      return '<div class="dm-ligne dm-suivie"><b>' + esc(i.nom) + (i.structure ? '<small>' + esc(i.structure) + '</small>' : '') + '</b><span class="dm-suivie-n">' + esc(i.suivi.note) + '</span>' +
+        '<button type="button" class="dm-btn dm-petit" data-dm="reprendre" data-cle="' + i.cle + '">Décider moi-même</button></div>';
+    }).join('') + '</div></details>';
     var faits = fait.filter(f);
     if (faits.length) {
       var ouvertes30 = S.traitees === null ? !(window.matchMedia && window.matchMedia('(max-width: 760px)').matches) || !liste.length : S.traitees;
@@ -712,7 +725,8 @@
     document.addEventListener('change', function (ev) { var l = ev.target.closest('.dm-sel select'); if (l) l.previousElementSibling.textContent = texteChoisi(l); var s = ev.target.closest('[data-dm-choix]'); if (s) { S.choix[s.getAttribute('data-dm-choix')] = s.value || null; rendre(); } });
     document.addEventListener('toggle', function (ev) {
       if (!S.ouverte || !ev.target.matches) return;
-      if (ev.target.matches('.dm-traitees')) S.traitees = ev.target.open;
+      if (ev.target.matches('.dm-suivies')) S.suiviOuvert = ev.target.open;
+      else if (ev.target.matches('.dm-traitees')) S.traitees = ev.target.open;
     }, true);
     document.addEventListener('click', async function (ev) {
       var es = ev.target.closest('[data-dm-esp]'); if (es) { S.espaceChoisi[es.getAttribute('data-cle')] = es.getAttribute('data-dm-esp'); rendre(); return; }
@@ -743,6 +757,7 @@
       if (a === 'donner') return panneauDonner();
       if (!it) return;
       if (a === 'corriger') { var sg = suggestion(it.email); if (sg && peutCorriger(it)) { S.corrige[it.cle] = sg.email; rendre(); } return; }
+      if (a === 'reprendre') { (S.repris = S.repris || {})[it.cle] = 1; await recharger(); return; }
       if (a === 'decorriger') { delete S.corrige[it.cle]; rendre(); return; }
       if (a === 'lire') { S.lus[it.cle] = !S.lus[it.cle]; rendre(); var lu = document.querySelector('[data-dm="lire"][data-cle="' + it.cle + '"]'); if (lu) lu.focus({ preventScroll: true }); return; }
       if (a === 'valider') return valider(it, b);
@@ -774,6 +789,6 @@
     ouvrir: ouvrir, demarrer: demarrer,
     aTraiter: function () { return aTraiter().concat(S.pourEquipe || []); },
     quitter: function () { S.ouverte = false; },
-    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; S.corrige = {}; S.trouvees = {}; S.lus = {}; S.traitees = null; }
+    reinitialiser: function () { S.ouverte = false; S.items = []; S.filtre = 'tout'; S.choix = {}; S.corrige = {}; S.trouvees = {}; S.lus = {}; S.traitees = null; S.repris = {}; S.suiviOuvert = false; }
   };
 })();

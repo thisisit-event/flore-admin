@@ -200,7 +200,9 @@ window.QG_EXPOSANTS = (function () {
       // Avis de Claude sur les pièces (20261215220000_documents_avis) : table à part, jamais lue par l'exposant
       q(db.from('documents_avis').select('document_id,verdict,avis')).catch(function () { return []; }),
       // Le hall : les demandes de stand qui attendent à l'entrée (admin seulement, sinon liste vide)
-      q(db.from('demandes_acces').select('id,espace,cree_le').eq('statut', 'nouvelle')).catch(function () { return []; })
+      q(db.from('demandes_acces').select('id,espace,cree_le').eq('statut', 'nouvelle')).catch(function () { return []; }),
+      // Demandes déjà prises en charge (29/12/2026) : elles ne comptent plus comme à accueillir (même document que demandes.js)
+      q(db.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'demandes-suivi').eq('doc_id', 'courant')).catch(function () { return []; })
     ]);
     var AV = {}; (Array.isArray(r[17]) ? r[17] : []).forEach(function (a) { AV[a.document_id] = a; });
     (r[2] || []).forEach(function (d) { var a = AV[d.id]; if (a) { d.avis_claude = a.avis; d.avis_verdict = a.verdict; } });
@@ -208,7 +210,8 @@ window.QG_EXPOSANTS = (function () {
     try { modifiees = await api.rpc('fiches_publiques_modifiees'); } catch (e) { modifiees = null; }
     D = { exposants: r[0], produits: r[1], documents: r[2], options: r[3], catalogue: r[4], demandes: r[5], relances: r[6], admins: r[7], p: r[8], membres: r[9], cgv: r[10],
       echanges: Array.isArray(r[11]) ? r[11] : [], modifiees: Array.isArray(modifiees) ? modifiees : null, renforts: Array.isArray(r[13]) ? r[13] : [], paiements: Array.isArray(r[14]) ? r[14] : [], activite: Array.isArray(r[15]) ? r[15] : [], vus: Array.isArray(r[16]) ? r[16] : [] };
-    D.entree = Array.isArray(r[18]) ? r[18] : [];
+    var suivi = (r[19] && r[19][0] && r[19][0].donnees && r[19][0].donnees.suivi) || {}, ajd = new Date().toISOString().slice(0, 10);
+    D.entree = (Array.isArray(r[18]) ? r[18] : []).filter(function (d) { var s = suivi[d.id]; return !(s && s.jusqu_au >= ajd); });
     CAP = { vus: Array.isArray(r[16]), echanges: Array.isArray(r[11]), champ: r[12] === true, paiements: Array.isArray(r[14]), notifications: Object.prototype.hasOwnProperty.call(r[8] || {}, 'notifications_actives') };
     if (SIG) await SIG.charger();
     calculer();
