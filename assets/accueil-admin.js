@@ -111,11 +111,12 @@
   async function envoyer(x, texte) {
     if (S.occupe) return; S.occupe = true;
     document.querySelectorAll('#aa-atoi button').forEach(function (b) { b.disabled = true; });
-    var T = window.FLORE_UI, ok = false, avant = null, id = x.id, c = api.client;
+    var T = window.FLORE_UI, ok = false, deja = false, avant = null, id = x.id, c = api.client;
     try {
       if (window.QG.moi.demo) ok = true;
       else {
         var l = await c.from('actions').select('detail,maj_le').eq('id', id).is('fait_le', null).is('supprime_le', null).maybeSingle();
+        if (!l.error && !l.data) deja = true;   // cochée entre-temps (par Claude ou un autre écran) : la carte part, ce n'est pas une panne
         if (l.error || !l.data) throw 0;
         avant = l.data.detail; var d = String(avant || ''), i = d.lastIndexOf(MARQUE_REP), rep = texte === null ? '' : MARQUE_REP + maintenant() + ' : ' + texte;
         var champs = texte === null ? { fait_le: new Date().toISOString() } : { detail: contexte(i < 0 ? d : d.slice(0, i), 1500 - rep.length) + rep };
@@ -124,6 +125,7 @@
       }
     } catch (e) { ok = false; }
     S.occupe = false;
+    if (deja) { S.repondues[id] = 1; S.saisie = null; redessiner('titre'); T.toast('Déjà réglé entre-temps, je retire la carte.', { type: 'ok' }); return; }
     if (!ok) { T.toast('Pas enregistré. Réessaie dans un instant.', { type: 'erreur' }); redessiner(); return; }
     var place = S.doc.a_toi.indexOf(x); S.doc.a_toi = S.doc.a_toi.filter(function (y) { return y.id !== id; }); S.saisie = null; S.repondues[id] = 1; redessiner('titre');
     T.toast(texte === null ? 'C\'est coché.' : 'C\'est noté, je m\'en occupe.', { type: 'ok', annuler: async function () {
