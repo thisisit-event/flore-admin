@@ -406,9 +406,23 @@
     } catch (e) { toast('Mise à jour impossible : ' + (e.message || 'erreur'), 'erreur'); b.disabled = false; b.textContent = t; }
   }
 
-  function rendu(fid, opts) {
+  function rendreSans(fid, opts) {
     var o = S.officiels[fid];
     return o ? officiel(o, format(fid), S.partenaires, opts) : composer(fid, S.partenaires, opts);
+  }
+  // Numéro de licence d'entrepreneur de spectacles, obligatoire sur les affiches (Code du travail, R7122-12) : une petite ligne en bas
+  // à gauche, alignée sur l'adresse du site (Morgan, 29/12/2026 : « propre et discret »). [bord gauche (ou droit si 4e valeur), ligne de base, hauteur de texte], en fraction ;
+  // la hauteur est prise sur le petit côté. Pas sur les images internes (partage, signature).
+  var LICENCE = 'MG Entertainment · Licence 3-031205';
+  var PIED = { portrait: [0.085, 0.971, 0.0145], a4exposant: [0.0715, 0.875, 0.0142], instagram: [0.081, 0.964, 0.0158], carre: [0.06, 0.978, 0.0148], story: [0.927, 0.932, 0.0178, 1], paysage: [0.0585, 0.963, 0.0165] };
+  async function rendu(fid, opts) {
+    var c = await rendreSans(fid, opts), f = format(fid), z = PIED[f.id] || PIED[f.g];
+    if (f.interne || !z) return c;
+    var b = f.impression && opts && opts.fondsPerdus ? 3 * MM * (opts.echelle || 1) : 0, w = c.width - 2 * b, h = c.height - 2 * b, t = Math.min(w, h) * z[2];
+    await document.fonts.load('500 20px Inter').catch(function () {});
+    var x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, b, b); x.globalAlpha = 0.85; x.fillStyle = '#F8F8F3'; x.textAlign = z[3] ? 'right' : 'left'; x.textBaseline = 'alphabetic';
+    x.font = '500 ' + t + 'px Inter, sans-serif'; x.fillText(LICENCE, w * z[0], h * z[1]); x.globalAlpha = 1;
+    return c;
   }
 
   // ------------------------------------------------------------ Données
