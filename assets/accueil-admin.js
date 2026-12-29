@@ -49,8 +49,8 @@
     return { demo: true, calcule_le: new Date(Date.now() - (mode === 'vieux' ? 40 : 2) * 36e5).toISOString(), billets_au: plus(-1),
       objectifs: [{ nom: 'billets', valeur: 111, objectif: 1000, unite: '' }, { nom: 'sponsors', valeur: 2222, objectif: 10000, unite: '€', avant: 'nouveaux, ' }, { nom: 'médias', valeur: null, objectif: 10, unite: '' }, { nom: 'abonnés', valeur: 3333, objectif: 5000, unite: '' }],
       note: 'Montant inventé : 1 234 € HT',
-      sujets: [sujet('Billets et pubs', 'marketing', 'gris', 'En pause', 'Exemple de pause'), sujet('Budget', 'compta', 'vert', 'Ça roule', 'Exemple : rien à signaler'), sujet('Communication', 'com', 'orange', 'Surveiller', 'Exemple : 2 jours sans post prévu'), sujet('Exposants', 'exposants', 'vert', 'Ça roule', 'Exemple : 5 espaces ouverts'),
-        sujet('Artistes', 'artistes', 'orange', 'Surveiller', 'Exemple : 1 contrat sur 3'), sujet('Lieu et technique', 'technique', 'rouge', 'Agir', 'Exemple : paiement en retard'), sujet('Partenaires et presse', 'partenaires', 'vert', 'Ça roule', 'Exemple : 4 en discussion'), sujet('Équipe', 'benevoles', 'gris', 'Pas mesuré', 'Exemple : pas de date limite')],
+      sujets: [sujet('Billets et pubs', 'marketing', 'gris', 'En pause', 'Exemple de pause'), Object.assign(sujet('Budget', 'compta', 'vert', 'Ça roule', 'Exemple : rien à signaler'), { suite: 'Exemple de suite, en une phrase.' }), sujet('Communication', 'com', 'orange', 'Je gère', 'Exemple : 2 jours sans post prévu'), sujet('Exposants', 'exposants', 'vert', 'Ça roule', 'Exemple : 5 espaces ouverts'),
+        sujet('Artistes', 'artistes', 'orange', 'Je gère', 'Exemple : 1 contrat sur 3'), sujet('Lieu et technique', 'technique', 'rouge', 'À toi', 'Exemple : paiement en retard'), sujet('Partenaires et presse', 'partenaires', 'vert', 'Ça roule', 'Exemple : 4 en discussion'), sujet('Équipe', 'benevoles', 'gris', 'Pas mesuré', 'Exemple : pas de date limite')],
       a_toi: [{ id: 'demo-1', genre: 'decision', sujet: 'Billetterie', titre: 'Exemple : je fais ce réglage à ta place ?', texte: 'Une situation inventée, en deux phrases simples. Rien ne change pour le public.', avis: 'Oui, je le fais demain et je te montre l\'écran.', echeance: plus(2) },
         { id: 'demo-2', genre: 'geste', sujet: 'Sécurité', titre: 'Exemple : poser une limite sur un compte', texte: 'Le geste à faire, dit en une phrase.', duree: '2 min', echeance: plus(-1), lien: 'https://exemple.invalid/' }, { id: 'demo-3', genre: 'decision', sujet: 'Artistes', titre: 'Exemple : quelle formule choisir ?', texte: 'Trois possibilités inventées.', avis: '', echeance: null }],
       decisions: [{ titre: 'Exemple : accepter la proposition A ?', echeance: plus(-2) }, { titre: 'Exemple : choisir entre deux visuels inventés pour la page d\'essai ?', echeance: plus(0) }, { titre: 'Exemple : garder la date B ?', echeance: plus(5) }],
@@ -80,7 +80,7 @@
   }
   function sujet(x, vieux) {
     var c = !vieux && ['vert', 'orange', 'rouge'].indexOf(x.couleur) >= 0 ? x.couleur : 'gris';
-    return '<li><a href="' + lien(x.lien) + '"><span class="aa-t"><b>' + esc(x.nom) + '</b><span>' + txt(x.raison) + '</span></span>' +
+    return '<li><a href="' + lien(x.lien) + '"><span class="aa-t"><b>' + esc(x.nom) + '</b><span>' + txt(x.raison) + '</span>' + (x.suite && !vieux ? '<span class="aa-suite">' + txt(x.suite) + '</span>' : '') + '</span>' +
       (estDate(x.donnee_le) ? '<span class="aa-le">au ' + jm(x.donnee_le) + '</span>' : '') + '<span class="aa-p aa-' + c + '">' + (vieux ? 'Pas à jour' : esc(x.mot)) + '</span>' + FL + '</a></li>';
   }
   // La file de Morgan : ce qu'il a repoussé (« Plus tard ») passe à la fin, pour cette visite seulement
