@@ -44,9 +44,12 @@
   function demo() {
     var mode = (/[?&]demo-accueil=([a-z]+)/.exec(location.search) || [])[1] || '';
     if (mode === 'absent') return null;
-    function plus(n) { var d = jour(auj()); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
     function sujet(nom, l, couleur, mot, raison) { return { nom: nom, lien: '#/' + l, couleur: couleur, mot: mot, raison: raison, donnee_le: plus(0) }; }
-    return { demo: true, calcule_le: new Date(Date.now() - (mode === 'vieux' ? 40 : 2) * 36e5).toISOString(), billets_au: plus(-1),
+    var ex = function (id, r, h, etat, texte, genre) { return { id: id, reseau: r, heure: h, etat: etat, texte: texte, genre: genre || '', img: '', lien: '' }; };
+    var J = {}; J[plus(0)] = mode === 'rien' ? [] : [ex('a', 'Instagram', '00:01', 'publie', '', 'Story'), ex('b', 'Instagram', '23:58', 'programme', 'Exemple de publication, avec une phrase inventée assez longue pour passer sur deux lignes…'), ex('b', 'Facebook', '23:58', 'programme', 'Exemple de publication, version Facebook.'), ex('c', 'TikTok', '23:59', mode === 'alerte' ? 'a_programmer' : 'programme', 'Exemple de film')];
+    J[plus(1)] = [ex('d', 'Facebook', '10:00', 'programme', 'Exemple'), ex('e', 'Instagram', '18:00', 'programme', 'Exemple'), ex('e', 'Facebook', '18:00', 'programme', 'Exemple')];
+    var pubs = mode === 'rien' ? [] : [{ nom: 'Exemple de pub', pubs: 3, debut: plus(-3) + 'T00:00+01:00', fin: plus(4) + 'T23:59+01:00', hier: { depense: 12.34, clics: 56, vues: 789, ventes: 2 } }, { nom: 'Exemple à venir', pubs: 1, debut: plus(3) + 'T00:00+01:00', fin: '', hier: null }];
+    return { demo: true, journee: { jours: J, illisibles: [], pubs: pubs }, calcule_le: new Date(Date.now() - (mode === 'vieux' ? 40 : 2) * 36e5).toISOString(), billets_au: plus(-1),
       objectifs: [{ nom: 'billets', valeur: 111, objectif: 1000, unite: '' }, { nom: 'sponsors', valeur: 2222, objectif: 10000, unite: '€', avant: 'nouveaux, ' }, { nom: 'médias', valeur: null, objectif: 10, unite: '' }, { nom: 'abonnés', valeur: 3333, objectif: 5000, unite: '' }],
       note: 'Montant inventé : 1 234 € HT',
       sujets: [sujet('Billets et pubs', 'marketing', 'gris', 'En pause', 'Exemple de pause'), Object.assign(sujet('Budget', 'compta', 'vert', 'Ça roule', 'Exemple : rien à signaler'), { suite: 'Exemple de suite, en une phrase.' }), sujet('Communication', 'com', 'orange', 'Je gère', 'Exemple : 2 jours sans post prévu'), sujet('Exposants', 'exposants', 'vert', 'Ça roule', 'Exemple : 5 espaces ouverts'),
@@ -133,6 +136,53 @@
       delete S.repondues[id]; if (S.ouvertes && S.ouvertes.indexOf(id) < 0) S.ouvertes.push(id); S.doc.a_toi.splice(Math.max(0, place), 0, x); redessiner('titre');
     } });
   }
+  // « Aujourd'hui », tout en haut (Morgan, 29/12/2026) : ce qui sort, où, et les pubs, sans rien ouvrir. Tout vient de D.journee (journee.py).
+  // L'écran choisit le jour et compte les pubs à l'heure où il est ouvert ; « Publié » seulement si la publication a été retrouvée en ligne.
+  var RESEAUX = ['Instagram', 'Facebook', 'LinkedIn', 'TikTok', 'YouTube'];
+  function hm(h) { return Number(h.slice(0, 2)) + ' h' + (h.slice(3) === '00' ? '' : ' ' + h.slice(3)); }
+  function plus(n) { var d = jour(auj()); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function heureParis() { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()); }
+  function pl(n, mot, s) { return n + '\u00a0' + mot + (n > 1 ? s || 's' : ''); }
+  function et(L) { return L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L[0] || ''; }
+  function uniques(L) { var v = {}; return L.filter(function (x) { var k = x.id || x.heure + x.texte; return v[k] ? 0 : (v[k] = 1); }); }
+  function etatSortie(x) {
+    if (x.etat === 'publie') return [x.genre === 'Story' ? 'Publiée' : 'Publié', 'vert'];
+    if (x.etat !== 'programme') return ['Pas encore programmé', 'orange'];
+    return x.heure > heureParis() ? ['C\'est programmé', 'bleu'] : ['Heure passée, je vérifie', 'gris'];
+  }
+  function sortie(x, insta) {
+    var e = etatSortie(x), l = /^https:\/\/[^\s"<>]+$/.test(x.lien || '') ? x.lien : '', meme = x.reseau !== 'Instagram' && !!x.id && insta.indexOf(x.id) >= 0, im = !meme && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x.img || '') ? x.img : '', b = l ? 'a href="' + esc(l) + '" target="_blank" rel="noopener"' : 'div';
+    return '<' + b + ' class="aa-s">' + (im ? '<img src="' + im + '" alt="" width="52" height="65">' : '') + '<span class="aa-s-t"><b>' + hm(x.heure) + (x.genre ? ' · ' + esc(x.genre) : '') + '</b>' +
+      (meme || x.texte ? '<span>' + (meme ? 'Comme sur Instagram.' : txt(x.texte.replace(/« /g, '«\u00a0'))) + '</span>' : '') + '<i class="aa-e aa-e-' + e[1] + '">' + e[0] + '</i></span></' + (l ? 'a' : 'div') + '>';
+  }
+  function euros(v) { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v); }
+  function pub(p) {
+    var h = p.hier, f = p.fin ? new Date(p.fin) : null;
+    return '<div class="aa-s"><span class="aa-s-t"><b>' + txt(p.nom) + (p.pubs > 1 ? ' (' + p.pubs + ' pubs)' : '') + '</b><span>' + (h ? 'La veille : ' + euros(h.depense) + ' dépensés, ' + (h.ventes ? pl(h.ventes, 'commande') + ', ' : '') + pl(h.clics, 'clic') + '.' : 'Pas encore de résultat.') +
+      (f ? ' Jusqu\'au ' + jm(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(f)) + '.' : '') + '</span></span></div>';
+  }
+  function journee(D) {
+    var J = D.journee, L = J && J.jours ? J.jours[auj()] : null;
+    if (!Array.isArray(L)) return '<section class="aa-jour"><h2>Aujourd\'hui</h2><p class="aa-j-p">Le programme du jour n\'est pas encore calculé.</p></section>';
+    var now = Date.now(), P = Array.isArray(J.pubs) ? J.pubs : null, T = P && P.filter(function (p) { return new Date(p.debut) <= now && (!p.fin || new Date(p.fin) > now); }), nb = T && T.reduce(function (n, p) { return n + p.pubs; }, 0);
+    var posts = uniques(L.filter(function (x) { return x.genre !== 'Story'; })).length, st = uniques(L.filter(function (x) { return x.genre === 'Story'; })).length;
+    var dit = [posts ? pl(posts, 'publication') : '', st ? (st > 1 ? st + ' stories' : '1 story') : '', nb ? pl(nb, 'pub') + (nb > 1 ? ' qui tournent' : ' qui tourne') : ''].filter(Boolean);
+    var insta = L.filter(function (x) { return x.reseau === 'Instagram'; }).map(function (x) { return x.id; });
+    var alerte = L.filter(function (x) { return etatSortie(x)[1] === 'orange'; }).length, ill = liste(J.illisibles);
+    var tete = (posts || st ? alerte ? 'À finir : ' : 'C\'est bon : ' : 'Rien à publier. ') + (dit.length ? et(dit) + '.' : '');
+    var vides = RESEAUX.filter(function (r) { return !L.some(function (x) { return x.reseau === r; }); });
+    var suite = P && P.filter(function (p) { return new Date(p.debut) > now; }).sort(function (a, b) { return new Date(a.debut) - new Date(b.debut); })[0];
+    var dem = J.jours[plus(1)], G = {};
+    liste(dem).forEach(function (x) { var k = x.heure, n = x.genre === 'Story' ? 'Instagram (story)' : x.reseau; G[k] = G[k] || []; if (G[k].indexOf(n) < 0) G[k].push(n); });
+    var demain = Object.keys(G).sort().map(function (k) { return hm(k) + ' sur ' + esc(et(G[k].sort(function (a, b) { return RESEAUX.indexOf(a) - RESEAUX.indexOf(b); }))); });
+    return '<section class="aa-jour"><h2>Aujourd\'hui</h2><p class="aa-j-p">' + tete + '</p>' +
+      RESEAUX.map(function (r) { var X = L.filter(function (x) { return x.reseau === r; }); return X.length ? '<div class="aa-j-r"><h3>' + r + '</h3><div>' + X.map(function (x) { return sortie(x, insta); }).join('') + '</div></div>' : ''; }).join('') +
+      (vides.length ? '<div class="aa-j-r aa-j-v"><p>Rien sur ' + et(vides) + '.</p></div>' : '') +
+      '<div class="aa-j-r"><h3>Pubs</h3><div>' + (T === null ? '<p>Illisibles au dernier calcul.</p>' : T.length ? T.map(pub).join('') : '<p>Aucune pub ne tourne.</p>') +
+      (suite ? '<p class="aa-j-n">Prochaine : ' + txt(suite.nom) + ', le ' + jm(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(suite.debut))) + '.</p>' : '') + '</div></div>' +
+      (Array.isArray(dem) ? '<p class="aa-j-d"><b>Demain</b> ' + (demain.length ? demain.join(', ') : 'rien de prévu') + '.</p>' : '') +
+      (ill.length ? '<p class="aa-j-d">Pas pu vérifier ' + esc(et(ill)) + ' au dernier calcul.</p>' : '') + '</section>';
+  }
   function date(x) {
     var d = jour(x.date);
     return '<li><a href="' + lien(x.lien) + '"><span class="aa-quand">' + d.getUTCDate() + '<small>' + MC[d.getUTCMonth()] + '</small></span><span class="aa-t"><b>' + txt(x.titre) + '</b>' + (x.detail ? '<span>' + txt(x.detail) + '</span>' : '') + '</span>' + FL + '</a></li>';
@@ -149,7 +199,7 @@
     v.innerHTML = (al && estDate(al.echeance) && ecart(al.echeance) <= 0 && encore(al.id) ? '<a class="aa-alerte" role="alert" href="' + lien(al.lien) + '"><span>' + esc(al.titre) + (ecart(al.echeance) === 0 ? ' aujourd\'hui' : ', en retard') + '</span>' + FL + '</a>' : '') +
       '<header class="aa-tete"><div>' +
       '<div class="aa-titre"><h1>' + (reste > 0 ? 'J-' + reste : reste === 0 ? 'Jour J' : 'Accueil') + '</h1><p><b>' + maj(JOURS[a.getUTCDay()]) + ' ' + nj(a) + ' ' + MOIS[a.getUTCMonth()] + '</b>' + (estDate(D.billets_au) ? 'Billets comptés au ' + jm(D.billets_au) : '') + '</p></div>' +
-      '<ul class="aa-jauges">' + D.objectifs.map(jauge).join('') + '</ul>' + (D.note ? '<p class="aa-o aa-note">' + esc(D.note) + '</p>' : '') + '</div></header>' +
+      journee(D) + '<ul class="aa-jauges">' + D.objectifs.map(jauge).join('') + '</ul>' + (D.note ? '<p class="aa-o aa-note">' + esc(D.note) + '</p>' : '') + '</div></header>' +
       (D.demo ? '<p class="aa-bandeau">Démonstration : tous les chiffres sont inventés.</p>' : '') +
       (vieux ? '<p class="aa-bandeau" role="status">Chiffres du ' + esc(calcul) + '.</p>' : '') +
       '<div class="aa-corps">' + carte() + bloc('Où on en est', 'aa-sujets', D.sujets.map(function (x) { return sujet(x, vieux); }), '') +
