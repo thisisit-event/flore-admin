@@ -1,5 +1,6 @@
 // FLORE QG · Accueil (admin complet) : un seul écran à regarder, téléphone d'abord (croquis validé par Morgan le 28/12/2026).
-// Quatre objectifs, huit sujets et leur couleur, trois décisions, trois dates, une alerte de paiement.
+// Quatre objectifs, UNE file « À toi » (une seule carte à la fois : décision ou geste, Morgan, 29/12/2026), huit sujets et leur couleur,
+// trois dates, une alerte de paiement. Une réponse s'écrit comme dans assets/tableau.js : « Réponse du JJ/MM à H h MM : … » en fin de détail.
 // Aucun chiffre ni aucun nom dans ce fichier public : tout vient d'UN document en base (outils_docs, outil bp2027, chemin
 // accueil, doc courant), calculé hors dépôt par accueil_dashboard.py. L'écran n'invente aucune couleur : document de plus de
 // 30 heures, les huit sujets passent en gris ; document absent ou illisible, il le dit et montre la liste des actions.
@@ -14,7 +15,8 @@
   var MC = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   var FL = '<svg class="aa-fl" viewBox="0 0 10 16" width="9" height="14" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
-  var S = { ouvert: false, doc: null, ouvertes: null, lu: 0, n: 0, secours: false };
+  var S = { ouvert: false, doc: null, ouvertes: null, lu: 0, n: 0, secours: false, plusTard: [], saisie: null, occupe: false, repondues: {} };
+  var MARQUE_REP = '\n\nRéponse du ';
 
   var N = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
   function auj() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date()); }
@@ -24,13 +26,14 @@
   function maj(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
   function estDate(x) { return /^\d{4}-\d\d-\d\d$/.test(x || ''); }
   function jm(iso) { return iso.slice(8) + '/' + iso.slice(5, 7); }
+  function lienCarte(x) { return /^(#\/[a-z0-9_/-]{1,80}|https:\/\/[^\s"<>]{4,300})$/.test(x || '') ? x : ''; }
   function lien(x) { return /^#\/[a-z0-9_/-]{1,80}$/.test(x || '') ? x : ACTIONS; }
   function txt(x) { return esc(String(x == null ? '' : x).replace(/ (?=[?!:;%€»])/g, '\u00a0')); }   // pas de « ? » seul en début de ligne
   function liste(x) { return Array.isArray(x) ? x : []; }
   function lisible(d) { return !!d && !isNaN(Date.parse(d.calcule_le)) && liste(d.objectifs).length > 0 && liste(d.sujets).length > 0; }
 
   // Une action cochée ou jetée depuis le calcul disparaît tout de suite d'ici (et l'alerte avec elle)
-  function encore(id) { return !id || !S.ouvertes || S.ouvertes.indexOf(id) >= 0; }
+  function encore(id) { return !id || (!S.repondues[id] && (!S.ouvertes || S.ouvertes.indexOf(id) >= 0)); }
   function delai(iso) {
     if (!estDate(iso)) return ['Sans date', 0];
     var k = ecart(iso), d = jour(iso);
@@ -48,6 +51,8 @@
       note: 'Montant inventé : 1 234 € HT',
       sujets: [sujet('Billets et pubs', 'marketing', 'gris', 'En pause', 'Exemple de pause'), sujet('Budget', 'compta', 'vert', 'Ça roule', 'Exemple : rien à signaler'), sujet('Communication', 'com', 'orange', 'Surveiller', 'Exemple : 2 jours sans post prévu'), sujet('Exposants', 'exposants', 'vert', 'Ça roule', 'Exemple : 5 espaces ouverts'),
         sujet('Artistes', 'artistes', 'orange', 'Surveiller', 'Exemple : 1 contrat sur 3'), sujet('Lieu et technique', 'technique', 'rouge', 'Agir', 'Exemple : paiement en retard'), sujet('Partenaires et presse', 'partenaires', 'vert', 'Ça roule', 'Exemple : 4 en discussion'), sujet('Équipe', 'benevoles', 'gris', 'Pas mesuré', 'Exemple : pas de date limite')],
+      a_toi: [{ id: 'demo-1', genre: 'decision', sujet: 'Billetterie', titre: 'Exemple : je fais ce réglage à ta place ?', texte: 'Une situation inventée, en deux phrases simples. Rien ne change pour le public.', avis: 'Oui, je le fais demain et je te montre l\'écran.', echeance: plus(2) },
+        { id: 'demo-2', genre: 'geste', sujet: 'Sécurité', titre: 'Exemple : poser une limite sur un compte', texte: 'Le geste à faire, dit en une phrase.', duree: '2 min', echeance: plus(-1), lien: 'https://exemple.invalid/' }, { id: 'demo-3', genre: 'decision', sujet: 'Artistes', titre: 'Exemple : quelle formule choisir ?', texte: 'Trois possibilités inventées.', avis: '', echeance: null }],
       decisions: [{ titre: 'Exemple : accepter la proposition A ?', echeance: plus(-2) }, { titre: 'Exemple : choisir entre deux visuels inventés pour la page d\'essai ?', echeance: plus(0) }, { titre: 'Exemple : garder la date B ?', echeance: plus(5) }],
       arrive: [{ date: plus(1), titre: 'Exemple de rendez-vous', detail: 'Détail inventé' }, { date: plus(3), titre: 'Exemple de publication', detail: '' }, { date: plus(9), titre: 'Exemple de paiement', detail: '12,34 €' }],
       alerte: mode === 'alerte' ? { titre: 'Exemple de paiement, 12,34 €', echeance: plus(0) } : null, actions_ouvertes: 7 };
@@ -78,9 +83,53 @@
     return '<li><a href="' + lien(x.lien) + '"><span class="aa-t"><b>' + esc(x.nom) + '</b><span>' + txt(x.raison) + '</span></span>' +
       (estDate(x.donnee_le) ? '<span class="aa-le">au ' + jm(x.donnee_le) + '</span>' : '') + '<span class="aa-p aa-' + c + '">' + (vieux ? 'Pas à jour' : esc(x.mot)) + '</span>' + FL + '</a></li>';
   }
-  function decision(x) {
-    var q = delai(x.echeance);
-    return '<li><a href="' + lien(x.lien) + '"><span class="aa-t"><b>' + txt(x.titre) + '</b><span' + (q[1] ? ' class="aa-ret"' : '') + '>' + q[0] + '</span></span>' + FL + '</a></li>';
+  // La file de Morgan : ce qu'il a repoussé (« Plus tard ») passe à la fin, pour cette visite seulement
+  function file() {
+    var L = liste((S.doc || {}).a_toi).filter(function (x) { return x && x.id && encore(x.id); });
+    return L.filter(function (x) { return S.plusTard.indexOf(x.id) < 0; }).concat(S.plusTard.map(function (i) { return L.filter(function (x) { return x.id === i; })[0]; }).filter(Boolean));
+  }
+  function carte() {
+    var F = file(), x = F[0], D = S.doc;
+    if (!Array.isArray(D.a_toi)) return '<section class="aa-atoi" id="aa-atoi"><h2>À toi</h2><p class="aa-vide">Liste illisible au dernier calcul.</p></section>';
+    if (!x) return '<section class="aa-atoi" id="aa-atoi"><h2>À toi</h2><p class="aa-vide">Rien ne t\'attend. Profite.</p></section>';
+    var q = delai(x.echeance), dec = x.genre === 'decision', l = lienCarte(x.lien), ecrit = S.saisie && S.saisie.id === x.id, dehors = /^https:/.test(l);
+    return '<section class="aa-atoi" id="aa-atoi"><div class="aa-atoi-h"><h2>À toi</h2><span>' + (F.length > 1 ? 'Encore ' + F.length : 'La dernière') + '</span></div><article class="aa-carte">' +
+      '<p class="aa-c-s"><b>' + esc(x.sujet || (dec ? 'À décider' : 'À faire')) + '</b><span' + (q[1] ? ' class="aa-ret"' : '') + '>' + (x.echeance ? q[0] : '') + '</span></p>' +
+      '<h3 tabindex="-1">' + txt(x.titre) + '</h3>' + (x.texte ? '<p class="aa-c-t">' + txt(x.texte) + '</p>' : '') +
+      (x.avis ? '<p class="aa-c-a"><b>Mon avis</b> ' + txt(x.avis) + '</p>' : '') + (x.duree ? '<p class="aa-c-t">Ça prend ' + txt(x.duree) + '.</p>' : '') +
+      (l ? '<a class="aa-c-l" href="' + esc(l) + '"' + (dehors ? ' target="_blank" rel="noopener"' : '') + '>Ouvrir la page' + FL + '</a>' : '') +
+      (ecrit ? '<form class="aa-c-f"><label for="aa-rep">Touche le micro du clavier et parle</label><textarea id="aa-rep" name="texte" rows="4" maxlength="900">' + esc(S.saisie.texte) + '</textarea>' +
+        '<div class="aa-c-b"><button class="aa-b aa-b1">Envoyer</button><button type="button" class="aa-b" data-aa="fermer">Annuler</button></div></form>'
+      : '<div class="aa-c-b">' + (dec ? (x.avis ? '<button type="button" class="aa-b aa-b1" data-aa="accord">D\'accord</button>' : '') : '<button type="button" class="aa-b aa-b1" data-aa="fait">C\'est fait</button>') +
+        '<button type="button" class="aa-b' + (dec && !x.avis ? ' aa-b1' : '') + '" data-aa="parler">Répondre</button>' + (F.length > 1 ? '<button type="button" class="aa-b aa-b0" data-aa="tard">Plus tard</button>' : '') + '</div>') +
+      '</article></section>';
+  }
+  function maintenant() { var n = new Date(); return String(n.getDate()).padStart(2, '0') + '/' + String(n.getMonth() + 1).padStart(2, '0') + ' à ' + n.getHours() + ' h ' + String(n.getMinutes()).padStart(2, '0'); }
+  function redessiner(focus) { var z = $('#aa-atoi'); if (!z) return; z.outerHTML = carte(); var f = $(focus === 'saisie' ? '#aa-rep' : '#aa-atoi h3'); if (f && focus) { f.focus({ preventScroll: focus !== 'saisie' }); if (focus === 'saisie') f.setSelectionRange(f.value.length, f.value.length); } }
+  function contexte(t, place) { return t.length <= place ? t : t.slice(0, Math.max(0, place - 4)) + ' […]'; }   // la base limite le détail à 1 500 caractères : la réponse passe entière
+  // texte : la réponse de Morgan ; null : le geste est fait, l'action est cochée. Rien n'est écrasé si la fiche a changé entre-temps.
+  async function envoyer(x, texte) {
+    if (S.occupe) return; S.occupe = true;
+    document.querySelectorAll('#aa-atoi button').forEach(function (b) { b.disabled = true; });
+    var T = window.FLORE_UI, ok = false, avant = null, id = x.id, c = api.client;
+    try {
+      if (window.QG.moi.demo) ok = true;
+      else {
+        var l = await c.from('actions').select('detail,maj_le').eq('id', id).is('fait_le', null).is('supprime_le', null).maybeSingle();
+        if (l.error || !l.data) throw 0;
+        avant = l.data.detail; var d = String(avant || ''), i = d.lastIndexOf(MARQUE_REP), rep = texte === null ? '' : MARQUE_REP + maintenant() + ' : ' + texte;
+        var champs = texte === null ? { fait_le: new Date().toISOString() } : { detail: contexte(i < 0 ? d : d.slice(0, i), 1500 - rep.length) + rep };
+        var r = await c.from('actions').update(champs).eq('id', id).eq('maj_le', l.data.maj_le).select('id');
+        ok = !r.error && (r.data || []).length === 1;
+      }
+    } catch (e) { ok = false; }
+    S.occupe = false;
+    if (!ok) { T.toast('Pas enregistré. Réessaie dans un instant.', { type: 'erreur' }); redessiner(); return; }
+    var place = S.doc.a_toi.indexOf(x); S.doc.a_toi = S.doc.a_toi.filter(function (y) { return y.id !== id; }); S.saisie = null; S.repondues[id] = 1; redessiner('titre');
+    T.toast(texte === null ? 'C\'est coché.' : 'C\'est noté, je m\'en occupe.', { type: 'ok', annuler: async function () {
+      if (!window.QG.moi.demo) { var u = await c.from('actions').update(texte === null ? { fait_le: null } : { detail: avant }).eq('id', id).select('id'); if (u.error || !(u.data || []).length) { T.toast('Impossible d\'annuler.', { type: 'erreur' }); return; } }
+      delete S.repondues[id]; if (S.ouvertes && S.ouvertes.indexOf(id) < 0) S.ouvertes.push(id); S.doc.a_toi.splice(Math.max(0, place), 0, x); redessiner('titre');
+    } });
   }
   function date(x) {
     var d = jour(x.date);
@@ -95,17 +144,16 @@
     var t = new Date(D.calcule_le), vieux = Date.now() - t > VIEUX, a = jour(auj()), reste = ecart(FESTIVAL), al = D.alerte;
     var calcul = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(t).replace(':', ' h ');
     var nb = S.ouvertes ? S.ouvertes.length : D.actions_ouvertes;
-    var dec = liste(D.decisions).filter(function (x) { return encore(x.id); }).slice(0, 3), arr = liste(D.arrive).filter(function (x) { return estDate(x.date) && ecart(x.date) >= 0 && encore(x.action_id); });
+    var arr = liste(D.arrive).filter(function (x) { return estDate(x.date) && ecart(x.date) >= 0 && encore(x.action_id) && !liste(D.a_toi).some(function (y) { return y.id === x.action_id; }); });
     v.innerHTML = (al && estDate(al.echeance) && ecart(al.echeance) <= 0 && encore(al.id) ? '<a class="aa-alerte" role="alert" href="' + lien(al.lien) + '"><span>' + esc(al.titre) + (ecart(al.echeance) === 0 ? ' aujourd\'hui' : ', en retard') + '</span>' + FL + '</a>' : '') +
       '<header class="aa-tete"><div>' +
       '<div class="aa-titre"><h1>' + (reste > 0 ? 'J-' + reste : reste === 0 ? 'Jour J' : 'Accueil') + '</h1><p><b>' + maj(JOURS[a.getUTCDay()]) + ' ' + nj(a) + ' ' + MOIS[a.getUTCMonth()] + '</b>' + (estDate(D.billets_au) ? 'Billets comptés au ' + jm(D.billets_au) : '') + '</p></div>' +
       '<ul class="aa-jauges">' + D.objectifs.map(jauge).join('') + '</ul>' + (D.note ? '<p class="aa-o aa-note">' + esc(D.note) + '</p>' : '') + '</div></header>' +
       (D.demo ? '<p class="aa-bandeau">Démonstration : tous les chiffres sont inventés.</p>' : '') +
       (vieux ? '<p class="aa-bandeau" role="status">Chiffres du ' + esc(calcul) + '.</p>' : '') +
-      '<div class="aa-corps">' + bloc('Tes 8 sujets', 'aa-sujets', D.sujets.map(function (x) { return sujet(x, vieux); }), '') +
-      '<div class="aa-cote">' + bloc('À toi de décider', 'aa-decider', dec.map(decision), D.decisions ? 'Rien n\'attend ta décision.' : 'Liste illisible au dernier calcul.') +
-      bloc('Ce qui arrive', 'aa-arrive', arr.map(date), D.arrive ? 'Aucune date à venir.' : 'Liste illisible au dernier calcul.') +
-      '<a class="aa-tout" href="' + ACTIONS + '">Voir toutes les actions' + (typeof nb === 'number' ? ' (' + nb + ')' : '') + '</a></div></div>';
+      '<div class="aa-corps">' + carte() + bloc('Où on en est', 'aa-sujets', D.sujets.map(function (x) { return sujet(x, vieux); }), '') +
+      '<div class="aa-cote">' + bloc('Ce qui arrive', 'aa-arrive', arr.map(date), D.arrive ? 'Aucune date à venir.' : 'Liste illisible au dernier calcul.') +
+      '<a class="aa-tout" href="' + ACTIONS + '">La liste complète' + (typeof nb === 'number' ? ' : ' + nb + ' lignes' : '') + '</a><p class="aa-o2">Surtout mes tâches, et celles dont le jour n\'est pas venu. Tu n\'as pas à la lire.</p></div></div>';
   }
 
   // Document absent ou illisible : on le dit, puis la liste des actions avec toutes ses fonctions (assets/tableau.js)
@@ -127,7 +175,22 @@
     catch (e) { if (n === S.n && S.ouvert) { if (S.doc && !S.secours) rendre(); else secours('lecture'); } }
   }
   document.addEventListener('click', function (ev) { if (S.ouvert && ev.target.closest('.aa-relire')) actualiser(); });
-  document.addEventListener('visibilitychange', function () { if (S.ouvert && !document.hidden && Date.now() - S.lu > RELIRE) actualiser(); });
+  document.addEventListener('click', function (ev) {
+    var b = S.ouvert && ev.target.closest('#aa-atoi [data-aa]'); if (!b || S.occupe) return;
+    var x = file()[0], a = b.dataset.aa; if (!x) return;
+    if (a === 'accord') envoyer(x, 'D\'accord avec l\'avis : ' + x.avis);
+    else if (a === 'fait') envoyer(x, null);
+    else if (a === 'parler') { S.saisie = { id: x.id, texte: '' }; redessiner('saisie'); }
+    else if (a === 'fermer') { S.saisie = null; redessiner('titre'); }
+    else if (a === 'tard') { S.plusTard = S.plusTard.filter(function (i) { return i !== x.id; }).concat(x.id); redessiner('titre'); }
+  });
+  document.addEventListener('input', function (ev) { if (S.ouvert && S.saisie && ev.target.id === 'aa-rep') S.saisie.texte = ev.target.value; });
+  document.addEventListener('submit', function (ev) {
+    if (!S.ouvert || !ev.target.matches('.aa-c-f')) return; ev.preventDefault();
+    var t = ev.target.texte.value.trim(), x = file()[0]; if (!t) { ev.target.texte.focus(); return; }
+    if (x) envoyer(x, 'question « ' + x.titre + ' », réponse : ' + t);
+  });
+  document.addEventListener('visibilitychange', function () { if (S.ouvert && !S.saisie && !document.hidden && Date.now() - S.lu > RELIRE) actualiser(); });
 
   function quitter() { quitterSecours(); S.ouvert = false; S.n++; document.body.classList.remove('qg-controle'); }
   window.QG_ACCUEIL_ADMIN = {
@@ -140,6 +203,6 @@
       return actualiser();
     },
     quitter: quitter,
-    reinitialiser: function () { quitter(); S.doc = null; S.ouvertes = null; S.lu = 0; }   // déconnexion, « Voir comme » : aucun chiffre ne reste
+    reinitialiser: function () { quitter(); S.doc = null; S.ouvertes = null; S.lu = 0; S.plusTard = []; S.saisie = null; S.repondues = {}; }   // déconnexion, « Voir comme » : aucun chiffre ne reste
   };
 })();
