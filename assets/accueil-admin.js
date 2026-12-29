@@ -15,7 +15,7 @@
   var MC = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   var FL = '<svg class="aa-fl" viewBox="0 0 10 16" width="9" height="14" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
-  var S = { ouvert: false, doc: null, ouvertes: null, lu: 0, n: 0, secours: false, plusTard: [], saisie: null, occupe: false, repondues: {} };
+  var S = { ouvert: false, doc: null, ouvertes: null, lu: 0, n: 0, secours: false, plusTard: [], saisie: null, occupe: false, repondues: {}, bats: null, batsLu: 0, ouverts: {}, urls: {}, films: {} };
   var MARQUE_REP = '\n\nRéponse du ';
 
   var N = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
@@ -45,7 +45,7 @@
     var mode = (/[?&]demo-accueil=([a-z]+)/.exec(location.search) || [])[1] || '';
     if (mode === 'absent') return null;
     function sujet(nom, l, couleur, mot, raison) { return { nom: nom, lien: '#/' + l, couleur: couleur, mot: mot, raison: raison, donnee_le: plus(0) }; }
-    var ex = function (id, r, h, etat, texte, genre) { return { id: id, reseau: r, heure: h, etat: etat, texte: texte, genre: genre || '', img: '', lien: '' }; };
+    var ex = function (id, r, h, etat, texte, genre) { return { id: id, reseau: r, heure: h, etat: etat, texte: texte, genre: genre || '', img: '', lien: '', bat: id + '|' + r }; };
     var J = {}; J[plus(0)] = mode === 'rien' ? [] : [ex('a', 'Instagram', '00:01', 'publie', '', 'Story'), ex('b', 'Instagram', '23:58', 'programme', 'Exemple de publication, avec une phrase inventée assez longue pour passer sur deux lignes…'), ex('b', 'Facebook', '23:58', 'programme', 'Exemple de publication, version Facebook.'), ex('c', 'TikTok', '23:59', mode === 'alerte' ? 'a_programmer' : 'programme', 'Exemple de film')];
     J[plus(1)] = [ex('d', 'Facebook', '10:00', 'programme', 'Exemple'), ex('e', 'Instagram', '18:00', 'programme', 'Exemple'), ex('e', 'Facebook', '18:00', 'programme', 'Exemple')];
     var pubs = mode === 'rien' ? [] : [{ nom: 'Exemple de pub', pubs: 3, debut: plus(-3) + 'T00:00+01:00', fin: plus(4) + 'T23:59+01:00', hier: { depense: 12.34, clics: 56, vues: 789, ventes: 2 } }, { nom: 'Exemple à venir', pubs: 1, debut: plus(3) + 'T00:00+01:00', fin: '', hier: null }];
@@ -59,6 +59,13 @@
       decisions: [{ titre: 'Exemple : accepter la proposition A ?', echeance: plus(-2) }, { titre: 'Exemple : choisir entre deux visuels inventés pour la page d\'essai ?', echeance: plus(0) }, { titre: 'Exemple : garder la date B ?', echeance: plus(5) }],
       arrive: [{ date: plus(1), titre: 'Exemple de rendez-vous', detail: 'Détail inventé' }, { date: plus(3), titre: 'Exemple de publication', detail: '' }, { date: plus(9), titre: 'Exemple de paiement', detail: '12,34 €' }],
       alerte: mode === 'alerte' ? { titre: 'Exemple de paiement, 12,34 €', echeance: plus(0) } : null, actions_ouvertes: 7 };
+  }
+
+  function demoBats() {
+    var svg = function (c, l, h) { return ['data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + l + '" height="' + h + '"><rect width="100%" height="100%" fill="' + c + '"/></svg>'), l, h]; };
+    var t = 'Exemple de description inventée 🌼\n\nUne deuxième phrase, après un saut de ligne, pour voir le texte entier.\n\nexemple.invalid', b = function (c, texte, vues, o) { return Object.assign({ compte: c, texte: texte, vues: vues, film: '', duree: 0, avec: [], tag: [], bouton: '', commentaire: '', manque: '' }, o); };
+    return { 'a|Instagram': b('exemple', '', [svg('#0C5D8E', 1080, 1920)], { bouton: 'Exemple' }), 'b|Instagram': b('exemple', t, [svg('#15395B', 1080, 1350), svg('#DAEF52', 1080, 1350), svg('#F6A44C', 1080, 1350)], { avec: ['@exemple'], commentaire: 'Exemple de commentaire' }), 'b|Facebook': b('Exemple', t, []),
+      'c|TikTok': b('Exemple', t, [svg('#23793F', 1080, 1920)], { film: 'exemple', duree: 12 }), 'd|Facebook': b('Exemple', t, []), 'e|Instagram': b('exemple', t, [svg('#15395B', 1080, 1080)]) };
   }
 
   // ------------------------------------------------------------------ Lecture
@@ -145,15 +152,75 @@
   function pl(n, mot, s) { return n + '\u00a0' + mot + (n > 1 ? s || 's' : ''); }
   function et(L) { return L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L[0] || ''; }
   function uniques(L) { var v = {}; return L.filter(function (x) { var k = x.id || x.heure + x.texte; return v[k] ? 0 : (v[k] = 1); }); }
-  function etatSortie(x) {
+  function etatSortie(x, plusTard) {
     if (x.etat === 'publie') return [x.genre === 'Story' ? 'Publiée' : 'Publié', 'vert'];
     if (x.etat !== 'programme') return ['Pas encore programmé', 'orange'];
-    return x.heure > heureParis() ? ['C\'est programmé', 'bleu'] : ['Heure passée, je vérifie', 'gris'];
+    return plusTard || x.heure > heureParis() ? ['C\'est programmé', 'bleu'] : ['Heure passée, je vérifie', 'gris'];
   }
-  function sortie(x, insta) {
-    var e = etatSortie(x), l = /^https:\/\/[^\s"<>]+$/.test(x.lien || '') ? x.lien : '', meme = x.reseau !== 'Instagram' && !!x.id && insta.indexOf(x.id) >= 0, im = !meme && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x.img || '') ? x.img : '', b = l ? 'a href="' + esc(l) + '" target="_blank" rel="noopener"' : 'div';
-    return '<' + b + ' class="aa-s">' + (im ? '<img src="' + im + '" alt="" width="52" height="65">' : '') + '<span class="aa-s-t"><b>' + hm(x.heure) + (x.genre ? ' · ' + esc(x.genre) : '') + '</b>' +
-      (meme || x.texte ? '<span>' + (meme ? 'Comme sur Instagram.' : txt(x.texte.replace(/« /g, '«\u00a0'))) + '</span>' : '') + '<i class="aa-e aa-e-' + e[1] + '">' + e[0] + '</i></span></' + (l ? 'a' : 'div') + '>';
+  // Chaque ligne se déroule sur le BAT du post : visuel entier ou film, et description exacte (Morgan, 29/12/2026). Replié par défaut. Préparé par journee_bat.py.
+  function sortie(x, insta, reseau) {
+    var e = etatSortie(x, reseau), l = /^https:\/\/[^\s"<>]+$/.test(x.lien || '') ? x.lien : '', meme = x.reseau !== 'Instagram' && !!x.id && insta.indexOf(x.id) >= 0, im = !meme && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(x.img || '') ? x.img : '', o = !!(x.bat && S.ouverts[x.bat]);
+    var b = x.bat ? 'button type="button" data-aa-bat="' + esc(x.bat) + '" data-lien="' + esc(l) + '" aria-expanded="' + o + '"' : l ? 'a href="' + esc(l) + '" target="_blank" rel="noopener"' : 'div';
+    return '<div class="aa-sb"><' + b + ' class="aa-s">' + (im ? '<img src="' + im + '" alt="" width="52" height="65">' : '') + '<span class="aa-s-t"><b>' + hm(x.heure) + (reseau ? ' · ' + esc(x.reseau) : '') + (x.genre ? ' · ' + esc(x.genre) : '') + '</b>' +
+      (meme || x.texte ? '<span>' + (meme ? x.meme === false ? 'Comme sur Instagram, avec un texte écrit pour ' + esc(x.reseau) + '.' : 'Comme sur Instagram.' : txt(x.texte.replace(/« /g, '«\u00a0'))) + '</span>' : '') + '<i class="aa-e aa-e-' + e[1] + '">' + e[0] + '</i>' + (x.bat ? voirPlus(x.genre === 'Story' ? 'la story' : 'le post') : '') + '</span></' + b.split(' ')[0] + '>' +
+      (x.bat ? '<div class="aa-bz">' + (o ? bat(x.bat, l) : '') + '</div>' : '') + '</div>';
+  }
+  function voirPlus(quoi) { return '<span class="aa-voir"><span class="aa-v0">Voir ' + quoi + '</span><span class="aa-v1">Replier</span><svg viewBox="0 0 16 10" width="13" height="8" aria-hidden="true"><path d="M2 2l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></span>'; }
+  function bat(k, l) {
+    var B = S.bats && S.bats[k]; if (!B) return '<div class="aa-bat"><p class="aa-bm">' + (S.bats ? 'L\'aperçu de ce post n\'est pas encore prêt.' : 'Je charge le post…') + '</p></div>';
+    var r = k.split('|').pop(), haut = r === 'fb' || r === 'linkedin' || r === 'Facebook', V = liste(B.vues), n = V.length;
+    var vues = !n ? '' : '<div class="aa-bv' + (n > 1 ? ' aa-bv-n' : '') + '">' + V.map(function (v, i) {
+      var film = B.film && !i;
+      return '<button type="button" class="aa-bi" style="--r:' + ((+v[1] || 4) / (+v[2] || 5)).toFixed(4) + '" ' + (film ? 'data-aa-film="' + esc(B.film) + '" aria-label="Lire la vidéo"' : 'data-aa-vue="' + i + '" data-k="' + esc(k) + '" aria-label="Agrandir l\'image ' + (i + 1) + '"') + '><img data-aa-img="' + esc(v[0]) + '" alt="">' + (film ? '<span class="aa-play">Lire la vidéo' + (B.duree ? ' (' + (+B.duree) + ' s)' : '') + '</span>' : '') + '</button>';
+    }).join('') + '</div>' + (n > 1 ? '<p class="aa-bm">' + n + ' images, fais glisser pour voir la suite.</p>' : '');
+    if (!n && !B.manque) vues = '<p class="aa-bm">Texte seul, sans image.</p>';
+    if (B.manque) vues += '<p class="aa-bm">' + txt(B.manque) + '</p>';
+    var t = B.texte ? '<p class="aa-bt">' + esc(B.texte) + '</p>' : '', p = function (nom, v) { return v ? '<p class="aa-bp"><b>' + nom + '</b> ' + v + '</p>' : ''; };
+    return '<div class="aa-bat"><p class="aa-bh"><b>' + esc(B.compte) + '</b>' + (liste(B.avec).length ? ' avec ' + esc(et(B.avec)) : '') + '</p>' + (haut ? t + vues : vues + t) +
+      p('Bouton :', esc(B.bouton)) + p('Compte identifié :', esc(et(liste(B.tag)))) + p('Premier commentaire :', esc(B.commentaire)) + (l ? '<a class="aa-bl" href="' + esc(l) + '" target="_blank" rel="noopener">Voir en ligne' + FL + '</a>' : '') + '</div>';
+  }
+  async function lireBats(force) {
+    if (S.bats && !force) return;
+    if (window.QG.moi.demo) { S.bats = demoBats(); S.batsLu = Date.now(); return; }
+    var r = await api.client.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'journee-bat').eq('doc_id', 'courant').maybeSingle();
+    if (r.error) throw r.error; S.bats = (r.data && r.data.donnees.bats) || {}; S.batsLu = Date.now();
+  }
+  async function signer(L) {
+    L = L.map(function (n) { return /^data:/.test(n) ? n : 'elements/com/' + n + '.jpg'; });
+    var q = L.filter(function (c, i) { return !/^data:/.test(c) && L.indexOf(c) === i && !(S.urls[c] && S.urls[c].fin > Date.now()); });
+    if (q.length) { var r = await api.client.storage.from('mediatheque').createSignedUrls(q, 3600); if (r.error) throw r.error; liste(r.data).forEach(function (x) { if (x.signedUrl) S.urls[x.path] = { u: x.signedUrl, fin: Date.now() + 33e5 }; }); }
+    return L.map(function (c) { return /^data:/.test(c) ? c : (S.urls[c] || {}).u || ''; });
+  }
+  async function images(z) {
+    var L = z ? Array.prototype.slice.call(z.querySelectorAll('img[data-aa-img]:not([src])')) : []; if (!L.length) return;
+    function rate(i) { i.closest('.aa-bi').classList.add('aa-rate'); }
+    try { var u = await signer(L.map(function (i) { return i.getAttribute('data-aa-img'); })); L.forEach(function (i, k) { if (!u[k]) return rate(i); i.onerror = function () { rate(i); }; i.src = u[k]; }); } catch (e) { L.forEach(rate); }
+  }
+  async function derouler(b) {
+    var k = b.getAttribute('data-aa-bat'), z = b.nextElementSibling, l = b.getAttribute('data-lien') || '', o = !S.ouverts[k];
+    if (o) S.ouverts[k] = 1; else delete S.ouverts[k];
+    b.setAttribute('aria-expanded', o); z.innerHTML = o ? bat(k, l) : ''; if (!o) return;
+    try { if (!S.bats || (!S.bats[k] && Date.now() - S.batsLu > 6e4)) { await lireBats(true); if (S.ouverts[k] && z.isConnected) z.innerHTML = bat(k, l); } images(z); }
+    catch (e) { delete S.ouverts[k]; b.setAttribute('aria-expanded', false); z.innerHTML = '<div class="aa-bat"><p class="aa-bm">Le post n\'a pas pu être lu. Appuie encore pour réessayer.</p></div>'; }
+  }
+  // Un film se lit dans la page, sans adresse à partager ; gardé en mémoire tant que l'écran est ouvert
+  async function lireFilm(b) {
+    var n = b.getAttribute('data-aa-film'), t = b.querySelector('.aa-play'), avant = t.textContent; if (b.disabled) return; b.disabled = true; t.textContent = 'La vidéo se charge…';
+    try {
+      if (!S.films[n]) {
+        if (window.QG.moi.demo) throw 0;
+        var r = await api.client.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'com-films').eq('doc_id', n).maybeSingle();
+        if (r.error || !r.data || !r.data.donnees.b64) throw 0;
+        var a = atob(r.data.donnees.b64), o = new Uint8Array(a.length); for (var i = 0; i < a.length; i++) o[i] = a.charCodeAt(i);
+        S.films[n] = URL.createObjectURL(new Blob([o], { type: 'video/mp4' }));
+      }
+      var v = document.createElement('video'); v.controls = true; v.playsInline = true; v.preload = 'auto'; v.className = 'aa-bi'; v.style.cssText = b.style.cssText; v.src = S.films[n];
+      b.replaceWith(v); var p = v.play(); if (p && p.catch) p.catch(function () { /* le téléphone attend un appui sur lecture */ });
+    } catch (e) { b.disabled = false; t.textContent = 'Vidéo illisible, réessaie'; setTimeout(function () { if (t.isConnected && !b.disabled) t.textContent = avant; }, 4000); }
+  }
+  function agrandir(b) {
+    var B = S.bats && S.bats[b.getAttribute('data-k')]; if (!B) return;
+    window.FLORE_UI.visionneuse.ouvrir({ titre: B.compte, index: +b.getAttribute('data-aa-vue'), elements: B.vues.map(function (v, i) { return { titre: B.vues.length > 1 ? 'Image ' + (i + 1) + ' sur ' + B.vues.length : B.compte, format: 'image/jpeg', nom: 'post-' + (i + 1) + '.jpg', url: async function () { return (await signer([v[0]]))[0]; } }; }) });
   }
   function euros(v) { return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(v); }
   function pub(p) {
@@ -175,12 +242,13 @@
     var dem = J.jours[plus(1)], G = {};
     liste(dem).forEach(function (x) { var k = x.heure, n = x.genre === 'Story' ? 'Instagram (story)' : x.reseau; G[k] = G[k] || []; if (G[k].indexOf(n) < 0) G[k].push(n); });
     var demain = Object.keys(G).sort().map(function (k) { return hm(k) + ' sur ' + esc(et(G[k].sort(function (a, b) { return RESEAUX.indexOf(a) - RESEAUX.indexOf(b); }))); });
+    var instaD = liste(dem).filter(function (x) { return x.reseau === 'Instagram'; }).map(function (x) { return x.id; }), od = !!S.ouverts.demain;
     return '<section class="aa-jour"><h2>Aujourd\'hui</h2><p class="aa-j-p">' + tete + '</p>' +
       RESEAUX.map(function (r) { var X = L.filter(function (x) { return x.reseau === r; }); return X.length ? '<div class="aa-j-r"><h3>' + r + '</h3><div>' + X.map(function (x) { return sortie(x, insta); }).join('') + '</div></div>' : ''; }).join('') +
       (vides.length ? '<div class="aa-j-r aa-j-v"><p>Rien sur ' + et(vides) + '.</p></div>' : '') +
       '<div class="aa-j-r"><h3>Pubs</h3><div>' + (T === null ? '<p>Illisibles au dernier calcul.</p>' : T.length ? T.map(pub).join('') : '<p>Aucune pub ne tourne.</p>') +
       (suite ? '<p class="aa-j-n">Prochaine : ' + txt(suite.nom) + ', le ' + jm(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(suite.debut))) + '.</p>' : '') + '</div></div>' +
-      (Array.isArray(dem) ? '<p class="aa-j-d"><b>Demain</b> ' + (demain.length ? demain.join(', ') : 'rien de prévu') + '.</p>' : '') +
+      (Array.isArray(dem) ? '<div class="aa-j-d"><p><b>Demain</b> ' + (demain.length ? demain.join(', ') : 'rien de prévu') + '.</p>' + (dem.some(function (x) { return x.bat; }) ? '<button type="button" class="aa-dem" data-aa-demain aria-expanded="' + od + '" aria-controls="aa-demain">' + voirPlus('les posts de demain') + '</button><div id="aa-demain"' + (od ? '' : ' hidden') + '>' + dem.slice().sort(function (a, b) { return a.heure < b.heure ? -1 : a.heure > b.heure ? 1 : RESEAUX.indexOf(a.reseau) - RESEAUX.indexOf(b.reseau); }).map(function (x) { return sortie(x, instaD, 1); }).join('') + '</div>' : '') + '</div>' : '') +
       (ill.length ? '<p class="aa-j-d">Pas pu vérifier ' + esc(et(ill)) + ' au dernier calcul.</p>' : '') + '</section>';
   }
   function date(x) {
@@ -205,6 +273,7 @@
       '<div class="aa-corps">' + carte() + bloc('Où on en est', 'aa-sujets', D.sujets.map(function (x) { return sujet(x, vieux); }), '') +
       '<div class="aa-cote">' + bloc('Ce qui arrive', 'aa-arrive', arr.map(date), D.arrive ? 'Aucune date à venir.' : 'Liste illisible au dernier calcul.') +
       '<a class="aa-tout" href="' + ACTIONS + '">Mon carnet de suivi</a><p class="aa-o2">Ce que je surveille et prépare pour toi, jusqu\'au festival. Rien à lire ici : ce qui t\'attend est dans « À toi ».</p></div></div>';
+    images(v.querySelector('.aa-jour'));
   }
 
   // Document absent ou illisible : on le dit, puis la liste des actions avec toutes ses fonctions (assets/tableau.js)
@@ -235,13 +304,20 @@
     else if (a === 'fermer') { S.saisie = null; redessiner('titre'); }
     else if (a === 'tard') { S.plusTard = S.plusTard.filter(function (i) { return i !== x.id; }).concat(x.id); redessiner('titre'); }
   });
+  document.addEventListener('click', function (ev) {
+    var b = S.ouvert && ev.target.closest('[data-aa-bat],[data-aa-demain],[data-aa-film],[data-aa-vue]'); if (!b) return;
+    if (b.hasAttribute('data-aa-bat')) derouler(b);
+    else if (b.hasAttribute('data-aa-film')) lireFilm(b);
+    else if (b.hasAttribute('data-aa-vue')) agrandir(b);
+    else { var o = !S.ouverts.demain; if (o) S.ouverts.demain = 1; else delete S.ouverts.demain; b.setAttribute('aria-expanded', o); $('#aa-demain').hidden = !o; }
+  });
   document.addEventListener('input', function (ev) { if (S.ouvert && S.saisie && ev.target.id === 'aa-rep') S.saisie.texte = ev.target.value; });
   document.addEventListener('submit', function (ev) {
     if (!S.ouvert || !ev.target.matches('.aa-c-f')) return; ev.preventDefault();
     var t = ev.target.texte.value.trim(), x = file()[0]; if (!t) { ev.target.texte.focus(); return; }
     if (x) envoyer(x, 'question « ' + x.titre + ' », réponse : ' + t);
   });
-  document.addEventListener('visibilitychange', function () { if (S.ouvert && !S.saisie && !document.hidden && Date.now() - S.lu > RELIRE) actualiser(); });
+  document.addEventListener('visibilitychange', function () { if (S.ouvert && !S.saisie && !document.hidden && Date.now() - S.lu > RELIRE && !$('.aa-bat video')) { S.batsLu = 0; actualiser(); } });
 
   function quitter() { quitterSecours(); S.ouvert = false; S.n++; document.body.classList.remove('qg-controle'); }
   window.QG_ACCUEIL_ADMIN = {
@@ -254,6 +330,6 @@
       return actualiser();
     },
     quitter: quitter,
-    reinitialiser: function () { quitter(); S.doc = null; S.ouvertes = null; S.lu = 0; S.plusTard = []; S.saisie = null; S.repondues = {}; }   // déconnexion, « Voir comme » : aucun chiffre ne reste
+    reinitialiser: function () { quitter(); S.doc = null; S.ouvertes = null; S.lu = 0; S.plusTard = []; S.saisie = null; S.repondues = {}; S.bats = null; S.ouverts = {}; S.urls = {}; Object.keys(S.films).forEach(function (n) { URL.revokeObjectURL(S.films[n]); }); S.films = {}; }   // déconnexion, « Voir comme » : aucun chiffre ne reste
   };
 })();
