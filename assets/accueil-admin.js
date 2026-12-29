@@ -145,7 +145,6 @@
     quitterSecours();
     var t = new Date(D.calcule_le), vieux = Date.now() - t > VIEUX, a = jour(auj()), reste = ecart(FESTIVAL), al = D.alerte;
     var calcul = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(t).replace(':', ' h ');
-    var nb = S.ouvertes ? S.ouvertes.length : D.actions_ouvertes;
     var arr = liste(D.arrive).filter(function (x) { return estDate(x.date) && ecart(x.date) >= 0 && encore(x.action_id) && !liste(D.a_toi).some(function (y) { return y.id === x.action_id; }); });
     v.innerHTML = (al && estDate(al.echeance) && ecart(al.echeance) <= 0 && encore(al.id) ? '<a class="aa-alerte" role="alert" href="' + lien(al.lien) + '"><span>' + esc(al.titre) + (ecart(al.echeance) === 0 ? ' aujourd\'hui' : ', en retard') + '</span>' + FL + '</a>' : '') +
       '<header class="aa-tete"><div>' +
@@ -155,7 +154,7 @@
       (vieux ? '<p class="aa-bandeau" role="status">Chiffres du ' + esc(calcul) + '.</p>' : '') +
       '<div class="aa-corps">' + carte() + bloc('Où on en est', 'aa-sujets', D.sujets.map(function (x) { return sujet(x, vieux); }), '') +
       '<div class="aa-cote">' + bloc('Ce qui arrive', 'aa-arrive', arr.map(date), D.arrive ? 'Aucune date à venir.' : 'Liste illisible au dernier calcul.') +
-      '<a class="aa-tout" href="' + ACTIONS + '">La liste complète' + (typeof nb === 'number' ? ' : ' + nb + ' lignes' : '') + '</a><p class="aa-o2">Surtout mes tâches, et celles dont le jour n\'est pas venu. Tu n\'as pas à la lire.</p></div></div>';
+      '<a class="aa-tout" href="' + ACTIONS + '">Mon carnet de suivi</a><p class="aa-o2">Ce que je surveille et prépare pour toi, jusqu\'au festival. Rien à lire ici : ce qui t\'attend est dans « À toi ».</p></div></div>';
   }
 
   // Document absent ou illisible : on le dit, puis la liste des actions avec toutes ses fonctions (assets/tableau.js)

@@ -64,12 +64,15 @@
 
   // ---------------------------------------------------------------- Ce qui attend une réponse (cases chiffrées en tête)
   function peutUn(L) { return L.some(peut); }
+  function enEquipe(x) { return x.espace === 'equipe' || x.espace === 'benevole'; }
   function tuiles(D) {
     var T = [], moisCourant = auj().slice(0, 7), noms = {};
     D.part.forEach(function (q) { noms[q.id] = q; });
     if (window.QG_DEMANDES && peutUn(['exposants', 'partenaires', 'equipes', 'club', 'presse'])) {
-      var dm = window.QG_DEMANDES.aTraiter().length;
-      T.push({ n: dm, titre: 'Demandes d\'accès', sous: dm ? 'Valider envoie le code de connexion' : 'Aucune en attente', lien: '#/demandes', ton: dm ? 'rouge' : 'ok' });
+      // Une candidature dans l'équipe n'est pas une demande d'accès : l'écran Demandes ne la montre plus, la case ne la compte plus (Morgan, 29/12/2026)
+      var dmT = window.QG_DEMANDES.aTraiter(), cand = dmT.filter(enEquipe).length, dm = dmT.length - cand;
+      T.push({ n: dm, titre: 'Demandes d\'accès', sous: dm ? 'À valider ou à refuser' : 'Aucune en attente', lien: '#/demandes', ton: dm ? 'rouge' : 'ok' });
+      T.push({ n: cand, titre: cand > 1 ? 'Candidatures dans l\'équipe' : 'Candidature dans l\'équipe', sous: 'À lire dans Bénévoles', lien: '#/benevoles', ton: 'marine' });
     }
     if (D.messages != null) T.push({ n: D.messages, titre: 'Messages exposants', sous: D.messages ? 'Questions posées depuis leur espace' : 'Tous traités', lien: '#/exposants/messages', ton: D.messages ? 'orange' : 'ok' });
     if (moi().admin) {
@@ -79,9 +82,9 @@
     if (peut('partenaires')) {
       // En retard = livrable du contrat, d'un mois passé, sans rattrapage daté à venir (même règle que l'onglet Partenaires, 21/12/2026)
       var retard = D.liv.filter(function (l) { return l.source !== 'extra' && String(l.mois) < moisCourant && !(l.echeance && l.echeance >= auj()); });
-      T.push({ n: retard.length, titre: 'Livrables en retard', sous: retard.length ? retard.map(function (l) { return (noms[l.partenaire_id] || {}).nom + ' : ' + l.libelle; }).join(' · ') : 'Partenaires à jour', lien: '#/partenaires/livrables', ton: retard.length ? 'rouge' : 'ok' });
+      T.push({ n: retard.length, titre: 'Contenus partenaires à publier', sous: retard.length ? retard.map(function (l) { return (noms[l.partenaire_id] || {}).nom + ' : ' + l.libelle; }).join(' · ') : 'Partenaires à jour', lien: '#/partenaires/livrables', ton: retard.length ? 'orange' : 'ok' });
     }
-    if (peut('presse')) T.push({ n: D.presse.length, titre: 'Relances presse', sous: D.presse.length ? D.presse.map(function (x) { return x.nom; }).join(' · ') : 'Aucune due', lien: '#/presse', ton: D.presse.length ? 'orange' : 'ok' });
+    if (peut('presse')) T.push({ n: D.presse.length, titre: 'Relances presse', sous: D.presse.length ? 'Claude s\'en occupe : ' + D.presse.map(function (x) { return x.nom; }).join(' · ') : 'Aucune due', lien: '#/presse', ton: D.presse.length ? 'marine' : 'ok' });
     return T;
   }
   // Ce que le QG repère avec une date : rangé dans les colonnes d'actions
@@ -352,7 +355,7 @@
     var F = [], B = budget();
     var dm = window.QG_DEMANDES ? window.QG_DEMANDES.aTraiter() : [];
     var NOMS = { exposant: 'exposant', partenaire: 'partenaire', equipe: 'équipe', presse: 'presse', benevole: 'bénévole', club: 'Club Influence' };
-    dm.slice(0, 4).forEach(function (x) { F.push({ t: 'Nouveau', c: 'lime', txt: 'Demande d\'accès ' + (NOMS[x.espace] || x.espace) + ' : ' + (x.structure ? x.structure + ' (' + x.nom + ')' : x.nom), lien: '#/demandes' }); });
+    dm.slice(0, 4).forEach(function (x) { F.push({ t: 'Nouveau', c: 'lime', txt: (enEquipe(x) ? 'Candidature dans l\'équipe' : 'Demande d\'accès ' + (NOMS[x.espace] || x.espace)) + ' : ' + (x.structure ? x.structure + ' (' + x.nom + ')' : x.nom), lien: enEquipe(x) ? '#/benevoles' : '#/demandes' }); });
     if (D.messages) F.push({ t: 'Message', c: 'orange', txt: D.messages + (D.messages > 1 ? ' messages d\'exposants attendent une réponse' : ' message d\'exposant attend une réponse'), lien: '#/exposants/messages' });
     if (B) {
       F.push({ t: 'Billets', c: 'bleu', txt: fmt(B.vendus) + ' billets vendus au ' + B.majVentes, lien: '#/compta/budget' });
