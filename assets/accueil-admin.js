@@ -70,13 +70,15 @@
 
   // ------------------------------------------------------------------ Lecture
   async function lire() {
-    if (window.QG.moi.demo) { S.doc = demo(); S.ouvertes = null; S.lu = Date.now(); return; }
+    if (window.QG.moi.demo) { S.doc = demo(); if (/demo-accueil=manuel/.test(location.search)) S.doc = window.QG_SECOURS.surAccueil(S.doc, { actif: true, depuis: auj(), chiffres: { billets: { v: 222, le: auj() } }, posts: { m: { titre: 'Exemple noté à la main', date: auj(), heure: '18:00', reseaux: ['ig', 'fb'], etat: 'prevu' } } }, { posts: [] }); S.ouvertes = null; S.lu = Date.now(); return; }
     var c = api.client, r = await Promise.all([
       c.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'accueil').eq('doc_id', 'courant').maybeSingle(),
       c.from('actions').select('id').is('fait_le', null).is('supprime_le', null)
     ]);
     if (r[0].error) throw r[0].error;
     S.doc = r[0].data ? r[0].data.donnees : null;
+    // Mode manuel (assets/secours.js) : seulement s'il est ouvert ; illisible, l'accueil automatique reste affiché
+    if (window.QG_SECOURS && S.doc) try { var m = await window.QG_SECOURS.lireDoc('secours'); if (m && m.actif) S.doc = window.QG_SECOURS.surAccueil(S.doc, m, await window.QG_SECOURS.lireDoc('com-calendrier')); } catch (e) { /* on garde le calcul */ }
     S.ouvertes = r[1].error || !r[1].data ? null : r[1].data.map(function (x) { return x.id; });
     S.lu = Date.now();
   }
@@ -269,7 +271,8 @@
       '<div class="aa-titre"><h1>' + (reste > 0 ? 'J-' + reste : reste === 0 ? 'Jour J' : 'Accueil') + '</h1><p><b>' + maj(JOURS[a.getUTCDay()]) + ' ' + nj(a) + ' ' + MOIS[a.getUTCMonth()] + '</b>' + (estDate(D.billets_au) ? 'Billets comptés au ' + jm(D.billets_au) : '') + '</p></div>' +
       journee(D) + '<ul class="aa-jauges">' + D.objectifs.map(jauge).join('') + '</ul>' + (D.note ? '<p class="aa-o aa-note">' + esc(D.note) + '</p>' : '') + '</div></header>' +
       (D.demo ? '<p class="aa-bandeau">Démonstration : tous les chiffres sont inventés.</p>' : '') +
-      (vieux ? '<p class="aa-bandeau" role="status">Chiffres du ' + esc(calcul) + '.</p>' : '') +
+      ('manuel' in D ? '<p class="aa-bandeau" role="status"><b>Mode manuel.</b> Billets, sponsors, médias, abonnés et publications sont ceux que tu notes. <a href="#/secours"><u>Les modifier</u></a></p>' : '') +
+      (vieux ? '<p class="aa-bandeau" role="status">' + ('manuel' in D ? 'Le reste date' : 'Chiffres') + ' du ' + esc(calcul) + '.</p>' : '') +
       '<div class="aa-corps">' + carte() + bloc('Où on en est', 'aa-sujets', D.sujets.map(function (x) { return sujet(x, vieux); }), '') +
       '<div class="aa-cote">' + bloc('Ce qui arrive', 'aa-arrive', arr.map(date), D.arrive ? 'Aucune date à venir.' : 'Liste illisible au dernier calcul.') +
       '<a class="aa-tout" href="' + ACTIONS + '">Mon carnet de suivi</a><p class="aa-o2">Ce que je surveille et prépare pour toi, jusqu\'au festival. Rien à lire ici : ce qui t\'attend est dans « À toi ».</p></div></div>';

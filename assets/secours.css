@@ -1,0 +1,39 @@
+/* FLORE QG · Secours (assets/secours.js) : téléphone d'abord */
+.se { max-width: 620px; margin: 0 auto; padding-bottom: calc(32px + env(safe-area-inset-bottom)); color: #15395B; font: 500 16px/1.4 var(--ui-police); }
+.se h1 { margin: 0 0 16px; font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.05; color: #15395B; }
+.se h2 { margin: 0 0 10px; font-size: 21px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; color: #15395B; }
+.se p, .se ul { margin: 0; padding: 0; list-style: none; }
+.se section { margin-bottom: 28px; }
+.se .se-p, .se small { color: #43566A; font-size: 14px; }
+.se .se-demo { margin-bottom: 16px; padding: 10px 12px; background: #FFF3DC; border-radius: 6px; font-size: 14px; }
+.se details { border-top: 1px solid #D5D9D6; }
+.se details:last-of-type { border-bottom: 1px solid #D5D9D6; }
+.se summary { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-weight: 700; cursor: pointer; list-style: none; }
+.se summary::-webkit-details-marker { display: none; }
+.se summary::after { content: ''; width: 8px; height: 8px; margin-right: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.se details[open] summary::after { transform: rotate(225deg); }
+.se details ul { padding: 0 0 14px; }
+.se details li { padding: 7px 0; }
+.se a { color: #0C5D8E; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.se .se-v { padding: 16px; border-radius: 8px; background: #fff; border: 1px solid #D5D9D6; }
+.se .se-v.on { background: #DAEF52; border-color: #DAEF52; }
+.se .se-v p + p { margin-top: 6px; }
+.se-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.se-b button { min-height: 46px; padding: 0 16px; border: 1.5px solid #15395B; border-radius: 6px; background: transparent; color: #15395B; font: 700 16px/1.2 var(--ui-police); cursor: pointer; }
+.se-b .se-1 { background: #15395B; color: #fff; }
+.se-b .se-0 { border-color: transparent; color: #A3261B; }
+.se label { display: block; margin: 14px 0 5px; }
+.se label small { display: block; }
+.se input:not([type=checkbox]):not([type=radio]), .se textarea { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 12px; border: 1.5px solid #8A99A6; border-radius: 6px; background: #fff; color: #15395B; font: 600 17px/1.35 var(--ui-police); }
+.se textarea { font-weight: 500; font-size: 16px; }
+.se-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.se fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+.se legend { padding: 0; font-weight: 700; }
+.se .se-k { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 18px 0 0; }
+.se-k input { width: 20px; height: 20px; accent-color: #15395B; }
+.se-l { margin-top: 12px !important; }
+.se-l .se-j { padding: 16px 0 6px; font-weight: 750; }
+.se-po { display: block; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid #D5D9D6; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.se-po b, .se-po small { display: block; overflow-wrap: anywhere; }
+.se-fo { padding: 4px 14px 16px; border: 1px solid #D5D9D6; border-radius: 8px; background: #fff; }
+.se :is(button, a, input, textarea, summary):focus-visible { outline: 2px solid #0C5D8E; outline-offset: 2px; }

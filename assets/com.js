@@ -33,6 +33,7 @@
   function reseaux(p) { return p.reseaux.map(function (r) { return RES[r] || r; }).join(' et '); }
   // L'état affiché : ce que dit le calendrier, puis la réponse de Morgan
   function etat(p) {
+    if (p.manuel) return p.etat;
     var a = (S.avis[p.id] || {}).avis;
     if (p.etat === 'pret' || p.etat === 'retrait' || p.etat === 'prevu') {
       if (a === 'oui' || a === 'garder') return 'oui';
@@ -60,6 +61,9 @@
     r[0].data.forEach(function (x) { if (x.chemin === 'com-avis') S.avis[x.doc_id] = x.donnees || {}; else if (x.doc_id === 'courant') { if (x.chemin === 'com-ecrans') S.e = x.donnees; else S.d = x.donnees; } });
     var noms = {}; r[2].data.forEach(function (p) { noms[p.id] = p.nom; });
     S.liv = r[1].data.map(function (x) { x.nom = noms[x.partenaire_id] || 'Partenaire'; return x; }).filter(function (x) { return x.statut !== 'sans_objet'; });
+    // Mode manuel (assets/secours.js) : ce que Morgan note passe par-dessus le calendrier calculé
+    S.manuel = false;
+    if (window.QG_SECOURS && S.d) try { var m = await window.QG_SECOURS.lireDoc('secours'); if (m && m.actif) { S.manuel = true; S.d = Object.assign({}, S.d, { posts: window.QG_SECOURS.fusion(S.d.posts, m) }); } } catch (e) { /* on garde le calcul */ }
     S.lu = Date.now();
   }
 
@@ -67,7 +71,7 @@
   function vig(p, cl) { return p.img ? '<img class="' + (cl || 'co-vig') + '" src="' + esc(p.img) + '" alt="" loading="lazy">' : '<span class="' + (cl || 'co-vig') + ' co-vig-t" aria-hidden="true">' + (p.reseaux[0] === 'fb' ? 'Texte' : 'Image') + '</span>'; }
   function ligneJour(p) {
     var t = totaux(p);
-    return '<li><button type="button" class="co-lg" data-co="' + esc(p.id) + '">' + vig(p) + '<span><b>' + esc(p.titre) + '</b><small>' + esc(h(p.heure) + ' · ' + reseaux(p) + ' · ' + (p.etat === 'publie' ? N.format(t.vus) + ' personnes, ' + N.format(t.jaime) + ' j\'aime' : ET[etat(p)])) + '</small></span></button></li>';
+    return '<li><button type="button" class="co-lg" data-co="' + esc(p.id) + '">' + vig(p) + '<span><b>' + esc(p.titre) + '</b><small>' + esc(h(p.heure) + ' · ' + reseaux(p) + ' · ' + (p.etat === 'publie' && p.chiffres ? N.format(t.vus) + ' personnes, ' + N.format(t.jaime) + ' j\'aime' : ET[etat(p)])) + '</small></span></button></li>';
   }
   function blocJour() {
     var a = auj(), dem = plus(a, 1), hier = plus(a, -1), P = S.d.posts, R = S.d.reperes || [];
@@ -115,7 +119,7 @@
     return p.reseaux.indexOf(S.filtre) >= 0 || (S.filtre === 'ig' && p.reseaux.indexOf('story') >= 0);
   }
   function carte(p) {
-    var e = etat(p), t = p.etat === 'publie' ? totaux(p) : null, att = (p.attend || []).length && e !== 'retire';
+    var e = etat(p), t = p.etat === 'publie' && p.chiffres ? totaux(p) : null, att = (p.attend || []).length && e !== 'retire';
     return '<button type="button" class="co-c e-' + e + '" data-co="' + esc(p.id) + '" aria-label="' + esc(p.titre + ', ' + jour(p.date) + ' à ' + h(p.heure) + ', ' + reseaux(p) + ', ' + ET[e]) + '">' + vig(p) +
       '<span class="co-ct"><span class="co-ch">' + esc(h(p.heure)) + p.reseaux.map(function (r) { return '<i class="r-' + r + '">' + (RC[r] || esc(r)) + '</i>'; }).join('') + '</span><b>' + esc(p.titre) + '</b>' +
       (t ? '<small class="co-n">' + N.format(t.vus) + ' vus <span>' + N.format(t.jaime) + ' ♥</span></small>' : e === 'programme' ? '' : '<small class="co-e">' + esc(ET[e]) + '</small>') +
@@ -154,6 +158,7 @@
     if (!S.d) { v.innerHTML = '<div class="co-rien-du-tout">Le calendrier de la com n\'est pas encore en base.</div>'; return; }
     var l = new Date(S.d.maj_le), q = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }).format(l), vieux = Date.now() - l > 26 * 36e5;
     v.innerHTML = '<div class="co-tete"><h1>Communication</h1><p' + (vieux ? ' class="vieux"' : '') + '>Mis à jour le ' + esc(q) + (vieux ? ' : ces chiffres datent' : '') + '</p></div>' + onglets() +
+      (S.manuel ? '<p class="co-ill"><b>Mode manuel.</b> <a href="#/secours">Ajouter ou modifier une publication</a></p>' : '') +
       ((S.d.illisibles || []).length ? '<p class="co-ill">Illisible au dernier passage : ' + esc(S.d.illisibles.join(', ')) + '. Ce qui manque ici n\'est pas forcément absent.</p>' : '') +
       '<div class="co-haut">' + blocJour() + blocToi() + blocDu() + '</div>' + blocCal();
   }

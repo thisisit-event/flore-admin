@@ -81,6 +81,8 @@
     { id: 'contrat', titre: 'Documents', rubrique: 'ainterexpo', module: 'QG_AINTEREXPO_DOCUMENTS', groupe: 'ainterexpo' },
     { id: 'association', titre: 'Association', rubrique: 'association', module: 'QG_ASSOCIATION', groupe: 'gestion' },
     { id: 'acces', titre: 'Accès', admin: true, module: 'QG_ACCES', groupe: 'gestion' },
+    // Secours (assets/secours.js) : quoi faire sans Claude, et le mode manuel, coupé et verrouillé par défaut (29/12/2026)
+    { id: 'secours', titre: 'Secours', admin: true, module: 'QG_SECOURS', groupe: 'gestion' },
     // Hors menu (admin) : la page des composants communs, ouverte par la recherche ou le bloc utilisateur
     { id: 'composants', titre: 'Composants', admin: true, module: 'QG_COMPOSANTS', horsMenu: 'acces' },
     // Outils remplacés (assets/outils.js, ARCHIVES) : hors du menu, leurs anciennes adresses renvoient vers l'écran qui les remplace
@@ -964,7 +966,7 @@
     onglet = onglet || 'mediatheque';
     await pret;
     UI = window.FLORE_UI || UI;
-    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE', accueil: 'QG_ACCUEIL_ADMIN' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
+    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE', accueil: 'QG_ACCUEIL_ADMIN', secours: 'QG_SECOURS' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
     moi.email = 'morgan.demo@exemple.invalid'; moi.admin = false; moi.demo = true; moi.demoOnglet = onglet;
     moi.acces = [];
     profil = { nom: 'Admin Démo', fonction: 'Démonstration', prenom: 'Admin' };
@@ -991,7 +993,10 @@
     router();
   }
 
-  if (DEMO_ACCUEIL && api) {
+  // Démo locale de Secours (?demo-secours, =ouvert) : même garde, rien n'est lu ni écrit en base.
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-secours(?:[=&]|$)/.test(location.search) && api) {
+    demarrerDemoMediatheque('secours');
+  } else if (DEMO_ACCUEIL && api) {
     demarrerDemoMediatheque('accueil');
   } else if (DEMO_VILLAGE && api) {
     demarrerDemoMediatheque('village');
