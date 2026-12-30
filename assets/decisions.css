@@ -1,0 +1,29 @@
+/* FLORE QG · Ce qui est décidé : une recherche, des sujets qui se déplient, une phrase par décision */
+.dec-vue { max-width: 860px; color: var(--ui-texte); }
+.dec-tete h1 { margin: 0; font-size: 28px; line-height: 1.15; color: var(--ui-marine); }
+.dec-tete p { margin: 6px 0 16px; font-size: 15px; line-height: 1.5; color: var(--ui-doux); }
+.dec-tete input { width: 100%; height: 48px; padding: 0 16px; border: 1px solid var(--ui-trait-champ); border-radius: 8px; background: var(--ui-carte); color: var(--ui-texte); font: inherit; font-size: 16px; }
+.dec-tete input:focus-visible { outline: 2px solid var(--ui-marine); outline-offset: 1px; }
+.dec-etats { display: flex; gap: 4px; margin-top: 12px; border-bottom: 1px solid var(--ui-trait); }
+.dec-etats[hidden] { display: none; }
+.dec-etats button { min-height: 44px; padding: 0 10px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ui-doux); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dec-etats button span { font-weight: 400; }
+.dec-etats button[aria-pressed="true"] { border-bottom-color: var(--ui-marine); color: var(--ui-marine); }
+#dec-corps { margin-top: 12px; }
+.dec-g { margin-bottom: 8px; border: 1px solid var(--ui-trait); border-radius: 8px; background: var(--ui-carte); }
+.dec-g > summary { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 16px; font-size: 16px; font-weight: 700; color: var(--ui-marine); cursor: pointer; list-style: none; }
+.dec-g > summary::-webkit-details-marker { display: none; }
+.dec-g > summary b { font-size: 14px; font-weight: 500; color: var(--ui-doux); font-variant-numeric: tabular-nums; }
+.dec-g > summary b::after { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 2px 3px 12px; border: solid var(--ui-doux); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.dec-g[open] > summary b::after { margin-bottom: -1px; transform: rotate(225deg); }
+.dec-g > summary:focus-visible { outline: 2px solid var(--ui-marine); outline-offset: -2px; border-radius: 8px; }
+.dec-ul { margin: 0; padding: 0; list-style: none; }
+.dec-l { padding: 14px 16px; border-top: 1px solid var(--ui-trait); overflow-wrap: anywhere; }
+.dec-l h3 { font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--ui-texte); }
+.dec-l p { margin: 5px 0 6px; font-size: 15px; line-height: 1.5; }
+.dec-l small { font-size: 13px; color: var(--ui-pale); }
+.dec-t { margin: 18px 0 8px; font-size: 16px; color: var(--ui-marine); }
+.dec-t span { font-weight: 500; color: var(--ui-doux); }
+.dec-t + .dec-ul { border: 1px solid var(--ui-trait); border-radius: 8px; background: var(--ui-carte); }
+.dec-t + .dec-ul > .dec-l:first-child { border-top: 0; }
+@media (max-width: 480px) { .dec-tete h1 { font-size: 26px; } .dec-etats { gap: 0; justify-content: space-between; } .dec-etats button { padding: 0 6px; } }

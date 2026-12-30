@@ -36,6 +36,9 @@
     ] },
     { id: 'tableau', titre: 'Tableau de bord', rubrique: 'tableau', outils: true },
     // Demandes d'accès (assets/demandes.js) : une boîte pour tous les espaces, valider = ouvrir l'accès + envoyer le code (13/12/2026)
+    // Ce qui est décidé (30/12/2026) : le registre des décisions. L'admin lit tout ; l'équipe, seulement ce que decisions_pour_moi lui rend.
+    // Jamais ouvert à Ainterexpo ni au cabinet comptable (absents de la liste, et refusés par la base).
+    { id: 'decisions', titre: 'Ce qui est décidé', rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'presse', 'club'], module: 'QG_DECISIONS' },
     { id: 'demandes', titre: 'Demandes d\'accès', rubriques: ['exposants', 'partenaires', 'equipes', 'club', 'presse'], module: 'QG_DEMANDES' },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
     // Espace comptable (assets/comptable.js) : nos questions à l'expert-comptable, ses réponses en direct (rubrique « comptable »)
@@ -155,7 +158,7 @@
     if (lignes('exposants').length && par('exposants')) return par('exposants');
     if (ainterexpoSeul()) return vis.find(function (o) { return o.groupe === 'ainterexpo'; }) || vis[0];
     if (comptableSeul()) return par('comptable') || vis[0];
-    return vis[0];
+    return vis.find(function (o) { return o.id !== 'decisions'; }) || vis[0];   // les règles se consultent, on n'arrive pas dessus
   }
   function lienAccueil() { var a = accueil(); return a ? '#/' + a.id : '#/'; }
 
@@ -220,6 +223,7 @@
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     com: '<rect x="3.5" y="5" width="17" height="15.5" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 18s-3-1.9-3-4a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2.1-3 4-3 4z"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+    decisions: '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8.5 10l1.5 1.5 3-3M8.5 16h7M15 10h1"/>',
     club: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
     presse: '<path d="M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M16 8h3a1 1 0 0 1 1 1v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
     compta: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
