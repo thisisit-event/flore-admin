@@ -45,6 +45,7 @@
     if (loin(p) && p.date === n.slice(0, 10) && n.slice(11) >= '16:45') return 'Il part ce soir : trop tard pour le bouger.';
     return '';
   }
+  function manque(p) { var a = (p.attend || []).map(function (x) { return x.qui; }); return a.length ? ' Accord encore à avoir : ' + a.join(', ') + '.' : ''; }
   function insta(p) { return p.reseaux.indexOf('ig') >= 0 || p.reseaux.indexOf('essai') >= 0; }
   function pris(p, i) { return insta(p) ? O.posts.find(function (q) { return q !== p && !cote(q) && date(q) === i && insta(q); }) : null; }
   function voulu(p) { return S.filtre === 'tout' || (S.filtre === 'toi' ? attend(p) : p.reseaux.indexOf(S.filtre) >= 0 || (S.filtre === 'ig' && p.reseaux.indexOf('story') >= 0)); }
@@ -116,7 +117,7 @@
   async function donnerAvis(id, a, mot) {
     var p = post(id), av = copie(O.avis[id]); O.avis[id] = { avis: a, mot: mot || '', le: new Date().toISOString(), titre: p.titre, date: date(p) }; fermerFiche(); rendre();
     try { await O.avis_ecrire(id, O.avis[id]); } catch (e) { if (av) O.avis[id] = av; else delete O.avis[id]; rendre(); toast('Ce n\'est pas enregistré. Réessaie.'); return; }
-    toast(a === 'oui' ? 'Validé.' : a === 'revoir' ? 'Noté : à refaire.' : 'Avis retiré.', a ? function () { donnerAvis(id, av ? av.avis : '', av ? av.mot : ''); } : null);
+    toast(a === 'oui' ? 'Validé.' + manque(p) : a === 'revoir' ? 'Noté : à refaire.' : 'Avis retiré.', a ? function () { donnerAvis(id, av ? av.avis : '', av ? av.mot : ''); } : null);
   }
   function dialogue(titre, texte, B) {
     fermerFiche(); var v = document.createElement('div'); v.className = 'pl-voile'; v.innerHTML = '<div class="pl-dlg" role="alertdialog" aria-modal="true" aria-label="' + esc(titre) + '"><h2>' + esc(titre) + '</h2><p>' + esc(texte) + '</p><div class="pl-bs">' + B.map(function (b, k) { return '<button type="button" class="pl-b' + (k ? '' : ' oui') + '" data-k="' + k + '">' + esc(b[0]) + '</button>'; }).join('') + '</div></div>';
@@ -131,10 +132,10 @@
     if (!sur && i !== date(p) && /\bJ-\d+|\d+ jours avant/i.test(p.titre)) return dialogue('Ce post parle d\'un jour précis', '« ' + nom(p) + ' » ne sera plus vrai le ' + jour(i) + '. Il faudra refaire le visuel et le texte.', [['Laisser à sa date'], ['Déplacer quand même', function () { deplacer(id, i, hh, 1); }]]);
     var q = i !== date(p) || cote(p) ? pris(p, i) : null, od = date(p), va = function (x) { if (S.vue === 'semaine' && (i < S.debut || i > plus(S.debut, 6))) S.debut = i; ecrire(x[0], x[1]); };
     if (q) {
-      var B = []; if (!cote(p) && !bloque(q) && min(od, heure(q)) - min(n.slice(0, 10), n.slice(11)) >= 30) B.push(['Échanger les deux', function () { va([[[id, { date: i, heure: hh, cote: false }], [q.id, { date: od, heure: heure(q), cote: false }]], 'Échangé avec « ' + nom(q) + ' ».']); }]);
+      var B = []; if (!cote(p) && !bloque(q) && min(od, heure(q)) - min(n.slice(0, 10), n.slice(11)) >= 30) B.push(['Échanger les deux', function () { va([[[id, { date: i, heure: hh, cote: false }], [q.id, { date: od, heure: heure(q), cote: false }]], 'Échangé avec « ' + nom(q) + ' ».' + manque(p) + manque(q)]); }]);
       B.push(['Ne rien changer']); return dialogue(maj(jour(i)) + ' est déjà pris sur Instagram', '« ' + nom(q) + ' » sort à ' + h(heure(q)) + '. Une seule sortie Instagram par jour, sinon elles se gênent.', B);
     }
-    va([[[id, { date: i, heure: hh, cote: false }]], '« ' + nom(p) + ' » : ' + jour(i) + ' à ' + h(hh) + '.']);
+    va([[[id, { date: i, heure: hh, cote: false }]], '« ' + nom(p) + ' » : ' + jour(i) + ' à ' + h(hh) + '.' + manque(p)]);
   }
   function ranger(id) { var p = post(id), b = bloque(p); if (b) return toast(b); if (!cote(p)) ecrire([[id, { date: date(p), heure: heure(p), cote: true }]], 'Mis de côté : il ne sortira pas.'); }
 
