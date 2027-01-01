@@ -5,6 +5,8 @@
 // Vues Pubs, Films, Nouvelle DA et Chantiers : contenu en base (chemin com-ecrans), films (chemin com-films, lus un par un
 // à l'ouverture), images et PDF dans le stockage privé « mediatheque » (elements/com/), par adresse signée.
 // Cet écran ne publie rien : « Oui » est noté, Claude programme ensuite et vérifie les accords.
+// Vue Planning (assets/planning.js, 01/01/2027) : Morgan glisse, relit, valide. Un déplacement s'écrit au chemin com-plan
+// (un document par post) ; le Mac l'applique à la vraie programmation dans les dix minutes et le marque « applique ».
 (function () {
   'use strict';
   var api = window.FLORE_API, UI = window.FLORE_UI;
@@ -26,10 +28,10 @@
   function h(x) { return x ? x.replace(/^0/, '').replace(':', ' h ').replace(/ h 00$/, ' h') : ''; }
   function maj(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  var S = { d: null, avis: {}, liv: [], filtre: 'tout', mois: '', lu: 0, ouvert: false, vue: 'calendrier', e: null, urls: {}, films: {} };
+  var S = { d: null, avis: {}, liv: [], filtre: 'tout', mois: '', lu: 0, ouvert: false, vue: 'planning', e: null, urls: {}, films: {}, plan: {}, vis: null };
   var RES = { ig: 'Instagram', fb: 'Facebook', story: 'Story', essai: 'Réel d\'essai', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' };
   var RC = { ig: 'IG', fb: 'FB', story: 'Story', essai: 'Essai', tiktok: 'TikTok', youtube: 'YT', linkedin: 'LinkedIn' };
-  var VUES = [['calendrier', 'Calendrier'], ['pubs', 'Pubs'], ['films', 'Films'], ['da', 'Nouvelle DA'], ['chantiers', 'Chantiers']];
+  var VUES = [['planning', 'Planning'], ['calendrier', 'Suivi'], ['pubs', 'Pubs'], ['films', 'Films'], ['da', 'Nouvelle DA'], ['chantiers', 'Chantiers']];
   function reseaux(p) { return p.reseaux.map(function (r) { return RES[r] || r; }).join(' et '); }
   // L'état affiché : ce que dit le calendrier, puis la réponse de Morgan
   function etat(p) {
@@ -52,13 +54,13 @@
 
   async function lire() {
     var c = api.client, r = await Promise.all([
-      c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'bp2027').in('chemin', ['com-calendrier', 'com-avis', 'com-ecrans']),
+      c.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'bp2027').in('chemin', ['com-calendrier', 'com-avis', 'com-ecrans', 'com-plan']),
       c.from('livrables').select('id,partenaire_id,libelle,categorie,mois,echeance,statut,source').eq('source', 'contrat').not('mois', 'is', null),
       c.from('partenaires').select('id,nom')
     ]);
     r.forEach(function (x) { if (x.error) throw x.error; });
-    S.d = null; S.e = null; S.avis = {};
-    r[0].data.forEach(function (x) { if (x.chemin === 'com-avis') S.avis[x.doc_id] = x.donnees || {}; else if (x.doc_id === 'courant') { if (x.chemin === 'com-ecrans') S.e = x.donnees; else S.d = x.donnees; } });
+    S.d = null; S.e = null; S.avis = {}; S.plan = {};
+    r[0].data.forEach(function (x) { if (x.chemin === 'com-avis') S.avis[x.doc_id] = x.donnees || {}; else if (x.chemin === 'com-plan') S.plan[x.doc_id] = x.donnees || {}; else if (x.doc_id === 'courant') { if (x.chemin === 'com-ecrans') S.e = x.donnees; else S.d = x.donnees; } });
     var noms = {}; r[2].data.forEach(function (p) { noms[p.id] = p.nom; });
     S.liv = r[1].data.map(function (x) { x.nom = noms[x.partenaire_id] || 'Partenaire'; return x; }).filter(function (x) { return x.statut !== 'sans_objet'; });
     // Mode manuel (assets/secours.js) : ce que Morgan note passe par-dessus le calendrier calculé
@@ -150,10 +152,11 @@
       '<div class="co-tj" aria-hidden="true">' + JC.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' + moisHtml() + '</section>';
   }
   function onglets() {
-    return '<nav class="co-ong" aria-label="Vues de la communication">' + VUES.map(function (x) { return '<a href="#/com' + (x[0] === 'calendrier' ? '' : '/' + x[0]) + '"' + (S.vue === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>'; }).join('') + '</nav>';
+    return '<nav class="co-ong" aria-label="Vues de la communication">' + VUES.map(function (x) { return '<a href="#/com' + (x[0] === 'planning' ? '' : '/' + x[0]) + '"' + (S.vue === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</a>'; }).join('') + '</nav>';
   }
   function rendre() {
     var v = $('#co-vue'); if (!v || !S.ouvert) return;
+    if (S.vue === 'planning' && window.FLORE_PLANNING) return rendrePlanning(v);
     if (S.vue !== 'calendrier') return rendreVue(v);
     if (!S.d) { v.innerHTML = '<div class="co-rien-du-tout">Le calendrier de la com n\'est pas encore en base.</div>'; return; }
     var l = new Date(S.d.maj_le), q = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }).format(l), vieux = Date.now() - l > 26 * 36e5;
@@ -162,6 +165,34 @@
       ((S.d.illisibles || []).length ? '<p class="co-ill">Illisible au dernier passage : ' + esc(S.d.illisibles.join(', ')) + '. Ce qui manque ici n\'est pas forcément absent.</p>' : '') +
       '<div class="co-haut">' + blocJour() + blocToi() + blocDu() + '</div>' + blocCal();
   }
+
+  // ------------------------------------------------------------------ Planning : glisser, relire, valider
+  function ranger(chemin, id, d) { return api.client.from('outils_docs').upsert({ outil: 'bp2027', chemin: chemin, doc_id: id, donnees: d }, { onConflict: 'outil,chemin,doc_id' }).select('doc_id').then(function (r) { if (r.error || !(r.data || []).length) throw r.error || new Error('refus'); }); }
+  function rendrePlanning(v) {
+    if (window.FLORE_PLANNING.occupe()) return;
+    if (!S.d) { v.innerHTML = '<div class="co-rien-du-tout">Le calendrier de la com n\'est pas encore en base.</div>'; return; }
+    var X = (S.vis || {}).posts || {}, P = S.d.posts.map(function (p) { var x = X[p.id]; return x ? Object.assign({}, p, { img: x.img || p.img, duree: x.duree, film: x.film, images: x.n || p.images }) : p; });
+    v.innerHTML = '<div class="co-tete"><h1>Communication</h1></div>' + onglets() + ((S.d.illisibles || []).length ? '<p class="co-ill">Illisible au dernier passage : ' + esc(S.d.illisibles.join(', ')) + '. Ce qui manque ici n\'est pas forcément absent.</p>' : '') + '<div id="co-pl"></div>';
+    window.FLORE_PLANNING.ouvrir($('#co-pl', v), {
+      posts: P, reperes: S.d.reperes || [], plan: S.plan, avis: S.avis,
+      maintenant: function () { return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date()); },
+      plan_ecrire: function (id, d) { return ranger('com-plan', id, d); }, avis_ecrire: function (id, d) { return ranger('com-avis', id, d); },
+      visuels: async function (p) {
+        if (p.film) return { film: await film(p.film) };
+        if (!X[p.id] || !(X[p.id].n > 0)) return null;
+        var r = await api.client.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'com-visuels').eq('doc_id', p.id).maybeSingle(); if (r.error) throw r.error; return r.data && r.data.donnees;
+      }
+    });
+    if (!S.vis) { S.vis = {}; api.client.from('outils_docs').select('donnees').eq('outil', 'bp2027').eq('chemin', 'com-visuels-index').eq('doc_id', 'courant').maybeSingle().then(function (r) { if (r.error || !r.data) return; S.vis = r.data.donnees; if (S.ouvert && S.vue === 'planning') rendre(); }, function () { S.vis = null; }); }
+  }
+  // Tant qu'un déplacement est en cours, on regarde chaque minute s'il est appliqué
+  setInterval(function () {
+    if (!S.ouvert || S.vue !== 'planning' || document.hidden || !S.d || window.FLORE_PLANNING.occupe() || !Object.keys(S.plan).some(function (k) { return S.plan[k].etat === 'demande'; })) return;
+    api.client.from('outils_docs').select('chemin,doc_id,donnees').eq('outil', 'bp2027').in('chemin', ['com-calendrier', 'com-plan']).then(function (r) {
+      if (r.error || !S.ouvert || S.vue !== 'planning' || window.FLORE_PLANNING.occupe()) return;
+      r.data.forEach(function (x) { if (x.chemin === 'com-plan') { if (!S.plan[x.doc_id] || S.plan[x.doc_id].le <= x.donnees.le) S.plan[x.doc_id] = x.donnees; } else if (x.doc_id === 'courant' && !S.manuel) S.d = x.donnees; }); rendre();
+    }, function () { /* au prochain tour */ });
+  }, 60000);
 
   // ------------------------------------------------------------------ Fiche d'un post
   function fiche(id) {
@@ -297,7 +328,7 @@
 
   async function ouvrir(reste) {
     var n = typeof reste === 'string' ? reste.split('/')[0] : S.vue, deja = S.ouvert && S.d && Date.now() - S.lu < 3e5;
-    S.vue = VUES.some(function (x) { return x[0] === n; }) ? n : 'calendrier';
+    S.vue = VUES.some(function (x) { return x[0] === n; }) ? n : 'planning'; if (S.vue !== 'planning' && window.FLORE_PLANNING) window.FLORE_PLANNING.fermer();
     S.ouvert = true; window.scrollTo(0, 0);
     if (deja && $('#co-vue')) return rendre();
     $('#vue').innerHTML = '<div id="co-vue" class="co"></div>';
@@ -306,5 +337,5 @@
     rendre();
   }
   function oublier() { Object.keys(S.films).forEach(function (k) { URL.revokeObjectURL(S.films[k]); }); S.films = {}; S.carte = null; }
-  window.QG_COM = { ouvrir: ouvrir, quitter: function () { S.ouvert = false; oublier(); }, reinitialiser: function () { S.ouvert = false; oublier(); S.d = null; S.e = null; S.urls = {}; S.vue = 'calendrier'; S.avis = {}; S.liv = []; S.filtre = 'tout'; S.mois = ''; } };
+  window.QG_COM = { ouvrir: ouvrir, quitter: function () { S.ouvert = false; if (window.FLORE_PLANNING) window.FLORE_PLANNING.fermer(); oublier(); }, reinitialiser: function () { S.ouvert = false; oublier(); S.d = null; S.e = null; S.urls = {}; S.plan = {}; S.vis = null; S.vue = 'planning'; S.avis = {}; S.liv = []; S.filtre = 'tout'; S.mois = ''; } };
 })();
