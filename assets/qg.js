@@ -39,6 +39,8 @@
     // Ce qui est décidé (30/12/2026) : le registre des décisions. L'admin lit tout ; l'équipe, seulement ce que decisions_pour_moi lui rend.
     // Jamais ouvert à Ainterexpo ni au cabinet comptable (absents de la liste, et refusés par la base).
     { id: 'decisions', titre: 'Ce qui est décidé', rubriques: ['tableau', 'exposants', 'plan', 'partenaires', 'activations', 'artistes', 'artistes_contrats', 'artistes_logistique', 'technique', 'equipes', 'invitations', 'compta', 'association', 'presse', 'club'], module: 'QG_DECISIONS' },
+    // L'équipe des robots (assets/robots.js) : l'organigramme des automatisations (Morgan, 01/01/2027). Admin complet seulement.
+    { id: 'robots', titre: 'Équipe des robots', admin: true, module: 'QG_ROBOTS' },
     { id: 'demandes', titre: 'Demandes d\'accès', rubriques: ['exposants', 'partenaires', 'equipes', 'club', 'presse'], module: 'QG_DEMANDES' },
     { id: 'compta', titre: 'Compta', rubrique: 'compta', outils: true },
     // Espace comptable (assets/comptable.js) : nos questions à l'expert-comptable, ses réponses en direct (rubrique « comptable »)
@@ -223,6 +225,7 @@
     tableau: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     com: '<rect x="3.5" y="5" width="17" height="15.5" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 18s-3-1.9-3-4a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2.1-3 4-3 4z"/>',
     marketing: '<path d="M4 10v4h3l6 4V6l-6 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+    robots: '<rect x="9" y="3.5" width="6" height="5" rx="1"/><rect x="3" y="15.5" width="6" height="5" rx="1"/><rect x="15" y="15.5" width="6" height="5" rx="1"/><path d="M12 8.5V12M6 15.5V12h12v3.5"/>',
     decisions: '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8.5 10l1.5 1.5 3-3M8.5 16h7M15 10h1"/>',
     club: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
     presse: '<path d="M5 4h11v16H6a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1z"/><path d="M16 8h3a1 1 0 0 1 1 1v9a2 2 0 0 1-4 0M8 8h5M8 12h5M8 16h3"/>',
@@ -970,7 +973,7 @@
     onglet = onglet || 'mediatheque';
     await pret;
     UI = window.FLORE_UI || UI;
-    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE', accueil: 'QG_ACCUEIL_ADMIN', secours: 'QG_SECOURS' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
+    if (!window[{ affiche: 'QG_AFFICHE', village: 'QG_VILLAGE', accueil: 'QG_ACCUEIL_ADMIN', secours: 'QG_SECOURS', robots: 'QG_ROBOTS' }[onglet] || 'QG_MEDIATHEQUE']) return ecranConnexion();
     moi.email = 'morgan.demo@exemple.invalid'; moi.admin = false; moi.demo = true; moi.demoOnglet = onglet;
     moi.acces = [];
     profil = { nom: 'Admin Démo', fonction: 'Démonstration', prenom: 'Admin' };
@@ -1000,6 +1003,8 @@
   // Démo locale de Secours (?demo-secours, =ouvert) : même garde, rien n'est lu ni écrit en base.
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-secours(?:[=&]|$)/.test(location.search) && api) {
     demarrerDemoMediatheque('secours');
+  } else if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]demo-robots(?:[=&]|$)/.test(location.search) && api) {
+    demarrerDemoMediatheque('robots');   // L'équipe des robots : exemple inventé, rien n'est lu en base
   } else if (DEMO_ACCUEIL && api) {
     demarrerDemoMediatheque('accueil');
   } else if (DEMO_VILLAGE && api) {

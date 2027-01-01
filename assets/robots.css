@@ -1,0 +1,52 @@
+/* FLORE QG · L'équipe des robots : un organigramme de haut en bas, une carte par équipe */
+.ro-vue { max-width: 1120px; color: var(--ui-texte); }
+.ro-vue h1, .ro-vue h2, .ro-vue h3, .ro-vue p, .ro-vue ul { margin: 0; padding: 0; }
+.ro-vue ul { list-style: none; }
+.ro-vue h1 { font-size: 28px; line-height: 1.15; color: var(--ui-marine); }
+.ro-vue h2 { font-size: 18px; line-height: 1.25; color: var(--ui-marine); }
+.ro-vue h3 { font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--ui-texte); }
+.ro-vue p { font-size: 15px; line-height: 1.45; }
+.ro-vue small { display: block; font-size: 13px; line-height: 1.5; color: var(--ui-pale); }
+.ro-tete p { margin: 6px 0 20px; color: var(--ui-doux); }
+.ro-haut { max-width: 620px; margin: 0 auto; text-align: center; }
+.ro-patron { width: max-content; max-width: 100%; margin: 0 auto; padding: 16px 28px; border-radius: 6px; background: var(--ui-marine); color: #fff; }
+.ro-patron h2 { font-size: 22px; color: #fff; }
+.ro-dg { position: relative; margin-top: 24px; padding: 18px 16px 16px; border: 2px solid var(--ui-marine); border-radius: 6px; background: var(--ui-carte); }
+.ro-dg::before, .ro-equipes::before { content: ''; position: absolute; left: 50%; width: 2px; height: 24px; margin-left: -1px; background: var(--ui-marine); }
+.ro-dg::before { top: -26px; }
+.ro-dg > p { margin-top: 4px; }
+.ro-conseil { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ui-trait); }
+.ro-conseil > p { color: var(--ui-doux); }
+.ro-conseil ul { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 0; }
+.ro-conseil li { padding: 0 12px; }
+.ro-conseil li + li { border-left: 1px solid var(--ui-trait); }
+.ro-conseil h3 { font-size: 16px; color: var(--ui-marine); }
+.ro-equipes { position: relative; margin-top: 24px; columns: 3 300px; column-gap: 16px; }
+.ro-equipes::before { top: -24px; }
+.ro-eq { break-inside: avoid; margin-bottom: 16px; border: 1px solid var(--ui-trait); border-radius: 6px; background: var(--ui-carte); overflow: hidden; }
+.ro-eq > header { padding: 14px 16px; background: var(--ui-marine-voile); }
+.ro-eq > header p { margin: 3px 0 4px; }
+.ro-eq > header small { color: var(--ui-marine-doux); }
+.ro-r { border-top: 1px solid var(--ui-trait); }
+.ro-r > summary { padding: 12px 16px 0; list-style: none; cursor: pointer; }
+.ro-r > summary::-webkit-details-marker { display: none; }
+.ro-r > summary:focus-visible { outline: 2px solid var(--ui-marine); outline-offset: -2px; }
+.ro-r > summary p { margin: 2px 0 4px; }
+.ro-r > small { padding: 0 16px 12px; }
+.ro-r:not([open]) > summary { padding-bottom: 8px; }
+.ro-vue .ro-tard { font-weight: 700; color: var(--ui-rouge); }
+.ro-pied { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--ui-trait-fort); }
+.ro-bas li { padding: 8px 0; border-bottom: 1px solid var(--ui-trait); }
+.ro-bas h2 { margin-bottom: 4px; }
+.ro-bas li p { color: var(--ui-doux); }
+@media (max-width: 760px) {
+  .ro-eq > header { padding: 12px 14px; }
+  .ro-eq > header small { display: none; }
+  .ro-r > summary { display: grid; grid-template-columns: 112px 1fr; gap: 0 12px; padding: 10px 14px; }
+  .ro-r:not([open]) > summary { padding-bottom: 10px; }
+  .ro-r > summary p { margin: 0; color: var(--ui-doux); }
+  .ro-r > summary .ro-tard { grid-column: 2; }
+  .ro-r > small { padding: 0 14px 12px 138px; }
+  .ro-conseil li { padding: 0 8px; }
+  .ro-conseil li:first-child { padding-left: 0; } .ro-conseil li:last-child { padding-right: 0; }
+}
