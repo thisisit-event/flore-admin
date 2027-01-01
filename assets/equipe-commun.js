@@ -121,14 +121,14 @@
     var D = dispos(c); if (!D.length) return 'inconnu';
     return couvre(D, x) ? 'dispo' : 'hors';
   }
-  // Durée d'une journée de bénévole (guide du ministère du Travail) : 10 heures au plus, ce poste compris
-  var MAX_JOUR = 600;
+  // Durée d'une journée de bénévole, ce poste compris : 6 heures au plus le samedi (décision du 28/12/2026), 10 heures au plus le vendredi du montage (guide du ministère du Travail)
+  function maxJour(po) { return po.jour === 'samedi' ? 360 : 600; }
   function duree(po) { var x = plage(po); return x[1] - x[0]; }
   function minutesJour(c, po) {
     var J = Math.floor(plage(po)[0] / 1440);
     return duree(po) + (c.id && M.ip[c.id] ? postesDe(c) : []).reduce(function (t, y) { return t + (y.po.id !== po.id && Math.floor(plage(y.po)[0] / 1440) === J ? duree(y.po) : 0); }, 0);
   }
-  function tropLong(po) { return benevole(po) && duree(po) > MAX_JOUR; }
+  function tropLong(po) { return benevole(po) && duree(po) > maxJour(po); }
   function envies(c) { var e = {}; (c.missions || []).forEach(function (m) { (ENVIE_EQUIPE[m] || []).forEach(function (k) { e[k] = 1; }); }); return e; }
 
   // ------------------------------------------------------------------ Candidatures : une seule liste, d'où qu'elles viennent
@@ -151,7 +151,7 @@
   // Les postes possibles, le plus utile d'abord : ce qui manque, puis l'envie, puis le poste clé
   function meilleurs(c, max) {
     var E = envies(c), egal = (c.missions || []).indexOf('indifferent') >= 0 || !(c.missions || []).length;
-    return M.postes.filter(function (po) { return benevole(po) && libres(po) > 0 && dispo(c, po) === 'dispo' && minutesJour(c, po) <= MAX_JOUR; }).map(function (po) {
+    return M.postes.filter(function (po) { return benevole(po) && libres(po) > 0 && dispo(c, po) === 'dispo' && minutesJour(c, po) <= maxJour(po); }).map(function (po) {
       var e = equipe(po.equipe_id), n = libres(po), voulu = !!(e && E[e.code]) && !((c.missions || []).length === 1 && c.missions[0] === 'demontage' && service(po) !== 'demontage');
       return { po: po, n: n, voulu: voulu, score: n / po.besoin * 30 + Math.min(n, 4) * 6 + (voulu ? 34 : egal ? 12 : 0) + (po.cle ? 14 : 0) + (c.equipe_id && c.equipe_id === po.equipe_id ? 16 : 0) };
     }).sort(function (a, b) { return b.score - a.score; }).slice(0, max || 3);
@@ -170,7 +170,7 @@
   function pourPoste(po) {
     var e = equipe(po.equipe_id);
     return M.personnes.filter(function (p) { return p.statut === 'accepte' && (benevole(po) ? p.type === 'benevole' : p.type !== 'benevole'); }).map(function (p) {
-      var d = dispo(p, po), E = envies(p), P = postesDe(p), jour = minutesJour(p, po), trop = benevole(po) && jour > MAX_JOUR;
+      var d = dispo(p, po), E = envies(p), P = postesDe(p), jour = minutesJour(p, po), trop = benevole(po) && jour > maxJour(po);
       return { p: p, d: d, voulu: !!(e && E[e.code]), sans: !P.length, trop: trop, heures: Math.round(jour / 60), score: (d === 'dispo' ? 100 : d === 'inconnu' ? 40 : 0) + (P.length ? 0 : 30) + (e && E[e.code] ? 20 : 0) + (p.equipe_id === po.equipe_id ? 15 : 0) - P.length * 8 - (trop ? 60 : 0) };
     }).filter(function (x2) { return x2.d === 'dispo' || x2.d === 'inconnu'; }).sort(function (a, b) { return b.score - a.score; });
   }
@@ -235,7 +235,7 @@
     return r;
   }
   async function placer(poId, pId) { var r = await rpc('equipes_affecter', { p_poste: poId, p_personne: pId }); await lire(); return r; }
-  // Un poste de plus de 10 heures devient deux postes qui se suivent ; les personnes déjà placées gardent la première moitié
+  // Un poste trop long devient deux postes qui se suivent ; les personnes déjà placées gardent la première moitié
   async function couper(poId) {
     var po = M.ipo[poId], x = plage(po), r, mi = Math.round((x[0] + (x[1] - x[0]) / 2) / 30) * 30 % 1440, h = String(Math.floor(mi / 60)).padStart(2, '0') + ':' + String(mi % 60).padStart(2, '0') + ':00', c = api.client;
     try { r = await rpc('poste_couper', { p_poste: poId, p_heure: h }); await lire(); return r; } catch (e) { if (!absente(e)) throw e; }
@@ -369,7 +369,7 @@
     esc: esc, norm: norm, toast: toast, pluriel: pluriel, dit: dit, copier: copier, aller: aller,
     SERVICES: SERVICES, MISSIONS: MISSIONS, service: service, plage: plage, croise: croise,
     personne: personne, poste: poste, equipe: equipe, nom: nom, style: style, nomEquipe: nomEquipe, quand: quand, heureDe: heureDe,
-    benevole: benevole, tenus: tenus, libres: libres, tropLong: tropLong, duree: duree, postesDe: postesDe, sansPoste: sansPoste, dispos: dispos, couvre: couvre, dispo: dispo, envies: envies,
+    benevole: benevole, tenus: tenus, libres: libres, tropLong: tropLong, maxJour: maxJour, duree: duree, postesDe: postesDe, sansPoste: sansPoste, dispos: dispos, couvre: couvre, dispo: dispo, envies: envies,
     candidatures: candidatures, conseil: conseil, meilleurs: meilleurs, pourPoste: pourPoste,
     accreditation: accreditation, dirige: dirige, pass: pass, parCode: parCode, aImprimer: aImprimer, etape: etape, avancer: avancer,
     decider: decider, placer: placer, couper: couper, retirer: retirer, pointer: pointer, imprimes: imprimes, reponse: reponse, lienMail: lienMail, fiche: fiche
