@@ -2007,6 +2007,12 @@ window.QG_EXPOSANTS = (function () {
     if (!lignesOptions(e).length) return 'Aucune option dans le panier';
     return test || auj() > (D.p.date_options_figees || '2027-03-15') ? '' : 'Après le ' + esc(dateC(D.p.date_options_figees || '2027-03-15')) + ', quand le panier est figé';
   }
+  // Ce qui empêche de facturer, ou ce qui empêchera l'exposant de payer (sans signature, son bouton Payer reste caché)
+  function manquePaiement(e) {
+    var x = e.x, L = [['raison_sociale', 'raison sociale'], ['siret', 'SIRET'], ['adresse_facturation', 'adresse de facturation']].filter(function (c) { return !x[c[0]]; }).map(function (c) { return c[1]; });
+    var S = SIG && SIG.disponible() ? SIG.aSigner(x.id).filter(function (d) { return d.obligatoire; }) : [];
+    return L.concat(S.map(function (d) { return 'signature : ' + d.titre; }));
+  }
   function carteCopie(lab, v) { return v ? '<button type="button" class="cbtn" data-copier="' + esc(v) + '" title="Copier"><small>' + esc(lab) + '</small>' + esc(v) + '</button>' : '<span class="cbtn manque"><small>' + esc(lab) + '</small>à récupérer</span>'; }
   function blocPaiementObjet(e, objet, lecture) {
     var x = e.x, p = paiementObjet(e.id, objet), emp = objet === 'emplacement';
@@ -2016,7 +2022,8 @@ window.QG_EXPOSANTS = (function () {
     if (!p) {
       var bloque = paiementOuvrable(e, objet);
       var L = emp ? lignesEmplacement(e) : lignesOptions(e);
-      return '<div class="paie-qg">' + tete + '<p class="doux">' + esc(emp ? 'Après le tri (SIRET actif, activité à sa place à FLORE) : la facture apparaît dans « Factures à créer ».' : (L.length ? 'Une facture pour tout le panier figé : ' + pluriel(L.length, 'option', 'options') + ', ' + eur(totalHT(L)) + ' HT.' : 'Aucune option dans le panier pour l\'instant.')) + '</p>' +
+      var manque = emp || L.length ? manquePaiement(e) : [];
+      return '<div class="paie-qg">' + tete + (manque.length ? '<p><b>Avant d\'autoriser, il manque :</b> ' + esc(manque.join(', ')) + '.</p>' : '') + '<p class="doux">' + esc(emp ? 'Après le contrôle des points essentiels (entreprise, produits, fabrication, cuisson, signatures) : la facture apparaît dans « Factures à créer ».' : (L.length ? 'Une facture pour tout le panier figé : ' + pluriel(L.length, 'option', 'options') + ', ' + eur(totalHT(L)) + ' HT.' : 'Aucune option dans le panier pour l\'instant.')) + '</p>' +
         (lecture || (!emp && !L.length) ? '' : '<div class="actions"><button type="button" class="btn' + (emp ? '' : ' sec') + ' petit" data-paie-autoriser="' + objet + '"' + (bloque ? ' disabled' : '') + '>' + (emp ? 'Autoriser le paiement' : 'Préparer la facture d\'options') + '</button>' + (bloque ? '<span class="doux">' + esc(bloque) + '</span>' : '') + '</div>') + '</div>';
     }
     var lignes = '<ul class="paie-qg-lignes">' + (p.lignes || []).map(function (l) {
@@ -2420,7 +2427,7 @@ window.QG_EXPOSANTS = (function () {
         var chemin = null;
         if (fic) { chemin = pD.exposant_id + '/facture/' + num.replace(/[^A-Za-z0-9._-]+/g, '-') + '-' + Date.now().toString(36) + '.pdf'; await api.envoyerFichier(chemin, fic, 'application/pdf'); }
         await q1(db.from('paiements').update({ statut: 'a_regler', facture_numero: num, facture_chemin: chemin, lien_paiement: lienP || null, lien_expire_le: exp }).eq('id', pD.id).select('id'));
-      }, 'Déposé : l\'exposant voit sa facture et le bouton Payer');
+      }, lienP ? 'Déposé : l\'exposant voit sa facture et le bouton Payer' : 'Déposé sans lien : l\'exposant règle par virement');
       if (!ok) { t.disabled = false; t.textContent = 'Réessayer'; }
       return;
     }
